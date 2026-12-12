@@ -47,3 +47,4 @@
 - **記録者**：AIが決定と作業のたびに記録する
 - **PR**：記録の追加は、その作業のPRに含める
 - **承認**：重要な判断の記録は1件1PRで出し、オーナーのApproveを得てからマージする。根拠は[0024](decisions/0024-approval-by-pr-review.md)
+- **未決**：承認を依頼するPRには、未決の記録や項目を残さない。根拠は[0032](decisions/0032-no-pending-in-approval-request.md)
