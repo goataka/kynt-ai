@@ -15,3 +15,7 @@
 - 20:08 AI、開発：監査のための記録の仕組みと、これまでの決定と作業の記録を追加し、[PR #2](https://github.com/goataka/attendance-management/pull/2) を作成。マージ待ち。根拠は[0008](decisions/0008-audit-records.md)
 - 20:10 AI、プロダクトマネージャー：PRのマージ判断がAIに移譲されたことを[0012](decisions/0012-pr-merge-delegation.md)に記録し、Agent.md に反映
 - 20:11 AI、開発：PR #1 と PR #2 をレビューし、Squash mergeでマージ
+- 20:12 オーナー、システム部門：改名とマージ設定の変更を許可。発言は「上記の内容を変えて良いです。」
+- 20:13 AI、運用：オーナーのChromeで、Squash mergeのみ許可、Squashのメッセージを Pull request title、ブランチ更新の提案をオン、マージ後のブランチ自動削除をオンに変更。設定画面の値をAPIで読み直して確認した。共通ルールの条件1から6はすべて反映済み
+- 20:15 AI、運用：オーナーのChromeで、リポジトリ名を attendance-management から tokiroku-by-ai に変更。成功。根拠は[0007](decisions/0007-product-name.md)
+- 20:16 AI、運用：マージ済みの2つのブランチ docs/product-name-tokiroku と docs/audit-records の削除を試した。マージ済みであることは確認したが、GitHub APIでは拒否され、git での削除は自動の安全確認で止められたため、削除していない
