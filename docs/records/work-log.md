@@ -53,3 +53,6 @@
 - 23:13 オーナー、内部監査：PR #10 を閉じた
 - 23:14 オーナー、経営者：LICENSE を MIT とし、GitHubサポートへの削除依頼はしないと回答。発言は「MIT案で。サポートは依頼なしで。」
 - 23:16 AI、プロダクトマネージャー：サポートへ依頼しないことを[0031](decisions/0031-no-support-request.md)に記録
+- 23:15 オーナー、内部監査：承認を依頼するPRに未決を残さないよう指示。発言は「未決が残った状態で依頼しないように。」
+- 23:15 AI、運用：オーナーの指示で古いブランチ docs/audit-records、docs/product-name-tokiroku、wip/scaffold の削除を試した。GitHubへの接続で拒否され、削除できていない。docs/decision-public-demo はすでに削除されていた
+- 23:17 AI、プロダクトマネージャー：未決を残さないルールを[0032](decisions/0032-no-pending-in-approval-request.md)に記録し、Agent.md と記録のREADMEに追加。0025 を置き換えにした。なお 0031 は、このルールの前に別のPR #16 でマージ済み
