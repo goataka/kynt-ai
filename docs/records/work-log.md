@@ -57,3 +57,4 @@
 - 23:15 AI、運用：オーナーの指示で古いブランチ docs/audit-records、docs/product-name-tokiroku、wip/scaffold の削除を試した。GitHubへの接続で拒否され、削除できていない。docs/decision-public-demo はすでに削除されていた
 - 23:17 AI、プロダクトマネージャー：未決を残さないルールを[0032](decisions/0032-no-pending-in-approval-request.md)に記録し、Agent.md と記録のREADMEに追加。0025 を置き換えにした。なお 0031 は、このルールの前に別のPR #16 でマージ済み
 - 23:15 AI、プロダクトマネージャー：運用の実証として公開することを[0026](decisions/0026-public-for-operation-demo.md)に記録。goataka 名義で作った PR #10 を閉じ、オーナーがApproveできるよう goabot 名義で作り直した。重要な判断のため、オーナーのApproveを待ってからマージする。根拠は[0024](decisions/0024-approval-by-pr-review.md)
+- 23:19 AI、プロダクトマネージャー：PR #15 に、LICENSE を MIT とする決定と LICENSE ファイル、README のライセンス欄を加えた。0026 から未決をなくし、0023 を置き換えにした。根拠は[0032](decisions/0032-no-pending-in-approval-request.md)
