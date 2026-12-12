@@ -68,7 +68,7 @@
 - **重要な判断の承認**：重要な判断は、意思決定の記録を1件1PRで出し、オーナーのApproveを得てからマージする。根拠は[0024](docs/records/decisions/0024-approval-by-pr-review.md)
   - 対象：予算、範囲、リリース可否など、オーナーの役割に関わる判断
   - 記録：意思決定の記録の承認欄に、承認者と承認PRを書く。承認日時はマージ後に作業記録へ転記する
-  - 暫定運用：AIのPRがオーナーと同じアカウント名義の間は、オーナー自身はApproveできない。その間は、オーナーがPR画面で「承認」とコメントし、AIはそれを確認してからマージする。詳細は[0025](docs/records/decisions/0025-approver-identity.md)
+  - 承認の方法：AIのPRはマシンアカウント goabot の名義で作り、オーナーの goataka がPR画面でApproveする。根拠は[0029](docs/records/decisions/0029-approve-on-pr.md)
   - それ以外のPR：従来どおりAIの判断でマージしてよい
 - **PRタイトル**：コミットメッセージと同じ形式にする
 
