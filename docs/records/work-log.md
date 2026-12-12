@@ -50,4 +50,10 @@
 - 23:04 AI、セキュリティ：PR #13 のマージコミットに goabot の登録メールアドレスが入ったことに気付き、マージを止めた
 - 23:09 オーナー、内部監査：goabot のメールを非公開に設定し、履歴の書き換えを承認。発言は「設定した、書き換えてOK」
 - 23:12 AI、セキュリティ：main の最新コミット1件の作成者メールを noreply に置き換え、main を強制更新した。内容とメッセージと日時は変えていない。書き換え前の状態は作業環境に控えた。根拠は[0030](decisions/0030-rewrite-machine-account-email.md)
+- 23:13 オーナー、内部監査：PR #10 を閉じた
+- 23:14 オーナー、経営者：LICENSE を MIT とし、GitHubサポートへの削除依頼はしないと回答。発言は「MIT案で。サポートは依頼なしで。」
+- 23:16 AI、プロダクトマネージャー：サポートへ依頼しないことを[0031](decisions/0031-no-support-request.md)に記録
+- 23:15 オーナー、内部監査：承認を依頼するPRに未決を残さないよう指示。発言は「未決が残った状態で依頼しないように。」
+- 23:15 AI、運用：オーナーの指示で古いブランチ docs/audit-records、docs/product-name-tokiroku、wip/scaffold の削除を試した。GitHubへの接続で拒否され、削除できていない。docs/decision-public-demo はすでに削除されていた
+- 23:17 AI、プロダクトマネージャー：未決を残さないルールを[0032](decisions/0032-no-pending-in-approval-request.md)に記録し、Agent.md と記録のREADMEに追加。0025 を置き換えにした。なお 0031 は、このルールの前に別のPR #16 でマージ済み
 - 23:15 AI、プロダクトマネージャー：運用の実証として公開することを[0026](decisions/0026-public-for-operation-demo.md)に記録。goataka 名義で作った PR #10 を閉じ、オーナーがApproveできるよう goabot 名義で作り直した。重要な判断のため、オーナーのApproveを待ってからマージする。根拠は[0024](decisions/0024-approval-by-pr-review.md)
