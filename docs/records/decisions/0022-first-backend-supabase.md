@@ -1,8 +1,8 @@
 # 0022 最初に使うデータの保存と認証のサービス
 
 - 日付：2026-12-12
-- 状態：置き換え。[0034](0034-localstorage-first.md)で、Supabase を使わず LocalStorage を使うことに決定
-- 決定者：オーナー goataka
+- 状態：未決
+- 決定者：オーナー goataka の回答待ち
 - 決定者の役割：システム部門、財務部門
 - 提案者：AI、設計として
 - 出どころ：AIの提案。オーナーは承認せず、[0034](0034-localstorage-first.md)で置き換え
@@ -26,4 +26,3 @@
 
 - [0021 画面はGitHub Pagesで運用し、DBは切り替えられるつくりにする](0021-github-pages-and-switchable-db.md)
 - [0011 利用サービスの選定とアカウント作成](0011-service-selection.md)
-- [0034 当面はブラウザのLocalStorageにデータを保存する](0034-localstorage-first.md)
