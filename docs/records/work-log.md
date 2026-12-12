@@ -24,3 +24,9 @@
 - 20:52 AI、設計：Cloudflare、GitHub Actions の料金と制限を公式ページで確認し、構成と技術を選定。[アーキテクチャ](../design/architecture.md)、[費用見積もり](../design/cost-estimate.md)、[0016](decisions/0016-architecture.md)に記録。待機時の費用は月0円の見込み。無料プランに支払い方法の登録が要るかは未確認
 - 20:53 AI、セキュリティ：年末リリースの認証方式を決め、[0017](decisions/0017-authentication.md)に記録
 - 20:55 AI、プロダクトマネージャー：年末リリースまでの[リリース計画](../plan/release-plan.md)と[バックログ](../plan/backlog.md)を作成
+- 20:56 AI、開発：設計と開発計画の[PR #5](https://github.com/goataka/tokiroku-by-ai/pull/5)をスカッシュマージ。根拠は[0012](decisions/0012-pr-merge-delegation.md)
+- 20:57 AI、プロダクトマネージャー：claude.ai上の要件定義書の製品名を未定に戻し、内部コード名 kintai を書いた
+- 21:00 AI、開発：kintai の雛形を作り始めた。21:00のオーナーの指摘で中断し、作りかけはブランチ wip/scaffold に保存した。マージしない
+- 21:02 AI、プロダクトマネージャー：構成と認証方式を暫定に戻し、[0018](decisions/0018-architecture-provisional.md)に記録。Cloudflareのアカウント作成の依頼を取り下げた
+- 21:02 AI、プロダクトマネージャー：Claudeの利用料を費用の上限に含めないことを[0019](decisions/0019-claude-fee-excluded.md)に記録
+- 21:03 AI、プロダクトマネージャー：[業務要件](../requirements/README.md)の暫定案として、業務フロー、要件の一覧、年末リリースの範囲、役割ごとの質問を作成。暫定で進めることを[0020](decisions/0020-provisional-business-requirements.md)に記録
