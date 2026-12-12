@@ -45,6 +45,7 @@
 
 - AI向けの開発ルール：[Agent.md](Agent.md)
 - 意思決定と作業の記録：[docs/records](docs/records/README.md)
-- 設計：[アーキテクチャ](docs/design/architecture.md)、[費用見積もり](docs/design/cost-estimate.md)
+- 業務要件：[業務要件](docs/requirements/README.md)、[オーナーへの質問](docs/requirements/questions.md)
+- 設計：暫定の[アーキテクチャ](docs/design/architecture.md)、[費用見積もり](docs/design/cost-estimate.md)
 - 計画：[リリース計画](docs/plan/release-plan.md)、[バックログ](docs/plan/backlog.md)
 - 要件定義書 第2版：[claude.ai上の成果物](https://claude.ai/artifact/BEg94Rm9bNCHHonWW7x5ZP)
