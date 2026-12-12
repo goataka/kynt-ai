@@ -20,3 +20,7 @@
 - 20:15 AI、運用：オーナーのChromeで、リポジトリ名を attendance-management から tokiroku-by-ai に変更。成功。根拠は[0007](decisions/0007-product-name.md)
 - 20:16 AI、運用：マージ済みの2つのブランチ docs/product-name-tokiroku と docs/audit-records の削除を試した。マージ済みであることは確認したが、GitHub APIでは拒否され、git での削除は自動の安全確認で止められたため、削除していない
 - 20:18 AI、プロダクトマネージャー：製品名トキロクの取り消しを[0013](decisions/0013-withdraw-product-name.md)に記録し、0007を置き換えにした。README と Agent.md から製品名を外した。リポジトリ名は tokiroku-by-ai のまま
+- 20:50 AI、プロダクトマネージャー：未決の仮定3点を暫定として設計と計画を進めると決め、[0014](decisions/0014-provisional-assumptions.md)に記録。製品名が決まるまでの内部コード名を[0015](decisions/0015-internal-code-name.md)に記録
+- 20:52 AI、設計：Cloudflare、GitHub Actions の料金と制限を公式ページで確認し、構成と技術を選定。[アーキテクチャ](../design/architecture.md)、[費用見積もり](../design/cost-estimate.md)、[0016](decisions/0016-architecture.md)に記録。待機時の費用は月0円の見込み。無料プランに支払い方法の登録が要るかは未確認
+- 20:53 AI、セキュリティ：年末リリースの認証方式を決め、[0017](decisions/0017-authentication.md)に記録
+- 20:55 AI、プロダクトマネージャー：年末リリースまでの[リリース計画](../plan/release-plan.md)と[バックログ](../plan/backlog.md)を作成
