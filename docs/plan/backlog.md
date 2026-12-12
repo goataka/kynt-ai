@@ -69,4 +69,4 @@
 
 - [リリース計画](release-plan.md)
 - [アーキテクチャ](../design/architecture.md)
-- 要件定義書 第2版：[claude.ai上の成果物](https://claude.ai/artifact/BEg94Rm9bNCHHonWW7x5ZP)
+- 要件定義書 第2版：claude.ai上の非公開の成果物
