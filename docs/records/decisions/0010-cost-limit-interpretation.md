@@ -20,5 +20,6 @@
 
 ## 関連
 
+- Claudeの利用料を含めない点は、[0019](0019-claude-fee-excluded.md)で決定した。上限の読み方は未決のまま
 - [0006 費用の上限](0006-cost-limit.md)
 - 要件定義書 第2版：[claude.ai上の成果物](https://claude.ai/artifact/BEg94Rm9bNCHHonWW7x5ZP)

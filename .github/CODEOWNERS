@@ -1,5 +1,5 @@
 # 意思決定の記録は、オーナーの承認が要る
-# 根拠：docs/records/decisions/0018-approval-by-pr-review.md
+# 根拠：docs/records/decisions/0021-approval-by-pr-review.md
 /docs/records/decisions/ @goataka
 
 # 承認の対象を勝手に外せないよう、このファイル自体もオーナーの承認対象とする
