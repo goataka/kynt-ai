@@ -30,3 +30,6 @@
 - 21:02 AI、プロダクトマネージャー：構成と認証方式を暫定に戻し、[0018](decisions/0018-architecture-provisional.md)に記録。Cloudflareのアカウント作成の依頼を取り下げた
 - 21:02 AI、プロダクトマネージャー：Claudeの利用料を費用の上限に含めないことを[0019](decisions/0019-claude-fee-excluded.md)に記録
 - 21:03 AI、プロダクトマネージャー：[業務要件](../requirements/README.md)の暫定案として、業務フロー、要件の一覧、年末リリースの範囲、役割ごとの質問を作成。暫定で進めることを[0020](decisions/0020-provisional-business-requirements.md)に記録
+- 21:03 オーナー、内部監査：重要な判断をPRのApproveで承認する形を承認。発言は「その形で進めて」
+- 21:10 AI、運用：PR #1 から #6 の名義を調べ、すべて goataka だった。オーナーは自分のPRをApproveできないため、選択肢を[0022](decisions/0022-approver-identity.md)にまとめた。ブランチ保護とルールセットは、無料プランの非公開リポジトリでは使えないことをAPIで確認した
+- 21:12 AI、プロダクトマネージャー：承認の仕組みの採用を[0021](decisions/0021-approval-by-pr-review.md)に記録し、CODEOWNERS、ひな形の承認欄、Agent.md の承認ルールを追加
