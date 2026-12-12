@@ -19,3 +19,4 @@
 - 20:13 AI、運用：オーナーのChromeで、Squash mergeのみ許可、Squashのメッセージを Pull request title、ブランチ更新の提案をオン、マージ後のブランチ自動削除をオンに変更。設定画面の値をAPIで読み直して確認した。共通ルールの条件1から6はすべて反映済み
 - 20:15 AI、運用：オーナーのChromeで、リポジトリ名を attendance-management から tokiroku-by-ai に変更。成功。根拠は[0007](decisions/0007-product-name.md)
 - 20:16 AI、運用：マージ済みの2つのブランチ docs/product-name-tokiroku と docs/audit-records の削除を試した。マージ済みであることは確認したが、GitHub APIでは拒否され、git での削除は自動の安全確認で止められたため、削除していない
+- 20:18 AI、プロダクトマネージャー：製品名トキロクの取り消しを[0013](decisions/0013-withdraw-product-name.md)に記録し、0007を置き換えにした。README と Agent.md から製品名を外した。リポジトリ名は tokiroku-by-ai のまま
