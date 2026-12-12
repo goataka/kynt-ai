@@ -9,7 +9,7 @@
 - 承認：要
 - 承認者：オーナー goataka
 - 承認日時：PRのApproveを参照
-- 承認PR：このPR
+- 承認PR：[#20](https://github.com/goataka/tokiroku-by-ai/pull/20)
 
 ## 決定内容
 
