@@ -31,10 +31,13 @@
 - 21:02 AI、プロダクトマネージャー：Claudeの利用料を費用の上限に含めないことを[0019](decisions/0019-claude-fee-excluded.md)に記録
 - 21:03 AI、プロダクトマネージャー：[業務要件](../requirements/README.md)の暫定案として、業務フロー、要件の一覧、年末リリースの範囲、役割ごとの質問を作成。暫定で進めることを[0020](decisions/0020-provisional-business-requirements.md)に記録
 - 21:03 オーナー、内部監査：重要な判断をPRのApproveで承認する形を承認。発言は「その形で進めて」
-- 21:10 AI、運用：PR #1 から #6 の名義を調べ、すべて goataka だった。オーナーは自分のPRをApproveできないため、選択肢を[0022](decisions/0022-approver-identity.md)にまとめた。ブランチ保護とルールセットは、無料プランの非公開リポジトリでは使えないことをAPIで確認した
-- 21:12 AI、プロダクトマネージャー：承認の仕組みの採用を[0021](decisions/0021-approval-by-pr-review.md)に記録し、CODEOWNERS、ひな形の承認欄、Agent.md の承認ルールを追加
+- 21:10 AI、運用：PR #1 から #6 の名義を調べ、すべて goataka だった。オーナーは自分のPRをApproveできないため、選択肢を[0025](decisions/0025-approver-identity.md)にまとめた。ブランチ保護とルールセットは、無料プランの非公開リポジトリでは使えないことをAPIで確認した
+- 21:12 AI、プロダクトマネージャー：承認の仕組みの採用を[0024](decisions/0024-approval-by-pr-review.md)に記録し、CODEOWNERS、ひな形の承認欄、Agent.md の承認ルールを追加
 - 21:04 AI、開発：業務要件の[PR #6](https://github.com/goataka/tokiroku-by-ai/pull/6)をスカッシュマージ。根拠は[0012](decisions/0012-pr-merge-delegation.md)
 - 21:13 AI、プロダクトマネージャー：画面を GitHub Pages で運用し、DBを切り替えられるつくりにするオーナーの指示を[0021](decisions/0021-github-pages-and-switchable-db.md)に記録
 - 21:15 AI、設計：GitHub Pages のプランと利用制限、Supabase、Firebase の料金を公式ページで確認。非公開リポジトリの Pages には GitHub Pro 以上が要り、Pages の規約はパスワードの送信を避けるよう求めていることを確認した
 - 21:17 AI、設計：[アーキテクチャ](../design/architecture.md)を Pages とデータアクセスの層の形に書き直し、[サービスの比較](../design/backend-comparison.md)と[費用見積もり](../design/cost-estimate.md)を作成。Supabase を第一候補として[0022](decisions/0022-first-backend-supabase.md)、リポジトリの形を[0023](decisions/0023-pages-repository.md)に未決で記録
 - 21:17 AI、プロダクトマネージャー：claude.ai上の要件定義書の構成の方針を、Pages とDBの切り替えに合わせて更新
+- 22:11 オーナー、経営者：プロジェクトの目的は運用の実証で、公開したいと表明。発言は「このプロジェクトの目的は運用の実証で、公開したいと考えている。」
+- 22:20 AI、セキュリティ：公開前の点検として、全ブランチのファイルとコミット履歴、PR本文、コメントを調べた。トークン、鍵、メールアドレス、第三者の個人情報は見つからなかった。公開前に片付ける項目はスレッドで報告した
+- 22:22 AI、プロダクトマネージャー：番号が重なっていた承認の記録を0024と0025に変え、記録のREADMEに番号の取り方を追加
