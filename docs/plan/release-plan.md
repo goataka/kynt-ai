@@ -1,7 +1,7 @@
 # リリース計画
 
 2026年12月31日までに最初のリリースをするための計画です。
-製品名は未定のため、内部コード名 **kintai** を使います。
+製品名は **kynt-ai**（読みはキンタイ）です。根拠は[0033](../records/decisions/0033-product-name-kynt-ai.md)。
 状態は**暫定**です。
 業務要件の確定後に見直します。
 根拠は[0018](../records/decisions/0018-architecture-provisional.md)です。

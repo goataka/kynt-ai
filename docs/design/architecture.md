@@ -1,7 +1,7 @@
 # アーキテクチャ
 
 画面は**GitHub Pages**で配信し、データベースは将来切り替えられるつくりにします。
-製品名は未定のため、内部コード名 **kintai** を使います。
+製品名は **kynt-ai**（読みはキンタイ）です。根拠は[0033](../records/decisions/0033-product-name-kynt-ai.md)。
 状態：画面とDB切り替えの方針は[0021](../records/decisions/0021-github-pages-and-switchable-db.md)で決定。
 データの保存と認証のサービスは[0022](../records/decisions/0022-first-backend-supabase.md)で提案中。
 

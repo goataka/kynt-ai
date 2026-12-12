@@ -58,3 +58,7 @@
 - 23:17 AI、プロダクトマネージャー：未決を残さないルールを[0032](decisions/0032-no-pending-in-approval-request.md)に記録し、Agent.md と記録のREADMEに追加。0025 を置き換えにした。なお 0031 は、このルールの前に別のPR #16 でマージ済み
 - 23:15 AI、プロダクトマネージャー：運用の実証として公開することを[0026](decisions/0026-public-for-operation-demo.md)に記録。goataka 名義で作った PR #10 を閉じ、オーナーがApproveできるよう goabot 名義で作り直した。重要な判断のため、オーナーのApproveを待ってからマージする。根拠は[0024](decisions/0024-approval-by-pr-review.md)
 - 23:19 AI、プロダクトマネージャー：PR #15 に、LICENSE を MIT とする決定と LICENSE ファイル、README のライセンス欄を加えた。0026 から未決をなくし、0023 を置き換えにした。根拠は[0032](decisions/0032-no-pending-in-approval-request.md)
+- 23:17 オーナー、経営者：公開前に製品名とリポジトリ名を変えたいと伝えた。発言は「公開前に名称を変えたいです。」。AIは PR #15 を下書きに戻した
+- 23:23 オーナー、経営者：製品名とリポジトリ名を kynt-ai に決めた。発言は「一旦、kynt-aiで進めて。」
+- 23:25 AI、プロダクトマネージャー：J-PlatPat とウェブ、GitHub で kynt-ai と同じか紛らわしい名前を調べた。ソフトウェアの区分に同じ名前の登録はない。読みのキンタイは一般的な語なので、商標の登録は難しい見込み。結果を[0033](decisions/0033-product-name-kynt-ai.md)に記録し、0015 を置き換えにして、README と設計・計画の文書の製品名を更新した
+- 23:27 AI、プロダクトマネージャー：商標は登録しない前提で kynt-ai のまま進めることを[0033](decisions/0033-product-name-kynt-ai.md)に加え、PR #15 に入れた
