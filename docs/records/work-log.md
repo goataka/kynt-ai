@@ -47,3 +47,6 @@
 - 22:35 AI、プロダクトマネージャー：本名を残すことを[0027](decisions/0027-keep-real-name-in-history.md)、マシンアカウントを使うことを[0028](decisions/0028-machine-account.md)に記録
 - 23:01 オーナー、システム部門：claude.ai のGitHub接続をAI用のマシンアカウント goabot に切り替えた。発言は「切り替えました。」
 - 23:05 AI、運用：PR #13 の作成者が goabot になり、goabot が書き込み権限だけを持つことを確かめた。承認をPR画面のApproveで行うことを[0029](decisions/0029-approve-on-pr.md)に記録し、Agent.md の暫定運用を書き換えた
+- 23:04 AI、セキュリティ：PR #13 のマージコミットに goabot の登録メールアドレスが入ったことに気付き、マージを止めた
+- 23:09 オーナー、内部監査：goabot のメールを非公開に設定し、履歴の書き換えを承認。発言は「設定した、書き換えてOK」
+- 23:12 AI、セキュリティ：main の最新コミット1件の作成者メールを noreply に置き換え、main を強制更新した。内容とメッセージと日時は変えていない。書き換え前の状態は作業環境に控えた。根拠は[0030](decisions/0030-rewrite-machine-account-email.md)
