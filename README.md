@@ -48,4 +48,4 @@
 - 業務要件：[業務要件](docs/requirements/README.md)、[オーナーへの質問](docs/requirements/questions.md)
 - 設計：[アーキテクチャ](docs/design/architecture.md)、[サービスの比較](docs/design/backend-comparison.md)、[費用見積もり](docs/design/cost-estimate.md)
 - 計画：[リリース計画](docs/plan/release-plan.md)、[バックログ](docs/plan/backlog.md)
-- 要件定義書 第2版：[claude.ai上の成果物](https://claude.ai/artifact/BEg94Rm9bNCHHonWW7x5ZP)
+- 要件定義書 第2版：claude.ai上の非公開の成果物
