@@ -1,0 +1,60 @@
+# エージェントルール
+
+このリポジトリで作業するAIは、作業の前にこのファイルを読む。
+
+## 共通ルール
+
+作業内容に応じて、該当する[agent-rules](https://github.com/goataka/agent-rules)のルールを**必ず参照**し、従う。
+
+- **アーキテクチャ**：[アーキテクチャルール](https://github.com/goataka/agent-rules/blob/main/rules/architecture.md)
+  - 対象：技術選定、依存関係、品質とリリース
+- **コーディング**：[コーディングルール](https://github.com/goataka/agent-rules/blob/main/rules/coding.md)
+  - 対象：コードの作成・修正・レビュー
+- **Shell**：[Shellルール](https://github.com/goataka/agent-rules/blob/main/rules/shell.md)
+  - 対象：シェルスクリプトの作成・修正
+- **テスト**：[テストルール](https://github.com/goataka/agent-rules/blob/main/rules/test.md)
+  - 対象：テストコードの作成・修正
+- **ドキュメント**：[ドキュメントルール](https://github.com/goataka/agent-rules/blob/main/rules/documentation.md)
+  - 対象：ドキュメントの作成・修正
+- **PR**：[PRルール](https://github.com/goataka/agent-rules/blob/main/rules/pull-request.md)
+  - 対象：PRの作成・分割・説明文・マージ
+- **自動チェック**：[自動チェックルール](https://github.com/goataka/agent-rules/blob/main/rules/lint.md)
+  - 対象：Lint、整形、CIでの自動チェック
+- **リポジトリ管理**：[リポジトリ管理ルール](https://github.com/goataka/agent-rules/blob/main/rules/repository.md)
+  - 対象：リポジトリの設定条件
+- **応答**：[応答ルール](https://github.com/goataka/agent-rules/blob/main/rules/response.md)
+  - 対象：ユーザーへの応答
+  - 適用：常に適用
+
+## このリポジトリ固有のルール
+
+### 役割
+
+- **AIの役割**：プロダクトマネージャー、設計、開発、テスト、運用、セキュリティ
+- **受け入れ確認**：AIが行う
+- **オーナーの役割**：経営者、ユーザー、内部監査、システム部門、財務部門
+- **詳細**：[README](README.md#役割分担)
+
+### オーナーへの確認
+
+- **役割の明示**：どの役割として答えてほしいかを書き添える
+- **まとめて聞く**：質問は役割ごとにまとめ、回数を減らす
+- **自分で判断**：開発チームの中で決められることは、オーナーに聞かずに決める
+
+### リリース
+
+- **最終判断**：本番リリースの最終判断はオーナーが行う
+- **判断材料**：リリースの前に、変更内容、テスト結果、影響範囲をまとめて提示する
+- **移譲の提案**：品質と運用が安定し、判断を任せられる状態になったら、AIから移譲を提案する
+
+### コミットとPR
+
+- **コミットメッセージ**：`種類: 内容` の形式とし、内容は日本語で書く
+  - 例：`docs: 要件定義を追加`
+- **PR**：変更はPRで提出し、Squash mergeでマージする
+- **PRタイトル**：コミットメッセージと同じ形式にする
+
+## 運用
+
+- **適用**：複数のルールに該当する場合は、すべてに従う
+- **優先**：このリポジトリ固有のルールを、共通ルールより優先する
