@@ -56,3 +56,5 @@
 - 23:15 オーナー、内部監査：承認を依頼するPRに未決を残さないよう指示。発言は「未決が残った状態で依頼しないように。」
 - 23:15 AI、運用：オーナーの指示で古いブランチ docs/audit-records、docs/product-name-tokiroku、wip/scaffold の削除を試した。GitHubへの接続で拒否され、削除できていない。docs/decision-public-demo はすでに削除されていた
 - 23:17 AI、プロダクトマネージャー：未決を残さないルールを[0032](decisions/0032-no-pending-in-approval-request.md)に記録し、Agent.md と記録のREADMEに追加。0025 を置き換えにした。なお 0031 は、このルールの前に別のPR #16 でマージ済み
+- 23:26 オーナー、システム部門：Supabase を使わず、当面は LocalStorage を使うよう指示。発言は「Supabaseは使わず、LocalStorageをしばらくは利用して。」
+- 23:30 AI、設計：LocalStorage を使うことを[0034](decisions/0034-localstorage-first.md)に記録し、0022 を置き換えにした。アーキテクチャ、サービスの比較、費用見積もり、バックログ、リリース計画、業務要件の一覧、オーナーへの質問を直した。LocalStorage の容量はブラウザごとに約5MiBで、Safari は7日間操作のないサイトのデータを消すことがある。どちらも MDN で確認した

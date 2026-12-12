@@ -40,7 +40,7 @@
 ## オーナーにお願いすること
 
 - **今**：[業務要件の質問](../requirements/questions.md)に、役割ごとに答える。暫定案のままでよい質問は答えなくてよい
-- **サービスの決定後**：システム部門として、データの保存と認証のサービスのアカウントと、Pages のリポジトリを用意する。根拠は[0022](../records/decisions/0022-first-backend-supabase.md)と[0023](../records/decisions/0023-pages-repository.md)
+- **データの保存**：当面は LocalStorage のため、外部のサービスのアカウントは要らない。根拠は[0034](../records/decisions/0034-localstorage-first.md)
 - **12/28から12/30**：リリース判定メモを読み、本番リリースの可否を判断する
 - **リリース後**：ユーザーとして使い、フィードバックする
 
