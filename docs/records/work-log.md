@@ -1,0 +1,15 @@
+# 作業記録
+
+- 書き方：[記録のREADME](README.md#作業記録)
+- 時刻：日本時間
+
+## 2026-12-12
+
+- 19:36 AI、プロダクトマネージャー：要件定義書のたたき台 第1版を作成。5つの役割を別の人が担う誤った前提だったため、19:39のオーナーの指摘で作り直しとした
+- 19:52 AI、運用：GitHubリポジトリ goataka/attendance-management を非公開で作成。AIのGitHub権限では作成できなかったため、オーナーのChromeで作成した。根拠は[0004](decisions/0004-new-repository.md)
+- 19:52 AI、開発：README、Agent.md、CLAUDE.md の初期ファイルをmainにコミット。成功
+- 19:53 AI、運用：マージ方式などのリポジトリ設定を、共通ルールの設定条件に合わせようとした。GitHub APIでは拒否され、Chromeでの変更は自動の安全確認で止められたため、変更していない。オーナーが設定する扱いとした。Wiki無効のみ反映済み
+- 19:56 AI、プロダクトマネージャー：要件定義書を第2版に作り直した。仮定3点は未決で、[0009](decisions/0009-single-company.md)、[0010](decisions/0010-cost-limit-interpretation.md)、[0011](decisions/0011-service-selection.md)に記録した。成果物は[claude.ai上の要件定義書](https://claude.ai/artifact/BEg94Rm9bNCHHonWW7x5ZP)
+- 20:05 AI、運用：リポジトリ名を tokiroku-by-ai に変更しようとした。GitHub APIで設定の変更として拒否されたため、変更していない。オーナーが変更する扱いとした。根拠は[0007](decisions/0007-product-name.md)
+- 20:05 AI、開発：README と Agent.md の製品名をトキロクに更新し、[PR #1](https://github.com/goataka/attendance-management/pull/1) を作成。マージ待ち
+- 20:08 AI、開発：監査のための記録の仕組みと、これまでの決定と作業の記録を追加し、[PR #2](https://github.com/goataka/attendance-management/pull/2) を作成。マージ待ち。根拠は[0008](decisions/0008-audit-records.md)
