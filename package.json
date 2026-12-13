@@ -14,16 +14,21 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "format": "prettier --write .",
-    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets",
+    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets && pnpm run lint:personal-info",
     "lint:format": "prettier --check .",
     "lint:markdown": "markdownlint \"**/*.md\" --ignore node_modules --ignore dist",
     "lint:actionlint": "node-actionlint",
     "lint:secrets": "secretlint \"**/*\"",
+    "lint:personal-info": "node scripts/check-personal-info.mjs",
     "prepare": "husky",
     "e2e": "playwright test"
   },
   "lint-staged": {
-    "*": "prettier --check --ignore-unknown",
+    "*": [
+      "prettier --check --ignore-unknown",
+      "secretlint",
+      "node scripts/check-personal-info.mjs"
+    ],
     "*.md": "markdownlint",
     ".github/workflows/*.yml": "node-actionlint"
   },
