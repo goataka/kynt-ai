@@ -1,18 +1,37 @@
 import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
+import { patternLabelOf } from "../domain/shift";
 import {
+  patternScheduledMinutesOf,
   WorkStyleKind,
   workStyleKindLabels,
+  type ShiftPattern,
   type WorkStyle,
 } from "../domain/work-style";
 import { canManageWorkStyles, saveWorkStyle } from "../usecases/work-styles";
 import type { AppState } from "./useAppState";
+import { OutOfScopeNote } from "./OutOfScope";
 
 type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
 }>;
+
+/** 一覧に出す始業と終業、勤務パターン、コアタイム */
+function timesOf(style: WorkStyle) {
+  if (style.kind === WorkStyleKind.shift && style.patterns?.length) {
+    return `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
+  }
+  if (style.kind === WorkStyleKind.flex) {
+    return style.coreStartTime && style.coreEndTime
+      ? `コアタイム ${style.coreStartTime}から${style.coreEndTime}`
+      : "コアタイムなし";
+  }
+  return style.startTime && style.endTime
+    ? `${style.startTime}から${style.endTime}、休憩${style.breakMinutes ?? 0}分`
+    : "";
+}
 
 /** 勤務形態の管理を見られる人。要件 B-01 から B-06、画面 S-14 */
 export const canSeeWorkStyles = canManageWorkStyles;
@@ -74,7 +93,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
               <th>種類</th>
               <th>所定（分）</th>
               <th>みなし（分）</th>
-              <th>始業と終業</th>
+              <th>始業と終業、勤務パターン、コアタイム</th>
               <th>変更</th>
             </tr>
           </thead>
@@ -90,11 +109,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
                     ? style.deemedMinutes
                     : ""}
                 </td>
-                <td>
-                  {style.startTime && style.endTime
-                    ? `${style.startTime}から${style.endTime}、休憩${style.breakMinutes ?? 0}分`
-                    : ""}
-                </td>
+                <td>{timesOf(style)}</td>
                 <td>
                   <button
                     type="button"
@@ -114,6 +129,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
       <p className="hint">
         従業員の勤務形態を変える時は、従業員のタブで適用日を付けて足します。締めた月の計算は変わりません。
       </p>
+      <OutOfScopeNote id="L-13" />
     </section>
   );
 }
@@ -127,6 +143,14 @@ type FormProps = Readonly<{
 
 const toNumber = (value: string) => (value === "" ? 0 : Number(value));
 const optional = (value: string) => (value === "" ? undefined : value);
+
+/** 足す勤務パターンの番号。P と、使っていない一番小さい数 */
+function nextPatternId(patterns: readonly ShiftPattern[]) {
+  const used = new Set(patterns.map(({ id }) => id));
+  let number = 1;
+  while (used.has(`P${number}`)) number += 1;
+  return `P${number}`;
+}
 
 function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
   const [style, setStyle] = useState(initial);
@@ -196,6 +220,37 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             />
           </label>
         )}
+        {style.kind === WorkStyleKind.shift && (
+          <PatternsEditor
+            patterns={style.patterns ?? []}
+            onChange={(patterns) => update({ patterns })}
+          />
+        )}
+        {style.kind === WorkStyleKind.flex && (
+          <fieldset>
+            <legend>コアタイム（無ければ両方とも空）</legend>
+            <label>
+              コアタイムの開始
+              <input
+                type="time"
+                value={style.coreStartTime ?? ""}
+                onChange={(event) =>
+                  update({ coreStartTime: optional(event.target.value) })
+                }
+              />
+            </label>
+            <label>
+              コアタイムの終了
+              <input
+                type="time"
+                value={style.coreEndTime ?? ""}
+                onChange={(event) =>
+                  update({ coreEndTime: optional(event.target.value) })
+                }
+              />
+            </label>
+          </fieldset>
+        )}
         <label>
           始業（無ければ空）
           <input
@@ -235,5 +290,100 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
         </div>
       </fieldset>
     </form>
+  );
+}
+
+type PatternsProps = Readonly<{
+  patterns: readonly ShiftPattern[];
+  onChange: (patterns: readonly ShiftPattern[]) => void;
+}>;
+
+/** シフトの勤務パターンを足し、変え、外す。要件 B-02、受け入れ基準 AC-B05 */
+function PatternsEditor({ patterns, onChange }: PatternsProps) {
+  const change = (index: number, patch: Partial<ShiftPattern>) =>
+    onChange(
+      patterns.map((pattern, i) =>
+        i === index ? { ...pattern, ...patch } : pattern,
+      ),
+    );
+
+  return (
+    <fieldset>
+      <legend>勤務パターン</legend>
+      <p className="hint">
+        終業が始業より前なら、翌日の終業とします（夜勤）。所定労働時間は、始業から終業までから休憩を引いた時間で、8時間までです。
+      </p>
+      {patterns.map((pattern, index) => (
+        <fieldset key={pattern.id}>
+          <legend>{`勤務パターン ${pattern.id}`}</legend>
+          <label>
+            {`${pattern.id}の名前`}
+            <input
+              value={pattern.name}
+              onChange={(event) => change(index, { name: event.target.value })}
+            />
+          </label>
+          <label>
+            {`${pattern.id}の始業`}
+            <input
+              type="time"
+              value={pattern.startTime}
+              onChange={(event) =>
+                change(index, { startTime: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            {`${pattern.id}の終業`}
+            <input
+              type="time"
+              value={pattern.endTime}
+              onChange={(event) =>
+                change(index, { endTime: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            {`${pattern.id}の休憩（分）`}
+            <input
+              type="number"
+              min={0}
+              value={pattern.breakMinutes}
+              onChange={(event) =>
+                change(index, { breakMinutes: toNumber(event.target.value) })
+              }
+            />
+          </label>
+          <p>
+            {pattern.startTime && pattern.endTime
+              ? `所定労働時間：${patternScheduledMinutesOf(pattern)}分`
+              : ""}
+          </p>
+          <button
+            type="button"
+            onClick={() => onChange(patterns.filter((_, i) => i !== index))}
+          >
+            {`${pattern.id}を外す`}
+          </button>
+        </fieldset>
+      ))}
+      <button
+        type="button"
+        onClick={() =>
+          onChange([
+            ...patterns,
+            {
+              id: nextPatternId(patterns),
+              name: "",
+              startTime: "09:00",
+              endTime: "18:00",
+              breakMinutes: 60,
+            },
+          ])
+        }
+      >
+        勤務パターンを足す
+      </button>
+    </fieldset>
   );
 }

@@ -15,6 +15,7 @@ import {
 } from "../usecases/employees";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
+import { OutOfScopeNote } from "./OutOfScope";
 
 type Props = Readonly<{
   state: AppState;
@@ -186,6 +187,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
           </tbody>
         </table>
       </div>
+      <OutOfScopeNote id="L-24" />
     </section>
   );
 }

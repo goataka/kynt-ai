@@ -13,6 +13,7 @@ import { LeavePanel } from "./LeavePanel";
 import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
 import { LoginPanel } from "./LoginPanel";
 import { Notices } from "./Notices";
+import { OutOfScopeList } from "./OutOfScope";
 import { StartPanel } from "./StartPanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
@@ -20,6 +21,7 @@ import { canSeeCompany, CompanyPanel } from "./CompanyPanel";
 import { DataPanel } from "./DataPanel";
 import { canSeeEmployees, EmployeesPanel } from "./EmployeesPanel";
 import { RequestPanel } from "./RequestPanel";
+import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
 import { useAppState } from "./useAppState";
@@ -32,6 +34,7 @@ const Tab = {
   leave: "leave",
   overtime: "overtime",
   approval: "approval",
+  shifts: "shifts",
   closing: "closing",
   audit: "audit",
   employees: "employees",
@@ -49,6 +52,7 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   leave: "休暇",
   overtime: "36協定",
   approval: "承認",
+  shifts: "シフト",
   closing: "締めと出力",
   audit: "監査ログ",
   employees: "従業員",
@@ -65,6 +69,7 @@ function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
     );
   }
   if (tab === Tab.password) return true;
+  if (tab === Tab.shifts) return canSeeShifts(user, employees);
   if (tab === Tab.overtime) return canSeeOvertime(user);
   if (tab === Tab.closing) return canSeeClosing(user);
   if (tab === Tab.audit) return canSeeAuditLogs(user);
@@ -155,6 +160,9 @@ export function App({ store, session: givenSession }: AppProps) {
           {shownTab === Tab.approval && (
             <ApprovalPanel state={state} user={user} onError={setError} />
           )}
+          {shownTab === Tab.shifts && (
+            <ShiftPanel state={state} user={user} onError={setError} />
+          )}
           {shownTab === Tab.closing && (
             <ClosingPanel state={state} user={user} onError={setError} />
           )}
@@ -178,6 +186,7 @@ export function App({ store, session: givenSession }: AppProps) {
           {shownTab === Tab.password && (
             <PasswordPanel state={state} user={user} onError={setError} />
           )}
+          <OutOfScopeList />
         </>
       )}
     </main>

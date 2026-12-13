@@ -47,6 +47,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   calendarChanged: "休日の変更",
   "workStyle.create": "勤務形態の登録",
   "workStyle.update": "勤務形態の変更",
+  "shift.assign": "シフトの割り当て",
   leaveTypesChanged: "休暇の種類の変更",
 };
 

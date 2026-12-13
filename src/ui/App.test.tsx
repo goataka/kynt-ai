@@ -352,7 +352,7 @@ describe("申請と承認の画面", () => {
     }
   });
 
-  it("H-01 人事が従業員を登録し、システム管理者がパスワードを発行すると、その人がログインできる", async () => {
+  it("AC-H01 H-01 人事が従業員を登録し、システム管理者がパスワードを発行すると、その人がログインできる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));
     fireEvent.click(
@@ -392,13 +392,13 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText(/試験 新人/)).toBeTruthy();
   });
 
-  it("H-01 従業員には従業員の管理のタブが出ない", async () => {
+  it("AC-H04 H-01 従業員には従業員の管理のタブが出ない", async () => {
     await renderWithDemoData("E004");
 
     expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
   });
 
-  it("H-03 E-05 人事が会社の休日と休暇の種類を足せる", async () => {
+  it("AC-H10 AC-E14 H-03 E-05 人事が会社の休日と休暇の種類を足せる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
 
@@ -425,7 +425,7 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
-  it("B-01 B-09 人事が勤務形態を足し、従業員に適用日を付けて変更を足せる", async () => {
+  it("AC-B09 AC-B10 B-01 B-09 人事が勤務形態を足し、従業員に適用日を付けて変更を足せる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
     fireEvent.click(
@@ -457,5 +457,131 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));
 
     await screen.findByText("E007を変えました。");
+  });
+});
+
+describe("シフトとフレックスと管理監督者の画面", () => {
+  it("AC-B05 上長がシフトの部下に日ごとの勤務パターンを割り当て、勤務表に出る", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    expect(
+      within(screen.getByLabelText("対象の人"))
+        .getAllByRole("option")
+        .map((o) => o.getAttribute("value")),
+    ).toEqual(["E009"]);
+    fireEvent.change(screen.getByLabelText("2026-12-03の勤務パターン"), {
+      target: { value: "P2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+    await screen.findByText(/12のシフトを保存しました（1日を変えました）。/);
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E009" },
+    });
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    const [row] = screen.getAllByRole("row", { name: /^2026-12-03 / });
+    expect(row && within(row).getByText("遅番（13:00から22:00）")).toBeTruthy();
+  });
+
+  it("AC-B05 人事が勤務形態に勤務パターンを足すと、一覧に出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
+    fireEvent.click(screen.getByRole("button", { name: "W06を変える" }));
+    fireEvent.click(screen.getByRole("button", { name: "勤務パターンを足す" }));
+    fireEvent.change(screen.getByLabelText("P4の名前"), {
+      target: { value: "中番" },
+    });
+    fireEvent.change(screen.getByLabelText("P4の始業"), {
+      target: { value: "10:00" },
+    });
+    fireEvent.change(screen.getByLabelText("P4の終業"), {
+      target: { value: "19:00" },
+    });
+    expect(
+      within(screen.getByRole("group", { name: "勤務パターン P4" })).getByText(
+        "所定労働時間：480分",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態を保存する" }));
+
+    await screen.findByText(/W06 .*を保存しました。/);
+    expect(screen.getByText(/中番（10:00から19:00）/)).toBeTruthy();
+  });
+
+  it("AC-B05 シフトの画面は、従業員には出ない", async () => {
+    await renderWithDemoData("E004");
+    expect(screen.queryByRole("button", { name: "シフト" })).toBeNull();
+  });
+
+  it("AC-B06 人事がフレックスにコアタイムを付けて登録できる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい勤務形態を足す" }),
+    );
+    fireEvent.change(screen.getByLabelText("勤務形態の番号"), {
+      target: { value: "W11" },
+    });
+    fireEvent.change(screen.getByLabelText("勤務形態の名前"), {
+      target: { value: "フレックス（コアあり）" },
+    });
+    fireEvent.change(screen.getByLabelText("種類"), {
+      target: { value: "flex" },
+    });
+    fireEvent.change(screen.getByLabelText("コアタイムの開始"), {
+      target: { value: "10:00" },
+    });
+    fireEvent.change(screen.getByLabelText("コアタイムの終了"), {
+      target: { value: "15:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態を保存する" }));
+
+    await screen.findByText("W11 フレックス（コアあり）を保存しました。");
+    const row = screen.getByRole("row", { name: /^W11 / });
+    expect(within(row).getByText("コアタイム 10:00から15:00")).toBeTruthy();
+  });
+
+  it("AC-B08 管理監督者の勤務表に、年次有給休暇の残日数が出る", async () => {
+    await renderWithDemoData("E003");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(screen.getByText(/管理監督者/)).toBeTruthy();
+    const term = screen.getByText("年休の残日数（今日）");
+    expect(term.nextElementSibling?.textContent).toMatch(/^\d+(\.\d+)?日$/);
+  });
+});
+
+describe("実証版の範囲の外の表示", () => {
+  it("L-13 L-14 L-24 L-42 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
+    await renderWithDemoData("E004");
+    const items = within(
+      screen.getByRole("list", { name: "実証版の範囲の外の法令の項目" }),
+    ).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
+      "労働基準法第32条の2、第32条の4",
+      "労働基準法第39条第3項、第4項",
+      "労働基準法第107条",
+      "労働安全衛生法第66条の8",
+    ]);
+  });
+
+  it.each([
+    ["L-24", "従業員", "労働者名簿は、実証版では作りません。"],
+    ["L-13", "勤務形態", "変形労働時間制は、実証版の範囲の外です。"],
+    ["L-14", "休暇", "時間単位の年次有給休暇は、実証版の範囲の外です。"],
+    ["L-42", "36協定", "医師の面接指導は、実証版の範囲の外です。"],
+  ])("%s 人事が%sの画面で範囲の外と分かる", async (_, tab, text) => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: tab }));
+    expect(
+      screen.getByText((content) => content.includes(text), {
+        selector: "p",
+      }),
+    ).toBeTruthy();
   });
 });

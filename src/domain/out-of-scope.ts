@@ -1,0 +1,41 @@
+/**
+ * 年末の実証版で扱わない法令の項目。法令の対応表で「後に回す」としたもの
+ * 画面と文書で範囲の外と示す。docs/compliance/legal-matrix.md
+ */
+export type OutOfScopeItem = Readonly<{
+  /** 法令の対応表の番号 */
+  id: string;
+  /** 根拠の条文 */
+  law: string;
+  /** 画面に出す説明 */
+  text: string;
+}>;
+
+export const outOfScopeItems: readonly OutOfScopeItem[] = [
+  {
+    id: "L-13",
+    law: "労働基準法第32条の2、第32条の4",
+    text: "1か月単位と1年単位の変形労働時間制は、実証版の範囲の外です。勤務形態の所定労働時間は1日8時間までにしています。",
+  },
+  {
+    id: "L-14",
+    law: "労働基準法第39条第3項、第4項",
+    text: "週の所定労働日数が少ない人への比例付与と、時間単位の年次有給休暇は、実証版の範囲の外です。",
+  },
+  {
+    id: "L-24",
+    law: "労働基準法第107条",
+    text: "労働者名簿は、実証版では作りません。会社で別に作ってください。入社日と退職日は名簿と同じ日にしてください。",
+  },
+  {
+    id: "L-42",
+    law: "労働安全衛生法第66条の8",
+    text: "月80時間を超えて疲労がある人の申出による医師の面接指導は、実証版の範囲の外です。勤怠では時間の一覧を出すまでです。",
+  },
+];
+
+export function outOfScopeItemOf(id: string) {
+  const item = outOfScopeItems.find((i) => i.id === id);
+  if (!item) throw new Error(`範囲の外の項目 ${id} はありません。`);
+  return item;
+}

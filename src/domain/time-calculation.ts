@@ -191,6 +191,8 @@ export type MonthInput = Readonly<{
   /** その月の分の集計期間。無い時は月の1日から末日。要件 G-04 */
   period?: Period | undefined;
   style: WorkStyle;
+  /** その日の勤務形態。シフトの勤務パターンを割り当てた日は、所定がパターンになる。無い時は style */
+  styleOn?: ((date: string) => WorkStyle) | undefined;
   dayTypeOf: (date: string) => DayType;
   punchesOf: (date: string) => readonly Punch[];
   today: string;
@@ -238,7 +240,7 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
     calculateDay({
       date,
       dayTypeOf: input.dayTypeOf,
-      style: input.style,
+      style: input.styleOn?.(date) ?? input.style,
       punches: input.punchesOf(date),
       isPast: date < input.today,
     }),

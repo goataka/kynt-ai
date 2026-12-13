@@ -31,20 +31,57 @@ function describe(style: WorkStyle | undefined) {
     style.startTime && style.endTime
       ? `${style.startTime}から${style.endTime}、休憩${style.breakMinutes ?? 0}分`
       : "",
+    style.coreStartTime && style.coreEndTime
+      ? `コアタイム ${style.coreStartTime}から${style.coreEndTime}`
+      : "",
+    (style.patterns ?? []).length > 0
+      ? `勤務パターン ${(style.patterns ?? [])
+          .map(
+            (p) =>
+              `${p.name} ${p.startTime}から${p.endTime} 休憩${p.breakMinutes}分`,
+          )
+          .join("／")}`
+      : "",
   ]
     .filter((part) => part !== "")
     .join("、");
 }
 
+/** 勤務パターンの時間。名前は計算に関わらない */
+const patternTimesOf = (style: WorkStyle) =>
+  JSON.stringify(
+    (style.patterns ?? []).map(({ id, startTime, endTime, breakMinutes }) => [
+      id,
+      startTime,
+      endTime,
+      breakMinutes,
+    ]),
+  );
+
+/** 割り当てに使っている勤務パターンが、残っていて時間が変わらないか */
+const changesAssignedPattern = (before: WorkStyle, after: WorkStyle) => {
+  const timesOf = (style: WorkStyle, id: string) =>
+    patternTimesOf({
+      ...style,
+      patterns: style.patterns?.filter((p) => p.id === id),
+    });
+  return (before.patterns ?? []).some(
+    ({ id }) => timesOf(before, id) !== timesOf(after, id),
+  );
+};
+
 const affectsCalculation = (before: WorkStyle, after: WorkStyle) =>
   before.kind !== after.kind ||
   before.scheduledMinutes !== after.scheduledMinutes ||
-  before.deemedMinutes !== after.deemedMinutes;
+  before.deemedMinutes !== after.deemedMinutes ||
+  changesAssignedPattern(before, after);
 
 /**
  * 勤務形態を登録するか、変える。監査ログに変更前と変更後を残す
  * 締めた月がある人が使っている勤務形態は、計算に関わる値（種類、所定、みなし）を変えられない
  * 締めた月の計算が変わるため。名前と始業・終業の表示は変えられる
+ * 勤務パターンは足せる。今あるパターンの時間を変えるか外すのは、締めた月が無い時だけ（AC-B12）
+ * 割り当てに使っているパターンは外せない。割り当てた日の所定が分からなくなるため
  */
 export function saveWorkStyle(
   dependencies: Dependencies,
@@ -66,19 +103,22 @@ export function saveWorkStyle(
     ...style,
     name: style.name.trim(),
     deemedMinutes: style.kind === "discretionary" ? style.deemedMinutes : 0,
+    patterns: style.kind === "shift" ? style.patterns : undefined,
+    coreStartTime: style.kind === "flex" ? style.coreStartTime : undefined,
+    coreEndTime: style.kind === "flex" ? style.coreEndTime : undefined,
   };
   const problems = workStyleProblemsOf(next);
   if (problems.length > 0) throw new WorkStyleRuleError(problems.join("\n"));
   const before = workStyles.list().find(({ id }) => id === next.id);
+  const users = employees
+    .list()
+    .filter(
+      (e) =>
+        e.workStyleId === next.id ||
+        (e.workStyleChanges ?? []).some((c) => c.workStyleId === next.id),
+    )
+    .map(({ id }) => id);
   if (before && affectsCalculation(before, next)) {
-    const users = employees
-      .list()
-      .filter(
-        (e) =>
-          e.workStyleId === next.id ||
-          (e.workStyleChanges ?? []).some((c) => c.workStyleId === next.id),
-      )
-      .map(({ id }) => id);
     const closed = monthlyCloses
       .list()
       .some(
@@ -90,6 +130,21 @@ export function saveWorkStyle(
         "この勤務形態を使う人に締めた月があるので、種類と時間は変えられません。新しい勤務形態を足して、従業員の勤務形態の変更に適用日を付けてください。",
       );
     }
+  }
+  const keptIds = new Set((next.patterns ?? []).map(({ id }) => id));
+  const removedInUse = (before?.patterns ?? []).find(
+    (pattern) =>
+      !keptIds.has(pattern.id) &&
+      users.some((id) =>
+        dependencies.repositories.shiftAssignments
+          .listByEmployee(id)
+          .some((a) => a.patternId === pattern.id),
+      ),
+  );
+  if (removedInUse) {
+    throw new WorkStyleRuleError(
+      `勤務パターン「${removedInUse.name}」はシフトに割り当てているので外せません。`,
+    );
   }
   workStyles.save(next);
   recordAudit(dependencies, {

@@ -7,6 +7,7 @@ import type { CompanySettings } from "../domain/company-settings";
 import type { WorkStyle } from "../domain/work-style";
 import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
+import type { ShiftAssignment } from "../domain/shift";
 
 export type EmployeeRepository = Readonly<{
   list: () => readonly Employee[];
@@ -60,6 +61,13 @@ export type MonthlyCloseRepository = Readonly<{
   list: () => readonly MonthlyClose[];
 }>;
 
+/** シフトの割り当て。同じ人と日は上書きする。外すと消える。変更の経過は監査ログに残す */
+export type ShiftAssignmentRepository = Readonly<{
+  save: (assignment: ShiftAssignment) => void;
+  remove: (id: string) => void;
+  listByEmployee: (employeeId: EmployeeId) => readonly ShiftAssignment[];
+}>;
+
 export type Repositories = Readonly<{
   employees: EmployeeRepository;
   punches: PunchRepository;
@@ -70,4 +78,5 @@ export type Repositories = Readonly<{
   credentials: CredentialRepository;
   monthlyRecords: MonthlyRecordRepository;
   monthlyCloses: MonthlyCloseRepository;
+  shiftAssignments: ShiftAssignmentRepository;
 }>;

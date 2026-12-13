@@ -28,6 +28,23 @@ export type WorkStyle = Readonly<{
   startTime?: string | undefined;
   endTime?: string | undefined;
   breakMinutes?: number | undefined;
+  /** シフトの勤務パターン。日ごとに割り当てる。要件 B-02、受け入れ基準 AC-B05 */
+  patterns?: readonly ShiftPattern[] | undefined;
+  /** フレックスのコアタイム（HH:mm）。無くてもよい。要件 B-03、受け入れ基準 AC-B06 */
+  coreStartTime?: string | undefined;
+  coreEndTime?: string | undefined;
+}>;
+
+/**
+ * シフトの勤務パターン。終業が始業より前なら翌日の終業とする（夜勤）
+ * 所定労働時間は、始業から終業までから休憩を引いた時間
+ */
+export type ShiftPattern = Readonly<{
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
 }>;
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -35,6 +52,16 @@ const minutesOf = (time: string) => {
   const [hours = 0, minutes = 0] = time.split(":").map(Number);
   return hours * 60 + minutes;
 };
+
+/** 始業から終業までの分。終業が始業と同じか前なら、翌日の終業とする */
+export function overnightSpanOf(startTime: string, endTime: string) {
+  const span = minutesOf(endTime) - minutesOf(startTime);
+  return span > 0 ? span : span + 24 * 60;
+}
+
+/** 勤務パターンの所定労働時間の分 */
+export const patternScheduledMinutesOf = (pattern: ShiftPattern) =>
+  overnightSpanOf(pattern.startTime, pattern.endTime) - pattern.breakMinutes;
 
 /** 1日の法定労働時間。労働基準法第32条第2項 */
 export const legalDailyMinutes = 8 * 60;
@@ -71,6 +98,7 @@ export function workStyleProblemsOf(style: WorkStyle): string[] {
   ) {
     problems.push("裁量労働のみなし時間は1分から24時間までにしてください。");
   }
+  problems.push(...patternProblemsOf(style), ...coreTimeProblemsOf(style));
   const { startTime, endTime, breakMinutes = 0 } = style;
   if (startTime === undefined && endTime === undefined) return problems;
   if (
@@ -99,6 +127,98 @@ export function workStyleProblemsOf(style: WorkStyle): string[] {
   }
   return problems;
 }
+
+function patternProblemsOf(style: WorkStyle): string[] {
+  const patterns = style.patterns ?? [];
+  if (patterns.length === 0) return [];
+  if (style.kind !== "shift") {
+    return ["勤務パターンは、シフトの勤務形態だけで使えます。"];
+  }
+  const problems: string[] = [];
+  const names = patterns.map(({ name }) => name.trim());
+  const ids = patterns.map(({ id }) => id);
+  if (new Set(ids).size !== ids.length) {
+    problems.push("勤務パターンの番号が重なっています。");
+  }
+  if (
+    names.some((name) => name === "") ||
+    new Set(names).size !== names.length
+  ) {
+    problems.push("勤務パターンには、重ならない名前を付けてください。");
+  }
+  patterns.forEach((pattern) => {
+    const label = pattern.name.trim() || pattern.id;
+    if (
+      !timePattern.test(pattern.startTime) ||
+      !timePattern.test(pattern.endTime)
+    ) {
+      problems.push(
+        `勤務パターン「${label}」の始業と終業を時:分で入れてください。`,
+      );
+      return;
+    }
+    if (!Number.isInteger(pattern.breakMinutes) || pattern.breakMinutes < 0) {
+      problems.push(`勤務パターン「${label}」の休憩は0分以上にしてください。`);
+      return;
+    }
+    const work = patternScheduledMinutesOf(pattern);
+    if (work <= 0 || work > legalDailyMinutes) {
+      problems.push(
+        `勤務パターン「${label}」の労働時間（${work}分）は、1分から8時間までにしてください（労働基準法第32条）。`,
+      );
+    }
+    if (pattern.breakMinutes < minimumBreakMinutesFor(work)) {
+      problems.push(
+        `勤務パターン「${label}」は${work}分働くので、休憩を${minimumBreakMinutesFor(work)}分以上にしてください（労働基準法第34条）。`,
+      );
+    }
+  });
+  return problems;
+}
+
+function coreTimeProblemsOf(style: WorkStyle): string[] {
+  const { coreStartTime: start, coreEndTime: end } = style;
+  if (start === undefined && end === undefined) return [];
+  if (style.kind !== "flex") {
+    return ["コアタイムは、フレックスの勤務形態だけで使えます。"];
+  }
+  if (
+    start === undefined ||
+    end === undefined ||
+    !timePattern.test(start) ||
+    !timePattern.test(end)
+  ) {
+    return ["コアタイムは、始まりと終わりの両方を時:分で入れてください。"];
+  }
+  return minutesOf(end) > minutesOf(start)
+    ? []
+    : ["コアタイムの終わりは、始まりより後にしてください。"];
+}
+
+/** 暫定：空で始めた時のシフトの勤務パターン。どれも休憩60分の8時間 */
+export const defaultShiftPatterns: readonly ShiftPattern[] = [
+  {
+    id: "P1",
+    name: "早番",
+    startTime: "07:00",
+    endTime: "16:00",
+    breakMinutes: 60,
+  },
+  {
+    id: "P2",
+    name: "遅番",
+    startTime: "13:00",
+    endTime: "22:00",
+    breakMinutes: 60,
+  },
+  {
+    id: "P3",
+    name: "夜勤",
+    startTime: "22:00",
+    endTime: "07:00",
+    breakMinutes: 60,
+  },
+];
 
 /**
  * 空で始めた時に入れておく勤務形態。要件 B-01 から B-06
@@ -146,5 +266,6 @@ export const defaultWorkStyles: readonly WorkStyle[] = [
     kind: "shift",
     scheduledMinutes: 480,
     deemedMinutes: 0,
+    patterns: defaultShiftPatterns,
   },
 ];

@@ -8,6 +8,7 @@ import {
 import { toBusinessDate } from "../domain/business-date";
 import { leaveSummaryOf } from "../usecases/leave";
 import type { AppState } from "./useAppState";
+import { OutOfScopeNote } from "./OutOfScope";
 
 type Props = Readonly<{ state: AppState; user: Employee }>;
 
@@ -62,6 +63,7 @@ export function LeavePanel({ state, user }: Props) {
         ))}
       </ul>
       {user.roles.includes("hr") && <LeaveLedger state={state} />}
+      <OutOfScopeNote id="L-14" />
     </section>
   );
 }
