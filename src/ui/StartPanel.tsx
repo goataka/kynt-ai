@@ -2,6 +2,7 @@ import { useState } from "react";
 import { loadTestData } from "../demo/test-data";
 import { createFirstAdmin, minimumPasswordLength } from "../usecases/auth";
 import type { AppState } from "./useAppState";
+import { useFieldErrors } from "./field-error";
 
 type Props = Readonly<{
   state: AppState;
@@ -13,6 +14,7 @@ export function StartPanel({ state, onError }: Props) {
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const { record, fieldProps } = useFieldErrors();
 
   const loadSample = async () =>
     onError(
@@ -24,8 +26,9 @@ export function StartPanel({ state, onError }: Props) {
   const startEmpty = async (event: React.FormEvent) => {
     event.preventDefault();
     onError(
-      await state.runAsync(() =>
-        createFirstAdmin(state.dependencies, { id, name, password }),
+      await state.runAsync(
+        () => createFirstAdmin(state.dependencies, { id, name, password }),
+        record(),
       ),
     );
   };
@@ -45,23 +48,32 @@ export function StartPanel({ state, onError }: Props) {
       <p>最初のシステム管理者を作ります。従業員はその後で登録します。</p>
       <form onSubmit={(event) => void startEmpty(event)}>
         <label>
-          管理者の番号
-          <input value={id} onChange={(event) => setId(event.target.value)} />
-        </label>
-        <label>
-          管理者の氏名
+          管理者の番号（必須）
           <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
+            value={id}
+            aria-required="true"
+            onChange={(event) => setId(event.target.value)}
+            {...fieldProps("id")}
           />
         </label>
         <label>
-          管理者のパスワード（{minimumPasswordLength}文字以上）
+          管理者の氏名（必須）
+          <input
+            value={name}
+            aria-required="true"
+            onChange={(event) => setName(event.target.value)}
+            {...fieldProps("name")}
+          />
+        </label>
+        <label>
+          管理者のパスワード（必須、{minimumPasswordLength}文字以上）
           <input
             type="password"
             value={password}
             autoComplete="new-password"
+            aria-required="true"
             onChange={(event) => setPassword(event.target.value)}
+            {...fieldProps("password")}
           />
         </label>
         <button type="submit">空で始める</button>
