@@ -99,9 +99,15 @@ test("基本の運用 登録から打刻、申請と承認、休暇、締め、�
     await workDay(page, "2026-12-04", null);
   });
 
-  await test.step("残業と打刻修正を申請する（AC-D01 AC-D04）", async () => {
+  await test.step("4日の打刻漏れの知らせを見て、残業と打刻修正を申請する（AC-C14 AC-D01 AC-D04）", async () => {
     await at(page, "2026-12-07T09:00");
     await openTab(page, "申請");
+    // 4日の出勤から24時間が過ぎたので、本人のホームに打刻漏れの知らせが出る
+    await expect(
+      page
+        .getByRole("region", { name: "お知らせ" })
+        .getByText(/2026-12-04の出勤の打刻があり、退勤の打刻がありません/),
+    ).toBeVisible();
     await page.getByLabel("申請の種類").selectOption({ label: "残業" });
     await page.getByLabel("対象の日").fill("2026-12-03");
     await page.getByLabel("時間", { exact: true }).fill("2");
@@ -129,7 +135,7 @@ test("基本の運用 登録から打刻、申請と承認、休暇、締め、�
     await expect(pendingRequest(page, newcomer.name)).toHaveCount(0);
   });
 
-  await test.step("本人が差し戻しを見て申請し直し、上長が承認する（AC-D05）", async () => {
+  await test.step("本人が差し戻しを見て申請し直し、上長が承認すると、直した時刻で計算し、履歴に残る（AC-D05）", async () => {
     await switchUser(page, newcomer.id, ownPassword);
     await openTab(page, "申請");
     await expect(
@@ -143,6 +149,35 @@ test("基本の運用 登録から打刻、申請と承認、休暇、締め、�
       .getByRole("button", { name: "承認する" })
       .click();
     await expect(pendingRequest(page, newcomer.name)).toHaveCount(0);
+
+    // 勤務表は直した時刻で計算し、打刻漏れの印は消える
+    await switchUser(page, newcomer.id, ownPassword);
+    await openTab(page, "勤務表");
+    const row = page
+      .getByRole("table", { name: /2026-12の勤務表/ })
+      .getByRole("row")
+      .filter({ hasText: "2026-12-04" });
+    await expect(row.getByRole("cell").nth(3)).toHaveText("18:00");
+    await expect(row.getByRole("cell").nth(5)).toHaveText("8:00");
+    await expect(row).not.toContainText("打刻漏れ");
+    // 差し戻した申請も承認した申請も、打刻の履歴に残る
+    await page.locator("summary", { hasText: "打刻の履歴" }).click();
+    const history = page
+      .getByRole("table", { name: "2026-12の打刻の履歴" })
+      .getByRole("row")
+      .filter({ hasText: "2026-12-04 18:00" });
+    await expect(
+      history
+        .filter({ hasText: "打刻修正（承認済み）" })
+        .getByRole("cell")
+        .last(),
+    ).toHaveText("使う");
+    await expect(
+      history
+        .filter({ hasText: "打刻修正（差し戻し）" })
+        .getByRole("cell")
+        .last(),
+    ).toHaveText("使わない");
   });
 
   await test.step("別の人が年次有給休暇を申請し、上長が承認する（AC-E03）", async () => {
