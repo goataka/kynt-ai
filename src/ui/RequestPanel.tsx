@@ -36,6 +36,7 @@ type Props = Readonly<{
 type CorrectionForm = Readonly<{
   kind: PunchKind;
   time: string;
+  location: WorkLocation;
   replacesPunchId: string;
 }>;
 
@@ -47,7 +48,7 @@ function toCorrectedPunch(
 ): CorrectedPunch {
   return {
     kind: form.kind,
-    location: WorkLocation.office,
+    location: form.location,
     punchedAt: fromBusinessDateTime(`${targetDate}T${form.time}`),
     replacesPunchId: form.replacesPunchId || undefined,
   };
@@ -63,6 +64,7 @@ export function RequestPanel({ state, user, onError }: Props) {
   const [correction, setCorrection] = useState<CorrectionForm>({
     kind: PunchKind.clockIn,
     time: defaultTime,
+    location: WorkLocation.office,
     replacesPunchId: "",
   });
   const [leave, setLeave] = useState<LeaveDetail>({
@@ -172,18 +174,41 @@ export function RequestPanel({ state, user, onError }: Props) {
               置き換える打刻
               <select
                 value={correction.replacesPunchId}
-                onChange={(e) =>
+                onChange={(e) => {
+                  // 置き換える時は、元の打刻の場所を引き継ぐ。選び直せる
+                  const replaced = originals.find(
+                    (p) => p.id === e.target.value,
+                  );
                   setCorrection({
                     ...correction,
                     replacesPunchId: e.target.value,
-                  })
-                }
+                    location: replaced?.location ?? correction.location,
+                  });
+                }}
               >
                 <option value="">なし（打刻を足す）</option>
                 {originals.map((p) => (
                   <option key={p.id} value={p.id}>
                     {toBusinessTime(p.punchedAt)} {punchKindLabels[p.kind]}（
                     {workLocationLabels[p.location]}）
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              働く場所
+              <select
+                value={correction.location}
+                onChange={(e) =>
+                  setCorrection({
+                    ...correction,
+                    location: e.target.value as WorkLocation,
+                  })
+                }
+              >
+                {Object.values(WorkLocation).map((value) => (
+                  <option key={value} value={value}>
+                    {workLocationLabels[value]}
                   </option>
                 ))}
               </select>
