@@ -2,6 +2,7 @@ import { isDateText } from "../domain/business-date";
 import type { CompanyCalendar } from "../domain/calendar";
 import { closingDayProblemOf } from "../domain/closing";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
+import { CloseStage } from "../domain/monthly-close";
 import type { Employee } from "../domain/employee";
 import {
   agreementProblemsOf,
@@ -39,7 +40,10 @@ export function saveOvertimeAgreement(
   });
 }
 
-/** 締め日を決める。無い時は月末締め。人事・労務とシステム管理者だけができる。要件 G-04 */
+/**
+ * 締め日を決める。無い時は月末締め。人事・労務とシステム管理者だけができる。要件 G-04
+ * 締めた月が1件でもあれば変えられない。締めた月の記録を守るため。要件 G-02、受け入れ基準 AC-G05
+ */
 export function saveClosingDay(
   dependencies: Dependencies,
   actor: Employee,
@@ -52,7 +56,18 @@ export function saveClosingDay(
   }
   const problem = closingDayProblemOf(closingDay);
   if (problem) throw new SettingsRuleError(problem);
-  const { settings } = dependencies.repositories;
+  const { settings, monthlyCloses } = dependencies.repositories;
+  // 締め日を変えると、締めた月の期間がずれ、締めた日が締めていない扱いになる。要件 G-02、G-04、受け入れ基準 AC-G05
+  const closed = monthlyCloses
+    .list()
+    .filter(({ stage }) => stage === CloseStage.closed)
+    .toSorted((a, b) => a.month.localeCompare(b.month));
+  const [first] = closed;
+  if (closingDay !== settings.get().closingDay && first) {
+    throw new SettingsRuleError(
+      `締めた月が${closed.length}件あるので、締め日は変えられません（最も古いのは ${first.employeeId} の ${first.month}分）。締め日を変えると締めた月の期間がずれ、締めた日が締めていない扱いになるためです。先に締めを解除してください。`,
+    );
+  }
   const labelOf = (day: number | undefined) =>
     day === undefined ? "月末" : `${day}日`;
   const before = settings.get().closingDay;

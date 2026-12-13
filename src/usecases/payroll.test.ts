@@ -1,5 +1,7 @@
 import { loadTestData } from "../demo/test-data";
+import { CloseAction } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
+import { changeCloseStage } from "./monthly-close";
 import { PayrollRuleError, payrollRowsOf, toPayrollCsv } from "./payroll";
 import { saveClosingDay, SettingsRuleError } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
@@ -98,6 +100,13 @@ describe("締め日 要件 G-04", () => {
   it("AC-G05 20日締めにすると、11月21日から12月20日を12月分として集計し、監査ログに残る", async () => {
     const dependencies = await setup();
     const e002 = find(dependencies, "E002");
+    // 締めた月があると締め日は変えられないので、試しのデータの E004 の11月の締めを先に解除する
+    changeCloseStage(dependencies, e002, {
+      action: CloseAction.reopen,
+      employeeId: "E004",
+      month: "2026-11",
+      reason: "締め日を変えるため",
+    });
     saveClosingDay(dependencies, e002, 20);
 
     const { period, result } = monthlyTimesheetOf(

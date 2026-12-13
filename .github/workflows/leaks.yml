@@ -1,0 +1,34 @@
+name: Leaks
+
+# 秘密情報（トークン、鍵、パスワードなど）が commit に入っていないかを gitleaks で確かめる
+# - PR と main への push：その commit だけを見る
+# - 毎週と手動：履歴をすべて見る
+# 個人情報らしい文字列は CI の pnpm lint（lint:personal）で確かめる
+# 公開リポジトリの GitHub Actions は無料で、個人のアカウントの gitleaks に鍵は要らない
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"

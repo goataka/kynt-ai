@@ -5,7 +5,10 @@ import { approverIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { hasRetiredBy, type Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
-import { closesAwaitingApproval } from "../usecases/monthly-close";
+import {
+  canApproveAnyClose,
+  closesAwaitingApproval,
+} from "../usecases/monthly-close";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
 import { AuditPanel } from "./AuditPanel";
 import { canSeeAuditLogs } from "../usecases/audit-view";
@@ -65,8 +68,10 @@ const tabLabels: Readonly<Record<Tab, string>> = {
 
 function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
   if (tab === Tab.approval) {
-    return employees.some((e) =>
-      approverIdsFor(e.id, employees).includes(user.id),
+    return (
+      employees.some((e) =>
+        approverIdsFor(e.id, employees).includes(user.id),
+      ) || canApproveAnyClose(user, employees)
     );
   }
   if (tab === Tab.password) return true;
@@ -129,6 +134,9 @@ export function App({ store, session: givenSession }: AppProps) {
       <h1>kynt-ai 勤怠管理</h1>
       <p className="notice">
         実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
+      </p>
+      <p className="about-link">
+        <a href={`${import.meta.env.BASE_URL}about/`}>kynt-ai の紹介と試し方</a>
       </p>
       {error && <p role="alert">{error}</p>}
       {!user ? (
