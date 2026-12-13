@@ -1,8 +1,16 @@
 import type { CompanyCalendar } from "./calendar";
+import { annualLeaveTypeId, type LeaveType } from "./leave";
 
 export type CompanySettings = Readonly<{
   id: typeof companySettingsId;
   calendar: CompanyCalendar;
+  /** 休暇の種類。年次有給休暇は必ずある。要件 E-05 */
+  leaveTypes: readonly LeaveType[];
+  /**
+   * 暫定：このシステムを使い始めた日。これより前に終わった年5日の期間は、記録が無いので判定しない
+   * 無い時はすべての期間を判定する
+   */
+  startedOn?: string | undefined;
 }>;
 
 export const companySettingsId = "company";
@@ -13,6 +21,13 @@ export const companySettingsId = "company";
  */
 export const defaultCompanySettings: CompanySettings = {
   id: companySettingsId,
+  /** 暫定：年次有給休暇のほかは、よくある特別休暇を置く */
+  leaveTypes: [
+    { id: annualLeaveTypeId, name: "年次有給休暇", paid: true },
+    { id: "bereavement", name: "慶弔休暇", paid: true },
+    { id: "special", name: "特別休暇", paid: true },
+    { id: "unpaid", name: "無給休暇", paid: false },
+  ],
   calendar: {
     legalHolidayWeekday: 0,
     scheduledHolidayWeekdays: [6],

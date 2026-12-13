@@ -1,0 +1,114 @@
+import type { Employee } from "../domain/employee";
+import { lastDayBefore, leaveUnitLabels } from "../domain/leave";
+import { leaveSummaryOf } from "../usecases/leave";
+import type { AppState } from "./useAppState";
+
+type Props = Readonly<{ state: AppState; user: Employee }>;
+
+export function LeavePanel({ state, user }: Props) {
+  const { dependencies } = state;
+  const summary = leaveSummaryOf(dependencies, user);
+  const { leaveTypes } = dependencies.repositories.settings.get();
+  const nameOf = (typeId: string) =>
+    leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId;
+
+  return (
+    <section aria-labelledby="leave-heading">
+      <h2 id="leave-heading">休暇</h2>
+      <p>年次有給休暇の残り：{summary.balance.remaining}日</p>
+      <table>
+        <caption>年次有給休暇の付与</caption>
+        <thead>
+          <tr>
+            <th>付与の日</th>
+            <th>日数</th>
+            <th>残り</th>
+            <th>使える最後の日</th>
+          </tr>
+        </thead>
+        <tbody>
+          {summary.balance.grants.map((grant) => (
+            <tr key={grant.grantDate}>
+              <td>{grant.grantDate}</td>
+              <td>{grant.days}日</td>
+              <td>{grant.remaining}日</td>
+              <td>{lastDayBefore(grant.expiresOn)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3>年5日の取得</h3>
+      <ul aria-label="年5日の取得">
+        {summary.fiveDays.map((status) => (
+          <li key={status.grantDate}>
+            {status.grantDate}の付与：{lastDayBefore(status.deadline)}までに
+            {status.takenDays}日取得
+            {status.takenDays >= 5 ? "（済み）" : "（5日に足りない）"}
+          </li>
+        ))}
+      </ul>
+      <h3>取得した休暇</h3>
+      <ul aria-label="取得した休暇">
+        {summary.taken.map((leave) => (
+          <li key={`${leave.date}-${leave.unit}`}>
+            {leave.date} {nameOf(leave.typeId)}（{leaveUnitLabels[leave.unit]}）
+          </li>
+        ))}
+      </ul>
+      {user.roles.includes("hr") && <LeaveLedger state={state} />}
+    </section>
+  );
+}
+
+/** 年次有給休暇の管理簿。基準日、付与日数、取得日を出す。AC-E05、要件 E-04 */
+function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
+  const { dependencies } = state;
+  const employees = dependencies.repositories.employees.list();
+  const rows = employees.flatMap((employee) => {
+    const summary = leaveSummaryOf(dependencies, employee);
+    return summary.grants.map((grant) => {
+      const nextGrant = summary.grants.find(
+        (g) => g.grantDate > grant.grantDate,
+      )?.grantDate;
+      const takenDates = summary.taken
+        .filter(
+          (t) =>
+            t.typeId === "annual" &&
+            t.date >= grant.grantDate &&
+            (nextGrant === undefined || t.date < nextGrant),
+        )
+        .map((t) =>
+          t.unit === "full"
+            ? t.date
+            : `${t.date}（${leaveUnitLabels[t.unit]}）`,
+        );
+      return { employee, grant, takenDates };
+    });
+  });
+
+  return (
+    <table>
+      <caption>年次有給休暇の管理簿</caption>
+      <thead>
+        <tr>
+          <th>番号</th>
+          <th>氏名</th>
+          <th>基準日</th>
+          <th>付与日数</th>
+          <th>取得日</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ employee, grant, takenDates }) => (
+          <tr key={`${employee.id}-${grant.grantDate}`}>
+            <td>{employee.id}</td>
+            <td>{employee.name}</td>
+            <td>{grant.grantDate}</td>
+            <td>{grant.days}日</td>
+            <td>{takenDates.join("、")}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

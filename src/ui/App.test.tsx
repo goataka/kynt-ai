@@ -156,6 +156,49 @@ describe("申請と承認の画面", () => {
     expect(within(mine).getByText(/残業：承認済み/)).toBeTruthy();
   });
 
+  it("休暇は種類と単位を選んで申請し、自分の申請に出る", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "leave" },
+    });
+    fireEvent.change(screen.getByLabelText("単位"), {
+      target: { value: "morning" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "通院" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    const mine = screen.getByRole("list", { name: "自分の申請" });
+    expect(
+      within(mine).getByText(/休暇（年次有給休暇、午前半休）：承認待ち/),
+    ).toBeTruthy();
+  });
+
+  it("L-22 AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日を見られる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+
+    const ledger = screen.getByRole("table", { name: "年次有給休暇の管理簿" });
+    const row = within(ledger).getByRole("row", { name: /E007/ });
+    expect(within(row).getByText("2026-10-01")).toBeTruthy();
+    expect(within(row).getByText("10日")).toBeTruthy();
+    expect(
+      within(row).getByText("2026-12-17（午前半休）、2026-12-18（午後半休）"),
+    ).toBeTruthy();
+  });
+
+  it("従業員の休暇の画面には管理簿が出ない", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+
+    expect(screen.getByText(/年次有給休暇の残り/)).toBeTruthy();
+    expect(
+      screen.queryByRole("table", { name: "年次有給休暇の管理簿" }),
+    ).toBeNull();
+  });
+
   it("上長のいない従業員には承認のタブが出ない", async () => {
     await renderWithDemoData();
 

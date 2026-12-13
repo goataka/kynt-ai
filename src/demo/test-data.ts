@@ -1,4 +1,5 @@
 import { CollectionName, type CollectionStore } from "../data/collection-store";
+import { defaultCompanySettings } from "../domain/company-settings";
 import type { Employee } from "../domain/employee";
 import type { Punch } from "../domain/punch";
 import type { AttendanceRequest } from "../domain/request";
@@ -57,6 +58,9 @@ export const testRequests: readonly AttendanceRequest[] = (
 export const testPassword = "kynt-demo";
 
 /** 今のデータを消し、試しのデータに置き換える。パスワードはここで発行する */
+/** 試しのデータで、システムを使い始めた日とする日 */
+export const testStartedOn = "2026-12-01";
+
 export async function loadTestData(store: CollectionStore, now: Date) {
   const changedAt = now.toISOString();
   const credentials = await Promise.all(
@@ -70,7 +74,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     auditLogs: [],
     requests: testRequests,
     workStyles: testWorkStyles,
-    settings: [],
+    settings: [{ ...defaultCompanySettings, startedOn: testStartedOn }],
     credentials,
   };
   Object.values(CollectionName).forEach((name) =>

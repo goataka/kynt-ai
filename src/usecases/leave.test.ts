@@ -1,0 +1,135 @@
+import { loadTestData, testStartedOn } from "../demo/test-data";
+import { LeaveUnit } from "../domain/leave";
+import { leaveSummaryOf } from "./leave";
+import { noticesFor } from "./notices";
+import { monthlyTimesheetOf } from "./timesheet";
+import { RequestRuleError, submitRequest } from "./requests";
+import type { Dependencies } from "./dependencies";
+import { createTestDependencies } from "./test-dependencies";
+
+/** 試しのデータを読み込んだ状態を作る。now は業務日付の前日15時（UTC） */
+async function setup(now: string) {
+  const { dependencies, store, setNow } = createTestDependencies(now);
+  await loadTestData(store, new Date(now));
+  return { dependencies, setNow };
+}
+
+describe("L-11 年次有給休暇の使い方", () => {
+  const find = (dependencies: Dependencies, id: string) =>
+    dependencies.repositories.employees.list().find((e) => e.id === id)!;
+
+  it("AC-E01、AC-E03 E007 は10日付与され、半休2回で残りが9日", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    const summary = leaveSummaryOf(dependencies, find(dependencies, "E007"));
+    expect(summary.grants).toEqual([
+      { grantDate: "2026-10-01", days: 10, expiresOn: "2028-10-01" },
+    ]);
+    expect(summary.balance.remaining).toBe(9);
+    expect(summary.fiveDays[0]?.takenDays).toBe(1);
+  });
+
+  it("AC-E02 E004 は2026-10-01に12日付与される", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    const summary = leaveSummaryOf(dependencies, find(dependencies, "E004"));
+    expect(summary.grants.at(-1)).toMatchObject({
+      grantDate: "2026-10-01",
+      days: 12,
+    });
+  });
+
+  it("勤務表に休暇と、月の有休取得日数が出る元のデータを返す", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    const { leaves } = monthlyTimesheetOf(
+      dependencies,
+      find(dependencies, "E007"),
+      "2026-12",
+    );
+    expect(leaves).toEqual([
+      { date: "2026-12-17", typeId: "annual", unit: LeaveUnit.morning },
+      { date: "2026-12-18", typeId: "annual", unit: LeaveUnit.afternoon },
+    ]);
+  });
+
+  it("使い始めた日より前に終わった年5日の期間は判定しない", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    expect(dependencies.repositories.settings.get().startedOn).toBe(
+      testStartedOn,
+    );
+    const summary = leaveSummaryOf(dependencies, find(dependencies, "E004"));
+    expect(summary.fiveDays.map((s) => s.grantDate)).toEqual(["2026-10-01"]);
+  });
+
+  it("残りを超える年次有給休暇は申請できない。承認待ちも数える", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    const apply = (targetDate: string) =>
+      submitRequest(dependencies, {
+        applicantId: "E007",
+        kind: "leave",
+        targetDate,
+        reason: "私用",
+        correctedPunch: undefined,
+        leave: { typeId: "annual", unit: LeaveUnit.full },
+      });
+    [
+      "2027-01-04",
+      "2027-01-05",
+      "2027-01-06",
+      "2027-01-07",
+      "2027-01-08",
+      "2027-01-12",
+      "2027-01-13",
+      "2027-01-14",
+      "2027-01-15",
+    ].forEach(apply);
+    expect(() => apply("2027-01-18")).toThrow(RequestRuleError);
+  });
+
+  it("無い休暇の種類では申請できない", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    expect(() =>
+      submitRequest(dependencies, {
+        applicantId: "E007",
+        kind: "leave",
+        targetDate: "2027-01-04",
+        reason: "私用",
+        correctedPunch: undefined,
+        leave: { typeId: "nothing", unit: LeaveUnit.full },
+      }),
+    ).toThrow(RequestRuleError);
+  });
+});
+
+describe("L-12 AC-E04 年5日の知らせ", () => {
+  const find = (dependencies: Dependencies, id: string) =>
+    dependencies.repositories.employees.list().find((e) => e.id === id)!;
+  const aboutE007 = (dependencies: Dependencies, viewerId: string) =>
+    noticesFor(dependencies, find(dependencies, viewerId)).filter(
+      (n) => n.employeeId === "E007",
+    );
+
+  it("期限の3か月前より前は知らせない", async () => {
+    const { dependencies } = await setup("2027-06-30T00:00:00Z");
+    expect(aboutE007(dependencies, "E007")).toEqual([]);
+  });
+
+  it("期限の3か月前を過ぎて5日に足りないと、本人、上長、人事に知らせる", async () => {
+    const { dependencies } = await setup("2027-07-01T00:00:00Z");
+    ["E007", "E003", "E002"].forEach((viewerId) => {
+      expect(aboutE007(dependencies, viewerId)).toEqual([
+        expect.objectContaining({
+          level: "warning",
+          message: expect.stringContaining("あと4日、2027-09-30まで"),
+        }),
+      ]);
+    });
+    expect(aboutE007(dependencies, "E004")).toEqual([]);
+    expect(aboutE007(dependencies, "E008")).toEqual([]);
+  });
+
+  it("期限を過ぎて5日に足りないと、取れていないと知らせる", async () => {
+    const { dependencies } = await setup("2027-10-01T00:00:00Z");
+    expect(aboutE007(dependencies, "E002")).toEqual([
+      expect.objectContaining({ level: "violation" }),
+    ]);
+  });
+});

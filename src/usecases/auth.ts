@@ -1,3 +1,4 @@
+import { toBusinessDate } from "../domain/business-date";
 import type { Credential } from "../domain/credential";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { recordAudit } from "./audit";
@@ -203,6 +204,7 @@ export async function createFirstAdmin(
   }
   checkLength(admin.password);
   const now = dependencies.now();
+  const today = toBusinessDate(now);
   employees.save({
     id,
     name,
@@ -210,8 +212,12 @@ export async function createFirstAdmin(
     managerId: undefined,
     delegateId: undefined,
     roles: ["employee", "admin"],
-    hireDate: now.toISOString().slice(0, "YYYY-MM-DD".length),
+    hireDate: today,
     workStyleId: "",
+  });
+  dependencies.repositories.settings.save({
+    ...dependencies.repositories.settings.get(),
+    startedOn: today,
   });
   credentials.save(
     await createCredential(id, admin.password, now.toISOString()),
