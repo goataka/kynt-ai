@@ -39,7 +39,7 @@ const newcomer: Employee = {
 };
 
 describe("従業員の管理", () => {
-  it("H-01 人事・労務とシステム管理者だけが管理できる", () => {
+  it("AC-H04 H-01 人事・労務とシステム管理者だけが管理できる", () => {
     expect(canManageEmployees(byId("E002"))).toBe(true);
     expect(canManageEmployees(byId("E001"))).toBe(true);
     expect(canManageEmployees(byId("E003"))).toBe(false);
@@ -48,7 +48,7 @@ describe("従業員の管理", () => {
     ).toThrow(EmployeeRuleError);
   });
 
-  it("H-01 I-01 登録すると監査ログに変更前と変更後が残る", () => {
+  it("AC-H01 H-01 I-01 登録すると監査ログに変更前と変更後が残る", () => {
     const { dependencies } = setup();
 
     saveEmployee(dependencies, byId("E002"), newcomer);
@@ -75,7 +75,7 @@ describe("従業員の管理", () => {
     ["勤務形態が無い", { workStyleId: "W99" }, "勤務形態"],
     ["上長がいない", { managerId: "E999" }, "上長"],
     ["代理承認者がいない", { delegateId: "E999" }, "代理承認者"],
-  ])("H-01 %s時は登録しない", (_, change, word) => {
+  ])("AC-H01 H-01 %s時は登録しない", (_, change, word) => {
     const { dependencies } = setup();
 
     expect(() =>
@@ -86,7 +86,7 @@ describe("従業員の管理", () => {
     ).toBe(false);
   });
 
-  it("H-01 上長をたどって本人に戻る時は登録しない", () => {
+  it("AC-H02 H-01 上長をたどって本人に戻る時は登録しない", () => {
     const { dependencies } = setup();
 
     expect(() =>
@@ -97,7 +97,7 @@ describe("従業員の管理", () => {
     ).toThrow("本人に戻ります");
   });
 
-  it("人事・労務はシステム管理者の権限を付けられない", () => {
+  it("AC-H05 人事・労務はシステム管理者の権限を付けられない", () => {
     const { dependencies } = setup();
 
     expect(() =>
@@ -108,7 +108,7 @@ describe("従業員の管理", () => {
     ).toThrow("システム管理者だけ");
   });
 
-  it("最後のシステム管理者の権限は外せない", () => {
+  it("AC-H05 最後のシステム管理者の権限は外せない", () => {
     const { dependencies } = setup();
     const admin = byId("E001");
 
@@ -120,7 +120,7 @@ describe("従業員の管理", () => {
     ).toThrow("1人もいなくなる");
   });
 
-  it("H-01 退職日を過ぎた人はログインできない", async () => {
+  it("AC-H03 H-01 退職日を過ぎた人はログインできない", async () => {
     const { dependencies, setNow } = setup();
     const { createCredential } = await import("./auth");
     dependencies.repositories.credentials.save(
@@ -142,7 +142,7 @@ describe("従業員の管理", () => {
 });
 
 describe("従業員のCSV", () => {
-  it("H-02 書き出したCSVを読むと同じ従業員になる", () => {
+  it("AC-H06 H-02 書き出したCSVを読むと同じ従業員になる", () => {
     const csv = toEmployeeCsv(testEmployees);
 
     expect(parseEmployeeCsv(csv)).toEqual(
@@ -150,7 +150,7 @@ describe("従業員のCSV", () => {
     );
   });
 
-  it("H-02 CSVで登録と変更をまとめて行う。同じファイルの中の上長も使える", () => {
+  it("AC-H07 H-02 CSVで登録と変更をまとめて行う。同じファイルの中の上長も使える", () => {
     const { dependencies } = setup();
     const csv = [
       "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日",
@@ -172,7 +172,7 @@ describe("従業員のCSV", () => {
     expect(list.find((e) => e.id === "E004")?.retireDate).toBe("2027-03-31");
   });
 
-  it("H-02 1行でも問題があれば1人も登録しない", () => {
+  it("AC-H08 H-02 1行でも問題があれば1人も登録しない", () => {
     const { dependencies } = setup();
     const before = dependencies.repositories.employees.list().length;
     const csv = [
@@ -200,7 +200,7 @@ describe("従業員のCSV", () => {
       "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日\nE013,試験,営業,,,従業員,W01,2027-01-04,\nE013,試験,営業,,,従業員,W01,2027-01-04,",
       "2回",
     ],
-  ])("H-02 %s時は読み込まない", (_, csv, word) => {
+  ])("AC-H08 H-02 %s時は読み込まない", (_, csv, word) => {
     expect(() =>
       importEmployees(setup().dependencies, byId("E002"), csv),
     ).toThrow(word);
@@ -208,7 +208,7 @@ describe("従業員のCSV", () => {
 });
 
 describe("CSVを読む", () => {
-  it("BOM、引用符、引用符の中のカンマと改行を扱う", () => {
+  it("AC-H09 BOM、引用符、引用符の中のカンマと改行を扱う", () => {
     expect(parseCsv('﻿a,"b,c","d""e"\r\n"f\ng",h\n\n')).toEqual([
       ["a", "b,c", 'd"e'],
       ["f\ng", "h"],

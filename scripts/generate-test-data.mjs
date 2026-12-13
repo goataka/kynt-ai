@@ -18,6 +18,22 @@ const workStyles = [
   kind,
   scheduledMinutes,
   deemedMinutes,
+  // AC-B05：シフトの勤務パターン。test-data.md の W06
+  ...(kind === "shift" && {
+    patterns: [
+      ["P1", "早番", "07:00", "16:00"],
+      ["P2", "遅番", "13:00", "22:00"],
+      ["P3", "夜勤", "22:00", "07:00"],
+    ].map(([patternId, patternName, startTime, endTime]) => ({
+      id: patternId,
+      name: patternName,
+      startTime,
+      endTime,
+      breakMinutes: 60,
+    })),
+  }),
+  // AC-B06：フレックスのコアタイム
+  ...(kind === "flex" && { coreStartTime: "11:00", coreEndTime: "15:00" }),
 }));
 
 // 番号、氏名、所属、上長、代理承認者、勤務形態、権限、入社日
@@ -294,6 +310,22 @@ const monthlyCloses = [
   monthlyClose("E005", "confirmed", "E005", "2026-12-01"),
 ];
 
+// AC-B05：E009 の12月のシフト。打刻のある夜勤の日と、これからの日
+const shiftAssignments = [
+  ["2026-12-02", "P3"],
+  ["2026-12-19", "P3"],
+  ["2026-12-20", "P3"],
+  ["2026-12-21", "P1"],
+  ["2026-12-22", "P1"],
+  ["2026-12-23", "P2"],
+  ["2026-12-24", "P2"],
+].map(([date, patternId]) => ({
+  id: `E009:${date}`,
+  employeeId: "E009",
+  date,
+  patternId,
+}));
+
 const data = {
   format: "kynt-ai-test-data",
   description:
@@ -305,6 +337,7 @@ const data = {
     requests,
     monthlyRecords,
     monthlyCloses,
+    shiftAssignments,
   },
 };
 

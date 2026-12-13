@@ -10,6 +10,7 @@ import type { WorkStyle } from "../domain/work-style";
 import type { Credential } from "../domain/credential";
 import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
+import type { ShiftAssignment } from "../domain/shift";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -89,6 +90,22 @@ export function createCollectionRepositories(
           .read<MonthlyClose>(CollectionName.monthlyCloses)
           .find((c) => c.employeeId === employeeId && c.month === month),
       list: () => store.read<MonthlyClose>(CollectionName.monthlyCloses),
+    },
+    shiftAssignments: {
+      save: (assignment) =>
+        upsert(store, CollectionName.shiftAssignments, assignment),
+      remove: (id) =>
+        store.write(
+          CollectionName.shiftAssignments,
+          store
+            .read<ShiftAssignment>(CollectionName.shiftAssignments)
+            .filter((assignment) => assignment.id !== id),
+        ),
+      listByEmployee: (employeeId) =>
+        store
+          .read<ShiftAssignment>(CollectionName.shiftAssignments)
+          .filter((assignment) => assignment.employeeId === employeeId)
+          .sort((a, b) => a.date.localeCompare(b.date)),
     },
   };
 }

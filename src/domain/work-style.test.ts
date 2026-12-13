@@ -1,6 +1,8 @@
 import {
+  defaultShiftPatterns,
   defaultWorkStyles,
   minimumBreakMinutesFor,
+  patternScheduledMinutesOf,
   workStyleProblemsOf,
   type WorkStyle,
 } from "./work-style";
@@ -17,20 +19,20 @@ const fixed: WorkStyle = {
 };
 
 describe("勤務形態の確かめ", () => {
-  it("B-01 よく使う勤務形態は、どれも確かめを通る", () => {
+  it("AC-B01 B-01 よく使う勤務形態は、どれも確かめを通る", () => {
     defaultWorkStyles.forEach((style) =>
       expect(workStyleProblemsOf(style)).toEqual([]),
     );
   });
 
-  it("B-01 始業から終業までから休憩を引くと、所定労働時間と合う", () => {
+  it("AC-B02 B-01 始業から終業までから休憩を引くと、所定労働時間と合う", () => {
     expect(workStyleProblemsOf(fixed)).toEqual([]);
     expect(
       workStyleProblemsOf({ ...fixed, scheduledMinutes: 420 }).join(),
     ).toContain("合いません");
   });
 
-  it("L-01 1日の所定労働時間は8時間まで", () => {
+  it("AC-B03 L-01 1日の所定労働時間は8時間まで", () => {
     expect(
       workStyleProblemsOf({
         ...fixed,
@@ -50,7 +52,7 @@ describe("勤務形態の確かめ", () => {
     expect(minimumBreakMinutesFor(work)).toBe(minimum);
   });
 
-  it("L-02 6時間を超える日に休憩が45分より短いと登録しない", () => {
+  it("AC-B04 L-02 6時間を超える日に休憩が45分より短いと登録しない", () => {
     expect(
       workStyleProblemsOf({
         ...fixed,
@@ -61,7 +63,7 @@ describe("勤務形態の確かめ", () => {
     ).toContain("第34条");
   });
 
-  it("B-04 裁量労働はみなし時間が要る", () => {
+  it("AC-B07 B-04 裁量労働はみなし時間が要る", () => {
     expect(
       workStyleProblemsOf({
         ...fixed,
@@ -75,5 +77,135 @@ describe("勤務形態の確かめ", () => {
     expect(
       workStyleProblemsOf({ ...fixed, endTime: undefined }).join(),
     ).toContain("両方");
+  });
+  it("AC-B07 B-04 裁量労働のみなし時間は24時間まで", () => {
+    expect(
+      workStyleProblemsOf({
+        ...fixed,
+        kind: "discretionary",
+        deemedMinutes: 24 * 60 + 1,
+      }),
+    ).not.toEqual([]);
+  });
+});
+
+const shift: WorkStyle = {
+  id: "W20",
+  name: "交替",
+  kind: "shift",
+  scheduledMinutes: 480,
+  deemedMinutes: 0,
+  patterns: defaultShiftPatterns,
+};
+
+describe("シフトの勤務パターンの確かめ", () => {
+  it("AC-B05 B-02 早番、遅番、夜勤のパターンは確かめを通る", () => {
+    expect(workStyleProblemsOf(shift)).toEqual([]);
+  });
+
+  it("AC-B05 終業が始業より前のパターンは、翌日の終業とする", () => {
+    const night = defaultShiftPatterns.find(({ name }) => name === "夜勤");
+    expect(night && patternScheduledMinutesOf(night)).toBe(480);
+  });
+
+  it("AC-B05 L-01 パターンの所定労働時間は8時間まで", () => {
+    expect(
+      workStyleProblemsOf({
+        ...shift,
+        patterns: [
+          {
+            id: "P1",
+            name: "長い日",
+            startTime: "08:00",
+            endTime: "18:00",
+            breakMinutes: 60,
+          },
+        ],
+      }).join(),
+    ).toContain("第32条");
+  });
+
+  it("AC-B05 L-02 パターンの休憩が第34条の下限より短いと登録しない", () => {
+    expect(
+      workStyleProblemsOf({
+        ...shift,
+        patterns: [
+          {
+            id: "P1",
+            name: "短い休憩",
+            startTime: "09:00",
+            endTime: "16:30",
+            breakMinutes: 30,
+          },
+        ],
+      }).join(),
+    ).toContain("第34条");
+  });
+
+  it("AC-B05 パターンの名前は空にできず、同じ名前は2つ作れない", () => {
+    const [first] = defaultShiftPatterns;
+    if (!first) throw new Error("パターンがありません");
+    expect(
+      workStyleProblemsOf({
+        ...shift,
+        patterns: [{ ...first, name: "" }],
+      }),
+    ).not.toEqual([]);
+    expect(
+      workStyleProblemsOf({
+        ...shift,
+        patterns: [first, { ...first, id: "P9" }],
+      }),
+    ).not.toEqual([]);
+  });
+
+  it("AC-B05 勤務パターンはシフトの勤務形態だけが持てる", () => {
+    expect(
+      workStyleProblemsOf({ ...fixed, patterns: defaultShiftPatterns }),
+    ).not.toEqual([]);
+  });
+});
+
+const flex: WorkStyle = {
+  id: "W21",
+  name: "フレックス",
+  kind: "flex",
+  scheduledMinutes: 480,
+  deemedMinutes: 0,
+};
+
+describe("フレックスのコアタイムの確かめ", () => {
+  it("AC-B06 B-03 コアタイム10:00から15:00でも、コアタイムなしでも登録できる", () => {
+    expect(
+      workStyleProblemsOf({
+        ...flex,
+        coreStartTime: "10:00",
+        coreEndTime: "15:00",
+      }),
+    ).toEqual([]);
+    expect(workStyleProblemsOf(flex)).toEqual([]);
+  });
+
+  it("AC-B06 コアタイムは開始と終了の両方を入れ、終了は開始より後にする", () => {
+    expect(
+      workStyleProblemsOf({ ...flex, coreStartTime: "10:00" }),
+    ).not.toEqual([]);
+    expect(
+      workStyleProblemsOf({
+        ...flex,
+        coreStartTime: "15:00",
+        coreEndTime: "10:00",
+      }),
+    ).not.toEqual([]);
+  });
+
+  it("AC-B06 コアタイムはフレックスの勤務形態だけが持てる", () => {
+    expect(
+      workStyleProblemsOf({
+        ...fixed,
+        coreStartTime: "10:00",
+        coreEndTime: "15:00",
+      }),
+    ).not.toEqual([]);
   });
 });

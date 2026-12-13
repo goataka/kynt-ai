@@ -26,7 +26,7 @@ const byId = (id: string): Employee => {
 };
 
 describe("勤務形態の管理", () => {
-  it("B-01 B-06 人事が短時間の勤務形態を足すと、監査ログに残る", () => {
+  it("AC-B01 AC-B09 B-01 B-06 人事が短時間の勤務形態を足すと、監査ログに残る", () => {
     const dependencies = setup();
 
     saveWorkStyle(dependencies, byId("E002"), {
@@ -45,7 +45,7 @@ describe("勤務形態の管理", () => {
     ]);
   });
 
-  it("B-01 上長は勤務形態を登録できない", () => {
+  it("AC-B13 B-01 上長は勤務形態を登録できない", () => {
     expect(() =>
       saveWorkStyle(setup(), byId("E003"), {
         id: "W10",
@@ -57,7 +57,7 @@ describe("勤務形態の管理", () => {
     ).toThrow(WorkStyleRuleError);
   });
 
-  it("G-02 締めた月がある人の勤務形態は、時間を変えられず、名前は変えられる", () => {
+  it("AC-B12 G-02 締めた月がある人の勤務形態は、時間を変えられず、名前は変えられる", () => {
     const dependencies = setup();
     const w01 = testWorkStyles.find(({ id }) => id === "W01")!;
 
@@ -76,12 +76,12 @@ describe("勤務形態の管理", () => {
 });
 
 describe("勤務形態の変更の適用日", () => {
-  it("B-09 適用日からの期間は新しい勤務形態で計算し、前の期間は前のまま", () => {
+  it("AC-B10 B-09 固定時間の人を2027-01-01からフレックスに変えると、適用日からの期間は新しい勤務形態で計算し、前の期間は前のまま", () => {
     const dependencies = setup();
 
     saveEmployee(dependencies, byId("E002"), {
       ...byId("E004"),
-      workStyleChanges: [{ from: "2027-01-01", workStyleId: "W05" }],
+      workStyleChanges: [{ from: "2027-01-01", workStyleId: "W03" }],
     });
     const employee = dependencies.repositories.employees
       .list()
@@ -91,14 +91,22 @@ describe("勤務形態の変更の適用日", () => {
       "W01",
     );
     expect(monthlyTimesheetOf(dependencies, employee, "2027-01").style.id).toBe(
-      "W05",
+      "W03",
     );
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .some(
+          ({ action, targetId }) =>
+            action === "employee.update" && targetId === "E004",
+        ),
+    ).toBe(true);
   });
 
   it.each([
     ["期間の初日でない", "2027-01-15", "初日"],
     ["締めた月に入る", "2026-11-01", "締めた月"],
-  ])("B-09 適用日が%s時は登録しない", (_, from, word) => {
+  ])("AC-B11 AC-B12 B-09 適用日が%s時は登録しない", (_, from, word) => {
     const dependencies = setup();
 
     expect(() =>
@@ -109,7 +117,7 @@ describe("勤務形態の変更の適用日", () => {
     ).toThrow(word);
   });
 
-  it("B-09 締めた月がある人の最初の勤務形態は変えられない", () => {
+  it("AC-B12 B-09 締めた月がある人の最初の勤務形態は変えられない", () => {
     const dependencies = setup();
 
     expect(() =>

@@ -9,6 +9,7 @@ import { overtimeReportOf } from "../usecases/overtime";
 import { saveOvertimeAgreement } from "../usecases/settings";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
+import { OutOfScopeNote } from "./OutOfScope";
 
 type Props = Readonly<{
   state: AppState;
@@ -121,6 +122,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
         canEdit={canEdit}
         onError={onError}
       />
+      <OutOfScopeNote id="L-42" />
     </section>
   );
 }

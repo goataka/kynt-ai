@@ -175,5 +175,26 @@ export function describeRepositoriesContract(
       expect(monthlyCloses.find("e1", "2026-11")).toBeUndefined();
       expect(monthlyCloses.list()).toHaveLength(2);
     });
+
+    it("シフトの割り当てを、同じ人と日は上書きし、外せて、人ごとに日の順で返す", () => {
+      const { shiftAssignments } = createRepositories();
+      const assign = (employeeId: string, date: string, patternId: string) => ({
+        id: `${employeeId}:${date}`,
+        employeeId,
+        date,
+        patternId,
+      });
+
+      shiftAssignments.save(assign("e1", "2026-12-02", "P1"));
+      shiftAssignments.save(assign("e1", "2026-12-01", "P1"));
+      shiftAssignments.save(assign("e1", "2026-12-01", "P2"));
+      shiftAssignments.save(assign("e2", "2026-12-01", "P1"));
+      shiftAssignments.remove("e1:2026-12-02");
+
+      expect(shiftAssignments.listByEmployee("e1")).toEqual([
+        assign("e1", "2026-12-01", "P2"),
+      ]);
+      expect(shiftAssignments.listByEmployee("e2")).toHaveLength(1);
+    });
   });
 }

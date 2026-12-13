@@ -1,5 +1,8 @@
 import { testEmployees, testMonthlyCloses } from "../demo/test-data";
+import { defaultCompanySettings } from "../domain/company-settings";
 import { annualLeaveTypeId } from "../domain/leave";
+import { createCollectionRepositories } from "../data/collection-repositories";
+import { createMemoryStore } from "../data/memory/memory-store";
 import { saveCalendar, saveLeaveTypes, SettingsRuleError } from "./settings";
 import { submitRequest } from "./requests";
 import { createTestDependencies } from "./test-dependencies";
@@ -20,7 +23,7 @@ const byId = (id: string) => {
 };
 
 describe("休日の決まり", () => {
-  it("H-03 人事が会社の休日を足すと、その日は所定休日になり、監査ログに残る", () => {
+  it("AC-H10 H-03 人事が会社の休日を足すと、その日は所定休日になり、監査ログに残る", () => {
     const dependencies = setup();
     const { calendar } = dependencies.repositories.settings.get();
 
@@ -46,7 +49,7 @@ describe("休日の決まり", () => {
     );
   });
 
-  it("L-03 所定休日の曜日は法定休日の曜日と重ねない", () => {
+  it("AC-H12 L-03 所定休日の曜日は法定休日の曜日と重ねない", () => {
     const dependencies = setup();
     const { calendar } = dependencies.repositories.settings.get();
 
@@ -62,7 +65,7 @@ describe("休日の決まり", () => {
     });
   });
 
-  it("H-03 G-02 締めた月に入る日の休日は変えられない", () => {
+  it("AC-H11 H-03 G-02 締めた月に入る日の休日は変えられない", () => {
     const dependencies = setup();
     const { calendar } = dependencies.repositories.settings.get();
 
@@ -88,7 +91,7 @@ describe("休日の決まり", () => {
 });
 
 describe("休暇の種類", () => {
-  it("E-05 人事が休暇の種類を足すと、申請で選べる", () => {
+  it("AC-E14 E-05 人事が休暇の種類を足すと、申請で選べる", () => {
     const dependencies = setup();
     const { leaveTypes } = dependencies.repositories.settings.get();
 
@@ -108,7 +111,7 @@ describe("休暇の種類", () => {
     expect(request.leave?.typeId).toBe("refresh");
   });
 
-  it("E-05 年次有給休暇は外せず、無給にもできない", () => {
+  it("AC-E15 E-05 年次有給休暇は外せず、無給にもできない", () => {
     const dependencies = setup();
     const { leaveTypes } = dependencies.repositories.settings.get();
 
@@ -128,7 +131,7 @@ describe("休暇の種類", () => {
     ).toThrow("年次有給休暇");
   });
 
-  it("E-05 名前が空か重なる時は登録しない", () => {
+  it("AC-E17 E-05 名前が空か重なる時は登録しない", () => {
     const dependencies = setup();
     const { leaveTypes } = dependencies.repositories.settings.get();
 
@@ -146,7 +149,7 @@ describe("休暇の種類", () => {
     ).toThrow("2つ");
   });
 
-  it("E-05 申請で使った種類は外せない", () => {
+  it("AC-E16 E-05 申請で使った種類は外せない", () => {
     const dependencies = setup();
     const { leaveTypes } = dependencies.repositories.settings.get();
     submitRequest(dependencies, {
@@ -165,5 +168,37 @@ describe("休暇の種類", () => {
         leaveTypes.filter(({ id }) => id !== "bereavement"),
       ),
     ).toThrow("使われている");
+  });
+});
+
+describe("空で始めた時の会社の休日", () => {
+  it("AC-H13 2027年末までの国民の祝日と年末年始が入っている", () => {
+    const { calendar } =
+      createCollectionRepositories(createMemoryStore()).settings.get();
+
+    expect(calendar).toEqual(defaultCompanySettings.calendar);
+    expect(calendar.holidays).toEqual(
+      expect.arrayContaining([
+        "2027-01-01",
+        "2027-01-11",
+        "2027-02-11",
+        "2027-02-23",
+        "2027-03-22",
+        "2027-04-29",
+        "2027-05-03",
+        "2027-05-04",
+        "2027-05-05",
+        "2027-07-19",
+        "2027-08-11",
+        "2027-09-20",
+        "2027-09-23",
+        "2027-10-11",
+        "2027-11-03",
+        "2027-11-23",
+        "2027-12-29",
+        "2027-12-30",
+        "2027-12-31",
+      ]),
+    );
   });
 });

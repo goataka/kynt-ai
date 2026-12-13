@@ -22,7 +22,9 @@
         "name": "フレックス",
         "kind": "flex",
         "scheduledMinutes": 480,
-        "deemedMinutes": 0
+        "deemedMinutes": 0,
+        "coreStartTime": "11:00",
+        "coreEndTime": "15:00"
       },
       {
         "id": "W04",
@@ -43,7 +45,30 @@
         "name": "シフト",
         "kind": "shift",
         "scheduledMinutes": 480,
-        "deemedMinutes": 0
+        "deemedMinutes": 0,
+        "patterns": [
+          {
+            "id": "P1",
+            "name": "早番",
+            "startTime": "07:00",
+            "endTime": "16:00",
+            "breakMinutes": 60
+          },
+          {
+            "id": "P2",
+            "name": "遅番",
+            "startTime": "13:00",
+            "endTime": "22:00",
+            "breakMinutes": 60
+          },
+          {
+            "id": "P3",
+            "name": "夜勤",
+            "startTime": "22:00",
+            "endTime": "07:00",
+            "breakMinutes": 60
+          }
+        ]
       }
     ],
     "employees": [
@@ -2171,6 +2196,50 @@
         "stage": "confirmed",
         "updatedAt": "2026-12-01T01:00:00.000Z",
         "updatedBy": "E005"
+      }
+    ],
+    "shiftAssignments": [
+      {
+        "id": "E009:2026-12-02",
+        "employeeId": "E009",
+        "date": "2026-12-02",
+        "patternId": "P3"
+      },
+      {
+        "id": "E009:2026-12-19",
+        "employeeId": "E009",
+        "date": "2026-12-19",
+        "patternId": "P3"
+      },
+      {
+        "id": "E009:2026-12-20",
+        "employeeId": "E009",
+        "date": "2026-12-20",
+        "patternId": "P3"
+      },
+      {
+        "id": "E009:2026-12-21",
+        "employeeId": "E009",
+        "date": "2026-12-21",
+        "patternId": "P1"
+      },
+      {
+        "id": "E009:2026-12-22",
+        "employeeId": "E009",
+        "date": "2026-12-22",
+        "patternId": "P1"
+      },
+      {
+        "id": "E009:2026-12-23",
+        "employeeId": "E009",
+        "date": "2026-12-23",
+        "patternId": "P2"
+      },
+      {
+        "id": "E009:2026-12-24",
+        "employeeId": "E009",
+        "date": "2026-12-24",
+        "patternId": "P2"
       }
     ]
   }

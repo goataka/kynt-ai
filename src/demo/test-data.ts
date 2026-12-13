@@ -6,6 +6,7 @@ import type { MonthlyRecord } from "../domain/monthly-record";
 import type { Punch } from "../domain/punch";
 import type { AttendanceRequest } from "../domain/request";
 import type { Role } from "../domain/role";
+import type { ShiftAssignment } from "../domain/shift";
 import type { WorkStyle } from "../domain/work-style";
 import { createCredential } from "../usecases/auth";
 import raw from "./test-data.json";
@@ -62,6 +63,9 @@ export const testMonthlyRecords = (raw.collections.monthlyRecords ??
 export const testMonthlyCloses = (raw.collections.monthlyCloses ??
   []) as MonthlyClose[];
 
+export const testShiftAssignments = (raw.collections.shiftAssignments ??
+  []) as ShiftAssignment[];
+
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
 
@@ -86,6 +90,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     credentials,
     monthlyRecords: testMonthlyRecords,
     monthlyCloses: testMonthlyCloses,
+    shiftAssignments: testShiftAssignments,
   };
   Object.values(CollectionName).forEach((name) =>
     store.write(name, collections[name]),

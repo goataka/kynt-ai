@@ -10,7 +10,9 @@ import {
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { flagsOf } from "../domain/attendance-flags";
-import { workStyleKindLabels } from "../domain/work-style";
+import { patternLabelOf } from "../domain/shift";
+import { WorkStyleKind, workStyleKindLabels } from "../domain/work-style";
+import { leaveSummaryOf } from "../usecases/leave";
 import {
   CloseAction,
   closeStageLabels,
@@ -46,8 +48,24 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const [targetId, setTargetId] = useState(user.id);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
-  const { style, period, result, punchesByDate, leaves, requests, history } =
-    monthlyTimesheetOf(state.dependencies, target, month);
+  const {
+    style,
+    styleOn,
+    patternOn,
+    period,
+    result,
+    punchesByDate,
+    leaves,
+    requests,
+    history,
+  } = monthlyTimesheetOf(state.dependencies, target, month);
+  const isShift = style.kind === WorkStyleKind.shift;
+  const shiftLabelOf = (date: string) => {
+    const pattern = patternOn(date);
+    return pattern ? patternLabelOf(pattern) : "";
+  };
+  const remainingLeaveDays = leaveSummaryOf(state.dependencies, target, today)
+    .balance.remaining;
   const stage = closeStageOf(state.dependencies, target.id, month);
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
@@ -126,6 +144,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             <tr>
               <th>日付</th>
               <th>区分</th>
+              {isShift && <th>シフト</th>}
               <th>出勤</th>
               <th>退勤</th>
               <th>休憩</th>
@@ -143,6 +162,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
               <tr key={day.date}>
                 <td>{day.date}</td>
                 <td>{dayTypeLabels[day.dayType]}</td>
+                {isShift && <td>{shiftLabelOf(day.date)}</td>}
                 <td>{timeOf(day.date, PunchKind.clockIn, "first")}</td>
                 <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>
                 <td>{minutesOrBlank(day.breakMinutes)}</td>
@@ -155,7 +175,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                 <td>
                   {[
                     ...leaveLabelsOf(day.date),
-                    ...flagsOf(day, style, requests, today),
+                    ...flagsOf(day, styleOn(day.date), requests, today),
                   ].join("、")}
                 </td>
               </tr>
@@ -184,6 +204,8 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
         <dt>有休取得日数</dt>
         <dd>{annualLeaveDays}日</dd>
+        <dt>年休の残日数（今日）</dt>
+        <dd>{remainingLeaveDays}日</dd>
       </dl>
       <details>
         <summary>打刻の履歴</summary>

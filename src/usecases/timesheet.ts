@@ -3,6 +3,7 @@ import { workStyleIdOn, type Employee } from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
 import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
+import { styleWithPattern } from "../domain/shift";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, isWithin } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
@@ -32,6 +33,20 @@ export function workStyleOf(
   );
 }
 
+/** シフトの人の、その日に割り当てた勤務パターン。要件 B-02 */
+export function shiftPatternOn(
+  dependencies: Dependencies,
+  employee: Employee,
+  style: WorkStyle,
+  date: string,
+) {
+  if (style.kind !== WorkStyleKind.shift) return undefined;
+  const assignment = dependencies.repositories.shiftAssignments
+    .listByEmployee(employee.id)
+    .find((a) => a.date === date);
+  return style.patterns?.find(({ id }) => id === assignment?.patternId);
+}
+
 /** その月の分の勤務表。締め日の設定で期間を決める。承認された打刻修正を反映して計算する。承認された休暇も返す */
 export function monthlyTimesheetOf(
   dependencies: Dependencies,
@@ -42,6 +57,9 @@ export function monthlyTimesheetOf(
   const period = closingPeriodOf(month, closingDay);
   // 勤務形態の変更は締めの期間の初日からなので、期間の初日の勤務形態で計算する
   const style = workStyleOf(dependencies, employee, period.first);
+  const patternOn = (date: string) =>
+    shiftPatternOn(dependencies, employee, style, date);
+  const styleOn = (date: string) => styleWithPattern(style, patternOn(date));
   const punchesByDate = groupByWorkDate(
     effectivePunchesOf(dependencies, employee.id),
   );
@@ -49,6 +67,7 @@ export function monthlyTimesheetOf(
     month,
     period,
     style,
+    styleOn,
     dayTypeOf: (date) => dayTypeOf(date, calendar),
     punchesOf: (date) => punchesByDate.get(date) ?? [],
     today: toBusinessDate(dependencies.now()),
@@ -62,5 +81,15 @@ export function monthlyTimesheetOf(
       (r) => r.applicantId === employee.id && isWithin(r.targetDate, period),
     );
   const history = punchHistoryOf(dependencies, employee.id, period);
-  return { style, period, result, punchesByDate, leaves, requests, history };
+  return {
+    style,
+    styleOn,
+    patternOn,
+    period,
+    result,
+    punchesByDate,
+    leaves,
+    requests,
+    history,
+  };
 }
