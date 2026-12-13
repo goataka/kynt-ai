@@ -49,6 +49,8 @@ export function OvertimePanel({ state, user, onError }: Props) {
     overtimeReportOf(dependencies, e, month, today),
   );
   const canEdit = user.roles.includes("hr") || user.roles.includes("admin");
+  // 月80時間を超えた時間は、本人の知らせと人事・労務の一覧に出し、上長には出さない。知らせを受ける人とそろえる。AC-F07
+  const canSeeHealth = user.roles.includes("hr");
 
   return (
     <section aria-labelledby="overtime-heading">
@@ -74,7 +76,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
               <th>法定外と法定休日</th>
               <th>2から6か月の平均（最大）</th>
               <th>月の上限を超えた回数</th>
-              <th>週40時間を超えた時間</th>
+              {canSeeHealth && <th>週40時間を超えた時間</th>}
               <th>知らせ</th>
             </tr>
           </thead>
@@ -100,7 +102,9 @@ export function OvertimePanel({ state, user, onError }: Props) {
                   ) : (
                     <td colSpan={6}>管理監督者のため36協定の対象外</td>
                   )}
-                  <td>{formatMinutes(healthExcessMinutes)}</td>
+                  {canSeeHealth && (
+                    <td>{formatMinutes(healthExcessMinutes)}</td>
+                  )}
                   <td>
                     {[
                       ...(status?.alerts ?? []).map((alert) =>
@@ -108,7 +112,8 @@ export function OvertimePanel({ state, user, onError }: Props) {
                           ? `上限超過：${alert.message}`
                           : `予告：${alert.message}`,
                       ),
-                      ...(healthExcessMinutes > healthCheckThresholdMinutes
+                      ...(canSeeHealth &&
+                      healthExcessMinutes > healthCheckThresholdMinutes
                         ? [
                             "月80時間を超えています。本人に超えた時間を知らせています。",
                           ]

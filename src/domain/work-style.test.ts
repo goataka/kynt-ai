@@ -113,6 +113,80 @@ describe("勤務形態の確かめ", () => {
   });
 });
 
+describe("勤務形態の確かめ（受け入れ確認2の補強）", () => {
+  const dayShift: WorkStyle = {
+    id: "W10",
+    name: "日勤",
+    kind: "fixed",
+    scheduledMinutes: 480,
+    deemedMinutes: 0,
+    startTime: "09:00",
+    endTime: "18:00",
+    breakMinutes: 60,
+  };
+
+  it("AC-B02 B-01 始業9:00、終業18:00、休憩60分、所定7時間は、始業から終業までから休憩を引いた8時間と合わないことを出す", () => {
+    expect(workStyleProblemsOf(dayShift)).toEqual([]);
+    expect(
+      workStyleProblemsOf({ ...dayShift, scheduledMinutes: 420 }),
+    ).toContain(
+      "始業から終業までから休憩を引いた480分が、所定労働時間の420分と合いません。",
+    );
+  });
+
+  it.each(["fixed", "shift", "flex", "discretionary", "manager"] as const)(
+    "AC-B03 L-01 B-06 %s でも、所定8時間は登録でき、8時間1分は1日8時間までであることを出して登録しない",
+    (kind) => {
+      const style: WorkStyle = {
+        id: "W10",
+        name: "試し",
+        kind,
+        scheduledMinutes: 480,
+        deemedMinutes: kind === "discretionary" ? 480 : 0,
+      };
+      expect(workStyleProblemsOf(style)).toEqual([]);
+      expect(
+        workStyleProblemsOf({ ...style, scheduledMinutes: 481 }),
+      ).toContain(
+        "1日の所定労働時間は1分から8時間までにしてください（労働基準法第32条）。",
+      );
+    },
+  );
+
+  it("AC-B04 L-02 始業9:00、終業16:30、休憩30分、所定7時間は、6時間を超える日は休憩45分以上が要ることを出す", () => {
+    expect(
+      workStyleProblemsOf({
+        ...dayShift,
+        scheduledMinutes: 420,
+        endTime: "16:30",
+        breakMinutes: 30,
+      }),
+    ).toEqual([
+      "420分働く日は、休憩を45分以上にしてください（労働基準法第34条）。",
+    ]);
+  });
+
+  it.each([
+    [0, false],
+    [1, true],
+    [24 * 60, true],
+    [24 * 60 + 1, false],
+  ])(
+    "AC-B07 B-04 裁量労働のみなし時間が%i分の時、登録できるか（%s）",
+    (deemedMinutes, valid) => {
+      expect(
+        workStyleProblemsOf({
+          id: "W10",
+          name: "裁量",
+          kind: "discretionary",
+          scheduledMinutes: 480,
+          deemedMinutes,
+        }).length === 0,
+      ).toBe(valid);
+    },
+  );
+});
+
 const shift: WorkStyle = {
   id: "W20",
   name: "交替",
