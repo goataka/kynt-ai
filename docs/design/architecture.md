@@ -129,3 +129,4 @@ DBを切り替えられるように、画面と業務の計算はDBを直接呼�
 - [バックログ](../plan/backlog.md)
 - [追加機能の候補の設計](feature-candidates.md)
 - [計算の土台を変える2件の設計](calculation-foundation.md)
+- [計算の土台を変える2件の期待値](calculation-foundation-expected.md)
