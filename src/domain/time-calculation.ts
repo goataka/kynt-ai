@@ -43,8 +43,8 @@ export type DayInput = Readonly<{
   style: WorkStyle;
   /** その勤務の日の打刻。時刻の順 */
   punches: readonly Punch[];
-  /** 今日より前の日か。打刻漏れの印に使う */
-  isPast: boolean;
+  /** 今の時刻。ISO 8601。打刻漏れの印に使う */
+  now: string;
 }>;
 
 export type DailyResult = Readonly<{
@@ -65,6 +65,23 @@ export type DailyResult = Readonly<{
   missingClockOut: boolean;
   insufficientBreak: boolean;
 }>;
+
+/**
+ * 出勤からこの時間が過ぎても退勤が無ければ、打刻漏れとする。受け入れ基準 AC-C14
+ * 夜勤で0時を過ぎてまだ働いている人に、印を付けないため
+ * 暫定：24時間は、長時間の印の16時間（AC-K08）より長く、1回の勤務では届かない長さとして決めた
+ */
+export const missingClockOutAfterMinutes = 24 * 60;
+
+/** 出勤から24時間が過ぎても、最後の打刻が退勤でないか */
+function isMissingClockOut(input: DayInput) {
+  if (input.punches.at(-1)?.kind === PunchKind.clockOut) return false;
+  const clockIn = input.punches.findLast((p) => p.kind === PunchKind.clockIn);
+  if (!clockIn) return false;
+  const elapsed =
+    new Date(input.now).getTime() - new Date(clockIn.punchedAt).getTime();
+  return elapsed >= missingClockOutAfterMinutes * 60_000;
+}
 
 const isManager = (style: WorkStyle) => style.kind === WorkStyleKind.manager;
 
@@ -145,7 +162,6 @@ export function calculateDay(input: DayInput): DailyResult {
   const legalHolidayWork = minutesOnDayType(input, work, DayType.legalHoliday);
   const countedMinutes = Math.max(0, workingMinutes - legalHolidayWork);
   const managed = !isManager(input.style);
-  const hasClockIn = input.punches.some((p) => p.kind === PunchKind.clockIn);
   return {
     date: input.date,
     dayType,
@@ -159,10 +175,7 @@ export function calculateDay(input: DayInput): DailyResult {
     scheduledHolidayMinutes: managed
       ? minutesOnDayType(input, work, DayType.scheduledHoliday)
       : 0,
-    missingClockOut:
-      input.isPast &&
-      hasClockIn &&
-      input.punches.at(-1)?.kind !== PunchKind.clockOut,
+    missingClockOut: isMissingClockOut(input),
     insufficientBreak:
       !isManager(input.style) &&
       breakMinutes < requiredBreakMinutes(actualMinutes),
@@ -195,7 +208,8 @@ export type MonthInput = Readonly<{
   styleOn?: ((date: string) => WorkStyle) | undefined;
   dayTypeOf: (date: string) => DayType;
   punchesOf: (date: string) => readonly Punch[];
-  today: string;
+  /** 今の時刻。ISO 8601。打刻漏れの印に使う */
+  now: string;
 }>;
 
 export type MonthlyResult = Readonly<{
@@ -242,7 +256,7 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
       dayTypeOf: input.dayTypeOf,
       style: input.styleOn?.(date) ?? input.style,
       punches: input.punchesOf(date),
-      isPast: date < input.today,
+      now: input.now,
     }),
   );
   const weekly = usesWeeklyLimit(input.style)

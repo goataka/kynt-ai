@@ -1,4 +1,5 @@
-import type { Employee } from "../domain/employee";
+import { closingPeriodOf } from "../domain/closing";
+import { isEmployedDuring, type Employee } from "../domain/employee";
 import { annualLeaveTypeId, leaveDaysOf } from "../domain/leave";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
@@ -43,7 +44,10 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
 export const canExportPayroll = (user: Employee) =>
   user.roles.includes("hr") || user.roles.includes("admin");
 
-/** その月の分の、全員の給与向けの集計。法令と機能の対応表 L-20（賃金台帳の元） */
+/**
+ * その月の分の、給与向けの集計。法令と機能の対応表 L-20（賃金台帳の元）
+ * その月の分の期間に1日でも在籍した人だけを出す。入社の前と退職の後の月は出さない
+ */
 export function payrollRowsOf(
   dependencies: Dependencies,
   actor: Employee,
@@ -54,8 +58,11 @@ export function payrollRowsOf(
       "給与向けの集計を出せるのは、人事・労務とシステム管理者です。",
     );
   }
+  const { closingDay } = dependencies.repositories.settings.get();
+  const period = closingPeriodOf(month, closingDay);
   return dependencies.repositories.employees
     .list()
+    .filter((employee) => isEmployedDuring(employee, period))
     .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((employee) => {
       const { result, leaves } = monthlyTimesheetOf(

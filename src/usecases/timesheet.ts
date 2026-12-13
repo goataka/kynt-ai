@@ -4,7 +4,6 @@ import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
 import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
 import { styleWithPattern } from "../domain/shift";
-import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, isWithin } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
@@ -70,7 +69,7 @@ export function monthlyTimesheetOf(
     styleOn,
     dayTypeOf: (date) => dayTypeOf(date, calendar),
     punchesOf: (date) => punchesByDate.get(date) ?? [],
-    today: toBusinessDate(dependencies.now()),
+    now: dependencies.now().toISOString(),
   });
   const leaves = takenLeavesOf(dependencies, employee.id).filter((leave) =>
     isWithin(leave.date, period),
