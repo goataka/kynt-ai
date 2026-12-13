@@ -1,9 +1,10 @@
 # 業務要件
 
 基盤を選ぶ前に詰める、勤怠管理の業務要件です。
-状態は**暫定**です。
-一般的な国内の中小企業を想定した案で、オーナーの回答で確定させます。
-根拠は[0020](../records/decisions/0020-provisional-business-requirements.md)です。
+状態は**確定**です。
+一般的な国内の中小企業を想定した案を、オーナーの回答で確定させました。
+根拠は[0020](../records/decisions/0020-provisional-business-requirements.md)と[0045](../records/decisions/0045-business-requirements-answers.md)です。
+画面、受け入れ基準、試しのデータは、AIの判断による暫定案です。
 
 ## 目次
 
