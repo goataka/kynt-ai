@@ -202,7 +202,7 @@ export function saveShiftMonth(
   );
   if (closed) {
     throw new ShiftRuleError(
-      `${closed.date}は締めた月に入るので、シフトを変えられません。`,
+      `${closed.date}は締めた月に入るので、シフトを変えられません。締めの解除は、人事・労務かシステム管理者が締めと出力のタブで行います。`,
     );
   }
   if (current.variable && changes.length > 0) {

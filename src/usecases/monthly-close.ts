@@ -16,6 +16,7 @@ import {
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
+import { withField } from "./input-field";
 
 export class CloseRuleError extends Error {}
 
@@ -162,7 +163,10 @@ export function changeCloseStage(
   }
   const reason = input.reason?.trim() ?? "";
   if (input.action === CloseAction.reopen && reason === "") {
-    throw new CloseRuleError("締めを解除する理由を書いてください。");
+    throw withField(
+      new CloseRuleError("締めを解除する理由を書いてください。"),
+      "reason",
+    );
   }
   const { from, to } = closeTransitions[input.action];
   const current = closeStageOf(dependencies, input.employeeId, input.month);

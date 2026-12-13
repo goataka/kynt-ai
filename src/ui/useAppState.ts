@@ -6,6 +6,13 @@ import {
 } from "../data/local-storage/local-storage-store";
 import type { CollectionStore } from "../data/collection-store";
 import type { Dependencies } from "../usecases/dependencies";
+import { fieldOf } from "../usecases/input-field";
+
+/** 失敗した時の理由の文と、誤りのある入力の項目 */
+export type Failure = Readonly<{ message: string; field: string | undefined }>;
+
+/** 失敗を受け取る。成功した時は undefined で呼ぶ */
+export type OnFailure = (failure: Failure | undefined) => void;
 
 export type AppState = Readonly<{
   store: CollectionStore;
@@ -15,14 +22,45 @@ export type AppState = Readonly<{
   /**
    * 書き込みの処理を実行し、画面を読み直す。失敗した時は理由の文を返す
    * 処理の中の書き込みは1つにまとめ、失敗したら書く前に戻す（容量を超えた時も）。要件 I-01、K-09、受け入れ基準 AC-K03
+   * onFailure を渡すと、どの入力の項目の誤りかも受け取れる
    */
-  run: (action: () => void) => string | undefined;
+  run: (action: () => void, onFailure?: OnFailure) => string | undefined;
   /** 時間のかかる書き込みの処理を実行し、画面を読み直す。書き込みのまとめ方は run と同じ */
-  runAsync: (action: () => Promise<void>) => Promise<string | undefined>;
+  runAsync: (
+    action: () => Promise<void>,
+    onFailure?: OnFailure,
+  ) => Promise<string | undefined>;
 }>;
 
-function toMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
+/** ブラウザが出す誤り。英語の文や、コードの名前が入る */
+const browserErrors = [
+  TypeError,
+  RangeError,
+  SyntaxError,
+  ReferenceError,
+  EvalError,
+  URIError,
+] as const;
+
+/** 思わぬ誤りの時に画面に出す文。英語の文やコードの名前は出さない。要件 K-05 */
+export const unexpectedErrorMessage =
+  "思わぬ誤りで、この操作はできませんでした。この操作の変更は元に戻しました。画面を開き直して、もう一度試してください。";
+
+function isBrowserError(error: unknown) {
+  return (
+    browserErrors.some((type) => error instanceof type) ||
+    (typeof DOMException !== "undefined" && error instanceof DOMException)
+  );
+}
+
+/** 誤りを、画面に出す文と入力の項目にする */
+export function failureOf(error: unknown): Failure {
+  if (!(error instanceof Error) || isBrowserError(error)) {
+    // 調べる人のために、元の誤りは開発者向けの表示に残す
+    console.error(error);
+    return { message: unexpectedErrorMessage, field: undefined };
+  }
+  return { message: error.message, field: fieldOf(error) };
 }
 
 export function createBrowserStore(): CollectionStore {
@@ -41,12 +79,15 @@ export function useAppState(store: CollectionStore): AppState {
     [store],
   );
   const run = useCallback(
-    (action: () => void) => {
+    (action: () => void, onFailure?: OnFailure) => {
       try {
         store.transaction(action);
+        onFailure?.(undefined);
         return undefined;
       } catch (error) {
-        return toMessage(error);
+        const failure = failureOf(error);
+        onFailure?.(failure);
+        return failure.message;
       } finally {
         setRevision((current) => current + 1);
       }
@@ -54,12 +95,15 @@ export function useAppState(store: CollectionStore): AppState {
     [store],
   );
   const runAsync = useCallback(
-    async (action: () => Promise<void>) => {
+    async (action: () => Promise<void>, onFailure?: OnFailure) => {
       try {
         await store.transaction(action);
+        onFailure?.(undefined);
         return undefined;
       } catch (error) {
-        return toMessage(error);
+        const failure = failureOf(error);
+        onFailure?.(failure);
+        return failure.message;
       } finally {
         setRevision((current) => current + 1);
       }

@@ -86,7 +86,7 @@ function missingClockOutNotices(
       employeeId: employee.id,
       level: "warning",
       audience: toManagerAndHr,
-      message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。`,
+      message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。本人が、申請のタブの打刻修正で退勤を足します。`,
     }));
 }
 

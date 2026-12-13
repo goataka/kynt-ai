@@ -20,8 +20,10 @@ test.describe("公開した画面の基本の流れ", () => {
     page,
   }) => {
     await page.goto("./");
-    await page.getByLabel("管理者の番号", { exact: true }).fill("A001");
-    await page.getByLabel("管理者の氏名", { exact: true }).fill("試験 管理者");
+    await page.getByLabel("管理者の番号（必須）", { exact: true }).fill("A001");
+    await page
+      .getByLabel("管理者の氏名（必須）", { exact: true })
+      .fill("試験 管理者");
     await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
     await page.getByRole("button", { name: "空で始める" }).click();
     await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
@@ -37,7 +39,7 @@ test.describe("公開した画面の基本の流れ", () => {
     await page.getByLabel("パスワード", { exact: true }).fill("wrong-password");
     await page.getByRole("button", { name: "ログイン" }).click();
     await expect(page.getByRole("alert")).toHaveText(
-      "番号かパスワードが違います。",
+      "従業員番号かパスワードが違います。",
     );
 
     // login は、ログアウトのボタンか知らせのどちらかが出た時に、知らせが無いことを確かめる
@@ -145,8 +147,12 @@ test.describe("公開した画面の基本の流れ", () => {
     const other = await browser.newContext();
     const fresh = await other.newPage();
     await fresh.goto("./");
-    await fresh.getByLabel("管理者の番号", { exact: true }).fill("A001");
-    await fresh.getByLabel("管理者の氏名", { exact: true }).fill("試験 管理者");
+    await fresh
+      .getByLabel("管理者の番号（必須）", { exact: true })
+      .fill("A001");
+    await fresh
+      .getByLabel("管理者の氏名（必須）", { exact: true })
+      .fill("試験 管理者");
     await fresh.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
     await fresh.getByRole("button", { name: "空で始める" }).click();
     await expect(fresh.getByRole("heading", { name: "はじめに" })).toBeHidden();

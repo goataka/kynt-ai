@@ -1,0 +1,39 @@
+import { RequestRuleError } from "../usecases/requests";
+import { withField } from "../usecases/input-field";
+import { failureOf, unexpectedErrorMessage } from "./useAppState";
+
+describe("画面に出す誤りの文（使いやすさの見直し2）", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("AC-K11 入力の項目が付いた誤りは、文と項目の名前を返す", () => {
+    expect(
+      failureOf(
+        withField(new RequestRuleError("理由を入れてください。"), "reason"),
+      ),
+    ).toEqual({ message: "理由を入れてください。", field: "reason" });
+  });
+
+  it("AC-K12 K-05 ブラウザの英語の誤りやコードの名前は出さず、日本語の文にする", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const errors: unknown[] = [
+      new TypeError("Cannot read properties of undefined (reading 'id')"),
+      new SyntaxError("Unexpected token < in JSON at position 0"),
+      new DOMException("The operation failed.", "OperationError"),
+      "something broke",
+    ];
+    for (const error of errors) {
+      expect(failureOf(error)).toEqual({
+        message: unexpectedErrorMessage,
+        field: undefined,
+      });
+    }
+    expect(unexpectedErrorMessage).not.toMatch(/[A-Za-z]/);
+  });
+
+  it("このシステムの誤りの文は、そのまま出す", () => {
+    expect(failureOf(new Error("JSONに足りないデータがあります。"))).toEqual({
+      message: "JSONに足りないデータがあります。",
+      field: undefined,
+    });
+  });
+});
