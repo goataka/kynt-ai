@@ -13,7 +13,9 @@ import { App } from "./App";
 import { createMemorySession } from "./session";
 
 async function loginAs(id: string, password = testPassword) {
-  fireEvent.change(screen.getByLabelText("番号"), { target: { value: id } });
+  fireEvent.change(screen.getByLabelText("従業員番号"), {
+    target: { value: id },
+  });
   fireEvent.change(screen.getByLabelText("パスワード"), {
     target: { value: password },
   });
@@ -98,7 +100,7 @@ describe("App", () => {
   it("パスワードが違うとログインできず、理由を出す", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
-    fireEvent.change(screen.getByLabelText("番号"), {
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
       target: { value: "E010" },
     });
     fireEvent.change(screen.getByLabelText("パスワード"), {
@@ -157,6 +159,12 @@ describe("申請と承認の画面", () => {
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("分"), {
+      target: { value: "30" },
+    });
     fireEvent.change(screen.getByLabelText("理由"), {
       target: { value: "締め" },
     });
@@ -164,6 +172,8 @@ describe("申請と承認の画面", () => {
 
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    // 予定の時間は、時間と分で入れた合計が、承認する人に出る
+    expect(screen.getByText(/残業 予定 2:30/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
 
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
@@ -810,7 +820,7 @@ describe("キーボードと読み上げの位置", () => {
   it("AC-K10 誤りになると、誤りの文へ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
-    fireEvent.change(screen.getByLabelText("番号"), {
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
       target: { value: "E004" },
     });
     fireEvent.change(screen.getByLabelText("パスワード"), {
@@ -820,5 +830,39 @@ describe("キーボードと読み上げの位置", () => {
 
     const alert = await screen.findByRole("alert");
     await waitFor(() => expect(document.activeElement).toBe(alert));
+  });
+});
+
+describe("打刻修正の働く場所", () => {
+  it("AC-D19 打刻を足す打刻修正で、働く場所にテレワークを選んで申請できる", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    const yesterday = toBusinessDate(
+      new Date(Date.now() - 24 * 60 * 60 * 1000),
+    );
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: yesterday },
+    });
+    fireEvent.change(screen.getByLabelText("働く場所"), {
+      target: { value: "remote" },
+    });
+    fireEvent.change(screen.getByLabelText(/^理由/), {
+      target: { value: "自宅で働いた日の出勤を押し忘れた" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    await screen.findByText("申請しました。");
+    const corrections = createCollectionRepositories(store)
+      .requests.list()
+      .filter((r) => r.applicantId === "E010" && r.correctedPunch);
+    expect(corrections.map((r) => r.correctedPunch?.location)).toEqual([
+      "remote",
+    ]);
   });
 });

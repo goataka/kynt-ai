@@ -12,7 +12,7 @@ export async function openWithTestData(page: Page) {
 }
 
 export async function login(page: Page, id: string, password = testPassword) {
-  await page.getByLabel("番号", { exact: true }).fill(id);
+  await page.getByLabel("従業員番号", { exact: true }).fill(id);
   await page.getByLabel("パスワード", { exact: true }).fill(password);
   await page.getByRole("button", { name: "ログイン" }).click();
   const loggedIn = page.getByRole("button", { name: "ログアウト" });

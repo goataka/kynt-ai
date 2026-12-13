@@ -36,6 +36,7 @@ type Props = Readonly<{
 type CorrectionForm = Readonly<{
   kind: PunchKind;
   time: string;
+  location: WorkLocation;
   replacesPunchId: string;
 }>;
 
@@ -47,7 +48,7 @@ function toCorrectedPunch(
 ): CorrectedPunch {
   return {
     kind: form.kind,
-    location: WorkLocation.office,
+    location: form.location,
     punchedAt: fromBusinessDateTime(`${targetDate}T${form.time}`),
     replacesPunchId: form.replacesPunchId || undefined,
   };
@@ -63,13 +64,15 @@ export function RequestPanel({ state, user, onError }: Props) {
   const [correction, setCorrection] = useState<CorrectionForm>({
     kind: PunchKind.clockIn,
     time: defaultTime,
+    location: WorkLocation.office,
     replacesPunchId: "",
   });
   const [leave, setLeave] = useState<LeaveDetail>({
     typeId: annualLeaveTypeId,
     unit: LeaveUnit.full,
   });
-  const [plannedMinutes, setPlannedMinutes] = useState("60");
+  const [plannedHours, setPlannedHours] = useState("1");
+  const [plannedRestMinutes, setPlannedRestMinutes] = useState("0");
   const [status, setStatus] = useState<string | undefined>(undefined);
   const isCorrection = kind === RequestKind.punchCorrection;
   const isWork =
@@ -99,7 +102,9 @@ export function RequestPanel({ state, user, onError }: Props) {
         reason,
         correctedPunch,
         leave: isLeave ? leave : undefined,
-        plannedMinutes: isWork ? Number(plannedMinutes) : undefined,
+        plannedMinutes: isWork
+          ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
+          : undefined,
       }),
     );
     onError(error);
@@ -169,12 +174,17 @@ export function RequestPanel({ state, user, onError }: Props) {
               置き換える打刻
               <select
                 value={correction.replacesPunchId}
-                onChange={(e) =>
+                onChange={(e) => {
+                  // 置き換える時は、元の打刻の場所を引き継ぐ。選び直せる
+                  const replaced = originals.find(
+                    (p) => p.id === e.target.value,
+                  );
                   setCorrection({
                     ...correction,
                     replacesPunchId: e.target.value,
-                  })
-                }
+                    location: replaced?.location ?? correction.location,
+                  });
+                }}
               >
                 <option value="">なし（打刻を足す）</option>
                 {originals.map((p) => (
@@ -185,19 +195,51 @@ export function RequestPanel({ state, user, onError }: Props) {
                 ))}
               </select>
             </label>
+            <label>
+              働く場所
+              <select
+                value={correction.location}
+                onChange={(e) =>
+                  setCorrection({
+                    ...correction,
+                    location: e.target.value as WorkLocation,
+                  })
+                }
+              >
+                {Object.values(WorkLocation).map((value) => (
+                  <option key={value} value={value}>
+                    {workLocationLabels[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </fieldset>
         )}
         {isWork && (
-          <label>
-            予定の時間（分）
-            <input
-              type="number"
-              min={1}
-              value={plannedMinutes}
-              onChange={(e) => setPlannedMinutes(e.target.value)}
-              required
-            />
-          </label>
+          <fieldset>
+            <legend>予定の時間</legend>
+            <label>
+              時間
+              <input
+                type="number"
+                min={0}
+                value={plannedHours}
+                onChange={(e) => setPlannedHours(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              分
+              <input
+                type="number"
+                min={0}
+                max={59}
+                value={plannedRestMinutes}
+                onChange={(e) => setPlannedRestMinutes(e.target.value)}
+                required
+              />
+            </label>
+          </fieldset>
         )}
         {isLeave && (
           <fieldset>
