@@ -93,7 +93,7 @@
 
 ## 今日の出勤の状況（M-02）
 
-置き場所：src/domain/status-summary.test.ts（新規）、src/ui/App.test.tsx
+置き場所：src/domain/today-status.test.ts（新規）、src/usecases/status-summary.test.ts、src/ui/App.test.tsx
 
 | テストの名前 | 前提と操作 | 確かめること |
 | --- | --- | --- |

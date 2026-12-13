@@ -376,6 +376,30 @@ describe("申請と承認の画面", () => {
     expect(within(hours).queryByRole("row", { name: /開発/ })).toBeNull();
   });
 
+  it("AC-M04 M-02 J-02 上長は今日の出勤の状況で、部下が勤務中か未出勤かを見る", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    // E008 の部下 E011 が、1時間前に出勤した形にする
+    createCollectionRepositories(store).punches.append({
+      id: "AC-M04-in",
+      employeeId: "E011",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    });
+
+    await loginAs("E008");
+    fireEvent.click(screen.getByRole("button", { name: "状況" }));
+
+    const table = screen.getByRole("table", {
+      name: /あなたが承認する人の出勤の状況/,
+    });
+    const working = within(table).getByRole("row", { name: /^勤務中/ });
+    expect(within(working).getByText(/試験 竹（E011）/)).toBeTruthy();
+    expect(within(table).queryByText(/E004/)).toBeNull();
+  });
+
   it("J-02 AC-M02 承認する部下がいない従業員と監査には、状況のタブが出ない", async () => {
     await renderWithDemoData("E010");
     expect(screen.queryByRole("button", { name: "状況" })).toBeNull();

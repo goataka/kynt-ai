@@ -1,23 +1,34 @@
 import { approverIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
+import { dayTypeOf, DayType } from "../domain/calendar";
 import {
   hasRetiredBy,
   isEmployedDuring,
+  isEmployedOn,
   type Employee,
 } from "../domain/employee";
 import { healthCheckThresholdMinutes } from "../domain/overtime-agreement";
 import type { Role } from "../domain/role";
 import {
   summarizeStatus,
+  type PersonRef,
   type PersonStatus,
   type StatusSummary,
 } from "../domain/status-summary";
+import {
+  todayStateLabels,
+  todayStateOf,
+  todayStateOrder,
+  type TodayState,
+} from "../domain/today-status";
+import { WorkStyleKind } from "../domain/work-style";
+import { effectivePunchesOf } from "./attendance";
 import type { Dependencies } from "./dependencies";
-import { leaveSummaryOf } from "./leave";
+import { leaveSummaryOf, takenLeavesOf } from "./leave";
 import { closeStageOf } from "./monthly-close";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
-import { monthlyTimesheetOf } from "./timesheet";
+import { monthlyTimesheetOf, shiftPatternOn, workStyleOf } from "./timesheet";
 
 /** 全員の状況を見られる権限。要件 M-01 */
 const wideRoles: readonly Role[] = ["hr", "executive"];
@@ -116,4 +127,56 @@ export function statusSummaryOf(
       personStatusOf(dependencies, e, month, today),
     ),
   );
+}
+
+export type TodayGroup = Readonly<{
+  state: TodayState;
+  label: string;
+  people: readonly PersonRef[];
+}>;
+
+/**
+ * 今日の出勤の状況。人事・労務と経営者は全員、上長は自分が承認する部下だけ
+ * 今日に在籍していない人は出さない。要件 M-02、受け入れ基準 AC-M04、J-02
+ */
+export function todayStatusOf(
+  dependencies: Dependencies,
+  user: Employee,
+): readonly TodayGroup[] {
+  const now = dependencies.now();
+  const today = toBusinessDate(now);
+  const { calendar } = dependencies.repositories.settings.get();
+  const employees = dependencies.repositories.employees.list();
+  const wide = wideRoles.some((role) => user.roles.includes(role));
+  const people = employees
+    .filter(
+      (e) =>
+        isEmployedOn(e, today) && (wide || approves(user, e, employees, today)),
+    )
+    .map((employee) => {
+      const style = workStyleOf(dependencies, employee, today);
+      const isWorkday =
+        style.kind === WorkStyleKind.shift
+          ? shiftPatternOn(dependencies, employee, style, today) !== undefined
+          : dayTypeOf(today, calendar) === DayType.workday;
+      const state = todayStateOf({
+        punches: effectivePunchesOf(dependencies, employee.id),
+        now: now.toISOString(),
+        hasLeave: takenLeavesOf(dependencies, employee.id).some(
+          (leave) => leave.date === today,
+        ),
+        isWorkday,
+      });
+      return { state, employee };
+    });
+  return todayStateOrder.map((state) => ({
+    state,
+    label: todayStateLabels[state],
+    people: people
+      .filter((p) => p.state === state)
+      .map(({ employee }) => ({
+        employeeId: employee.id,
+        name: employee.name,
+      })),
+  }));
 }
