@@ -1,7 +1,8 @@
 import { canDecide } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
+import { effectivePunches } from "../domain/effective-punches";
 import type { EmployeeId } from "../domain/employee";
-import { punchKindLabels } from "../domain/punch";
+import { PunchKind, punchKindLabels } from "../domain/punch";
 import {
   RequestKind,
   requestKindLabels,
@@ -15,12 +16,14 @@ import {
   annualLeaveTypeId,
   type LeaveDetail,
 } from "../domain/leave";
+import { splitIntervals } from "../domain/work-intervals";
+import { groupByWorkDate } from "../domain/work-time";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
-import { assertNotClosed } from "./monthly-close";
+import { assertNotClosed, isClosedOn } from "./monthly-close";
 import {
   compensatoryLeaveProblemOf,
   holidaySwapApprovalProblemOf,
@@ -158,6 +161,68 @@ function validateCorrectedPunch(
   }
 }
 
+/**
+ * 勤務の日ごとに、計算に使うもの（働いた区間、休憩の区間、退勤で終わっているか、最後の出勤）を比べられる文字にする
+ * 退勤の後に続くだけの打刻は計算を変えないので、比べない
+ */
+function workByDate(punches: ReturnType<typeof effectivePunches>) {
+  return new Map(
+    [...groupByWorkDate(punches)].map(([date, list]) => [
+      date,
+      JSON.stringify({
+        ...splitIntervals(list),
+        endsWithClockOut: list.at(-1)?.kind === PunchKind.clockOut,
+        lastClockIn: list.findLast((p) => p.kind === PunchKind.clockIn)
+          ?.punchedAt,
+      }),
+    ]),
+  );
+}
+
+/**
+ * 打刻修正が承認された時に、計算が変わる勤務の日が締めた月に入れば断る
+ * 日をまたぐ勤務の退勤は、時刻の日を対象の日にするが、勤務は出勤した日に付く。出勤した日が締めた月なら、締めた月の記録が変わる
+ * 要件 G-02、受け入れ基準 AC-D17、法令と機能の対応表の L-21
+ */
+function assertWorkDatesNotClosed(
+  dependencies: Dependencies,
+  request: Pick<AttendanceRequest, "id" | "applicantId" | "correctedPunch">,
+) {
+  const { punches, requests } = dependencies.repositories;
+  const original = punches.listByEmployee(request.applicantId);
+  const others = requests.list().filter(({ id }) => id !== request.id);
+  const before = workByDate(
+    effectivePunches(request.applicantId, original, others),
+  );
+  const after = workByDate(
+    effectivePunches(request.applicantId, original, [
+      ...others,
+      {
+        ...request,
+        kind: RequestKind.punchCorrection,
+        targetDate: "",
+        reason: "",
+        status: RequestStatus.approved,
+        requestedAt: "",
+        deciderId: undefined,
+        decidedAt: undefined,
+        decisionComment: "",
+      },
+    ]),
+  );
+  const changed = [...new Set([...before.keys(), ...after.keys()])]
+    .filter((date) => before.get(date) !== after.get(date))
+    .sort();
+  const closed = changed.find((date) =>
+    isClosedOn(dependencies, request.applicantId, date),
+  );
+  if (closed !== undefined) {
+    throw new RequestRuleError(
+      `この打刻修正は${closed}の勤務を変えます。${closed}は締めた月に入るので、直せません。人事・労務に締めの解除を頼んでください。`,
+    );
+  }
+}
+
 /** まだ来ていない時刻への打刻修正を断る。受け入れ基準 AC-D16 */
 function assertNotFuture(
   dependencies: Dependencies,
@@ -210,6 +275,10 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   assertBeforeRetirement(dependencies, input);
   validateSubmit(dependencies, input);
   assertNotClosed(dependencies, input.applicantId, input.targetDate);
+  if (input.correctedPunch) {
+    // まだ番号の無い申請なので、ほかの申請と重ならない仮の番号で確かめる
+    assertWorkDatesNotClosed(dependencies, { ...input, id: "" });
+  }
   const request: AttendanceRequest = {
     ...input,
     id: dependencies.createId(),
@@ -314,6 +383,7 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     assertNotClosed(dependencies, request.applicantId, request.targetDate);
     if (request.correctedPunch) {
       assertNotFuture(dependencies, request.correctedPunch);
+      assertWorkDatesNotClosed(dependencies, request);
     }
     assertApprovable(dependencies, request);
   }
