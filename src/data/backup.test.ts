@@ -18,6 +18,20 @@ describe("バックアップ", () => {
     expect(target.read("auditLogs")).toEqual([]);
   });
 
+  it("移行した月の合計が無い前の版のJSONも、空として読み込む", () => {
+    const source = createMemoryStore();
+    source.write("employees", [{ id: "e1" }]);
+    source.write("monthlyRecords", [{ id: "old" }]);
+    const backup = exportBackup(source, new Date("2026-12-14T00:00:00Z"));
+    const { monthlyRecords: _, ...older } = backup.collections;
+    const target = createMemoryStore();
+
+    importBackup(target, JSON.stringify({ ...backup, collections: older }));
+
+    expect(target.read("employees")).toEqual([{ id: "e1" }]);
+    expect(target.read("monthlyRecords")).toEqual([]);
+  });
+
   it.each([
     ["形式が違う", { format: "other" }],
     ["版が違う", { format: "kynt-ai-backup", schemaVersion: 99 }],

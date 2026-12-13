@@ -8,6 +8,7 @@ import {
 } from "../domain/company-settings";
 import type { WorkStyle } from "../domain/work-style";
 import type { Credential } from "../domain/credential";
+import type { MonthlyRecord } from "../domain/monthly-record";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -71,6 +72,14 @@ export function createCollectionRepositories(
         store
           .read<Credential>(CollectionName.credentials)
           .find(({ id }) => id === employeeId),
+    },
+    monthlyRecords: {
+      save: (record) => upsert(store, CollectionName.monthlyRecords, record),
+      listByEmployee: (employeeId) =>
+        store
+          .read<MonthlyRecord>(CollectionName.monthlyRecords)
+          .filter((record) => record.employeeId === employeeId)
+          .sort((a, b) => a.month.localeCompare(b.month)),
     },
   };
 }

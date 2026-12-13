@@ -13,6 +13,10 @@ export type Backup = Readonly<{
 }>;
 
 const collectionNames = Object.values(CollectionName);
+/** 後から足した集まり。前に書き出したJSONに無くても読み込み、空として扱う */
+const optionalCollections: ReadonlySet<CollectionName> = new Set([
+  CollectionName.monthlyRecords,
+]);
 
 export function exportBackup(store: CollectionStore, exportedAt: Date): Backup {
   const collections = Object.fromEntries(
@@ -33,7 +37,12 @@ function isBackup(value: unknown): value is Backup {
   return (
     candidate.format === backupFormat &&
     candidate.schemaVersion === schemaVersion &&
-    collectionNames.every((name) => Array.isArray(collections?.[name]))
+    collections !== undefined &&
+    collectionNames.every(
+      (name) =>
+        Array.isArray(collections[name]) ||
+        (optionalCollections.has(name) && collections[name] === undefined),
+    )
   );
 }
 
@@ -44,6 +53,6 @@ export function importBackup(store: CollectionStore, json: string) {
     throw new Error("kynt-ai で書き出した、同じ版のJSONではありません。");
   }
   collectionNames.forEach((name) =>
-    store.write(name, parsed.collections[name]),
+    store.write(name, parsed.collections[name] ?? []),
   );
 }
