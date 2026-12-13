@@ -75,3 +75,5 @@
 - 18:22 AI、プロダクトマネージャー：訂正を[0041](decisions/0041-owner-approval-for-decisions-folder.md)に記録し、CODEOWNERS から CODEOWNERS 自体を外した。Agent.md と記録のREADMEの承認の対象を記録のフォルダに直した。CODEOWNERS も承認の対象に含めるかはオーナーに確かめる。出どころ：オーナーの指示 18:15
 - 18:18 オーナー、内部監査：CODEOWNERS を承認の対象に戻すかの判断をAIに任せた。発言は「適切な方に。」
 - 18:20 AI、セキュリティ：CODEOWNERS を承認の対象に戻し、[0042](decisions/0042-codeowners-under-owner-approval.md)に記録した。Agent.md と記録のREADMEの承認の対象を直した。出どころ：AIの判断（オーナーが判断を任せた 18:18）
+- 18:19 オーナー、システム部門：古いブランチを削除したと連絡。発言は「ブランチは削除しました。」
+- 18:20 AI、運用：リモートのブランチ一覧で、docs/audit-records、docs/product-name-tokiroku、docs/apply-public-and-name が消えたことを確かめた。wip/scaffold は残っている。出どころ：オーナーの指示（2026-12-12 23:14 のブランチ削除の依頼）
