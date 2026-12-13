@@ -45,6 +45,7 @@
 - **公開先**：<https://goataka.github.io/kynt-ai/>
 - **紹介ページ**：`public/about/` の静的なページ。ビルドで `dist/about/` にそのまま入り、<https://goataka.github.io/kynt-ai/about/> に出る。外部のフォント、画像、解析のタグは使わない
 - **紹介ページの画面の画像**：`public/about/images/` に置く。試しのデータ（架空の会社と人）だけで撮る。撮り直す時は、PR の E2E（[e2e/about-screenshots.spec.ts](../e2e/about-screenshots.spec.ts) と、[e2e/mobile.spec.ts](../e2e/mobile.spec.ts) の打刻の画像）が `test-results/about-images/` に出した画像を、成果物 e2e-report から取り出し、WebP（品質82程度、スマートフォンの画像は幅540px）に縮めて置き換える。CI には日本語のフォントを入れてある
+- **リリース情報のページ**：`public/about/releases/index.html`。リリースノートの「入っている機能」の名前ごとに `data-feature` の項目を置く。食い違うと `pnpm lint:release-info`（`scripts/check-release-info.mjs`）が落ちる
 - **検索エンジン**：画面と紹介ページに noindex を付け、検索結果に出ないようにする
 - **CSP**：画面と紹介ページに Content Security Policy と referrer の meta を付け、外部への送信と外部の読み込みをブラウザに止めさせる。画面はビルドの時だけ付け（開発用の起動はスクリプトを差し込むため）、設定は [vite.config.ts](../vite.config.ts) にある
 
