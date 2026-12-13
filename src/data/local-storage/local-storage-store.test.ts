@@ -167,3 +167,50 @@ describe("書き込みのまとめ（K-09、I-01）", () => {
     expect(store.read("requests")).toEqual([]);
   });
 });
+
+describe("読んだ値の使い回し（データの量。docs/references/data-volume.md）", () => {
+  it("保存が変わらない間は、同じ配列を返して読み直さない", () => {
+    const store = createLocalStorageStore(localStorage);
+    store.write("employees", [{ id: "E001" }]);
+    expect(store.read("employees")).toBe(store.read("employees"));
+  });
+
+  it("ほかのタブが書き換えた時は、新しい値を読む", () => {
+    const store = createLocalStorageStore(localStorage);
+    store.write("employees", [{ id: "E001" }]);
+    store.read("employees");
+    localStorage.setItem(storageKey("employees"), '[{"id":"E002"}]');
+    expect(store.read("employees")).toEqual([{ id: "E002" }]);
+  });
+
+  it("AC-K03 容量を超えて書く前に戻した時は、戻した値を読む", () => {
+    const store = createLocalStorageStore(
+      storageFullAt(storageKey("auditLogs")),
+    );
+    const repositories = createCollectionRepositories(store);
+    repositories.punches.append({
+      id: "P1",
+      employeeId: "E001",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-01T00:00:00.000Z",
+    });
+    expect(repositories.punches.listByEmployee("E001")).toHaveLength(1);
+    expect(() =>
+      store.transaction(() => {
+        repositories.punches.append({
+          id: "P2",
+          employeeId: "E001",
+          kind: "clockOut",
+          location: "office",
+          punchedAt: "2026-12-01T09:00:00.000Z",
+        });
+        expect(repositories.punches.listByEmployee("E001")).toHaveLength(2);
+        store.write("auditLogs", [{ id: "A1" }]);
+      }),
+    ).toThrow(StorageFullError);
+    expect(
+      repositories.punches.listByEmployee("E001").map(({ id }) => id),
+    ).toEqual(["P1"]);
+  });
+});
