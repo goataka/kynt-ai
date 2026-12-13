@@ -1,0 +1,79 @@
+import { CollectionName, type CollectionStore } from "../data/collection-store";
+import type { Employee } from "../domain/employee";
+import type { Punch } from "../domain/punch";
+import type { AttendanceRequest } from "../domain/request";
+import type { Role } from "../domain/role";
+import type { WorkStyle } from "../domain/work-style";
+import { createCredential } from "../usecases/auth";
+import raw from "./test-data.json";
+
+/**
+ * 試しのデータ。docs/requirements/test-data.md の設計による。人と会社はすべて架空
+ * JSON は scripts/generate-test-data.mjs で作る
+ */
+type RawEmployee = Omit<Employee, "managerId" | "delegateId" | "roles"> &
+  Readonly<{ managerId?: string; delegateId?: string; roles: string[] }>;
+
+type RawRequest = Omit<
+  AttendanceRequest,
+  "correctedPunch" | "deciderId" | "decidedAt" | "kind" | "status"
+> &
+  Readonly<{
+    kind: string;
+    status: string;
+    correctedPunch?: Omit<
+      NonNullable<AttendanceRequest["correctedPunch"]>,
+      "kind" | "location"
+    > & { kind: string; location: string };
+    deciderId?: string;
+    decidedAt?: string;
+  }>;
+
+export const testEmployees: readonly Employee[] = (
+  raw.collections.employees as RawEmployee[]
+).map((e) => ({
+  ...e,
+  managerId: e.managerId,
+  delegateId: e.delegateId,
+  roles: e.roles as Role[],
+}));
+
+export const testWorkStyles = raw.collections.workStyles as WorkStyle[];
+
+export const testPunches = raw.collections.punches as Punch[];
+
+export const testRequests: readonly AttendanceRequest[] = (
+  raw.collections.requests as RawRequest[]
+).map((r) => ({
+  ...r,
+  kind: r.kind as AttendanceRequest["kind"],
+  status: r.status as AttendanceRequest["status"],
+  correctedPunch: r.correctedPunch as AttendanceRequest["correctedPunch"],
+  deciderId: r.deciderId,
+  decidedAt: r.decidedAt,
+}));
+
+/** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
+export const testPassword = "kynt-demo";
+
+/** 今のデータを消し、試しのデータに置き換える。パスワードはここで発行する */
+export async function loadTestData(store: CollectionStore, now: Date) {
+  const changedAt = now.toISOString();
+  const credentials = await Promise.all(
+    testEmployees.map(({ id }) =>
+      createCredential(id, testPassword, changedAt),
+    ),
+  );
+  const collections: Readonly<Record<CollectionName, readonly unknown[]>> = {
+    employees: testEmployees,
+    punches: testPunches,
+    auditLogs: [],
+    requests: testRequests,
+    workStyles: testWorkStyles,
+    settings: [],
+    credentials,
+  };
+  Object.values(CollectionName).forEach((name) =>
+    store.write(name, collections[name]),
+  );
+}
