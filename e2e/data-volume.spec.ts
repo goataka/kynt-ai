@@ -133,9 +133,9 @@ for (const count of screenCounts) {
     await at(page, `${volumeMonth}-30T21:00`);
     await page.goto("./");
     expect(await store(page, data)).toBeUndefined();
-    const times: [string, number][] = [];
+    // 1つずつすぐにログに出す。途中で落ちても、それまでの時間が残る
     const measure = async (label: string, work: () => Promise<unknown>) =>
-      times.push([label, await timed(work)]);
+      log([`${count}人 ${label} ${await timed(work)}ms`]);
 
     await measure("開く", async () => {
       await page.reload();
@@ -187,18 +187,15 @@ for (const count of screenCounts) {
         .click();
       await download;
     });
-    const auditCount = (data.auditLogs as unknown[]).length;
-    await measure(`監査ログを開く（${auditCount}件を表に出す）`, async () => {
+    // ログインした分の監査ログが1件増える
+    const shown = `${(data.auditLogs as unknown[]).length + 1}件`;
+    await measure(`監査ログを開く（${shown}を表に出す）`, async () => {
       await openTab(page, "監査ログ");
-      await expect(
-        page.getByText(`${auditCount}件`, { exact: true }),
-      ).toBeVisible(limit);
+      await expect(page.getByText(shown, { exact: true })).toBeVisible(limit);
     });
     await measure("監査ログを人で絞る", async () => {
       await page.getByLabel("操作した人").selectOption(volumeAdminId);
-      await expect(
-        page.getByText(`${auditCount}件`, { exact: true }),
-      ).toBeHidden(limit);
+      await expect(page.getByText(shown, { exact: true })).toBeHidden(limit);
     });
     await measure("監査ログをCSVで書き出す", async () => {
       await page.getByLabel("操作した人").selectOption("");
@@ -217,8 +214,5 @@ for (const count of screenCounts) {
       ).toBeVisible(limit);
     });
     await expect(page.getByRole("alert")).toHaveCount(0);
-    log([
-      `${count}人 ${times.map(([label, ms]) => `${label}${ms}ms`).join(" ")}`,
-    ]);
   });
 }
