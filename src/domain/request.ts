@@ -9,6 +9,8 @@ export const RequestKind = {
   leave: "leave",
   remote: "remote",
   direct: "direct",
+  holidaySwap: "holidaySwap",
+  compensatoryLeave: "compensatoryLeave",
 } as const;
 
 export type RequestKind = (typeof RequestKind)[keyof typeof RequestKind];
@@ -20,6 +22,8 @@ export const requestKindLabels: Readonly<Record<RequestKind, string>> = {
   leave: "休暇",
   remote: "テレワーク",
   direct: "直行直帰",
+  holidaySwap: "振替休日",
+  compensatoryLeave: "代休",
 };
 
 export const RequestStatus = {
@@ -54,6 +58,10 @@ export type AttendanceRequest = Readonly<{
   leave?: LeaveDetail | undefined;
   /** 残業と休日出勤の申請の、予定の時間（分）。前の版の申請には無い */
   plannedMinutes?: number | undefined;
+  /** 振替で、休みにする出勤日。YYYY-MM-DD。targetDate は出勤日にする元の休日。要件 D-09 */
+  swapDate?: string | undefined;
+  /** 代休の元になる、承認された休日出勤の申請。targetDate は代休の日。要件 D-09 */
+  sourceRequestId?: string | undefined;
   status: RequestStatus;
   requestedAt: string;
   deciderId: EmployeeId | undefined;
