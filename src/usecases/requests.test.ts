@@ -90,6 +90,21 @@ describe("申請と承認", () => {
     );
   });
 
+  it("AC-D03 空白だけの理由でも差し戻せず、承認待ちのまま、監査ログにも残らない", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, overtime);
+
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E008", "returned", "　 ")),
+    ).toThrow("差し戻す時は理由を書いてください。");
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "pending", deciderId: undefined },
+    ]);
+    expect(
+      dependencies.repositories.auditLogs.list().map(({ action }) => action),
+    ).toEqual(["request.submit"]);
+  });
+
   it("AC-D06 承認、差し戻し、取り消しはどれも監査ログに残る", () => {
     const dependencies = setup();
     const approved = submitRequest(dependencies, overtime);
@@ -281,6 +296,88 @@ describe("打刻修正の時刻 要件 D-02、G-02", () => {
         correctionOf("2026-12-13", "2026-12-13T01:30"),
       ).targetDate,
     ).toBe("2026-12-13");
+  });
+
+  describe("L-21 L-32 AC-D17 AC-G02 日をまたぐ勤務の出勤の日が締めた月にある", () => {
+    // 試しのデータで、E004 の2026年11月は締めてある。11/30 22:00 に出勤し、12/1 6:00 に退勤した
+    const nightShift = () => {
+      const dependencies = setup();
+      testMonthlyCloses.forEach((c) =>
+        dependencies.repositories.monthlyCloses.save(c),
+      );
+      dependencies.repositories.punches.append({
+        id: "in-1130",
+        employeeId: "E004",
+        kind: "clockIn",
+        location: "office",
+        punchedAt: "2026-11-30T13:00:00.000Z",
+      });
+      dependencies.repositories.punches.append({
+        id: "out-1201",
+        employeeId: "E004",
+        kind: "clockOut",
+        location: "office",
+        punchedAt: "2026-11-30T21:00:00.000Z",
+      });
+      return dependencies;
+    };
+    const clockOutAt = (localDateTime: string): SubmitInput => {
+      const base = correctionOf("2026-12-01", localDateTime, "out-1201");
+      return {
+        ...base,
+        correctedPunch: { ...base.correctedPunch!, kind: "clockOut" },
+      };
+    };
+
+    it("L-21 AC-D17 締めた月の日に付く退勤は、締めていない日を対象にしても直せず、何も残さない", () => {
+      const dependencies = nightShift();
+
+      expect(() =>
+        submitRequest(dependencies, clockOutAt("2026-12-01T08:00")),
+      ).toThrow("2026-11-30は締めた月に入る");
+      expect(dependencies.repositories.requests.list()).toEqual([]);
+      expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+    });
+
+    it("L-21 AC-D17 前の版で申請された、締めた月の日に付く退勤の修正は承認できない", () => {
+      const dependencies = nightShift();
+      dependencies.repositories.requests.save({
+        ...clockOutAt("2026-12-01T08:00"),
+        id: "legacy",
+        status: "pending",
+        requestedAt: "2026-12-01T00:00:00.000Z",
+        deciderId: undefined,
+        decidedAt: undefined,
+        decisionComment: "",
+      });
+
+      expect(() =>
+        decideRequest(dependencies, decide("legacy", "E003", "approved")),
+      ).toThrow("2026-11-30は締めた月に入る");
+      expect(dependencies.repositories.requests.list()).toMatchObject([
+        { id: "legacy", status: "pending" },
+      ]);
+    });
+
+    it("L-21 AC-D17 締めていない月の日に付く勤務なら、日をまたぐ退勤を直せる", () => {
+      const dependencies = nightShift();
+      dependencies.repositories.monthlyCloses.save({
+        ...testMonthlyCloses.find(
+          (c) => c.employeeId === "E004" && c.month === "2026-11",
+        )!,
+        stage: "open",
+      });
+
+      const request = submitRequest(
+        dependencies,
+        clockOutAt("2026-12-01T08:00"),
+      );
+      decideRequest(dependencies, decide(request.id, "E003", "approved"));
+
+      expect(dependencies.repositories.requests.list()).toMatchObject([
+        { id: request.id, status: "approved" },
+      ]);
+    });
   });
 
   it("L-32 AC-D17 置き換える打刻が対象の日のものでなければ、申請できない", () => {

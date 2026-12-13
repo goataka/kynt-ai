@@ -1059,3 +1059,71 @@ describe("打刻修正の働く場所", () => {
     ]);
   });
 });
+
+describe("代理承認者の承認待ち", () => {
+  it("AC-D02 AC-D07 上長に代理承認者がいる人の申請は、代理承認者の承認のタブに件数とともに出て、関係のない上長には出ない", async () => {
+    // E011 の上長は E008、E008 の代理承認者は E003
+    await renderWithDemoData("E011");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "棚卸し" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    await screen.findByText("申請しました。");
+
+    for (const approverId of ["E003", "E008"]) {
+      await switchUser(approverId);
+      fireEvent.click(screen.getByRole("button", { name: /^承認（\d+件）$/ }));
+      const pending = screen.getByRole("list", { name: "承認待ちの申請" });
+      expect(
+        within(pending).getByText(/試験 竹：.*残業 予定 1:00/),
+      ).toBeTruthy();
+    }
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    expect(screen.queryByText(/試験 竹：/)).toBeNull();
+  });
+});
+
+describe("打刻を置き換える打刻修正の働く場所", () => {
+  it("AC-D19 置き換える打刻を選ぶと、働く場所は元の打刻の場所から始まり、選び直せる", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const yesterday = toBusinessDate(
+      new Date(Date.now() - 24 * 60 * 60 * 1000),
+    );
+    createCollectionRepositories(store).punches.append({
+      id: "remote-clockIn",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "remote",
+      punchedAt: new Date(`${yesterday}T09:00:00+09:00`).toISOString(),
+    });
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: yesterday },
+    });
+    const location = () =>
+      (screen.getByLabelText("働く場所") as HTMLSelectElement).value;
+    expect(location()).toBe("office");
+
+    fireEvent.change(screen.getByLabelText("置き換える打刻"), {
+      target: { value: "remote-clockIn" },
+    });
+    expect(location()).toBe("remote");
+
+    fireEvent.change(screen.getByLabelText("働く場所"), {
+      target: { value: "office" },
+    });
+    expect(location()).toBe("office");
+  });
+});
