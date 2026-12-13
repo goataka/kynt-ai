@@ -11,6 +11,7 @@ import { allowedNextKinds } from "../domain/punch-sequence";
 import { effectivePunchesOf } from "./attendance";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
+import { assertNotClosed } from "./monthly-close";
 
 export type PunchInput = Readonly<{
   employeeId: EmployeeId;
@@ -44,6 +45,7 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
   const now = dependencies.now();
   assertNotBefore(history, now);
   const today = toBusinessDate(now);
+  assertNotClosed(dependencies, input.employeeId, today);
   if (!allowedNextKinds(history, today).includes(input.kind)) {
     throw new PunchNotAllowedError(input.kind);
   }

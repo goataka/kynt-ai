@@ -1,6 +1,7 @@
 import { CollectionName, type CollectionStore } from "../data/collection-store";
 import { defaultCompanySettings } from "../domain/company-settings";
 import type { Employee } from "../domain/employee";
+import type { MonthlyClose } from "../domain/monthly-close";
 import type { MonthlyRecord } from "../domain/monthly-record";
 import type { Punch } from "../domain/punch";
 import type { AttendanceRequest } from "../domain/request";
@@ -58,6 +59,9 @@ export const testRequests: readonly AttendanceRequest[] = (
 export const testMonthlyRecords = (raw.collections.monthlyRecords ??
   []) as MonthlyRecord[];
 
+export const testMonthlyCloses = (raw.collections.monthlyCloses ??
+  []) as MonthlyClose[];
+
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
 
@@ -81,6 +85,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     settings: [{ ...defaultCompanySettings, startedOn: testStartedOn }],
     credentials,
     monthlyRecords: testMonthlyRecords,
+    monthlyCloses: testMonthlyCloses,
   };
   Object.values(CollectionName).forEach((name) =>
     store.write(name, collections[name]),

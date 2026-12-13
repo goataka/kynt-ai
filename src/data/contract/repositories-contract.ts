@@ -1,6 +1,7 @@
 import { defaultCompanySettings } from "../../domain/company-settings";
 import type { Employee } from "../../domain/employee";
 import type { Punch } from "../../domain/punch";
+import type { MonthlyClose } from "../../domain/monthly-close";
 import type { Repositories } from "../repositories";
 
 const employee: Employee = {
@@ -153,6 +154,26 @@ export function describeRepositoriesContract(
         record("2026-11", 90),
       ]);
       expect(monthlyRecords.listByEmployee("e2")).toEqual([]);
+    });
+
+    it("月の締めの状態を、同じ人と月は上書きし、人と月で探せる", () => {
+      const { monthlyCloses } = createRepositories();
+      const close = (employeeId: string, stage: MonthlyClose["stage"]) => ({
+        id: `${employeeId}-2026-12`,
+        employeeId,
+        month: "2026-12",
+        stage,
+        updatedAt: "2026-12-25T00:00:00Z",
+        updatedBy: employeeId,
+      });
+
+      monthlyCloses.save(close("e1", "confirmed"));
+      monthlyCloses.save(close("e1", "approved"));
+      monthlyCloses.save(close("e2", "confirmed"));
+
+      expect(monthlyCloses.find("e1", "2026-12")?.stage).toBe("approved");
+      expect(monthlyCloses.find("e1", "2026-11")).toBeUndefined();
+      expect(monthlyCloses.list()).toHaveLength(2);
     });
   });
 }

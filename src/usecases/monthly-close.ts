@@ -1,0 +1,162 @@
+import { approverIdsFor } from "../domain/approval";
+import { monthOfDate } from "../domain/closing";
+import type { Employee, EmployeeId } from "../domain/employee";
+import {
+  CloseAction,
+  closeStageLabels,
+  closeTransitions,
+  CloseStage,
+  monthlyCloseIdOf,
+} from "../domain/monthly-close";
+import { recordAudit } from "./audit";
+import type { Dependencies } from "./dependencies";
+
+export class CloseRuleError extends Error {}
+
+/** その人のその月の締めの段階。記録が無ければ未確定 */
+export function closeStageOf(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  month: string,
+): CloseStage {
+  return (
+    dependencies.repositories.monthlyCloses.find(employeeId, month)?.stage ??
+    CloseStage.open
+  );
+}
+
+/** その日が、その人の締めた月に入るか。要件 G-02 */
+export function isClosedOn(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  date: string,
+) {
+  const { closingDay } = dependencies.repositories.settings.get();
+  return (
+    closeStageOf(dependencies, employeeId, monthOfDate(date, closingDay)) ===
+    CloseStage.closed
+  );
+}
+
+/** 締めた月を変えようとした時に断る。要件 G-02、受け入れ基準 AC-G02 */
+export function assertNotClosed(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  date: string,
+) {
+  if (isClosedOn(dependencies, employeeId, date)) {
+    throw new CloseRuleError(
+      `${date}は締めた月に入るので、変えられません。人事・労務に締めの解除を頼んでください。`,
+    );
+  }
+}
+
+const isHr = (actor: Employee) =>
+  actor.roles.includes("hr") || actor.roles.includes("admin");
+
+/** その操作をしてよい人か */
+export function canDoCloseAction(
+  action: CloseAction,
+  actor: Employee,
+  employeeId: EmployeeId,
+  employees: readonly Employee[],
+) {
+  switch (action) {
+    case CloseAction.confirm:
+      return actor.id === employeeId;
+    case CloseAction.approve:
+    case CloseAction.sendBack:
+      return (
+        actor.id !== employeeId &&
+        approverIdsFor(employeeId, employees).includes(actor.id)
+      );
+    case CloseAction.close:
+    case CloseAction.reopen:
+      return isHr(actor);
+  }
+}
+
+const actionLabels: Readonly<Record<CloseAction, string>> = {
+  confirm: "確定",
+  approve: "承認",
+  sendBack: "差し戻し",
+  close: "締め",
+  reopen: "締めの解除",
+};
+
+export type CloseInput = Readonly<{
+  action: CloseAction;
+  employeeId: EmployeeId;
+  month: string;
+  /** 締めの解除では必須 */
+  reason?: string | undefined;
+}>;
+
+/**
+ * 月の締めを1段階進める、または戻す。順番は飛ばせない。要件 G-01、G-02
+ * 受け入れ基準 AC-G01、AC-G03
+ */
+export function changeCloseStage(
+  dependencies: Dependencies,
+  actor: Employee,
+  input: CloseInput,
+) {
+  const { repositories } = dependencies;
+  const employees = repositories.employees.list();
+  if (!employees.some(({ id }) => id === input.employeeId)) {
+    throw new CloseRuleError("その従業員が見つかりません。");
+  }
+  if (!canDoCloseAction(input.action, actor, input.employeeId, employees)) {
+    throw new CloseRuleError(
+      `${actionLabels[input.action]}をする権限がありません。`,
+    );
+  }
+  const reason = input.reason?.trim() ?? "";
+  if (input.action === CloseAction.reopen && reason === "") {
+    throw new CloseRuleError("締めを解除する理由を書いてください。");
+  }
+  const { from, to } = closeTransitions[input.action];
+  const current = closeStageOf(dependencies, input.employeeId, input.month);
+  if (current !== from) {
+    throw new CloseRuleError(
+      `今は「${closeStageLabels[current]}」なので、${actionLabels[input.action]}はできません。「${closeStageLabels[from]}」の時にできます。`,
+    );
+  }
+  repositories.monthlyCloses.save({
+    id: monthlyCloseIdOf(input.employeeId, input.month),
+    employeeId: input.employeeId,
+    month: input.month,
+    stage: to,
+    updatedAt: dependencies.now().toISOString(),
+    updatedBy: actor.id,
+  });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: `monthlyClose.${input.action}`,
+    targetId: monthlyCloseIdOf(input.employeeId, input.month),
+    detail: reason,
+  });
+}
+
+/** 上長が承認を待っている、部下の確定した月。月の順 */
+export function closesAwaitingApproval(
+  dependencies: Dependencies,
+  approver: Employee,
+) {
+  const employees = dependencies.repositories.employees.list();
+  return dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      (close) =>
+        close.stage === CloseStage.confirmed &&
+        canDoCloseAction(
+          CloseAction.approve,
+          approver,
+          close.employeeId,
+          employees,
+        ),
+    )
+    .toSorted((a, b) =>
+      `${a.month}${a.employeeId}`.localeCompare(`${b.month}${b.employeeId}`),
+    );
+}

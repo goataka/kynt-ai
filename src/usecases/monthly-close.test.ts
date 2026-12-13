@@ -1,0 +1,206 @@
+import { loadTestData } from "../demo/test-data";
+import { CloseAction, CloseStage } from "../domain/monthly-close";
+import type { Dependencies } from "./dependencies";
+import {
+  changeCloseStage,
+  closeStageOf,
+  CloseRuleError,
+  closesAwaitingApproval,
+} from "./monthly-close";
+import { recordPunch } from "./punch";
+import { decideRequest, submitRequest } from "./requests";
+import { saveClosingDay } from "./settings";
+import { createTestDependencies } from "./test-dependencies";
+
+async function setup(now = "2026-12-25T03:00:00Z") {
+  const { dependencies, store, setNow } = createTestDependencies(now);
+  await loadTestData(store, new Date(now));
+  return { dependencies, setNow };
+}
+const find = (dependencies: Dependencies, id: string) =>
+  dependencies.repositories.employees.list().find((e) => e.id === id)!;
+
+function step(
+  dependencies: Dependencies,
+  actorId: string,
+  action: CloseAction,
+  employeeId: string,
+  reason?: string,
+) {
+  changeCloseStage(dependencies, find(dependencies, actorId), {
+    action,
+    employeeId,
+    month: "2026-12",
+    reason,
+  });
+}
+
+const correction = (targetDate: string) => ({
+  applicantId: "E004",
+  kind: "punchCorrection" as const,
+  targetDate,
+  reason: "押し忘れ",
+  correctedPunch: {
+    kind: "clockOut" as const,
+    location: "office" as const,
+    punchedAt: `${targetDate}T09:00:00Z`,
+    replacesPunchId: undefined,
+  },
+});
+
+describe("月の締め 要件 G-01、G-02", () => {
+  it("AC-G01 本人の確定、上長の承認、人事の締めの順に進み、それぞれ監査ログに残る", async () => {
+    const { dependencies } = await setup();
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    step(dependencies, "E003", CloseAction.approve, "E004");
+    step(dependencies, "E002", CloseAction.close, "E004");
+
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(
+      CloseStage.closed,
+    );
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .map((log) => [log.actorId, log.action]),
+    ).toEqual([
+      ["E004", "monthlyClose.confirm"],
+      ["E003", "monthlyClose.approve"],
+      ["E002", "monthlyClose.close"],
+    ]);
+  });
+
+  it("AC-G01 順番は飛ばせない", async () => {
+    const { dependencies } = await setup();
+    expect(() =>
+      step(dependencies, "E003", CloseAction.approve, "E004"),
+    ).toThrow(CloseRuleError);
+    expect(() => step(dependencies, "E002", CloseAction.close, "E004")).toThrow(
+      CloseRuleError,
+    );
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    expect(() => step(dependencies, "E002", CloseAction.close, "E004")).toThrow(
+      CloseRuleError,
+    );
+  });
+
+  it("確定は本人だけ、承認は上長か代理承認者だけ、締めは人事・労務かシステム管理者だけができる", async () => {
+    const { dependencies } = await setup();
+    expect(() =>
+      step(dependencies, "E003", CloseAction.confirm, "E004"),
+    ).toThrow(CloseRuleError);
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    expect(() =>
+      step(dependencies, "E004", CloseAction.approve, "E004"),
+    ).toThrow(CloseRuleError);
+    expect(() =>
+      step(dependencies, "E008", CloseAction.approve, "E004"),
+    ).toThrow(CloseRuleError);
+    step(dependencies, "E003", CloseAction.approve, "E004");
+    expect(() => step(dependencies, "E003", CloseAction.close, "E004")).toThrow(
+      CloseRuleError,
+    );
+  });
+
+  it("上長は確定を差し戻せ、本人はもう一度確定できる", async () => {
+    const { dependencies } = await setup();
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    step(dependencies, "E003", CloseAction.sendBack, "E004");
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(CloseStage.open);
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+  });
+
+  it("上長には、部下の確定した月が承認待ちに出る。試しのデータの E005 の11月", async () => {
+    const { dependencies } = await setup();
+    expect(
+      closesAwaitingApproval(dependencies, find(dependencies, "E003")).map(
+        (c) => [c.employeeId, c.month],
+      ),
+    ).toEqual([["E005", "2026-11"]]);
+    expect(
+      closesAwaitingApproval(dependencies, find(dependencies, "E008")),
+    ).toEqual([]);
+  });
+});
+
+describe("締めた月は変えられない 要件 G-02", () => {
+  it("AC-G02 締めた月（試しのデータの E004 の11月）に打刻修正を申請すると、理由を出して断る", async () => {
+    const { dependencies } = await setup();
+    expect(() => submitRequest(dependencies, correction("2026-11-30"))).toThrow(
+      /2026-11-30は締めた月に入るので、変えられません/,
+    );
+    expect(() =>
+      submitRequest(dependencies, correction("2026-12-01")),
+    ).not.toThrow();
+  });
+
+  it("締める前の承認待ちの申請も、締めた後は承認できない", async () => {
+    const { dependencies } = await setup();
+    const request = submitRequest(dependencies, correction("2026-12-10"));
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    step(dependencies, "E003", CloseAction.approve, "E004");
+    step(dependencies, "E002", CloseAction.close, "E004");
+
+    expect(() =>
+      decideRequest(dependencies, {
+        requestId: request.id,
+        deciderId: "E003",
+        decision: "approved",
+        comment: "",
+      }),
+    ).toThrow(CloseRuleError);
+  });
+
+  it("締めた月に入る日は打刻できない", async () => {
+    const { dependencies } = await setup("2026-12-24T23:00:00Z");
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    step(dependencies, "E003", CloseAction.approve, "E004");
+    step(dependencies, "E002", CloseAction.close, "E004");
+    expect(() =>
+      recordPunch(dependencies, {
+        employeeId: "E004",
+        kind: "clockIn",
+        location: "office",
+      }),
+    ).toThrow(CloseRuleError);
+  });
+
+  it("20日締めなら、12月21日は1月分なので12月を締めても申請できる", async () => {
+    const { dependencies } = await setup();
+    saveClosingDay(dependencies, find(dependencies, "E002"), 20);
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    step(dependencies, "E003", CloseAction.approve, "E004");
+    step(dependencies, "E002", CloseAction.close, "E004");
+
+    expect(() => submitRequest(dependencies, correction("2026-12-20"))).toThrow(
+      CloseRuleError,
+    );
+    expect(() =>
+      submitRequest(dependencies, correction("2026-12-21")),
+    ).not.toThrow();
+  });
+
+  it("AC-G03 人事は理由を書いて締めを解除でき、監査ログに理由が残る。理由が無ければ断る", async () => {
+    const { dependencies } = await setup();
+    const reopen = (reason: string) =>
+      changeCloseStage(dependencies, find(dependencies, "E002"), {
+        action: CloseAction.reopen,
+        employeeId: "E004",
+        month: "2026-11",
+        reason,
+      });
+
+    expect(() => reopen(" ")).toThrow(CloseRuleError);
+    reopen("退勤の打刻の直し漏れ");
+
+    expect(closeStageOf(dependencies, "E004", "2026-11")).toBe(CloseStage.open);
+    expect(dependencies.repositories.auditLogs.list().at(-1)).toMatchObject({
+      actorId: "E002",
+      action: "monthlyClose.reopen",
+      targetId: "E004-2026-11",
+      detail: "退勤の打刻の直し漏れ",
+    });
+    expect(() =>
+      submitRequest(dependencies, correction("2026-11-30")),
+    ).not.toThrow();
+  });
+});

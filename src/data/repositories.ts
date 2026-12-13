@@ -6,6 +6,7 @@ import type { Credential } from "../domain/credential";
 import type { CompanySettings } from "../domain/company-settings";
 import type { WorkStyle } from "../domain/work-style";
 import type { MonthlyRecord } from "../domain/monthly-record";
+import type { MonthlyClose } from "../domain/monthly-close";
 
 export type EmployeeRepository = Readonly<{
   list: () => readonly Employee[];
@@ -52,6 +53,13 @@ export type MonthlyRecordRepository = Readonly<{
   listByEmployee: (employeeId: EmployeeId) => readonly MonthlyRecord[];
 }>;
 
+/** 月の締めの状態。同じ人と月は上書きする */
+export type MonthlyCloseRepository = Readonly<{
+  save: (close: MonthlyClose) => void;
+  find: (employeeId: EmployeeId, month: string) => MonthlyClose | undefined;
+  list: () => readonly MonthlyClose[];
+}>;
+
 export type Repositories = Readonly<{
   employees: EmployeeRepository;
   punches: PunchRepository;
@@ -61,4 +69,5 @@ export type Repositories = Readonly<{
   settings: SettingsRepository;
   credentials: CredentialRepository;
   monthlyRecords: MonthlyRecordRepository;
+  monthlyCloses: MonthlyCloseRepository;
 }>;

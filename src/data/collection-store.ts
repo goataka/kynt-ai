@@ -7,6 +7,7 @@ export const CollectionName = {
   settings: "settings",
   credentials: "credentials",
   monthlyRecords: "monthlyRecords",
+  monthlyCloses: "monthlyCloses",
 } as const;
 
 export type CollectionName =

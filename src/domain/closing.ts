@@ -51,3 +51,12 @@ export function daysOf(period: Period) {
 /** その日が期間に入るか */
 export const isWithin = (date: string, period: Period) =>
   date >= period.first && date <= period.last;
+
+/** その日がどの月の分か。締め日より後の日は次の月の分 */
+export function monthOfDate(date: string, closingDay: number | undefined) {
+  const month = date.slice(0, "YYYY-MM".length);
+  if (closingDay === undefined || Number(date.slice(-2)) <= closingDay) {
+    return month;
+  }
+  return addDays(`${month}-28`, 7).slice(0, "YYYY-MM".length);
+}
