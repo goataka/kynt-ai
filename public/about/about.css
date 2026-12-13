@@ -424,6 +424,43 @@ thead th {
   padding: 0 1rem 1rem;
 }
 
+.screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1.5rem;
+  margin: 1.5rem 0 0;
+}
+
+.screen {
+  margin: 0;
+}
+
+.screen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: #ffffff;
+}
+
+.screen-phone img {
+  max-width: 16rem;
+  margin: 0 auto;
+}
+
+.screen figcaption {
+  margin-top: 0.6rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.screen figcaption strong {
+  display: block;
+  color: var(--text);
+  font-size: 1rem;
+}
+
 @media (max-width: 600px) {
   .quick-facts {
     grid-template-columns: 1fr;

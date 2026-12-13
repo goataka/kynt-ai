@@ -1,11 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import {
-  login,
-  openTab,
-  openWithTestData,
-  printForExtraction,
-  switchUser,
-} from "./helpers";
+import { login, openTab, openWithTestData, switchUser } from "./helpers";
 
 /** ページ全体が横に広がらず、横に動かさずに使える */
 async function expectNoSideScroll(page: Page) {
@@ -61,8 +55,5 @@ test("紹介ページに載せる、スマートフォンでの打刻の画像�
   await expect(
     page.getByRole("heading", { name: "打刻", exact: true }),
   ).toBeVisible();
-  const image = await page.screenshot({
-    path: "test-results/about-images/punch-phone.png",
-  });
-  printForExtraction("punch-phone", image);
+  await page.screenshot({ path: "test-results/about-images/punch-phone.png" });
 });

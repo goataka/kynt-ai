@@ -1,15 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import {
-  login,
-  openTab,
-  openWithTestData,
-  printForExtraction,
-} from "./helpers";
+import { login, openTab, openWithTestData } from "./helpers";
 
 /**
  * 紹介ページに載せる画面の画像を、試しのデータ（架空の会社と人）で撮る
- * 画像は test-results/about-images/ に出る。CI の e2e-report から取り出し、
- * 縮めてから public/about/images/ に置く。手順は docs/development.md
+ * 画像は test-results/about-images/ に出て、CI の e2e-report に入る。
+ * 取り出して WebP に縮め、public/about/images/ に置く。手順は docs/development.md
  * 時計を2026年12月18日に合わせ、毎回同じ画面になるようにする
  */
 const outputDirectory = "test-results/about-images";
@@ -27,10 +22,7 @@ async function shoot(page: Page, name: string) {
     const top = nav ? nav.getBoundingClientRect().top + window.scrollY : 0;
     window.scrollTo(0, Math.max(0, top - 16));
   });
-  const image = await page.screenshot({
-    path: `${outputDirectory}/${name}.png`,
-  });
-  printForExtraction(name, image);
+  await page.screenshot({ path: `${outputDirectory}/${name}.png` });
 }
 
 test.describe("紹介ページの画面の画像", () => {
