@@ -42,10 +42,20 @@ export function createLocalStorageStore(storage: Storage): CollectionStore {
       else storage.setItem(key, json);
     },
   );
+  // 読んだ文字と、それを JSON として読んだ値。文字が同じ間は読み直さない
+  // 画面は1回の表示で同じ集まりを人数分読むため、人数が多いと読み直しが遅さの大半になる。docs/references/data-volume.md
+  // 文字で確かめるので、ほかのタブが書いた時も、書く前に戻した時も、新しい値を読む。返す配列は変えずに使う（メモリの保存先と同じ）
+  const parsed = new Map<string, Readonly<{ json: string; items: unknown }>>();
   return {
     read: <T>(name: CollectionName) => {
-      const json = storage.getItem(storageKey(name));
-      return json === null ? [] : (JSON.parse(json) as readonly T[]);
+      const key = storageKey(name);
+      const json = storage.getItem(key);
+      if (json === null) return [];
+      const cached = parsed.get(key);
+      if (cached?.json === json) return cached.items as readonly T[];
+      const items = JSON.parse(json) as readonly T[];
+      parsed.set(key, { json, items });
+      return items;
     },
     write: (name, items) => {
       const key = storageKey(name);
