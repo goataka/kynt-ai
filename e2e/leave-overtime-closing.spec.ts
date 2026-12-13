@@ -1,0 +1,497 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  at,
+  login,
+  openTab,
+  openWithTestData,
+  punch,
+  switchUser,
+  testPassword,
+} from "./helpers";
+
+/**
+ * 休暇、36協定、裁量労働、締めの期間、退職した上長の扱いを、利用者の役割ごとの画面の流れで確かめる
+ * 計画の 12/18「画面の自動確認を広げる」（R-01）。試しのデータの場面は docs/requirements/test-data.md
+ * 時計を日本時間の決まった日時に合わせ、役割ごとにログインして操作する
+ */
+
+function notices(page: Page) {
+  return page.getByRole("region", { name: "お知らせ" });
+}
+
+/** 知らせが出ていないこと。知らせが1件も無い時は、お知らせの欄そのものが無い */
+async function expectNoNotice(page: Page, text: string) {
+  await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
+  await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+}
+
+function pendingRequest(page: Page, ...texts: string[]) {
+  let item = page
+    .getByRole("list", { name: "承認待ちの申請" })
+    .getByRole("listitem");
+  for (const text of texts) item = item.filter({ hasText: text });
+  return item;
+}
+
+function tableRow(table: Locator, ...texts: string[]) {
+  let row = table.getByRole("row");
+  for (const text of texts) row = row.filter({ hasText: text });
+  return row;
+}
+
+async function requestOvertime(page: Page, date: string, reason: string) {
+  await openTab(page, "申請");
+  await page.getByLabel("申請の種類").selectOption({ label: "残業" });
+  await page.getByLabel("対象の日").fill(date);
+  await page.getByLabel("時間", { exact: true }).fill("2");
+  await page.getByLabel("分", { exact: true }).fill("0");
+  await page.getByLabel(/^理由/).fill(reason);
+  await page.getByRole("button", { name: "申請する" }).click();
+  await expect(page.getByText("申請しました。")).toBeVisible();
+}
+
+async function confirmMonth(page: Page, month: string) {
+  await openTab(page, "勤務表");
+  await page.getByLabel("月", { exact: true }).fill(month);
+  await page.getByRole("button", { name: "この月の勤務表を確定する" }).click();
+  await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
+}
+
+function pendingClose(page: Page, name: string) {
+  return page
+    .getByRole("list", { name: "承認待ちの月の確定" })
+    .getByRole("listitem")
+    .filter({ hasText: name });
+}
+
+test("休暇 半日の年休を申請して上長が承認すると、残りと年5日の数に0.5日ずつ入り、期限の3か月前から本人、上長、人事に知らせが出て、管理簿に取得日と取得日数が出る（AC-E03 AC-E04 AC-E05 AC-E12 AC-E27 L-12 L-22）", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const fiveDayNotice =
+    "試験 桜（E007）は、年次有給休暇をあと3.5日、2027-09-30までに取る必要があります。";
+  await at(page, "2026-12-21T09:00");
+  await openWithTestData(page);
+
+  await test.step("午前半休と午後半休を1回ずつ取った人は、10日の付与から1日減って9日残る（AC-E03 AC-E12）", async () => {
+    await login(page, "E007");
+    await openTab(page, /^休暇$/);
+    await expect(page.getByText("年次有給休暇の残り：9日")).toBeVisible();
+    await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
+      "2026-10-01の付与：2027-09-30までに1日取得（5日に足りない）",
+    );
+  });
+
+  await test.step("本人が午後半休を申請し、上長が承認する（AC-E03）", async () => {
+    await openTab(page, "申請");
+    await page.getByLabel("申請の種類").selectOption({ label: "休暇" });
+    await page.getByLabel("対象の日").fill("2026-12-25");
+    await page.getByLabel("休暇の種類").selectOption({ label: "年次有給休暇" });
+    await page.getByLabel("単位").selectOption({ label: "午後半休" });
+    await page.getByLabel(/^理由/).fill("私用");
+    await page.getByRole("button", { name: "申請する" }).click();
+    await expect(page.getByText("申請しました。")).toBeVisible();
+
+    await switchUser(page, "E003");
+    await openTab(page, /^承認/);
+    await pendingRequest(page, "試験 桜", "2026-12-25", "休暇")
+      .getByRole("button", { name: "承認する" })
+      .click();
+    await expect(pendingRequest(page, "試験 桜")).toHaveCount(0);
+  });
+
+  await test.step("本人の休暇の画面で、年5日の数に1.5日入り、休んだ日からは残りが8.5日になる（AC-E03 AC-E12）", async () => {
+    await switchUser(page, "E007");
+    await openTab(page, /^休暇$/);
+    await expect(
+      page
+        .getByRole("list", { name: "取得した休暇" })
+        .getByText("2026-12-25 年次有給休暇（午後半休）"),
+    ).toBeVisible();
+    await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
+      "2026-10-01の付与：2027-09-30までに1.5日取得（5日に足りない）",
+    );
+    // 残りは、その日までに取った分で数える
+    await at(page, "2026-12-25T09:00");
+    await switchUser(page, "E007");
+    await openTab(page, /^休暇$/);
+    await expect(page.getByText("年次有給休暇の残り：8.5日")).toBeVisible();
+  });
+
+  await test.step("期限の3か月前の前の日は、年5日の知らせが出ない（AC-E04）", async () => {
+    await at(page, "2027-06-30T09:00");
+    await switchUser(page, "E007");
+    await expectNoNotice(page, fiveDayNotice);
+  });
+
+  await test.step("期限の3か月前から、本人、上長、人事に年5日の知らせが出て、ほかの人には出ない（AC-E04 L-12）", async () => {
+    await at(page, "2027-07-01T09:00");
+    await switchUser(page, "E007");
+    await expect(notices(page)).toContainText(fiveDayNotice);
+    await switchUser(page, "E003");
+    await expect(notices(page)).toContainText(fiveDayNotice);
+    await switchUser(page, "E002");
+    await expect(notices(page)).toContainText(fiveDayNotice);
+    await switchUser(page, "E004");
+    await expectNoNotice(page, fiveDayNotice);
+  });
+
+  await test.step("人事の管理簿に、基準日、付与日数、半日の分かる取得日、0.5日で数えた取得日数が出る（AC-E05 L-22）", async () => {
+    await switchUser(page, "E002");
+    await openTab(page, /^休暇$/);
+    const row = tableRow(
+      page.getByRole("table", { name: "年次有給休暇の管理簿" }),
+      "E007",
+      "2026-10-01",
+    );
+    await expect(row.getByRole("cell")).toHaveText([
+      "E007",
+      "試験 桜",
+      "2026-10-01",
+      "10日",
+      "2026-12-17（午前半休）、2026-12-18（午後半休）、2026-12-25（午後半休）",
+      "1.5日",
+      "",
+    ]);
+  });
+
+  await test.step("2023-10-01の付与は、期間の満了から3年の2027-09-30まで管理簿に出て、2027-10-01からは出ない（AC-E27 L-22）", async () => {
+    const ledgerRow = () =>
+      tableRow(
+        page.getByRole("table", { name: "年次有給休暇の管理簿" }),
+        "E001",
+        "2023-10-01",
+      );
+    await at(page, "2027-09-30T09:00");
+    await switchUser(page, "E002");
+    await openTab(page, /^休暇$/);
+    await expect(ledgerRow()).toHaveCount(1);
+
+    await at(page, "2027-10-01T09:00");
+    await switchUser(page, "E002");
+    await openTab(page, /^休暇$/);
+    await expect(
+      tableRow(
+        page.getByRole("table", { name: "年次有給休暇の管理簿" }),
+        "E001",
+        "2024-10-01",
+      ),
+    ).toHaveCount(1);
+    await expect(ledgerRow()).toHaveCount(0);
+  });
+});
+
+test("36協定 時間外が月45時間に近づいた人の予告が、本人、上長、代理承認者、人事に出て、ほかの人には出ない。月が変わっても、その人の前の月を締めるまで出る（AC-F01 AC-F17 L-04）", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // 試しのデータの E011 は、12月1日から24日の平日に2時間ずつ残業し、時間外が36時間になる
+  const warning =
+    "試験 竹（E011）：2026-12の時間外が36時間になり、月45時間の上限に近づいています。";
+  await at(page, "2026-12-25T09:00");
+  await openWithTestData(page);
+
+  await test.step("月45時間の8割の36時間に達した人の予告が、本人、上長、代理承認者、人事に出る（AC-F01 L-04）", async () => {
+    await login(page, "E011");
+    await expect(notices(page)).toContainText(warning);
+    // 店舗の上長 E008 と、その代理承認者 E003
+    for (const viewer of ["E008", "E003", "E002"]) {
+      await switchUser(page, viewer);
+      await expect(notices(page)).toContainText(warning);
+    }
+    await openTab(page, "36協定");
+    await expect(
+      tableRow(
+        page.getByRole("table", { name: "2026-12の時間外と休日労働" }),
+        "E011",
+      ),
+    ).toContainText("36:00");
+  });
+
+  await test.step("承認者でない人には出ない（AC-F01）", async () => {
+    await switchUser(page, "E004");
+    await expectNoNotice(page, warning);
+  });
+
+  await test.step("1月になっても、12月を締めるまでは本人と上長に12月の分が出る（AC-F17 L-04）", async () => {
+    await at(page, "2027-01-05T09:00");
+    await switchUser(page, "E011");
+    await expect(notices(page)).toContainText(warning);
+    await switchUser(page, "E008");
+    await expect(notices(page)).toContainText(warning);
+  });
+
+  await test.step("本人が確定し、上長が承認し、人事が12月を締める（AC-G01）", async () => {
+    await switchUser(page, "E011");
+    await confirmMonth(page, "2026-12");
+
+    await switchUser(page, "E008");
+    await openTab(page, /^承認/);
+    await pendingClose(page, "試験 竹")
+      .getByRole("button", { name: "月の確定を承認する" })
+      .click();
+    await expect(pendingClose(page, "試験 竹")).toHaveCount(0);
+
+    await switchUser(page, "E002");
+    await openTab(page, "締めと出力");
+    await page.getByLabel("対象月").fill("2026-12");
+    await page.getByRole("button", { name: "E011を締める" }).click();
+    await expect(
+      page.getByRole("button", { name: "E011の締めを解除する" }),
+    ).toBeVisible();
+  });
+
+  await test.step("締めた後は、本人にも上長にも人事にも12月の分は出ない（AC-F17）", async () => {
+    await expectNoNotice(page, warning);
+    await switchUser(page, "E011");
+    await expectNoNotice(page, warning);
+    await switchUser(page, "E008");
+    await expectNoNotice(page, warning);
+  });
+});
+
+test("裁量労働 みなし9時間の人が月曜から金曜に働き、所定休日の土曜に4時間働くと、週40時間を超えた土曜の4時間が法定外として勤務表に出る（AC-C26 L-09 L-01）", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // 試しのデータの E006 は12月16日に打刻があるので、その後の週で打刻する（前の打刻より早い時刻では打刻できない）
+  await at(page, "2026-12-21T08:30");
+  await openWithTestData(page);
+  await login(page, "E006");
+
+  await test.step("12月21日の月曜から25日の金曜まで9時から18時（休憩1時間）、26日の土曜に10時から14時まで打刻する", async () => {
+    for (const date of [
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+    ]) {
+      await punch(page, `${date}T09:00`, "出勤");
+      await punch(page, `${date}T12:00`, "休憩の開始");
+      await punch(page, `${date}T13:00`, "休憩の終了");
+      await punch(page, `${date}T18:00`, "退勤");
+    }
+    await punch(page, "2026-12-26T10:00", "出勤");
+    await punch(page, "2026-12-26T14:00", "退勤");
+  });
+
+  /** 勤務表の日の行の、区分、実労働、所定外、法定外、所定休日の欄 */
+  async function expectDay(
+    page: Page,
+    date: string,
+    expected: Readonly<{
+      dayType: string;
+      actual: string;
+      overtime: string;
+      scheduledHoliday: string;
+    }>,
+  ) {
+    const cells = tableRow(
+      page.getByRole("table", { name: "試験 五郎さんの2026-12の勤務表" }),
+      date,
+    ).getByRole("cell");
+    await expect(cells.nth(1)).toHaveText(expected.dayType);
+    await expect(cells.nth(5)).toHaveText(expected.actual);
+    // 裁量労働には所定外が無い
+    await expect(cells.nth(6)).toHaveText("");
+    await expect(cells.nth(7)).toHaveText(expected.overtime);
+    await expect(cells.nth(10)).toHaveText(expected.scheduledHoliday);
+  }
+
+  async function expectWeek(page: Page) {
+    // 労働日はみなし9時間で数え、1日8時間を超えた1時間ずつが法定外
+    for (const date of [
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+    ]) {
+      await expectDay(page, date, {
+        dayType: "出勤日",
+        actual: "8:00",
+        overtime: "1:00",
+        scheduledHoliday: "",
+      });
+    }
+    // 労働日のみなし45時間から1日8時間を超えた5時間を除くと40時間。土曜の実際の4時間は、同じ時間を重ねずに週40時間を超えた法定外
+    await expectDay(page, "2026-12-26", {
+      dayType: "所定休日",
+      actual: "4:00",
+      overtime: "4:00",
+      scheduledHoliday: "4:00",
+    });
+  }
+
+  await test.step("本人の勤務表に、平日の1時間ずつと土曜の4時間が法定外として出る（AC-C26 L-09）", async () => {
+    await at(page, "2026-12-28T09:00");
+    await switchUser(page, "E006");
+    await openTab(page, "勤務表");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
+    await expect(page.getByText("勤務形態：")).toContainText("裁量労働");
+    await expectWeek(page);
+  });
+
+  await test.step("上長が部下の勤務表を開いても、同じ法定外が出る（AC-C26）", async () => {
+    await switchUser(page, "E003");
+    await openTab(page, "勤務表");
+    await page.getByLabel("対象の人").selectOption("E006");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
+    await expectWeek(page);
+  });
+});
+
+test("締めの期間 締めた月があると締め日は変えられず理由が出る。締めを解除して締め日を20日にすると、12月21日には勤務表、36協定、シフト、締めと出力で1月分が出て、締めていない人がいる1月分のCSVには未確定が付く（AC-G03 AC-G05 AC-G07 AC-G08 L-20 L-21）", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await at(page, "2026-12-21T09:00");
+  await openWithTestData(page);
+  await login(page, "E002");
+  await openTab(page, "締めと出力");
+
+  await test.step("E004 の11月を締めてあるので、締め日を20日に変えられず、理由が出る（AC-G05 L-21）", async () => {
+    await page.getByRole("combobox", { name: /^締め日/ }).selectOption("20");
+    await page.getByRole("button", { name: "締め日を決める" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "締めた月が1件あるので、締め日は変えられません（最も古いのは E004 の 2026-11分）。",
+    );
+  });
+
+  await test.step("人事が理由を書いて11月の締めを解除すると、締め日を20日にできる（AC-G03 AC-G05）", async () => {
+    await page.getByLabel("対象月").fill("2026-11");
+    await page.getByLabel("E004の解除の理由").fill("締め日を20日に変えるため");
+    await page.getByRole("button", { name: "E004の締めを解除する" }).click();
+    await expect(
+      page.getByRole("button", { name: "E004の締めを解除する" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("combobox", { name: /^締め日/ }).selectOption("20");
+    await page.getByRole("button", { name: "締め日を決める" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: /^締め日/ })).toHaveValue(
+      "20",
+    );
+  });
+
+  await test.step("12月21日に開くと、勤務表は12月21日から1月20日の1月分が出る（AC-G07）", async () => {
+    await openTab(page, "勤務表");
+    await expect(page.getByLabel("月", { exact: true })).toHaveValue("2027-01");
+    await expect(
+      page.getByText("集計期間：2026-12-21から2027-01-20"),
+    ).toBeVisible();
+  });
+
+  await test.step("36協定とシフトの画面も1月分が出る（AC-G07）", async () => {
+    await openTab(page, "36協定");
+    await expect(page.getByLabel("月", { exact: true })).toHaveValue("2027-01");
+    await expect(
+      page.getByRole("table", { name: "2027-01の時間外と休日労働" }),
+    ).toBeVisible();
+
+    await openTab(page, "シフト");
+    await expect(page.getByLabel("月", { exact: true })).toHaveValue("2027-01");
+    await expect(
+      page.getByText("集計期間：2026-12-21から2027-01-20"),
+    ).toBeVisible();
+  });
+
+  await test.step("締めと出力も1月分が出て、締めていない人の数と未確定であることが出て、CSVのファイル名に未確定が付く（AC-G07 AC-G08 L-20）", async () => {
+    await openTab(page, "締めと出力");
+    await expect(page.getByLabel("対象月")).toHaveValue("2027-01");
+    await expect(
+      page.getByText("集計期間：2026-12-21から2027-01-20"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("note").filter({ hasText: "締めていない人" }),
+    ).toContainText(
+      "締めていない人が11人います。その人の数は未確定で、締めるまでに変わることがあります。",
+    );
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
+    expect((await downloading).suggestedFilename()).toBe(
+      "kynt-ai-payroll-2027-01-未確定.csv",
+    );
+  });
+});
+
+test("退職した上長 上長は退職日の当日まで部下の申請を承認でき、翌日からはログインできず、部下の申請と月の確定は代理承認者に移る（AC-D18 AC-H03 L-04 L-20 L-30）", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await at(page, "2026-12-18T09:00");
+  await openWithTestData(page);
+
+  await test.step("人事が店舗の上長 E008 の退職日を12月20日にする（AC-H01）", async () => {
+    await login(page, "E002");
+    await openTab(page, "従業員");
+    await page.getByRole("button", { name: "E008を変える" }).click();
+    await page.getByLabel("退職日（無ければ空）").fill("2026-12-20");
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(
+      tableRow(page.getByRole("table", { name: "従業員の一覧" }), "試験 六郎"),
+    ).toContainText("2026-12-20");
+  });
+
+  await test.step("退職日の当日は、上長が部下の申請を承認する（AC-D18）", async () => {
+    await at(page, "2026-12-20T09:00");
+    await switchUser(page, "E011");
+    await requestOvertime(page, "2026-12-18", "棚卸しの準備");
+
+    await switchUser(page, "E008");
+    await openTab(page, /^承認/);
+    await pendingRequest(page, "試験 竹", "2026-12-18", "残業")
+      .getByRole("button", { name: "承認する" })
+      .click();
+    await expect(pendingRequest(page, "試験 竹")).toHaveCount(0);
+  });
+
+  await test.step("退職日の翌日は、上長はログインできない（AC-H03 L-30）", async () => {
+    await at(page, "2026-12-21T09:00");
+    await switchUser(page, "E011");
+    await requestOvertime(page, "2026-12-21", "棚卸し");
+
+    await page.getByRole("button", { name: "ログアウト" }).click();
+    await page.getByLabel("従業員番号", { exact: true }).fill("E008");
+    await page.getByLabel("パスワード", { exact: true }).fill(testPassword);
+    await page.getByRole("button", { name: "ログイン" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "番号かパスワードが違います。",
+    );
+  });
+
+  await test.step("部下の申請は、代理承認者 E003 が承認する（AC-D18）", async () => {
+    // 前のログインの失敗の知らせが出ているので、login の代わりに、ログアウトの表示と知らせが消えるのを待つ
+    await page.getByLabel("従業員番号", { exact: true }).fill("E003");
+    await page.getByLabel("パスワード", { exact: true }).fill(testPassword);
+    await page.getByRole("button", { name: "ログイン" }).click();
+    await expect(
+      page.getByRole("button", { name: "ログアウト" }),
+    ).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await openTab(page, /^承認/);
+    await pendingRequest(page, "試験 竹", "2026-12-21", "残業")
+      .getByRole("button", { name: "承認する" })
+      .click();
+    await expect(pendingRequest(page, "試験 竹")).toHaveCount(0);
+  });
+
+  await test.step("部下の12月の確定も、代理承認者 E003 が承認する（AC-D18 AC-G01 L-20）", async () => {
+    await at(page, "2027-01-04T09:00");
+    await switchUser(page, "E011");
+    await confirmMonth(page, "2026-12");
+
+    await switchUser(page, "E003");
+    await openTab(page, /^承認/);
+    await pendingClose(page, "試験 竹")
+      .getByRole("button", { name: "月の確定を承認する" })
+      .click();
+    await expect(pendingClose(page, "試験 竹")).toHaveCount(0);
+
+    await switchUser(page, "E011");
+    await openTab(page, "勤務表");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
+    await expect(page.getByText("締めの状態：上長が承認")).toBeVisible();
+  });
+});

@@ -1,19 +1,23 @@
 import { useState, type FormEvent } from "react";
-import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, latestClosingDay } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   canExportPayroll,
   payrollColumns,
+  payrollCsvFileOf,
+  payrollMonthStateOf,
   payrollRowsOf,
-  toPayrollCsv,
 } from "../usecases/payroll";
 import {
   CloseAction,
   closeStageLabels,
   CloseStage,
 } from "../domain/monthly-close";
-import { changeCloseStage, closeStageOf } from "../usecases/monthly-close";
+import {
+  changeCloseStage,
+  closeStageOf,
+  currentMonthOf,
+} from "../usecases/monthly-close";
 import { saveClosingDay } from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
@@ -27,15 +31,14 @@ type Props = Readonly<{
 /** 月の締めと給与向けの出力を見られる人。要件 G-01 から G-04 */
 export const canSeeClosing = canExportPayroll;
 
-const monthLength = "YYYY-MM".length;
 const monthEnd = "end";
 
 export function ClosingPanel({ state, user, onError }: Props) {
-  const today = toBusinessDate(state.dependencies.now());
-  const [month, setMonth] = useState(today.slice(0, monthLength));
+  const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   const { closingDay } = state.dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
   const rows = payrollRowsOf(state.dependencies, user, month);
+  const monthState = payrollMonthStateOf(state.dependencies, month, rows);
 
   return (
     <section aria-labelledby="closing-heading">
@@ -52,10 +55,33 @@ export function ClosingPanel({ state, user, onError }: Props) {
       <p>
         集計期間：{period.first}から{period.last}
       </p>
+      {monthState.beforeStart && (
+        <p role="note">
+          {month}分は、このシステムを使い始めた日（{monthState.startedOn}
+          ）より前の月です。打刻の記録が無いため集計は0で、給与向けのCSVは出せません。前の仕組みの集計を使ってください。
+        </p>
+      )}
+      {monthState.partlyBeforeStart && (
+        <p role="note">
+          集計期間のうち、このシステムを使い始めた日（{monthState.startedOn}
+          ）より前の日は、打刻の記録が無いため集計に入っていません。
+        </p>
+      )}
+      {!monthState.beforeStart && monthState.openEmployeeIds.length > 0 && (
+        <p role="note">
+          締めていない人が{monthState.openEmployeeIds.length}
+          人います。その人の数は未確定で、締めるまでに変わることがあります。書き出すCSVのファイル名には「未確定」が付きます。
+        </p>
+      )}
       <button
         type="button"
         onClick={() =>
-          downloadCsv(`kynt-ai-payroll-${month}.csv`, toPayrollCsv(rows))
+          onError(
+            state.run(() => {
+              const file = payrollCsvFileOf(state.dependencies, user, month);
+              downloadCsv(file.fileName, file.content);
+            }),
+          )
         }
       >
         給与向けのCSVを書き出す

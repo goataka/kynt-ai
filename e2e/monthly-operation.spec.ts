@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, openTab, openWithTestData, switchUser } from "./helpers";
+import {
+  at,
+  login,
+  openTab,
+  openWithTestData,
+  punch,
+  switchUser,
+} from "./helpers";
 
 /**
  * 基本の運用を、実際の画面で1か月通して確かめる
@@ -10,19 +17,6 @@ import { login, openTab, openWithTestData, switchUser } from "./helpers";
 const newcomer = { id: "E012", name: "試験 新人" };
 const firstPassword = "e2e-first-pass";
 const ownPassword = "e2e-own-pass";
-
-/** 画面の時計を日本時間の日時に合わせる（例 "2026-12-01T09:00"） */
-async function at(page: Page, dateTime: string) {
-  await page.clock.setFixedTime(new Date(`${dateTime}:00+09:00`));
-}
-
-async function punch(page: Page, dateTime: string, kind: string) {
-  await at(page, dateTime);
-  await page.getByRole("button", { name: kind, exact: true }).click();
-  await expect(
-    page.getByRole("list", { name: "今日の打刻" }).getByText(kind),
-  ).toBeVisible();
-}
 
 /** 9時から18時（休憩は12時から1時間）の打刻。退勤の時刻を変えられ、無しにもできる */
 async function workDay(page: Page, date: string, clockOut: string | null) {
@@ -209,7 +203,10 @@ test("基本の運用 登録から打刻、申請と承認、休暇、締め、�
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
     const download = await downloading;
-    expect(download.suggestedFilename()).toBe("kynt-ai-payroll-2026-12.csv");
+    // 試しのデータのほかの人は締めていないので、ファイル名に未確定が付く（AC-G08）
+    expect(download.suggestedFilename()).toBe(
+      "kynt-ai-payroll-2026-12-未確定.csv",
+    );
     const csv = await (await download.createReadStream()).toArray();
     const lines = Buffer.concat(csv).toString("utf8").split(/\r?\n/);
     // 4日出勤、実労働 480+480+600+480=2040分。所定は8時間なので、所定外（法定内の残業）は0分、法定外は3日の120分

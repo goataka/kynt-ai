@@ -6,11 +6,13 @@ import {
   within,
 } from "@testing-library/react";
 import { createCollectionRepositories } from "../data/collection-repositories";
+import type { CollectionStore } from "../data/collection-store";
+import { StorageFullError } from "../data/local-storage/local-storage-store";
 import { createMemoryStore } from "../data/memory/memory-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
 import { App } from "./App";
-import { createMemorySession } from "./session";
+import { createMemorySession, createStorageSession } from "./session";
 
 async function loginAs(id: string, password = testPassword) {
   fireEvent.change(screen.getByLabelText("従業員番号"), {
@@ -145,6 +147,85 @@ describe("App", () => {
     );
   });
 
+  it("L-21 AC-K03 K-09 I-01 監査ログを保存できない時は、打刻も残さず、保存できなかったことを出す", async () => {
+    const inner = createMemoryStore();
+    let full = false;
+    const store: CollectionStore = {
+      ...inner,
+      write: (name, items) => {
+        if (full && name === "auditLogs") throw new StorageFullError();
+        inner.write(name, items);
+      },
+    };
+    render(<App store={store} />);
+    await loadDemo();
+    await loginAs("E010");
+    const punches = () =>
+      createCollectionRepositories(inner).punches.listByEmployee("E010");
+    const before = punches();
+    full = true;
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /保存できませんでした。.*書き出し/,
+    );
+    const todays = screen.getByRole("list", { name: "今日の打刻" });
+    expect(within(todays).queryByText(/出勤/)).toBeNull();
+    expect(punches()).toEqual(before);
+  });
+
+  it("AC-J04 I-01 画面でログインに失敗しても、失敗したことは監査ログに残る", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
+      target: { value: "E010" },
+    });
+    fireEvent.change(screen.getByLabelText("パスワード"), {
+      target: { value: "wrong-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+    await screen.findByText("番号かパスワードが違います。");
+
+    expect(
+      createCollectionRepositories(store).auditLogs.list().at(-1),
+    ).toMatchObject({ action: "loginFailed", actorId: "E010" });
+  });
+
+  it("AC-J06 J-03 ログインの状態はタブの保存先から戻す。同じタブの読み直しでは保たれ、開き直したタブではログインし直す", async () => {
+    /** タブごとの保存先（sessionStorage）の代わり */
+    const tabStorage = () => {
+      const items = new Map<string, string>();
+      return {
+        getItem: (key: string) => items.get(key) ?? null,
+        setItem: (key: string, value: string) => void items.set(key, value),
+        removeItem: (key: string) => void items.delete(key),
+      } as unknown as Storage;
+    };
+    const store = createMemoryStore();
+    const tab = tabStorage();
+    const first = render(
+      <App store={store} session={createStorageSession(tab)} />,
+    );
+    await loadDemo();
+    await loginAs("E010");
+    first.unmount();
+
+    // 同じタブで読み直す
+    const reloaded = render(
+      <App store={store} session={createStorageSession(tab)} />,
+    );
+    expect(screen.getByRole("button", { name: "ログアウト" })).toBeTruthy();
+    reloaded.unmount();
+
+    // タブを閉じて開き直すと、タブの保存先は空から始まる
+    render(<App store={store} session={createStorageSession(tabStorage())} />);
+    expect(screen.getByRole("heading", { name: "ログイン" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
+  });
+
   it("システム管理者でログインすると、データ管理の画面を開ける", async () => {
     await renderWithDemoData();
     expect(screen.queryByRole("button", { name: "データ管理" })).toBeNull();
@@ -203,21 +284,39 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
-  it("L-22 AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日を見られる", async () => {
+  it("L-22 AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日、取得日数を見られる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休暇" }));
 
     const ledger = screen.getByRole("table", { name: "年次有給休暇の管理簿" });
-    const row = within(ledger).getByRole("row", { name: /E007/ });
-    expect(within(row).getByText("2026-10-01")).toBeTruthy();
-    expect(within(row).getByText("10日")).toBeTruthy();
-    expect(
-      within(row).getByText("2026-12-17（午前半休）、2026-12-18（午後半休）"),
-    ).toBeTruthy();
-    const expired = within(ledger).getByRole("row", {
-      name: /E002.*2024-10-01/,
-    });
-    expect(within(expired).getByText("6日")).toBeTruthy();
+    const headers = within(ledger)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual([
+      "番号",
+      "氏名",
+      "基準日",
+      "付与日数",
+      "取得日",
+      "取得日数",
+      "時効で消えた日数",
+    ]);
+    const cellsOf = (name: RegExp) =>
+      within(within(ledger).getByRole("row", { name }))
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+    expect(cellsOf(/E007/)).toEqual([
+      "E007",
+      "試験 桜",
+      "2026-10-01",
+      "10日",
+      "2026-12-17（午前半休）、2026-12-18（午後半休）",
+      "1日",
+      "",
+    ]);
+    const expired = cellsOf(/E002.*2024-10-01/);
+    expect(expired[5]).toBe("6日");
+    expect(expired[6]).toBe("6日");
   });
 
   it("従業員の休暇の画面には管理簿が出ない", async () => {
@@ -301,6 +400,25 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
     ).toBeTruthy();
+  });
+
+  it("L-20 AC-G08 AC-G09 締めていない人がいる月は未確定と出し、使い始める前の月はCSVを出さない", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    expect(screen.getByText(/締めていない人が\d+人います/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    expect(
+      screen.getByText(/2026-11分は、このシステムを使い始めた日/),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
+    );
+    expect(
+      screen.getAllByText(/給与向けのCSVは出せません/).length,
+    ).toBeGreaterThan(1);
   });
 
   it("AC-G01 本人が勤務表で確定し、上長が承認し、人事が締める", async () => {
@@ -421,6 +539,10 @@ describe("申請と承認の画面", () => {
       name: "できるようになったこと（リリース情報）",
     });
     expect(releases.getAttribute("href")).toMatch(/about\/releases\/$/);
+    const guide = within(welcome).getByRole("link", {
+      name: "役割ごとに5分で試す",
+    });
+    expect(guide.getAttribute("href")).toMatch(/about\/#guide$/);
     const accounts = within(welcome).getByRole("table", {
       name: /役割ごとの番号/,
     });
@@ -460,7 +582,8 @@ describe("申請と承認の画面", () => {
       fireEvent.click(button);
       expect(screen.getByText(notice)).toBeTruthy();
     }
-  });
+    // すべてのタブを描くので、CI の遅い runner では5秒を超えることがある
+  }, 20_000);
 
   it("AC-H01 H-01 人事が従業員を登録し、システム管理者がパスワードを発行すると、その人がログインできる", async () => {
     await renderWithDemoData("E002");
@@ -667,7 +790,7 @@ describe("シフトとフレックスと管理監督者の画面", () => {
 });
 
 describe("実証版の範囲の外の表示", () => {
-  it("L-13 L-14 L-24 L-42 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
+  it("L-13 L-14 L-16 L-24 L-42 L-50 L-51 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
     await renderWithDemoData("E004");
     const items = within(
       screen.getByRole("list", { name: "実証版の範囲の外の法令の項目" }),
@@ -675,8 +798,11 @@ describe("実証版の範囲の外の表示", () => {
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
       "労働基準法第32条の2、第32条の4",
       "労働基準法第39条第4項",
+      "労働基準法第35条",
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
+      "労働時間等設定改善法第2条",
+      "育児・介護休業法",
     ]);
   });
 

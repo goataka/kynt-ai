@@ -1,6 +1,6 @@
 import { approverIdsFor } from "../domain/approval";
-import { monthOfDate } from "../domain/closing";
 import { toBusinessDate } from "../domain/business-date";
+import { monthOfDate } from "../domain/closing";
 import {
   hasRetiredBy,
   type Employee,
@@ -13,10 +13,20 @@ import {
   CloseStage,
   monthlyCloseIdOf,
 } from "../domain/monthly-close";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 
 export class CloseRuleError extends Error {}
+
+/**
+ * 今日が入る月の分。暦の月ではなく、締め日に合わせた期間で決める
+ * 締め日が20日なら、12月21日は1月分。要件 G-04、受け入れ基準 AC-G07
+ */
+export function currentMonthOf(dependencies: Dependencies) {
+  const { closingDay } = dependencies.repositories.settings.get();
+  return monthOfDate(toBusinessDate(dependencies.now()), closingDay);
+}
 
 /** その人のその月の締めの段階。記録が無ければ未確定 */
 export function closeStageOf(
@@ -132,10 +142,12 @@ export type CloseInput = Readonly<{
  */
 export function changeCloseStage(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   input: CloseInput,
 ) {
   const { repositories } = dependencies;
+  // 権限は、保存されている操作する人で確かめる。要件 J-01
+  const actor = actorOf(dependencies, given.id, actionLabels[input.action]);
   const employees = repositories.employees.list();
   if (!employees.some(({ id }) => id === input.employeeId)) {
     throw new CloseRuleError("その従業員が見つかりません。");

@@ -50,6 +50,7 @@
       <div class="wrap header-inner">
         <p class="logo">kynt-ai <span class="logo-kana">キンタイ</span></p>
         <nav class="header-nav" aria-label="ページ">
+          <a href="#guide">5分で試す</a>
           <a href="releases/">リリース情報</a>
           <a class="button button-small" href="../">実証版を開く</a>
         </nav>
@@ -69,7 +70,7 @@
           </p>
           <div class="actions">
             <a class="button" href="../">実証版を試す</a>
-            <a class="button button-ghost" href="#try">試し方を見る</a>
+            <a class="button button-ghost" href="#guide">役割ごとに5分で試す</a>
           </div>
           <ul class="quick-facts" aria-label="試す前に知っておくこと">
             <li>
@@ -468,13 +469,146 @@
               >リリースノート</a
             >にあります。
           </p>
+          <p class="small">
+            どこから見ればよいか迷うときは、<a href="#guide"
+              >役割ごとに5分で試す</a
+            >の手順に沿って進めてください。
+          </p>
           <div class="actions">
             <a class="button" href="../">実証版を試す</a>
           </div>
         </div>
       </section>
 
-      <section class="section section-alt" aria-labelledby="limits-heading">
+      <section
+        class="section section-alt"
+        id="guide"
+        aria-labelledby="guide-heading"
+      >
+        <div class="wrap">
+          <h2 id="guide-heading">役割ごとに5分で試す</h2>
+          <p class="section-lead">
+            自分の立場で何が楽になるかを、5分ほどで確かめる手順です。従業員、上長、人事・労務の順に試すと、申請から承認、月の締めまでが1つにつながります。どの役割も、パスワードは「<code>kynt-demo</code>」です。
+          </p>
+          <div class="guides">
+            <article class="guide" aria-labelledby="guide-employee-heading">
+              <h3 id="guide-employee-heading">
+                従業員：打刻して、残業を申請する
+              </h3>
+              <p class="guide-who">
+                <strong>こんな人に<span class="sr-only">：</span></strong
+                >打刻と申請を、迷わず短い時間で済ませたい人
+              </p>
+              <p class="guide-account">
+                試しのアカウント：<code>E004</code>（試験 三郎）
+              </p>
+              <ol class="steps">
+                <li>
+                  <a href="../">実証版</a
+                  >を開き、「試しのデータを読み込む」を押してから、E004
+                  でログインします。
+                </li>
+                <li>
+                  「打刻」のタブで「出勤」を押します。今の状態で押せるボタンだけが押せ、「今日の打刻」に時刻が残ります。
+                </li>
+                <li>
+                  「勤務表」のタブで、月を2026年12月にします。12月1日の法定外や12月2日の深夜の時間が1分単位で計算され、残業の申請が無い日には印が付きます。
+                </li>
+                <li>
+                  「申請」のタブで、申請の種類を「残業」のまま、予定の時間と理由を入れて「申請する」を押します。下の「自分の申請」に承認待ちで載ります。
+                </li>
+              </ol>
+              <figure class="screen">
+                <img
+                  src="images/guide-employee.webp"
+                  width="880"
+                  height="820"
+                  loading="lazy"
+                  alt="申請の画面。残業の申請を出した後で、下の自分の申請の一覧に、今出した残業の申請が承認待ちで載っている"
+                />
+                <figcaption>残業を申請した後の画面</figcaption>
+              </figure>
+            </article>
+            <article class="guide" aria-labelledby="guide-manager-heading">
+              <h3 id="guide-manager-heading">
+                上長：承認して、部下の状況を見る
+              </h3>
+              <p class="guide-who">
+                <strong>こんな人に<span class="sr-only">：</span></strong
+                >部下の申請の漏れや働きすぎに、月末より前に気づきたい人
+              </p>
+              <p class="guide-account">
+                試しのアカウント：<code>E003</code>（試験 次郎）
+              </p>
+              <ol class="steps">
+                <li>画面の上の「ログアウト」を押し、E003 でログインします。</li>
+                <li>
+                  「承認」のタブで、試験
+                  三郎さんの打刻修正（12月17日の退勤）の「承認する」を押します。従業員の手順で出した残業の申請も、ここに届いています。
+                </li>
+                <li>
+                  同じタブの「月の確定」で、試験
+                  四郎さんの2026-11分の「月の確定を承認する」を押します。これで人事・労務が11月を締められます。
+                </li>
+                <li>
+                  「状況」のタブで、月を2026年12月にします。承認待ちの申請、打刻漏れ、36協定の予告などの件数と当てはまる部下が、報告を待たずに1つの表で見られます。
+                </li>
+              </ol>
+              <figure class="screen">
+                <img
+                  src="images/guide-manager.webp"
+                  width="880"
+                  height="820"
+                  loading="lazy"
+                  alt="上長の状況の一覧の画面。2026年12月の、承認する部下の気をつけることが、項目ごとの件数と当てはまる人の表で並ぶ"
+                />
+                <figcaption>上長が見る状況の一覧</figcaption>
+              </figure>
+            </article>
+            <article class="guide" aria-labelledby="guide-hr-heading">
+              <h3 id="guide-hr-heading">
+                人事・労務：36協定を見て、月を締める
+              </h3>
+              <p class="guide-who">
+                <strong>こんな人に<span class="sr-only">：</span></strong
+                >締めと法令の確かめを、表計算の手作業から減らしたい人
+              </p>
+              <p class="guide-account">
+                試しのアカウント：<code>E002</code>（試験 花子）
+              </p>
+              <ol class="steps">
+                <li>ログアウトし、E002 でログインします。</li>
+                <li>
+                  「状況」のタブで月を2026年12月にすると、「36協定の予告」に試験
+                  竹さんが載っています。「36協定」のタブで、同じ月の時間外と休日労働を人ごとに確かめます。
+                </li>
+                <li>
+                  「締めと出力」のタブで対象月を2026年11月にし、「E005を締める」を押します（上長の手順の後で押せます）。続けて対象月を2026年12月に戻し、「給与向けのCSVを書き出す」を押します。12月はまだ締めていない人がいるので、ファイル名に「未確定」が付きます。11月は、試しのデータで使い始めた日より前の月なので、CSVは出せません。
+                </li>
+                <li>
+                  「勤務形態」のタブで「W02を変える」を押し、週の所定労働日数を3にして保存します。「休暇」のタブの年次有給休暇の管理簿で、週3日になった試験
+                  桜さんの付与が、10日から「5日（比例付与）」に変わります。
+                </li>
+              </ol>
+              <figure class="screen">
+                <img
+                  src="images/guide-hr.webp"
+                  width="880"
+                  height="334"
+                  loading="lazy"
+                  alt="年次有給休暇の管理簿の一部。試験 桜さんの基準日2026-10-01の付与日数が「5日（比例付与）」になり、半休2回の取得日が並ぶ。前後に試験 五郎さんと試験 六郎さんの20日の付与の行がある"
+                />
+                <figcaption>比例付与に変わった年次有給休暇の管理簿</figcaption>
+              </figure>
+            </article>
+          </div>
+          <p class="small">
+            試したデータを最初の状態に戻すときは、システム管理者（E001）でログインし、データ管理のタブで「試しのデータで置き換える」を押します。
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="limits-heading">
         <div class="wrap">
           <h2 id="limits-heading">実証版でできないこと</h2>
           <p class="section-lead">
@@ -494,7 +628,11 @@
           </ul>
         </div>
       </section>
-      <section class="section" id="faq" aria-labelledby="faq-heading">
+      <section
+        class="section section-alt"
+        id="faq"
+        aria-labelledby="faq-heading"
+      >
         <div class="wrap">
           <h2 id="faq-heading">よくある質問</h2>
           <div class="faq">

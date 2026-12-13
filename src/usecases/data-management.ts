@@ -2,6 +2,7 @@ import type { CollectionStore } from "../data/collection-store";
 import { importBackup } from "../data/backup";
 import { loadTestData } from "../demo/test-data";
 import type { Employee, EmployeeId } from "../domain/employee";
+import { actorOf } from "./actor";
 import type { Dependencies } from "./dependencies";
 
 export class DataManagementError extends Error {}
@@ -9,12 +10,10 @@ export class DataManagementError extends Error {}
 /** データの読み込みと置き換えの監査ログの対象 */
 const dataTargetId = "data";
 
-/** データの読み込みと置き換えは、システム管理者だけができる */
+/** データの読み込みと置き換えは、システム管理者だけができる。権限は保存されている値で確かめる */
 function adminOf(dependencies: Dependencies, actorId: EmployeeId): Employee {
-  const actor = dependencies.repositories.employees
-    .list()
-    .find(({ id }) => id === actorId);
-  if (!actor?.roles.includes("admin")) {
+  const actor = actorOf(dependencies, actorId, "データを読み込み、置き換え");
+  if (!actor.roles.includes("admin")) {
     throw new DataManagementError(
       "データの読み込みと置き換えは、システム管理者だけができます。",
     );

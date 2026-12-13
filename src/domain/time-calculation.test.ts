@@ -319,6 +319,64 @@ describe("calculateMonth", () => {
     expect(result).toMatchObject({ workDays: 6, legalOvertimeMinutes: 240 });
   });
 
+  it("L-09 AC-C26 裁量労働で、月曜から金曜にみなし8時間、所定休日の土曜に4時間働くと、週40時間を超えた法定外4時間", () => {
+    const punchesByDate = new Map<string, Punch[]>(
+      ["07", "08", "09", "10", "11"].map((d) => [
+        `2026-12-${d}`,
+        // 実際は10時間働くが、労働日はみなしの8時間で数える
+        shiftOf(`2026-12-${d}`, "09:00", "20:00", ["12:00", "13:00"]),
+      ]),
+    );
+    punchesByDate.set("2026-12-12", shiftOf("2026-12-12", "09:00", "13:00"));
+
+    const result = calculateMonth({
+      month: "2026-12",
+      style: { ...style("discretionary"), deemedMinutes: 8 * 60 },
+      dayTypeOf: (date) => dayTypeOf(date, calendar),
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      now: "2026-12-31T00:00:00+09:00",
+    });
+
+    const saturday = result.days.find((d) => d.date === "2026-12-12");
+    expect(saturday).toMatchObject({
+      workingMinutes: 240,
+      scheduledHolidayMinutes: 240,
+      legalOvertimeMinutes: 240,
+    });
+    expect(result).toMatchObject({
+      workDays: 6,
+      workingMinutes: 5 * 480 + 240,
+      actualMinutes: 5 * 600 + 240,
+      legalOvertimeMinutes: 240,
+    });
+  });
+
+  it("L-09 AC-C26 裁量労働のみなし9時間は、1日の1時間ずつを法定外にし、週40時間では同じ時間を重ねて数えない", () => {
+    const punchesByDate = new Map<string, Punch[]>(
+      ["07", "08", "09", "10", "11"].map((d) => [
+        `2026-12-${d}`,
+        shiftOf(`2026-12-${d}`, "09:00", "18:00", ["12:00", "13:00"]),
+      ]),
+    );
+    punchesByDate.set("2026-12-12", shiftOf("2026-12-12", "09:00", "13:00"));
+    // 法定休日の日曜の時間は、週40時間に入れない
+    punchesByDate.set("2026-12-13", shiftOf("2026-12-13", "09:00", "13:00"));
+
+    const result = calculateMonth({
+      month: "2026-12",
+      style: style("discretionary"),
+      dayTypeOf: (date) => dayTypeOf(date, calendar),
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      now: "2026-12-31T00:00:00+09:00",
+    });
+
+    // 平日の法定外は1時間ずつで5時間。週は40時間ちょうどで、土曜の4時間が法定外
+    expect(result).toMatchObject({
+      legalOvertimeMinutes: 5 * 60 + 240,
+      legalHolidayMinutes: 240,
+    });
+  });
+
   it("L-06 AC-C07 月の法定外が65時間なら、60時間を超えた分は5時間", () => {
     const weekdays = [
       "01",
@@ -483,5 +541,63 @@ describe("calculateMonth", () => {
 
     expect(result.workingMinutes).toBe(180 * 60);
     expect(result.legalOvertimeMinutes).toBe(180 * 60 - (171 * 60 + 25));
+  });
+});
+
+describe("L-01 所定外と法定外の重なり", () => {
+  const sixDays: CompanyCalendar = {
+    legalHolidayWeekday: 0,
+    scheduledHolidayWeekdays: [],
+    holidays: [],
+  };
+  const sixDayMonth = (kind: WorkStyle["kind"]) => {
+    const dates = ["07", "08", "09", "10", "11", "12"].map(
+      (d) => `2026-12-${d}`,
+    );
+    return calculateMonth({
+      month: "2026-12",
+      style: style(kind, 6),
+      dayTypeOf: (date) => dayTypeOf(date, sixDays),
+      punchesOf: (date) =>
+        dates.includes(date) ? shiftOf(date, "09:00", "16:00") : [],
+      now: "2027-01-01T00:00:00+09:00",
+    });
+  };
+
+  it.each(["fixed", "shift"] as const)(
+    "L-01 AC-C25 %s 所定6時間で月曜から土曜に7時間ずつ働くと、週40時間を超えた土曜の2時間は法定外だけに数える",
+    (kind) => {
+      const month = sixDayMonth(kind);
+      const saturday = month.days.find((d) => d.date === "2026-12-12");
+
+      expect(saturday).toMatchObject({
+        scheduledExcessMinutes: 0,
+        legalOvertimeMinutes: 120,
+      });
+      // 週の最後に働いた120分が法定外。土曜の所定6時間のうち最後の60分も、週40時間を超えるので法定外
+      expect(month.scheduledExcessMinutes).toBe(300);
+      expect(month.legalOvertimeMinutes).toBe(120);
+    },
+  );
+
+  it("L-01 AC-C05 所定休日の時間は日の区分の内訳なので、法定外と重なる", () => {
+    const punches = new Map(
+      ["07", "08", "09", "10", "11"].map((d) => [
+        `2026-12-${d}`,
+        shiftOf(`2026-12-${d}`, "09:00", "18:00", ["12:00", "13:00"]),
+      ]),
+    );
+    punches.set("2026-12-12", shiftOf("2026-12-12", "09:00", "13:00"));
+    const month = calculateMonth({
+      month: "2026-12",
+      style: style("fixed"),
+      dayTypeOf: (date) => dayTypeOf(date, calendar),
+      punchesOf: (date) => punches.get(date) ?? [],
+      now: "2027-01-01T00:00:00+09:00",
+    });
+
+    expect(month.scheduledHolidayMinutes).toBe(240);
+    expect(month.legalOvertimeMinutes).toBe(240);
+    expect(month.scheduledExcessMinutes).toBe(0);
   });
 });

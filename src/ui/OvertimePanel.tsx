@@ -5,6 +5,7 @@ import {
   healthCheckThresholdMinutes,
   type OvertimeAgreement,
 } from "../domain/overtime-agreement";
+import { currentMonthOf } from "../usecases/monthly-close";
 import { overtimeReportOf } from "../usecases/overtime";
 import { saveOvertimeAgreement } from "../usecases/settings";
 import { formatMinutes } from "./format";
@@ -38,11 +39,7 @@ export const canSeeOvertime = (user: Employee) =>
 /** 36協定の状況。画面 S-12 */
 export function OvertimePanel({ state, user, onError }: Props) {
   const { dependencies } = state;
-  const thisMonth = toBusinessDate(dependencies.now()).slice(
-    0,
-    "YYYY-MM".length,
-  );
-  const [month, setMonth] = useState(thisMonth);
+  const [month, setMonth] = useState(() => currentMonthOf(dependencies));
   const employees = overtimeTargetsOf(
     user,
     dependencies.repositories.employees.list(),

@@ -602,3 +602,56 @@ main:focus {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
+
+/* 役割ごとに5分で試す手順。役割ごとに、こんな人に、アカウント、手順、画像を並べる */
+.guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1.5rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.guide {
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+}
+
+.guide h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.guide-who,
+.guide-account {
+  margin: 0 0 0.4rem;
+}
+
+.guide-who strong {
+  margin-right: 0.5rem;
+}
+
+.guide .steps {
+  flex: 1;
+}
+
+.guide .screen {
+  margin-top: 0.5rem;
+}
+
+/* 狭い画面では、見出しの帯のリンクを小さくし、入らなければ折り返す */
+@media (max-width: 600px) {
+  .header-inner {
+    gap: 0.5rem;
+  }
+
+  .header-nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.85rem;
+  }
+}
