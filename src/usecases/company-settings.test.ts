@@ -51,20 +51,76 @@ describe("休日の決まり", () => {
     );
   });
 
-  it("AC-H12 L-03 所定休日の曜日は法定休日の曜日と重ねない", () => {
-    const dependencies = setup();
+  it.each([
+    ["法定休日を所定休日の曜日に移す", { legalHolidayWeekday: 6 }],
+    ["所定休日に法定休日の曜日を足す", { scheduledHolidayWeekdays: [0, 6] }],
+  ] as const)(
+    "AC-H12 L-03 所定休日の曜日と法定休日の曜日が重なる時（%s）は、黙って捨てずに断り、何も変えない",
+    (_, change) => {
+      const { dependencies } = createTestDependencies("2026-12-14T00:00:00Z");
+      testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+      const { calendar } = dependencies.repositories.settings.get();
+
+      expect(() =>
+        saveCalendar(dependencies, byId("E002"), { ...calendar, ...change }),
+      ).toThrow("所定休日の曜日なので、法定休日の曜日にできません");
+      expect(dependencies.repositories.settings.get().calendar).toEqual(
+        calendar,
+      );
+      expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+    },
+  );
+
+  it("AC-H12 L-03 重ならなければ、法定休日の曜日を変えられる", () => {
+    const { dependencies } = createTestDependencies("2026-12-14T00:00:00Z");
+    testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
     const { calendar } = dependencies.repositories.settings.get();
 
     saveCalendar(dependencies, byId("E002"), {
       ...calendar,
       legalHolidayWeekday: 6,
-      scheduledHolidayWeekdays: [0, 6],
+      scheduledHolidayWeekdays: [0],
     });
 
     expect(dependencies.repositories.settings.get().calendar).toMatchObject({
       legalHolidayWeekday: 6,
       scheduledHolidayWeekdays: [0],
     });
+  });
+
+  it.each([
+    ["所定休日の曜日", { scheduledHolidayWeekdays: [3, 6] }],
+    ["法定休日の曜日", { legalHolidayWeekday: 1 }],
+  ] as const)(
+    "AC-H14 L-21 G-02 締めた月があると、%sは変えられず、理由を出す",
+    (_, change) => {
+      const dependencies = setup();
+      const { calendar } = dependencies.repositories.settings.get();
+
+      expect(() =>
+        saveCalendar(dependencies, byId("E002"), { ...calendar, ...change }),
+      ).toThrow(
+        "締めた月が1件あるので、法定休日と所定休日の曜日は変えられません（最も古いのは E004 の 2026-11分）",
+      );
+      expect(dependencies.repositories.settings.get().calendar).toEqual(
+        calendar,
+      );
+    },
+  );
+
+  it("AC-H14 L-21 締めた月があっても、曜日を変えずに締めていない月の休日は足せる", () => {
+    const dependencies = setup();
+    const { calendar } = dependencies.repositories.settings.get();
+
+    saveCalendar(dependencies, byId("E002"), {
+      ...calendar,
+      scheduledHolidayWeekdays: [6, 6],
+      holidays: [...calendar.holidays, "2027-08-13"],
+    });
+
+    expect(
+      dependencies.repositories.settings.get().calendar.holidays,
+    ).toContain("2027-08-13");
   });
 
   it("AC-H11 H-03 G-02 締めた月に入る日の休日は変えられない", () => {
@@ -174,17 +230,21 @@ describe("休暇の種類", () => {
 });
 
 describe("空で始めた時の会社の休日", () => {
-  it("AC-H13 2027年末までの国民の祝日と年末年始が入っている", () => {
+  it("AC-H13 2027年末までの国民の祝日と年末年始が入っている。2027年は内閣府の公表のとおり", () => {
     const { calendar } =
       createCollectionRepositories(createMemoryStore()).settings.get();
 
     expect(calendar).toEqual(defaultCompanySettings.calendar);
-    expect(calendar.holidays).toEqual(
-      expect.arrayContaining([
+    // 2027-01-02、01-03、12-29〜31 は年末年始。2027-03-22 は春分の日（日曜）の振替休日
+    expect(calendar.holidays.filter((date) => date.startsWith("2027"))).toEqual(
+      [
         "2027-01-01",
+        "2027-01-02",
+        "2027-01-03",
         "2027-01-11",
         "2027-02-11",
         "2027-02-23",
+        "2027-03-21",
         "2027-03-22",
         "2027-04-29",
         "2027-05-03",
@@ -200,7 +260,7 @@ describe("空で始めた時の会社の休日", () => {
         "2027-12-29",
         "2027-12-30",
         "2027-12-31",
-      ]),
+      ],
     );
   });
 });

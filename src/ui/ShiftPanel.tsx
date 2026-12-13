@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { toBusinessDate } from "../domain/business-date";
 import { dayTypeLabels, dayTypeOf } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
@@ -9,6 +8,7 @@ import {
   shiftEmployeesFor,
   shiftMonthOf,
 } from "../usecases/shifts";
+import { currentMonthOf } from "../usecases/monthly-close";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -17,19 +17,20 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
 }>;
 
-const monthLength = "YYYY-MM".length;
-
 /** シフトの画面を開ける人。人事・労務、システム管理者と、だれかの承認者 */
-export function canSeeShifts(user: Employee, employees: readonly Employee[]) {
+export function canSeeShifts(
+  user: Employee,
+  employees: readonly Employee[],
+  today: string,
+) {
   return employees.some((employee) =>
-    canAssignShiftsOf(user, employee, employees),
+    canAssignShiftsOf(user, employee, employees, today),
   );
 }
 
 /** シフトの割り当て。要件 B-02、受け入れ基準 AC-B05 */
 export function ShiftPanel({ state, user, onError }: Props) {
-  const today = toBusinessDate(state.dependencies.now());
-  const [month, setMonth] = useState(today.slice(0, monthLength));
+  const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   const targets = shiftEmployeesFor(state.dependencies, user, month);
   const [targetId, setTargetId] = useState<string>();
   const target = targets.find(({ id }) => id === targetId) ?? targets[0];

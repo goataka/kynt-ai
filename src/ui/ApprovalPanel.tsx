@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { formatMinutes } from "./format";
 import { canDecide } from "../domain/approval";
-import { toBusinessTime } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import { requestKindLabels, type AttendanceRequest } from "../domain/request";
@@ -22,9 +23,12 @@ type Props = Readonly<{
 export function pendingApprovals(state: AppState, user: Employee) {
   const { employees, requests } = state.dependencies.repositories;
   const everyone = employees.list();
+  const today = toBusinessDate(state.dependencies.now());
   return requests
     .list()
-    .filter((r) => r.status === "pending" && canDecide(r, user.id, everyone));
+    .filter(
+      (r) => r.status === "pending" && canDecide(r, user.id, everyone, today),
+    );
 }
 
 function describe(request: AttendanceRequest) {
@@ -32,7 +36,11 @@ function describe(request: AttendanceRequest) {
   const correction = corrected
     ? ` ${punchKindLabels[corrected.kind]} ${toBusinessTime(corrected.punchedAt)}`
     : "";
-  return `${request.targetDate} ${requestKindLabels[request.kind]}${correction}`;
+  const planned =
+    request.plannedMinutes === undefined
+      ? ""
+      : ` 予定 ${formatMinutes(request.plannedMinutes)}`;
+  return `${request.targetDate} ${requestKindLabels[request.kind]}${correction}${planned}`;
 }
 
 export function ApprovalPanel({ state, user, onError }: Props) {

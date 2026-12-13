@@ -1,6 +1,11 @@
 import { approverIdsFor } from "../domain/approval";
+import { toBusinessDate } from "../domain/business-date";
 import { monthOfDate } from "../domain/closing";
-import type { Employee, EmployeeId } from "../domain/employee";
+import {
+  hasRetiredBy,
+  type Employee,
+  type EmployeeId,
+} from "../domain/employee";
 import {
   CloseAction,
   closeStageLabels,
@@ -13,6 +18,15 @@ import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 
 export class CloseRuleError extends Error {}
+
+/**
+ * 今日が入る月の分。暦の月ではなく、締め日に合わせた期間で決める
+ * 締め日が20日なら、12月21日は1月分。要件 G-04、受け入れ基準 AC-G07
+ */
+export function currentMonthOf(dependencies: Dependencies) {
+  const { closingDay } = dependencies.repositories.settings.get();
+  return monthOfDate(toBusinessDate(dependencies.now()), closingDay);
+}
 
 /** その人のその月の締めの段階。記録が無ければ未確定 */
 export function closeStageOf(
@@ -56,18 +70,19 @@ const isHr = (actor: Employee) =>
   actor.roles.includes("hr") || actor.roles.includes("admin");
 
 /**
- * 月の確定を承認できる人。上長と、上長の代理承認者
- * 上長がいない人（E001 のように上長の無い人）は、人事・労務かシステム管理者が承認する。本人は除く。要件 G-01、受け入れ基準 AC-G01
+ * 月の確定を承認できる人。上長と、上長の代理承認者。退職日を過ぎた人は数えない
+ * 上長がいない人（E001 のように上長の無い人）と、上長も代理承認者も退職した人は、人事・労務かシステム管理者が承認する。本人は除く。要件 G-01、受け入れ基準 AC-G01、AC-D18
  * 暫定：記録を守る側として、上長がいない人の締めが止まらないようにする。申請の承認（D-04）は変えない
  */
 export function closeApproverIdsFor(
   employeeId: EmployeeId,
   employees: readonly Employee[],
+  today: string,
 ): readonly EmployeeId[] {
-  const approvers = approverIdsFor(employeeId, employees);
+  const approvers = approverIdsFor(employeeId, employees, today);
   if (approvers.length > 0) return approvers;
   return employees
-    .filter((e) => e.id !== employeeId && isHr(e))
+    .filter((e) => e.id !== employeeId && isHr(e) && !hasRetiredBy(e, today))
     .map(({ id }) => id);
 }
 
@@ -75,9 +90,10 @@ export function closeApproverIdsFor(
 export function canApproveAnyClose(
   actor: Employee,
   employees: readonly Employee[],
+  today: string,
 ) {
   return employees.some(({ id }) =>
-    canDoCloseAction(CloseAction.approve, actor, id, employees),
+    canDoCloseAction(CloseAction.approve, actor, id, employees, today),
   );
 }
 
@@ -87,6 +103,7 @@ export function canDoCloseAction(
   actor: Employee,
   employeeId: EmployeeId,
   employees: readonly Employee[],
+  today: string,
 ) {
   switch (action) {
     case CloseAction.confirm:
@@ -95,7 +112,7 @@ export function canDoCloseAction(
     case CloseAction.sendBack:
       return (
         actor.id !== employeeId &&
-        closeApproverIdsFor(employeeId, employees).includes(actor.id)
+        closeApproverIdsFor(employeeId, employees, today).includes(actor.id)
       );
     case CloseAction.close:
     case CloseAction.reopen:
@@ -135,7 +152,10 @@ export function changeCloseStage(
   if (!employees.some(({ id }) => id === input.employeeId)) {
     throw new CloseRuleError("その従業員が見つかりません。");
   }
-  if (!canDoCloseAction(input.action, actor, input.employeeId, employees)) {
+  const today = toBusinessDate(dependencies.now());
+  if (
+    !canDoCloseAction(input.action, actor, input.employeeId, employees, today)
+  ) {
     throw new CloseRuleError(
       `${actionLabels[input.action]}をする権限がありません。`,
     );
@@ -176,6 +196,7 @@ export function closesAwaitingApproval(
   approver: Employee,
 ) {
   const employees = dependencies.repositories.employees.list();
+  const today = toBusinessDate(dependencies.now());
   return dependencies.repositories.monthlyCloses
     .list()
     .filter(
@@ -186,6 +207,7 @@ export function closesAwaitingApproval(
           approver,
           close.employeeId,
           employees,
+          today,
         ),
     )
     .toSorted((a, b) =>

@@ -3,7 +3,10 @@ import {
   annualLeaveBalance,
   annualLeaveGrants,
   fiveDayStatuses,
+  isProportional,
+  leaveLedgerOf,
   type TakenLeave,
+  type WeeklySchedule,
 } from "./leave";
 
 const annual = (date: string, unit: TakenLeave["unit"] = "full") => ({
@@ -51,6 +54,91 @@ describe("L-11 annualLeaveGrants 第39条第1項、第2項", () => {
 
   it("6か月に満たない人には無い", () => {
     expect(annualLeaveGrants("2026-07-01", "2026-12-31")).toEqual([]);
+  });
+});
+
+describe("L-14 annualLeaveGrants の比例付与 第39条第3項", () => {
+  const weekly = (days: number, minutes: number) => (): WeeklySchedule => ({
+    days,
+    minutes,
+  });
+
+  it("AC-E18 週3日、週18時間の人は2026-04-01入社なら2026-10-01に5日", () => {
+    expect(
+      annualLeaveGrants("2026-04-01", "2026-12-31", weekly(3, 18 * 60)),
+    ).toEqual([
+      {
+        grantDate: "2026-10-01",
+        days: 5,
+        proportional: true,
+        expiresOn: "2028-10-01",
+      },
+    ]);
+  });
+
+  it("AC-E19 週4日、週24時間の人は6年6か月で15日", () => {
+    const grants = annualLeaveGrants(
+      "2019-04-01",
+      "2026-12-31",
+      weekly(4, 24 * 60),
+    );
+    expect(grants.find((g) => g.grantDate === "2025-10-01")?.days).toBe(15);
+  });
+
+  it.each([
+    [4, [7, 8, 9, 10, 12, 13, 15, 15]],
+    [3, [5, 6, 6, 8, 9, 10, 11, 11]],
+    [2, [3, 4, 4, 5, 6, 6, 7, 7]],
+    [1, [1, 2, 2, 2, 3, 3, 3, 3]],
+  ] as const)(
+    "AC-E19 週%i日の人は、表のすべての段を付与する",
+    (days, expected) => {
+      const grants = annualLeaveGrants(
+        "2018-04-01",
+        "2026-04-30",
+        weekly(days, days * 5 * 60),
+      );
+      expect(grants.map((g) => g.days)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["週4日、週30時間", 4, 30 * 60],
+    ["週5日、週20時間", 5, 20 * 60],
+  ] as const)("AC-E20 %sの人は比例付与にせず10日から", (_, days, minutes) => {
+    expect(isProportional({ days, minutes })).toBe(false);
+    expect(
+      annualLeaveGrants("2026-04-01", "2026-12-31", weekly(days, minutes)),
+    ).toEqual([{ grantDate: "2026-10-01", days: 10, expiresOn: "2028-10-01" }]);
+  });
+
+  it("付与日数は基準日の週の所定で決める", () => {
+    const grants = annualLeaveGrants("2025-04-01", "2026-12-31", (date) =>
+      date < "2026-04-01"
+        ? { days: 3, minutes: 18 * 60 }
+        : { days: 5, minutes: 40 * 60 },
+    );
+    expect(grants.map((g) => [g.grantDate, g.days])).toEqual([
+      ["2025-10-01", 5],
+      ["2026-10-01", 11],
+    ]);
+  });
+
+  it("L-12 AC-E21 週3日の人は、10日付与なら年5日の対象、9日なら対象外", () => {
+    const fiveYears = annualLeaveGrants(
+      "2021-04-01",
+      "2026-12-31",
+      weekly(3, 18 * 60),
+    ).filter((g) => g.grantDate === "2026-10-01");
+    const fourYears = annualLeaveGrants(
+      "2022-04-01",
+      "2026-12-31",
+      weekly(3, 18 * 60),
+    ).filter((g) => g.grantDate === "2026-10-01");
+    expect(fiveYears[0]?.days).toBe(10);
+    expect(fourYears[0]?.days).toBe(9);
+    expect(fiveDayStatuses(fiveYears, [], "2026-12-31")).toHaveLength(1);
+    expect(fiveDayStatuses(fourYears, [], "2026-12-31")).toEqual([]);
   });
 });
 
@@ -136,5 +224,41 @@ describe("L-12 fiveDayStatuses 第39条第7項", () => {
       takenDays: 5,
       needsNotice: false,
     });
+  });
+});
+
+describe("L-22 leaveLedgerOf 施行規則第24条の7、第71条", () => {
+  const grants = annualLeaveGrants("2015-04-01", "2027-12-31");
+
+  it("L-22 AC-E05 基準日ごとに、その1年に取った日と、半日を0.5日とした取得日数を出す", () => {
+    const taken = [
+      annual("2026-09-30"),
+      annual("2026-10-01"),
+      annual("2026-12-17", "morning"),
+      annual("2027-09-30", "afternoon"),
+      annual("2027-10-01"),
+      { date: "2026-11-02", typeId: "refresh", unit: "full" as const },
+    ];
+    const row = leaveLedgerOf(grants, taken, "2027-12-31").find(
+      (r) => r.grant.grantDate === "2026-10-01",
+    );
+    expect(row?.periodEndsOn).toBe("2027-10-01");
+    expect(row?.taken.map((t) => t.date)).toEqual([
+      "2026-10-01",
+      "2026-12-17",
+      "2027-09-30",
+    ]);
+    expect(row?.takenDays).toBe(2);
+  });
+
+  it("L-22 AC-E27 年休を与えた期間（基準日から1年）の満了後3年までは載せ、過ぎたら載せない", () => {
+    const grantDates = (today: string) =>
+      leaveLedgerOf(grants, [], today).map((r) => r.grant.grantDate);
+
+    // 2023-10-01の付与の期間は2024-09-30まで。その後3年の2027-09-30まで残す
+    expect(grantDates("2027-01-01")).toContain("2023-10-01");
+    expect(grantDates("2027-09-30")).toContain("2023-10-01");
+    expect(grantDates("2027-10-01")).not.toContain("2023-10-01");
+    expect(grantDates("2027-10-01")[0]).toBe("2024-10-01");
   });
 });

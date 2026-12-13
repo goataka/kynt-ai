@@ -1,5 +1,6 @@
 import { approverIdsFor } from "../domain/approval";
 import { daysOf, closingPeriodOf, type Period } from "../domain/closing";
+import { toBusinessDate } from "../domain/business-date";
 import { addDays } from "../domain/calendar";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { shiftAssignmentIdOf, patternLabelOf } from "../domain/shift";
@@ -21,11 +22,12 @@ export function canAssignShiftsOf(
   actor: Employee,
   employee: Employee,
   employees: readonly Employee[],
+  today: string,
 ) {
   return (
     actor.roles.includes("hr") ||
     actor.roles.includes("admin") ||
-    approverIdsFor(employee.id, employees).includes(actor.id)
+    approverIdsFor(employee.id, employees, today).includes(actor.id)
   );
 }
 
@@ -37,9 +39,10 @@ export function shiftEmployeesFor(
 ) {
   const employees = dependencies.repositories.employees.list();
   const { first } = periodOf(dependencies, month);
+  const today = toBusinessDate(dependencies.now());
   return employees.filter(
     (employee) =>
-      canAssignShiftsOf(actor, employee, employees) &&
+      canAssignShiftsOf(actor, employee, employees, today) &&
       workStyleOf(dependencies, employee, first).kind === WorkStyleKind.shift,
   );
 }
@@ -99,7 +102,14 @@ export function saveShiftMonth(
   const { employees, shiftAssignments } = dependencies.repositories;
   const employee = employees.list().find(({ id }) => id === input.employeeId);
   if (!employee) throw new ShiftRuleError("その従業員はいません。");
-  if (!canAssignShiftsOf(actor, employee, employees.list())) {
+  if (
+    !canAssignShiftsOf(
+      actor,
+      employee,
+      employees.list(),
+      toBusinessDate(dependencies.now()),
+    )
+  ) {
     throw new ShiftRuleError(
       "シフトを割り当てられるのは、人事・労務、システム管理者と、その人の上長と代理承認者です。",
     );

@@ -105,7 +105,10 @@ test.describe("公開した画面の基本の流れ", () => {
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
     const download = await downloading;
-    expect(download.suggestedFilename()).toBe("kynt-ai-payroll-2026-12.csv");
+    // 締めていない人がいるので、ファイル名に未確定が付く（AC-G08）
+    expect(download.suggestedFilename()).toBe(
+      "kynt-ai-payroll-2026-12-未確定.csv",
+    );
     const path = await download.path();
     const { readFile } = await import("node:fs/promises");
     const csv = await readFile(path, "utf8");
@@ -133,6 +136,8 @@ test.describe("公開した画面の基本の流れ", () => {
     await expect(fresh.getByRole("heading", { name: "はじめに" })).toBeHidden();
     await login(fresh, "A001", "e2e-admin-pass");
     await openTab(fresh, "データ管理");
+    // 置き換える前の確かめに答える
+    fresh.once("dialog", (dialog) => void dialog.accept());
     await fresh.getByLabel(/JSONを読み込む/).setInputFiles(path);
     // 読み込んだデータに A001 はいないので、ログインの画面に戻る
     await expect(

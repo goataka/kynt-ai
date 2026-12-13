@@ -28,6 +28,24 @@ describe("L-11 年次有給休暇の使い方", () => {
     expect(summary.fiveDays[0]?.takenDays).toBe(1);
   });
 
+  it("L-14 AC-E18 週3日、1日6時間の勤務形態の人は、基準日に比例付与の5日", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    const w02 = dependencies.repositories.workStyles
+      .list()
+      .find(({ id }) => id === "W02")!;
+    dependencies.repositories.workStyles.save({ ...w02, weeklyWorkDays: 3 });
+    const summary = leaveSummaryOf(dependencies, find(dependencies, "E007"));
+    expect(summary.grants).toEqual([
+      {
+        grantDate: "2026-10-01",
+        days: 5,
+        proportional: true,
+        expiresOn: "2028-10-01",
+      },
+    ]);
+    expect(summary.fiveDays).toEqual([]);
+  });
+
   it("AC-E02 E004 は2026-10-01に12日付与される", async () => {
     const { dependencies } = await setup("2026-12-20T00:00:00Z");
     const summary = leaveSummaryOf(dependencies, find(dependencies, "E004"));
