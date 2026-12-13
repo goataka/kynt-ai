@@ -9,12 +9,26 @@ import {
   type Interval,
 } from "./work-intervals";
 
+/*
+ * 法令の根拠。2026-12-13 に厚生労働省の法令等データベースの労働基準法で確かめた
+ * https://www.mhlw.go.jp/web/t_doc?dataId=73022000
+ * - 1日8時間、1週40時間：第32条
+ * - 休憩：第34条第1項
+ * - 法定休日：第35条。どの曜日にするかは会社の暦で決める
+ * - 時間外、休日、月60時間超、深夜（22時から5時）の割増：第37条第1項、第4項
+ * - 管理監督者は労働時間と休憩と休日の規定から外れるが、深夜は外れない：第41条第2号
+ *   深夜は厚生労働省の資料による https://www.mhlw.go.jp/bunya/roudoukijun/dl/kanri.pdf
+ * - フレックスの総枠は、清算期間を平均して週40時間：第32条の3
+ * - 週は、就業規則に定めが無ければ日曜から土曜：昭63.1.1 基発1号
+ * - 日をまたぐ勤務は、始業した日の1日の労働とする：昭63.1.1 基発1号
+ *   通達は大阪府の労働相談の資料で確かめた https://www.pref.osaka.lg.jp/documents/6136/028.pdf
+ */
 const legalDailyMinutes = 8 * 60;
 const legalWeeklyMinutes = 40 * 60;
 const monthlyPremiumThresholdMinutes = 60 * 60;
 const daysPerWeek = 7;
 
-/** 労働時間が6時間を超えると45分、8時間を超えると60分の休憩が要る */
+/** 労働時間が6時間を超えると45分、8時間を超えると60分の休憩が要る。第34条第1項 */
 const breakRules = [
   { overMinutes: 8 * 60, requiredMinutes: 60 },
   { overMinutes: 6 * 60, requiredMinutes: 45 },

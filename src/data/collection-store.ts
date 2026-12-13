@@ -5,6 +5,7 @@ export const CollectionName = {
   requests: "requests",
   workStyles: "workStyles",
   settings: "settings",
+  credentials: "credentials",
 } as const;
 
 export type CollectionName =

@@ -67,3 +67,14 @@ td {
 .totals dd {
   margin: 0;
 }
+
+.signed-in {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.hint {
+  color: #555;
+  font-size: 0.9rem;
+}

@@ -11,6 +11,8 @@ export type AppState = Readonly<{
   revision: number;
   /** 書き込みの処理を実行し、画面を読み直す */
   run: (action: () => void) => string | undefined;
+  /** 時間のかかる書き込みの処理を実行し、画面を読み直す */
+  runAsync: (action: () => Promise<void>) => Promise<string | undefined>;
 }>;
 
 function toMessage(error: unknown) {
@@ -41,5 +43,15 @@ export function useAppState(store: CollectionStore): AppState {
       setRevision((current) => current + 1);
     }
   }, []);
-  return { store, dependencies, revision, run };
+  const runAsync = useCallback(async (action: () => Promise<void>) => {
+    try {
+      await action();
+      return undefined;
+    } catch (error) {
+      return toMessage(error);
+    } finally {
+      setRevision((current) => current + 1);
+    }
+  }, []);
+  return { store, dependencies, revision, run, runAsync };
 }
