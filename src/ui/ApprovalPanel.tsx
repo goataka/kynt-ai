@@ -12,6 +12,7 @@ import {
 } from "../usecases/monthly-close";
 import { decideRequest, type Decision } from "../usecases/requests";
 import type { AppState } from "./useAppState";
+import { useFieldErrors } from "./field-error";
 
 type Props = Readonly<{
   state: AppState;
@@ -49,6 +50,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     {},
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
+  const { record, fieldProps } = useFieldErrors();
   const employees = state.dependencies.repositories.employees.list();
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
   const pending = pendingApprovals(state, user);
@@ -69,13 +71,15 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
 
   const decide = (requestId: string, decision: Decision) => {
-    const error = state.run(() =>
-      decideRequest(state.dependencies, {
-        requestId,
-        deciderId: user.id,
-        decision,
-        comment: comments[requestId] ?? "",
-      }),
+    const error = state.run(
+      () =>
+        decideRequest(state.dependencies, {
+          requestId,
+          deciderId: user.id,
+          decision,
+          comment: comments[requestId] ?? "",
+        }),
+      record(requestId),
     );
     onError(error);
     setStatus(
@@ -106,6 +110,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 onChange={(e) =>
                   setComments({ ...comments, [r.id]: e.target.value })
                 }
+                {...fieldProps("comment", { scope: r.id })}
               />
             </label>
             <button

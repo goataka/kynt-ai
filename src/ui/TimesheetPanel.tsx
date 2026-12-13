@@ -12,7 +12,7 @@ import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { flagsOf } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
-import { WorkStyleKind, workStyleKindLabels } from "../domain/work-style";
+import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
 import {
   CloseAction,
@@ -62,7 +62,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     requests,
     history,
   } = monthlyTimesheetOf(state.dependencies, target, month);
-  const isShift = style.kind === WorkStyleKind.shift;
+  const isShift = usesPatterns(style.kind);
   // 振替と代休の印は、別の月の日と入れ替えたものもあるので、その人の申請すべてから探す。要件 D-09
   const allRequests = state.dependencies.repositories.requests
     .list()

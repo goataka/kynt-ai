@@ -28,6 +28,7 @@ import { leaveSummaryOf } from "../usecases/leave";
 import { submitRequest, withdrawRequest } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
+import { useFieldErrors } from "./field-error";
 
 type Props = Readonly<{
   state: AppState;
@@ -78,6 +79,7 @@ export function RequestPanel({ state, user, onError }: Props) {
   const [swapDate, setSwapDate] = useState("");
   const [sourceRequestId, setSourceRequestId] = useState("");
   const [status, setStatus] = useState<string | undefined>(undefined);
+  const { record, fieldProps } = useFieldErrors();
   const isCorrection = kind === RequestKind.punchCorrection;
   const isWork =
     kind === RequestKind.overtime || kind === RequestKind.holidayWork;
@@ -103,22 +105,24 @@ export function RequestPanel({ state, user, onError }: Props) {
     const correctedPunch = isCorrection
       ? toCorrectedPunch(targetDate, correction)
       : undefined;
-    const error = state.run(() =>
-      submitRequest(dependencies, {
-        applicantId: user.id,
-        kind,
-        targetDate,
-        reason,
-        correctedPunch,
-        leave: isLeave ? leave : undefined,
-        plannedMinutes: isWork
-          ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
-          : undefined,
-        swapDate: isSwap ? swapDate : undefined,
-        sourceRequestId: isCompensatory
-          ? sourceRequestId || sources[0]?.id
-          : undefined,
-      }),
+    const error = state.run(
+      () =>
+        submitRequest(dependencies, {
+          applicantId: user.id,
+          kind,
+          targetDate,
+          reason,
+          correctedPunch,
+          leave: isLeave ? leave : undefined,
+          plannedMinutes: isWork
+            ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
+            : undefined,
+          swapDate: isSwap ? swapDate : undefined,
+          sourceRequestId: isCompensatory
+            ? sourceRequestId || sources[0]?.id
+            : undefined,
+        }),
+      record(),
     );
     onError(error);
     setStatus(error === undefined ? "申請しました。" : undefined);
@@ -153,6 +157,7 @@ export function RequestPanel({ state, user, onError }: Props) {
             value={targetDate}
             onChange={(e) => setTargetDate(e.target.value)}
             required
+            {...fieldProps("targetDate")}
           />
         </label>
         {isSwap && (
@@ -226,6 +231,7 @@ export function RequestPanel({ state, user, onError }: Props) {
                   setCorrection({ ...correction, time: e.target.value })
                 }
                 required
+                {...fieldProps("correctedPunch")}
               />
             </label>
             <label>
@@ -284,6 +290,7 @@ export function RequestPanel({ state, user, onError }: Props) {
                 value={plannedHours}
                 onChange={(e) => setPlannedHours(e.target.value)}
                 required
+                {...fieldProps("plannedMinutes")}
               />
             </label>
             <label>
@@ -295,6 +302,7 @@ export function RequestPanel({ state, user, onError }: Props) {
                 value={plannedRestMinutes}
                 onChange={(e) => setPlannedRestMinutes(e.target.value)}
                 required
+                {...fieldProps("plannedMinutes")}
               />
             </label>
           </fieldset>
@@ -307,6 +315,7 @@ export function RequestPanel({ state, user, onError }: Props) {
               <select
                 value={leave.typeId}
                 onChange={(e) => setLeave({ ...leave, typeId: e.target.value })}
+                {...fieldProps("leave")}
               >
                 {leaveTypes.map((type) => (
                   <option key={type.id} value={type.id}>
@@ -339,6 +348,7 @@ export function RequestPanel({ state, user, onError }: Props) {
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             required={isCorrection}
+            {...fieldProps("reason")}
           />
         </label>
         <button type="submit">申請する</button>

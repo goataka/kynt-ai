@@ -243,6 +243,31 @@ describe("L-04、L-05 境界の基準", () => {
     },
   );
 
+  it("AC-F05 L-05 2か月の平均が80時間以内でも、3から6か月のどれかの平均が80時間を超えると上限超過。7か月前の月は数えない", () => {
+    const at = (history: readonly MonthlyOvertime[]) =>
+      overtimeStatusOf(defaultOvertimeAgreement, "2026-12", history);
+    // 7月から12月の6か月の合計は481時間で、平均は80時間を超える。2から5か月の平均は80時間以内
+    const sixMonths = [
+      month("2026-07", 81, 0),
+      month("2026-08", 80),
+      month("2026-09", 80),
+      month("2026-10", 80),
+      month("2026-11", 80),
+      month("2026-12", 80),
+    ];
+    const status = at(sixMonths);
+    expect(status.maxAverageMinutes).toBe(Math.floor((481 * h) / 6));
+    expect(status.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.averageOver,
+    );
+    // 81時間の月が7か月前（6月）なら、平均には入れない
+    expect(
+      at([month("2026-06", 81), ...sixMonths.slice(1)]).alerts.map(
+        (a) => a.kind,
+      ),
+    ).not.toContain(OvertimeAlertKind.averageOver);
+  });
+
   it("AC-F10 2か月の平均が80時間ちょうどは上限内、1分でも超えると上限超過", () => {
     const at = (minutes: number) =>
       kindsOf(defaultOvertimeAgreement, "2026-12", [

@@ -231,7 +231,7 @@ function checkClosedChanges(
       .at(0);
     if (closed) {
       throw new EmployeeRuleError(
-        `${range.first} からの勤務形態の変更は、締めた月（${closed.month}分）の計算を変えるので、足すことも外すこともできません。人事・労務に締めの解除を頼んでください。`,
+        `${range.first} からの勤務形態の変更は、締めた月（${closed.month}分）の計算を変えるので、足すことも外すこともできません。先に締めと出力のタブで、その月の締めを解除してください。`,
       );
     }
   }
@@ -288,7 +288,7 @@ function saveEmployees(
   ];
   const problems = incoming.flatMap((employee) =>
     employeeProblemsOf(employee, merged, workStyles.list(), closingDay).map(
-      (problem) => `${employee.id}：${problem}`,
+      (problem) => `${employee.id || "番号の無い従業員"}：${problem}`,
     ),
   );
   if (problems.length > 0) throw new EmployeeRuleError(problems.join("\n"));
