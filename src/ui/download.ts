@@ -5,7 +5,8 @@ export function downloadText(fileName: string, content: string, type: string) {
   link.href = url;
   link.download = fileName;
   link.click();
-  URL.revokeObjectURL(url);
+  // すぐに消すと、ブラウザによっては保存が始まる前に取り消される。少し待ってから消す
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export const downloadCsv = (fileName: string, content: string) =>
