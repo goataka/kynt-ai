@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatMinutes } from "./format";
 import { canDecide } from "../domain/approval";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
@@ -35,7 +36,11 @@ function describe(request: AttendanceRequest) {
   const correction = corrected
     ? ` ${punchKindLabels[corrected.kind]} ${toBusinessTime(corrected.punchedAt)}`
     : "";
-  return `${request.targetDate} ${requestKindLabels[request.kind]}${correction}`;
+  const planned =
+    request.plannedMinutes === undefined
+      ? ""
+      : ` 予定 ${formatMinutes(request.plannedMinutes)}`;
+  return `${request.targetDate} ${requestKindLabels[request.kind]}${correction}${planned}`;
 }
 
 export function ApprovalPanel({ state, user, onError }: Props) {

@@ -69,7 +69,8 @@ export function RequestPanel({ state, user, onError }: Props) {
     typeId: annualLeaveTypeId,
     unit: LeaveUnit.full,
   });
-  const [plannedMinutes, setPlannedMinutes] = useState("60");
+  const [plannedHours, setPlannedHours] = useState("1");
+  const [plannedRestMinutes, setPlannedRestMinutes] = useState("0");
   const [status, setStatus] = useState<string | undefined>(undefined);
   const isCorrection = kind === RequestKind.punchCorrection;
   const isWork =
@@ -99,7 +100,9 @@ export function RequestPanel({ state, user, onError }: Props) {
         reason,
         correctedPunch,
         leave: isLeave ? leave : undefined,
-        plannedMinutes: isWork ? Number(plannedMinutes) : undefined,
+        plannedMinutes: isWork
+          ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
+          : undefined,
       }),
     );
     onError(error);
@@ -188,16 +191,30 @@ export function RequestPanel({ state, user, onError }: Props) {
           </fieldset>
         )}
         {isWork && (
-          <label>
-            予定の時間（分）
-            <input
-              type="number"
-              min={1}
-              value={plannedMinutes}
-              onChange={(e) => setPlannedMinutes(e.target.value)}
-              required
-            />
-          </label>
+          <fieldset>
+            <legend>予定の時間</legend>
+            <label>
+              時間
+              <input
+                type="number"
+                min={0}
+                value={plannedHours}
+                onChange={(e) => setPlannedHours(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              分
+              <input
+                type="number"
+                min={0}
+                max={59}
+                value={plannedRestMinutes}
+                onChange={(e) => setPlannedRestMinutes(e.target.value)}
+                required
+              />
+            </label>
+          </fieldset>
         )}
         {isLeave && (
           <fieldset>
