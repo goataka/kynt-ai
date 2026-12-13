@@ -120,7 +120,11 @@ jobs:
           SEC06_RULESET: ${{ steps.sec06_ruleset.outcome }}
           SEC07: ${{ steps.sec07.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node scripts/security-audit-report.mjs > security-audit.md && cat security-audit.md >> "$GITHUB_STEP_SUMMARY"
+        # 成果物を取れない環境からも読めるよう、ログにも出す
+        run: |
+          node scripts/security-audit-report.mjs > security-audit.md
+          cat security-audit.md >> "$GITHUB_STEP_SUMMARY"
+          cat security-audit.md
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
