@@ -43,7 +43,8 @@
 - **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う
 - **mainへのマージ**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
 - **公開先**：<https://goataka.github.io/kynt-ai/>
-- **検索エンジン**：画面に noindex を付け、検索結果に出ないようにする
+- **紹介ページ**：`public/about/` の静的なページ。ビルドで `dist/about/` にそのまま入り、<https://goataka.github.io/kynt-ai/about/> に出る。外部のフォント、画像、解析のタグは使わない
+- **検索エンジン**：画面と紹介ページに noindex を付け、検索結果に出ないようにする
 
 ## 依存の更新
 
