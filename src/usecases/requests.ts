@@ -30,6 +30,7 @@ export type SubmitInput = Readonly<{
   reason: string;
   correctedPunch: CorrectedPunch | undefined;
   leave?: LeaveDetail | undefined;
+  plannedMinutes?: number | undefined;
 }>;
 
 function validateLeave(dependencies: Dependencies, input: SubmitInput) {
@@ -67,6 +68,16 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
 function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
   if (input.kind === RequestKind.leave) {
     validateLeave(dependencies, input);
+    return;
+  }
+  if (
+    input.kind === RequestKind.overtime ||
+    input.kind === RequestKind.holidayWork
+  ) {
+    const planned = input.plannedMinutes;
+    if (planned === undefined || !Number.isInteger(planned) || planned <= 0) {
+      throw new RequestRuleError("予定の時間を1分以上で入れてください。");
+    }
     return;
   }
   if (input.kind !== RequestKind.punchCorrection) return;

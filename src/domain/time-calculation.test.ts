@@ -76,8 +76,8 @@ const calendar: CompanyCalendar = {
   holidays: [],
 };
 
-describe("calculateDay 受け入れ基準の計算", () => {
-  it("AC-C01 9:00から20:00、休憩60分は、実労働10時間、法定外2時間", () => {
+describe("L-23 calculateDay 受け入れ基準の計算。日ごとの時間は切り捨てない", () => {
+  it("L-01 AC-C01 9:00から20:00、休憩60分は、実労働10時間、法定外2時間", () => {
     const result = calculateDay(
       day({
         punches: shiftOf("2026-12-01", "09:00", "20:00", ["12:00", "13:00"]),
@@ -91,7 +91,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     });
   });
 
-  it("AC-C02 所定6時間の人が8時間働くと、所定外2時間、法定外0", () => {
+  it("L-01 AC-C02 所定6時間の人が8時間働くと、所定外2時間、法定外0", () => {
     const result = calculateDay(
       day({
         style: style("fixed", 6),
@@ -106,7 +106,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     });
   });
 
-  it("AC-C03 13:00から24:00、休憩60分は、法定外2時間、深夜2時間", () => {
+  it("L-07 AC-C03 13:00から24:00、休憩60分は、法定外2時間、深夜2時間", () => {
     const result = calculateDay(
       day({
         punches: shiftOf("2026-12-02", "13:00", "00:00", ["17:00", "18:00"]),
@@ -121,7 +121,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     });
   });
 
-  it("AC-C04 22:00から翌7:00、休憩5:00から60分は、深夜7時間、法定外0", () => {
+  it("L-07 AC-C04 22:00から翌7:00、休憩5:00から60分は、深夜7時間、法定外0", () => {
     const result = calculateDay(
       day({
         date: "2026-12-02",
@@ -137,7 +137,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     });
   });
 
-  it("AC-C06 法定休日の勤務は法定休日の時間とし、法定外に入れない", () => {
+  it("L-03 AC-C06 法定休日の勤務は法定休日の時間とし、法定外に入れない", () => {
     const result = calculateDay(
       day({
         date: "2026-12-13",
@@ -152,7 +152,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     });
   });
 
-  it("AC-C16 土曜の夜から日曜の朝の勤務は、日曜0時からの6時間を法定休日とし、土曜の勤務とする", () => {
+  it("L-03 AC-C16 土曜の夜から日曜の朝の勤務は、日曜0時からの6時間を法定休日とし、土曜の勤務とする", () => {
     const result = calculateDay(
       day({
         date: "2026-12-19",
@@ -172,7 +172,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     });
   });
 
-  it("AC-C17 日曜の夜から月曜の朝の勤務は、日曜の2時間だけを法定休日とする", () => {
+  it("L-03 AC-C17 日曜の夜から月曜の朝の勤務は、日曜の2時間だけを法定休日とする", () => {
     const result = calculateDay(
       day({
         date: "2026-12-20",
@@ -190,9 +190,24 @@ describe("calculateDay 受け入れ基準の計算", () => {
   });
 
   it.each([
-    ["AC-C08 7時間で休憩30分は休憩不足", "16:30", ["12:00", "12:30"], true],
-    ["AC-C09 6時間ちょうどで休憩なしは不足でない", "15:00", undefined, false],
-    ["AC-C10 8時間45分で休憩45分は休憩不足", "18:30", ["12:00", "12:45"], true],
+    [
+      "L-02 AC-C08 7時間で休憩30分は休憩不足",
+      "16:30",
+      ["12:00", "12:30"],
+      true,
+    ],
+    [
+      "L-02 AC-C09 6時間ちょうどで休憩なしは不足でない",
+      "15:00",
+      undefined,
+      false,
+    ],
+    [
+      "L-02 AC-C10 8時間45分で休憩45分は休憩不足",
+      "18:30",
+      ["12:00", "12:45"],
+      true,
+    ],
     ["8時間ちょうどで休憩45分は不足でない", "17:45", ["12:00", "12:45"], false],
   ] as const)("%s", (_, end, rest, expected) => {
     const result = calculateDay(
@@ -202,7 +217,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     expect(result.insufficientBreak).toBe(expected);
   });
 
-  it("AC-C11 管理監督者は法定外を計算せず、深夜は計算する", () => {
+  it("L-10 AC-C11 管理監督者は法定外を計算せず、深夜は計算する", () => {
     const result = calculateDay(
       day({
         date: "2026-12-16",
@@ -219,7 +234,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     });
   });
 
-  it("AC-C12 裁量労働は、みなし9時間で法定外1時間とし、実労働も残す", () => {
+  it("L-09 AC-C12 裁量労働は、みなし9時間で法定外1時間とし、実労働も残す", () => {
     const result = calculateDay(
       day({
         style: style("discretionary"),
@@ -234,7 +249,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
     });
   });
 
-  it("AC-C14 前の日に出勤だけの打刻は、打刻漏れの印が付く", () => {
+  it("L-32 AC-C14 前の日に出勤だけの打刻は、打刻漏れの印が付く", () => {
     const punches = [punch("clockIn", "2026-12-15T09:00")];
 
     expect(calculateDay(day({ punches })).missingClockOut).toBe(true);
@@ -245,7 +260,7 @@ describe("calculateDay 受け入れ基準の計算", () => {
 });
 
 describe("calculateMonth", () => {
-  it("AC-C05 平日に8時間ずつ働いた週の土曜の4時間は、週40時間を超えた法定外", () => {
+  it("L-01 AC-C05 平日に8時間ずつ働いた週の土曜の4時間は、週40時間を超えた法定外", () => {
     const punchesByDate = new Map<string, Punch[]>(
       ["07", "08", "09", "10", "11"].map((d) => [
         `2026-12-${d}`,
@@ -270,7 +285,7 @@ describe("calculateMonth", () => {
     expect(result).toMatchObject({ workDays: 6, legalOvertimeMinutes: 240 });
   });
 
-  it("AC-C07 月の法定外が65時間なら、60時間を超えた分は5時間", () => {
+  it("L-06 AC-C07 月の法定外が65時間なら、60時間を超えた分は5時間", () => {
     const weekdays = [
       "01",
       "02",
@@ -305,7 +320,52 @@ describe("calculateMonth", () => {
     expect(result.overSixtyHoursMinutes).toBe(5 * 60);
   });
 
-  it("AC-C13 フレックスの2月は、総労働165時間のうち総枠160時間を超えた5時間が法定外", () => {
+  it("L-06 AC-C19 平日の法定外58時間と土曜の4時間で62時間。法定休日の8時間は60時間の計算に入れない", () => {
+    const fiveHours = [
+      "01",
+      "02",
+      "03",
+      "04",
+      "07",
+      "08",
+      "09",
+      "10",
+      "11",
+      "14",
+      "15",
+    ];
+    const punchesByDate = new Map<string, Punch[]>(
+      fiveHours.map((d) => [
+        `2026-12-${d}`,
+        shiftOf(`2026-12-${d}`, "08:00", "22:00", ["12:00", "13:00"]),
+      ]),
+    );
+    punchesByDate.set(
+      "2026-12-16",
+      shiftOf("2026-12-16", "08:00", "20:00", ["12:00", "13:00"]),
+    );
+    punchesByDate.set("2026-12-12", shiftOf("2026-12-12", "09:00", "13:00"));
+    punchesByDate.set(
+      "2026-12-13",
+      shiftOf("2026-12-13", "09:00", "18:00", ["12:00", "13:00"]),
+    );
+
+    const result = calculateMonth({
+      month: "2026-12",
+      style: style("fixed"),
+      dayTypeOf: (date) => dayTypeOf(date, calendar),
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      today: "2026-12-31",
+    });
+
+    expect(result).toMatchObject({
+      legalOvertimeMinutes: 62 * 60,
+      overSixtyHoursMinutes: 2 * 60,
+      legalHolidayMinutes: 8 * 60,
+    });
+  });
+
+  it("L-08 AC-C13 フレックスの2月は、総労働165時間のうち総枠160時間を超えた5時間が法定外", () => {
     const workdays = Array.from(
       { length: 20 },
       (_, i) => `2027-02-${String(i + 1).padStart(2, "0")}`,
@@ -329,7 +389,7 @@ describe("calculateMonth", () => {
     expect(result.legalOvertimeMinutes).toBe(5 * 60);
   });
 
-  it("AC-C18 フレックスの31日の月は、総枠177時間8分を超えた分が法定外", () => {
+  it("L-08 AC-C18 フレックスの31日の月は、総枠177時間8分を超えた分が法定外", () => {
     const workdays = Array.from(
       { length: 23 },
       (_, i) => `2027-03-${String(i + 1).padStart(2, "0")}`,

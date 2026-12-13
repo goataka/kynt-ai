@@ -97,7 +97,7 @@ describe("L-04、L-41 知らせる相手", () => {
     expect(about(dependencies, "E004", "E011")).toEqual([]);
   });
 
-  it("AC-F02 上限超過は経営者にも出す", async () => {
+  it("L-04 AC-F02 上限超過は経営者にも出す", async () => {
     const dependencies = await setup("2026-03-31T03:00:00Z");
     expect(about(dependencies, "E001", "E004")).toContain("violation");
     expect(about(dependencies, "E003", "E004")).toContain("violation");
@@ -116,6 +116,42 @@ describe("L-04、L-41 知らせる相手", () => {
 });
 
 describe("L-04 36協定の登録", () => {
+  it("L-04 AC-F14 フレックスの E005 は、清算期間の総枠を超えた時間で月45時間を数える", async () => {
+    const dependencies = await setup("2027-02-01T03:00:00Z");
+    const workdays = [
+      ...["04", "05", "06", "07", "08", "11", "12", "13", "14", "15"],
+      ...["18", "19", "20", "21", "22", "25", "26", "27", "28", "29"],
+    ];
+    const instant = (date: string, time: string) =>
+      new Date(`2027-01-${date}T${time}:00+09:00`).toISOString();
+    workdays.forEach((date) =>
+      (
+        [
+          ["clockIn", "09:00"],
+          ["breakStart", "12:00"],
+          ["breakEnd", "13:00"],
+          ["clockOut", "21:00"],
+        ] as const
+      ).forEach(([kind, time]) =>
+        dependencies.repositories.punches.append({
+          id: `F14-${date}-${kind}`,
+          employeeId: "E005",
+          kind,
+          location: "office",
+          punchedAt: instant(date, time),
+        }),
+      ),
+    );
+
+    // 31日の月の総枠は177時間8分。実労働220時間との差の42時間52分が法定外
+    expect(
+      monthlyOvertimeOf(dependencies, find(dependencies, "E005"), "2027-01"),
+    ).toMatchObject({ legalOvertimeMinutes: 220 * 60 - (177 * 60 + 8) });
+    expect(kindsOf(dependencies, "E005", "2027-01")).toEqual([
+      OvertimeAlertKind.monthlyNear,
+    ]);
+  });
+
   it("人事は登録でき、監査ログに残る", async () => {
     const dependencies = await setup();
     const changed = { ...defaultOvertimeAgreement, startMonth: 1 };

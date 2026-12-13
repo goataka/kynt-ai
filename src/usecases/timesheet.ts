@@ -4,7 +4,7 @@ import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
 import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
 import { toBusinessDate } from "../domain/business-date";
-import { effectivePunchesOf } from "./attendance";
+import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 
@@ -46,5 +46,11 @@ export function monthlyTimesheetOf(
   const leaves = takenLeavesOf(dependencies, employee.id).filter((leave) =>
     leave.date.startsWith(month),
   );
-  return { style, result, punchesByDate, leaves };
+  const requests = dependencies.repositories.requests
+    .list()
+    .filter(
+      (r) => r.applicantId === employee.id && r.targetDate.startsWith(month),
+    );
+  const history = punchHistoryOf(dependencies, employee.id, month);
+  return { style, result, punchesByDate, leaves, requests, history };
 }

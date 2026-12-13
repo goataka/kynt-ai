@@ -176,6 +176,7 @@ const requests = [
       "overtime",
       "2026-12-16",
       "1時間の残業。月末の資料の準備",
+      { plannedMinutes: 60 },
     ),
     status: "approved",
     deciderId: "E003",

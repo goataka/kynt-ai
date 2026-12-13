@@ -69,7 +69,10 @@ export function RequestPanel({ state, user, onError }: Props) {
     typeId: annualLeaveTypeId,
     unit: LeaveUnit.full,
   });
+  const [plannedMinutes, setPlannedMinutes] = useState("60");
   const isCorrection = kind === RequestKind.punchCorrection;
+  const isWork =
+    kind === RequestKind.overtime || kind === RequestKind.holidayWork;
   const isLeave = kind === RequestKind.leave;
   const { leaveTypes } = dependencies.repositories.settings.get();
   const leaveNameOf = (typeId: string) =>
@@ -95,6 +98,7 @@ export function RequestPanel({ state, user, onError }: Props) {
         reason,
         correctedPunch,
         leave: isLeave ? leave : undefined,
+        plannedMinutes: isWork ? Number(plannedMinutes) : undefined,
       }),
     );
     onError(error);
@@ -180,6 +184,18 @@ export function RequestPanel({ state, user, onError }: Props) {
               </select>
             </label>
           </fieldset>
+        )}
+        {isWork && (
+          <label>
+            予定の時間（分）
+            <input
+              type="number"
+              min={1}
+              value={plannedMinutes}
+              onChange={(e) => setPlannedMinutes(e.target.value)}
+              required
+            />
+          </label>
         )}
         {isLeave && (
           <fieldset>

@@ -51,7 +51,7 @@ describe("L-11 年次有給休暇の使い方", () => {
     expect(summary.fiveDays.map((s) => s.grantDate)).toEqual(["2026-10-01"]);
   });
 
-  it("L-11 AC-E08、AC-E09 E002 は繰り越した分から使い、2024年の付与分の残り6日が2026-10-01に消える", async () => {
+  it("L-15 AC-E08、AC-E09 E002 は繰り越した分から使い、2024年の付与分の残り6日が2026-10-01に消える", async () => {
     const { dependencies } = await setup("2026-12-20T00:00:00Z");
     const summary = leaveSummaryOf(dependencies, find(dependencies, "E002"));
     const grant2024 = summary.grants.find((g) => g.grantDate === "2024-10-01")!;
@@ -65,6 +65,14 @@ describe("L-11 年次有給休暇の使い方", () => {
       ["2026-10-01", 20],
     ]);
     expect(summary.balance.remaining).toBe(40);
+  });
+
+  it("L-11 AC-E07 育児休業のあった E005 にも、2026-04-01に14日付与する", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    const summary = leaveSummaryOf(dependencies, find(dependencies, "E005"));
+    expect(
+      summary.grants.find((g) => g.grantDate === "2026-04-01"),
+    ).toMatchObject({ days: 14 });
   });
 
   it("勤務表に休暇と、月の有休取得日数が出る元のデータを返す", async () => {

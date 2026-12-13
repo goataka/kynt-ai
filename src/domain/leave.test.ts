@@ -118,6 +118,16 @@ describe("L-12 fiveDayStatuses 第39条第7項", () => {
     });
   });
 
+  it("L-12 AC-E12 半日休暇は、年5日の数に0.5日として入れる", () => {
+    expect(
+      fiveDayStatuses(
+        grants,
+        [annual("2026-12-17", "morning")],
+        "2027-01-01",
+      )[0]?.takenDays,
+    ).toBe(0.5);
+  });
+
   it("5日を取っていれば知らせない", () => {
     const taken = ["01", "02", "03", "04", "05"].map((d) =>
       annual(`2027-03-${d}`),

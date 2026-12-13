@@ -7,8 +7,9 @@ import {
   leaveDaysOf,
   leaveUnitLabels,
 } from "../domain/leave";
-import { PunchKind } from "../domain/punch";
-import type { DailyResult } from "../domain/time-calculation";
+import { PunchKind, punchKindLabels } from "../domain/punch";
+import { requestStatusLabels } from "../domain/request";
+import { flagsOf } from "../domain/attendance-flags";
 import { workStyleKindLabels } from "../domain/work-style";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { formatMinutes } from "./format";
@@ -18,28 +19,16 @@ type Props = Readonly<{ state: AppState; user: Employee }>;
 
 const monthLength = "YYYY-MM".length;
 
-function flagsOf(day: DailyResult) {
-  return [
-    day.missingClockOut ? "打刻漏れ" : undefined,
-    day.insufficientBreak ? "休憩不足" : undefined,
-  ].filter((flag) => flag !== undefined);
-}
-
 /** 0分は空にして、働いた日の数字を見つけやすくする */
 const minutesOrBlank = (minutes: number) =>
   minutes === 0 ? "" : formatMinutes(minutes);
 
 export function TimesheetPanel({ state, user }: Props) {
-  const thisMonth = toBusinessDate(state.dependencies.now()).slice(
-    0,
-    monthLength,
-  );
+  const today = toBusinessDate(state.dependencies.now());
+  const thisMonth = today.slice(0, monthLength);
   const [month, setMonth] = useState(thisMonth);
-  const { style, result, punchesByDate, leaves } = monthlyTimesheetOf(
-    state.dependencies,
-    user,
-    month,
-  );
+  const { style, result, punchesByDate, leaves, requests, history } =
+    monthlyTimesheetOf(state.dependencies, user, month);
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
       (punch) => punch.kind === kind,
@@ -107,7 +96,10 @@ export function TimesheetPanel({ state, user }: Props) {
                 <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
                 <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
                 <td>
-                  {[...leaveLabelsOf(day.date), ...flagsOf(day)].join("、")}
+                  {[
+                    ...leaveLabelsOf(day.date),
+                    ...flagsOf(day, style, requests, today),
+                  ].join("、")}
                 </td>
               </tr>
             ))}
@@ -136,6 +128,42 @@ export function TimesheetPanel({ state, user }: Props) {
         <dt>有休取得日数</dt>
         <dd>{annualLeaveDays}日</dd>
       </dl>
+      <details>
+        <summary>打刻の履歴</summary>
+        <p>
+          元の打刻は消さずに残します。承認された打刻修正があると、その時刻で計算します。
+        </p>
+        <div className="table-scroll">
+          <table>
+            <caption>{month}の打刻の履歴</caption>
+            <thead>
+              <tr>
+                <th>日時</th>
+                <th>種類</th>
+                <th>記録</th>
+                <th>計算に使う</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((entry) => (
+                <tr key={entry.id}>
+                  <td>
+                    {toBusinessDate(entry.punchedAt)}{" "}
+                    {toBusinessTime(entry.punchedAt)}
+                  </td>
+                  <td>{punchKindLabels[entry.kind]}</td>
+                  <td>
+                    {entry.requestStatus === undefined
+                      ? "打刻"
+                      : `打刻修正（${requestStatusLabels[entry.requestStatus]}）`}
+                  </td>
+                  <td>{entry.used ? "使う" : "使わない"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </section>
   );
 }

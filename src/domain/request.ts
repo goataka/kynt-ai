@@ -52,6 +52,8 @@ export type AttendanceRequest = Readonly<{
   correctedPunch: CorrectedPunch | undefined;
   /** 休暇の申請の種類と単位。休暇でない申請には無い */
   leave?: LeaveDetail | undefined;
+  /** 残業と休日出勤の申請の、予定の時間（分）。前の版の申請には無い */
+  plannedMinutes?: number | undefined;
   status: RequestStatus;
   requestedAt: string;
   deciderId: EmployeeId | undefined;
