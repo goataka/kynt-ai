@@ -20,4 +20,8 @@
 
 ## 関連
 
-- 要件定義書 第2版：[claude.ai上の成果物](https://claude.ai/artifact/BEg94Rm9bNCHHonWW7x5ZP)
+- 要件定義書 第2版：非公開のため載せない
+
+## 直し
+
+- 0050 による直し：2026-12-14、規定に反する部分を直した（[0050](0050-fix-decided-records-against-rules.md)）
