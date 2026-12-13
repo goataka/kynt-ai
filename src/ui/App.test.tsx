@@ -373,6 +373,35 @@ describe("申請と承認の画面", () => {
     ).toBeNull();
   });
 
+  it.each([
+    ["人事・労務", "E002", true],
+    ["上長", "E003", false],
+    ["E003 の上長でもある経営者", "E001", false],
+  ])(
+    "L-41 AC-F07 月80時間を超えた時間を、36協定の画面で%s（%s）に出す：%s",
+    async (_, viewerId, shown) => {
+      await renderWithDemoData(viewerId);
+      fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+      fireEvent.change(screen.getByLabelText("月"), {
+        target: { value: "2026-03" },
+      });
+
+      const table = screen.getByRole("table", {
+        name: "2026-03の時間外と休日労働",
+      });
+      // 試しのデータの E004 の3月は、週40時間を超えた時間が90時間
+      const row = within(table).getByRole("row", { name: /E004/ });
+      expect(
+        within(table).queryByRole("columnheader", {
+          name: "週40時間を超えた時間",
+        }) !== null,
+      ).toBe(shown);
+      expect((row.textContent ?? "").includes("月80時間を超えています")).toBe(
+        shown,
+      );
+    },
+  );
+
   it("L-04 L-12 AC-M01 人事は状況の一覧で、全員の承認待ちの件数と当てはまる人を見る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
@@ -654,6 +683,13 @@ describe("申請と承認の画面", () => {
   it("AC-H04 H-01 従業員には従業員の管理のタブが出ない", async () => {
     await renderWithDemoData("E004");
 
+    expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
+  });
+
+  it("AC-H04 H-01 J-01 上長にも従業員の管理のタブが出ない", async () => {
+    await renderWithDemoData("E003");
+
+    expect(screen.getByRole("button", { name: "勤務表" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
   });
 
@@ -996,6 +1032,36 @@ describe("ホームの知らせと、退職した人のログインの状態", (
   });
 });
 
+describe("ログインしたままの画面の退職日（受け入れ確認2の補強）", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("AC-H03 J-03 ログインしたまま退職日の翌日になると、次に画面を操作した時にログインの画面に戻る", async () => {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const repositories = createCollectionRepositories(store);
+    const e010 = repositories.employees.list().find((e) => e.id === "E010")!;
+    repositories.employees.save({
+      ...e010,
+      retireDate: toBusinessDate(new Date()),
+    });
+    const session = createMemorySession();
+    session.set("E010");
+    render(<App store={store} session={session} />);
+    expect(screen.getByRole("button", { name: "ログアウト" })).toBeTruthy();
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + dayMs);
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+
+    expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
+    await waitFor(() => expect(session.get()).toBeUndefined());
+  });
+});
+
 describe("キーボードと読み上げの位置", () => {
   it("AC-K09 ログインした直後は移らず、タブを押すとその画面の見出しへ移る", async () => {
     await renderWithDemoData("E004");
@@ -1006,6 +1072,18 @@ describe("キーボードと読み上げの位置", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole("heading", { level: 2, name: "勤務表" }),
+      ),
+    );
+  });
+
+  it("打刻すると、押したボタンは押せなくなり、今日の打刻の見出しへ移る", async () => {
+    await renderWithDemoData("E010");
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 3, name: "今日の打刻" }),
       ),
     );
   });
