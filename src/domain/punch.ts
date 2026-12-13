@@ -26,3 +26,16 @@ export type Punch = Readonly<{
   /** 打刻した時刻。ISO 8601。実証版ではブラウザの時計による */
   punchedAt: string;
 }>;
+
+export const punchKindLabels: Readonly<Record<PunchKind, string>> = {
+  clockIn: "出勤",
+  breakStart: "休憩の開始",
+  breakEnd: "休憩の終了",
+  clockOut: "退勤",
+};
+
+export const workLocationLabels: Readonly<Record<WorkLocation, string>> = {
+  office: "出社",
+  remote: "テレワーク",
+  direct: "直行直帰",
+};
