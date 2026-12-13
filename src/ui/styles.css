@@ -147,3 +147,7 @@ td {
     grid-template-columns: 1fr;
   }
 }
+
+.about-link {
+  margin: 0.5rem 0 0;
+}

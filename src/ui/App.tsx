@@ -124,6 +124,9 @@ export function App({ store, session: givenSession }: AppProps) {
       <p className="notice">
         実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
       </p>
+      <p className="about-link">
+        <a href={`${import.meta.env.BASE_URL}about/`}>kynt-ai の紹介と試し方</a>
+      </p>
       {error && <p role="alert">{error}</p>}
       {!user ? (
         <>
