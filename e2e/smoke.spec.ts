@@ -82,7 +82,10 @@ test.describe("公開した画面の基本の流れ", () => {
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
     const download = await downloading;
-    expect(download.suggestedFilename()).toBe("kynt-ai-payroll-2026-12.csv");
+    // 締めていない人がいるので、ファイル名に未確定が付く（AC-G08）
+    expect(download.suggestedFilename()).toBe(
+      "kynt-ai-payroll-2026-12-未確定.csv",
+    );
     const path = await download.path();
     const { readFile } = await import("node:fs/promises");
     const csv = await readFile(path, "utf8");
