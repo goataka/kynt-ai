@@ -1,5 +1,5 @@
 import { RequestRuleError } from "../usecases/requests";
-import { withField } from "../usecases/input-field";
+import { withField, withFields } from "../usecases/input-field";
 import { failureOf, unexpectedErrorMessage } from "./useAppState";
 
 describe("画面に出す誤りの文（使いやすさの見直し2）", () => {
@@ -10,7 +10,22 @@ describe("画面に出す誤りの文（使いやすさの見直し2）", () => 
       failureOf(
         withField(new RequestRuleError("理由を入れてください。"), "reason"),
       ),
-    ).toEqual({ message: "理由を入れてください。", field: "reason" });
+    ).toEqual({ message: "理由を入れてください。", fields: ["reason"] });
+  });
+
+  it("AC-K11 複数の欄の誤りは、重ならない全ての項目の名前を返す", () => {
+    expect(
+      failureOf(
+        withFields(new Error("氏名を入れてください。"), [
+          "name",
+          "hireDate",
+          "name",
+        ]),
+      ),
+    ).toEqual({
+      message: "氏名を入れてください。",
+      fields: ["name", "hireDate"],
+    });
   });
 
   it("AC-K12 K-05 ブラウザの英語の誤りやコードの名前は出さず、日本語の文にする", () => {
@@ -24,7 +39,7 @@ describe("画面に出す誤りの文（使いやすさの見直し2）", () => 
     for (const error of errors) {
       expect(failureOf(error)).toEqual({
         message: unexpectedErrorMessage,
-        field: undefined,
+        fields: [],
       });
     }
     expect(unexpectedErrorMessage).not.toMatch(/[A-Za-z]/);
@@ -33,7 +48,7 @@ describe("画面に出す誤りの文（使いやすさの見直し2）", () => 
   it("このシステムの誤りの文は、そのまま出す", () => {
     expect(failureOf(new Error("JSONに足りないデータがあります。"))).toEqual({
       message: "JSONに足りないデータがあります。",
-      field: undefined,
+      fields: [],
     });
   });
 });

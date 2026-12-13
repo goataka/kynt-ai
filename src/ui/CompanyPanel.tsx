@@ -111,7 +111,7 @@ function CalendarForm({ state, user, onError }: Props) {
           if (newHoliday === "") {
             // 日付の欄が空のまま押した時も、何も起きないままにせず、理由を出す
             const message = "足す休日の日付を入れてください。";
-            record()({ message, field: "holidays" });
+            record()({ message, fields: ["holidays"] });
             onError(message);
             return;
           }

@@ -1424,6 +1424,114 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     expect(invalidFields()).toEqual([]);
   });
 
+  it("AC-K11 従業員の登録で複数の欄に誤りがあれば、その全ての欄に印を付け、直して保存すると消える", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい従業員を登録する" }),
+    );
+    fireEvent.change(screen.getByLabelText("従業員の番号（必須）"), {
+      target: { value: "E012" },
+    });
+    const hireDate = screen.getByLabelText("入社日（必須）");
+    const retireDate = screen.getByLabelText("退職日（無ければ空）");
+    fireEvent.change(hireDate, { target: { value: "2026-12-01" } });
+    fireEvent.change(retireDate, { target: { value: "2026-11-30" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "E012：氏名を入れてください。\nE012：退職日は入社日より後にしてください。",
+    );
+    const name = screen.getByLabelText("従業員の氏名（必須）");
+    expect(invalidFields()).toEqual([name, hireDate, retireDate]);
+    for (const field of invalidFields()) {
+      expect(field.getAttribute("aria-describedby")).toBe(alert.id);
+    }
+    // 誤りの無い欄は、補足だけを結び付けたままにする
+    expect(
+      screen
+        .getByLabelText("従業員の番号（必須）")
+        .getAttribute("aria-describedby"),
+    ).toBe("employee-id-hint");
+
+    fireEvent.change(name, { target: { value: "試験 新人" } });
+    fireEvent.change(retireDate, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await screen.findByText(/E012を登録しました/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(invalidFields()).toEqual([]);
+  });
+
+  it("AC-K11 従業員の勤務形態の変更の適用日が誤りなら、その変更の行を囲み、外すボタンに誤りの文を結び付ける", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E007を変える" }));
+    fireEvent.change(screen.getByLabelText("適用日（締めの期間の初日）"), {
+      target: { value: "2027-01-15" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "勤務形態の変更を足す" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "E007：勤務形態の適用日は締めの期間の初日にしてください。2027-01-15 なら 2027-01-01 です。",
+    );
+    const remove = screen.getByRole("button", {
+      name: "2027-01-15からの変更を外す",
+    });
+    expect(remove.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(remove.closest("li")?.className).toBe("invalid-entry");
+
+    fireEvent.click(remove);
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await screen.findByText("E007を変えました。");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector(".invalid-entry")).toBeNull();
+  });
+
+  it("AC-K11 L-02 勤務形態の登録で名前と休憩が誤りなら、その2つの欄に印を付け、直して保存すると消える", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい勤務形態を足す" }),
+    );
+    fireEvent.change(screen.getByLabelText("勤務形態の番号（必須）"), {
+      target: { value: "W10" },
+    });
+    fireEvent.change(screen.getByLabelText("1日の所定労働時間（分）"), {
+      target: { value: "420" },
+    });
+    fireEvent.change(screen.getByLabelText("始業（無ければ空）"), {
+      target: { value: "09:00" },
+    });
+    const end = screen.getByLabelText("終業（無ければ空）");
+    fireEvent.change(end, { target: { value: "16:30" } });
+    const breakMinutes = screen.getByLabelText("休憩（分）");
+    fireEvent.change(breakMinutes, { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態を保存する" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "名前を入れてください。\n420分働く日は、休憩を45分以上にしてください（労働基準法第34条）。",
+    );
+    const name = screen.getByLabelText("勤務形態の名前（必須）");
+    expect(invalidFields()).toEqual([name, breakMinutes]);
+    expect(breakMinutes.getAttribute("aria-describedby")).toBe(
+      `minutes-hint ${alert.id}`,
+    );
+
+    fireEvent.change(name, { target: { value: "早番" } });
+    fireEvent.change(end, { target: { value: "17:00" } });
+    fireEvent.change(breakMinutes, { target: { value: "60" } });
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態を保存する" }));
+    await screen.findByText("W10 早番を保存しました。");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(invalidFields()).toEqual([]);
+  });
+
   it("AC-K11 足す休日の日付が空のまま押すと、何も起きないままにせず、理由を出す", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));

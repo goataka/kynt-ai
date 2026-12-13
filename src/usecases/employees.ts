@@ -2,6 +2,7 @@ import { isDateText } from "../domain/business-date";
 import { addDays } from "../domain/calendar";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import type { Employee, EmployeeId, WorkStyleChange } from "../domain/employee";
+import { inputProblem, type InputProblem } from "../domain/input-problem";
 import { CloseStage } from "../domain/monthly-close";
 import { Role, roleLabels } from "../domain/role";
 import type { WorkStyle } from "../domain/work-style";
@@ -9,6 +10,7 @@ import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { parseCsv, toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
+import { problemsError, withField } from "./input-field";
 
 /**
  * 従業員の管理。要件 H-01、H-02、画面 S-13
@@ -41,44 +43,81 @@ function makesCycle(
   return false;
 }
 
-/** 登録の前に確かめる。直すべきことを文の配列で返す */
+/** 勤務形態の変更の入力の項目の名前。変更は適用日で区別する */
+export const workStyleChangeFieldOf = (from: string) =>
+  `workStyleChanges.${from}`;
+
+/** 登録の前に確かめる。直すべきことを、関わる入力の項目とともに返す（AC-K11） */
 export function employeeProblemsOf(
   employee: Employee,
   employees: readonly Employee[],
   workStyles: readonly WorkStyle[],
   closingDay?: number | undefined,
-): string[] {
-  const problems: string[] = [];
+): InputProblem[] {
+  const problems: InputProblem[] = [];
   const others = employees.filter(({ id }) => id !== employee.id);
   const exists = (id: EmployeeId) => others.some((other) => other.id === id);
   if (!idPattern.test(employee.id)) {
-    problems.push("番号は英数字とハイフンで、20文字までにしてください。");
+    problems.push(
+      inputProblem(
+        "番号は英数字とハイフンで、20文字までにしてください。",
+        "id",
+      ),
+    );
   }
-  if (employee.name.trim() === "") problems.push("氏名を入れてください。");
-  if (employee.roles.length === 0)
-    problems.push("権限を1つ以上選んでください。");
+  if (employee.name.trim() === "") {
+    problems.push(inputProblem("氏名を入れてください。", "name"));
+  }
+  if (employee.roles.length === 0) {
+    problems.push(inputProblem("権限を1つ以上選んでください。", "roles"));
+  }
   if (!isDateText(employee.hireDate)) {
-    problems.push("入社日は年-月-日で入れてください。");
+    problems.push(
+      inputProblem("入社日は年-月-日で入れてください。", "hireDate"),
+    );
   }
   if (employee.retireDate !== undefined) {
     if (!isDateText(employee.retireDate)) {
-      problems.push("退職日は年-月-日で入れてください。");
+      problems.push(
+        inputProblem("退職日は年-月-日で入れてください。", "retireDate"),
+      );
     } else if (employee.retireDate < employee.hireDate) {
-      problems.push("退職日は入社日より後にしてください。");
+      problems.push(
+        inputProblem(
+          "退職日は入社日より後にしてください。",
+          "hireDate",
+          "retireDate",
+        ),
+      );
     }
   }
   if (!workStyles.some(({ id }) => id === employee.workStyleId)) {
-    problems.push("勤務形態を選んでください。");
+    problems.push(inputProblem("勤務形態を選んでください。", "workStyleId"));
   }
   if (employee.managerId !== undefined) {
     if (!exists(employee.managerId)) {
-      problems.push(`上長の番号 ${employee.managerId} の人がいません。`);
+      problems.push(
+        inputProblem(
+          `上長の番号 ${employee.managerId} の人がいません。`,
+          "managerId",
+        ),
+      );
     } else if (makesCycle(employee.id, employee.managerId, employees)) {
-      problems.push("上長をたどると本人に戻ります。上長を見直してください。");
+      problems.push(
+        inputProblem(
+          "上長をたどると本人に戻ります。上長を見直してください。",
+          "managerId",
+        ),
+      );
     }
   }
   if (employee.delegateId !== undefined && !exists(employee.delegateId)) {
-    problems.push(`代理承認者の番号 ${employee.delegateId} の人がいません。`);
+    problems.push(
+      inputProblem(
+        `代理承認者の番号 ${employee.delegateId} の人がいません。`,
+        "delegateId",
+      ),
+    );
   }
   return [
     ...problems,
@@ -94,13 +133,19 @@ function workStyleChangeProblemsOf(
   employee: Employee,
   workStyles: readonly WorkStyle[],
   closingDay: number | undefined,
-) {
+): InputProblem[] {
   const changes = employee.workStyleChanges ?? [];
-  const problems: string[] = [];
+  const problems: InputProblem[] = [];
   const froms = changes.map(({ from }) => from);
   changes.forEach(({ from, workStyleId }) => {
+    const field = workStyleChangeFieldOf(from);
     if (!isDateText(from)) {
-      problems.push(`勤務形態の適用日 ${from} は年-月-日で入れてください。`);
+      problems.push(
+        inputProblem(
+          `勤務形態の適用日 ${from} は年-月-日で入れてください。`,
+          field,
+        ),
+      );
       return;
     }
     const first = closingPeriodOf(
@@ -109,19 +154,34 @@ function workStyleChangeProblemsOf(
     ).first;
     if (from !== first) {
       problems.push(
-        `勤務形態の適用日は締めの期間の初日にしてください。${from} なら ${first} です。`,
+        inputProblem(
+          `勤務形態の適用日は締めの期間の初日にしてください。${from} なら ${first} です。`,
+          field,
+        ),
       );
     }
     if (from <= employee.hireDate) {
-      problems.push(`勤務形態の適用日 ${from} は入社日より後にしてください。`);
+      problems.push(
+        inputProblem(
+          `勤務形態の適用日 ${from} は入社日より後にしてください。`,
+          field,
+        ),
+      );
     }
     if (!workStyles.some(({ id }) => id === workStyleId)) {
-      problems.push(`勤務形態 ${workStyleId} がありません。`);
+      problems.push(
+        inputProblem(`勤務形態 ${workStyleId} がありません。`, field),
+      );
     }
   });
   const twice = froms.find((from, index) => froms.indexOf(from) !== index);
   if (twice !== undefined) {
-    problems.push(`勤務形態の適用日 ${twice} が2つあります。`);
+    problems.push(
+      inputProblem(
+        `勤務形態の適用日 ${twice} が2つあります。`,
+        workStyleChangeFieldOf(twice),
+      ),
+    );
   }
   return problems;
 }
@@ -155,16 +215,23 @@ function checkAdminRole(
   const wasAdmin = before?.roles.includes("admin") ?? false;
   const isAdmin = after.roles.includes("admin");
   if (wasAdmin !== isAdmin && !actor.roles.includes("admin")) {
-    throw new EmployeeRuleError(
-      "システム管理者の権限を変えられるのは、システム管理者だけです。",
+    throw withField(
+      new EmployeeRuleError(
+        "システム管理者の権限を変えられるのは、システム管理者だけです。",
+      ),
+      "roles",
     );
   }
   const adminsAfter = employees
     .map((e) => (e.id === after.id ? after : e))
     .filter((e) => e.roles.includes("admin") && e.retireDate === undefined);
   if (wasAdmin && adminsAfter.length === 0) {
-    throw new EmployeeRuleError(
-      "退職日の無いシステム管理者が1人もいなくなるので、変えられません。",
+    throw withField(
+      new EmployeeRuleError(
+        "退職日の無いシステム管理者が1人もいなくなるので、変えられません。",
+      ),
+      // 権限を外したか、退職日を入れたか
+      isAdmin ? "retireDate" : "roles",
     );
   }
 }
@@ -230,8 +297,11 @@ function checkClosedChanges(
       .toSorted((a, b) => a.month.localeCompare(b.month))
       .at(0);
     if (closed) {
-      throw new EmployeeRuleError(
-        `${range.first} からの勤務形態の変更は、締めた月（${closed.month}分）の計算を変えるので、足すことも外すこともできません。先に締めと出力のタブで、その月の締めを解除してください。`,
+      throw withField(
+        new EmployeeRuleError(
+          `${range.first} からの勤務形態の変更は、締めた月（${closed.month}分）の計算を変えるので、足すことも外すこともできません。先に締めと出力のタブで、その月の締めを解除してください。`,
+        ),
+        workStyleChangeFieldOf(range.first),
       );
     }
   }
@@ -244,8 +314,11 @@ function checkClosedChanges(
           employeeId === after.id && stage === CloseStage.closed,
       )
   ) {
-    throw new EmployeeRuleError(
-      "締めた月があるので、最初の勤務形態は変えられません。勤務形態の変更に適用日を付けて足してください。",
+    throw withField(
+      new EmployeeRuleError(
+        "締めた月があるので、最初の勤務形態は変えられません。勤務形態の変更に適用日を付けて足してください。",
+      ),
+      "workStyleId",
     );
   }
 }
@@ -288,10 +361,15 @@ function saveEmployees(
   ];
   const problems = incoming.flatMap((employee) =>
     employeeProblemsOf(employee, merged, workStyles.list(), closingDay).map(
-      (problem) => `${employee.id || "番号の無い従業員"}：${problem}`,
+      (problem) => ({
+        ...problem,
+        message: `${employee.id || "番号の無い従業員"}：${problem.message}`,
+      }),
     ),
   );
-  if (problems.length > 0) throw new EmployeeRuleError(problems.join("\n"));
+  if (problems.length > 0) {
+    throw problemsError((message) => new EmployeeRuleError(message), problems);
+  }
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     checkAdminRole(actor, before, employee, merged);
