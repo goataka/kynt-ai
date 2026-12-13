@@ -218,6 +218,21 @@ describe("L-23 calculateDay 受け入れ基準の計算。日ごとの時間は�
       480,
       false,
     ],
+    ["L-02 AC-C09 6時間1分で休憩なしは休憩不足", "15:01", undefined, 361, true],
+    [
+      "L-02 AC-C08 7時間で休憩45分は不足でない",
+      "16:45",
+      ["12:00", "12:45"],
+      420,
+      false,
+    ],
+    [
+      "L-02 AC-C10 8時間1分で休憩45分は休憩不足",
+      "17:46",
+      ["12:00", "12:45"],
+      481,
+      true,
+    ],
   ] as const)("%s", (_, end, rest, actualMinutes, expected) => {
     const result = calculateDay(
       day({ punches: shiftOf("2026-12-14", "09:00", end, rest) }),
@@ -375,6 +390,60 @@ describe("calculateMonth", () => {
       legalOvertimeMinutes: 5 * 60 + 240,
       legalHolidayMinutes: 240,
     });
+  });
+
+  it("L-10 AC-C11 管理監督者は、週40時間を超えて働いても法定外を計算せず、実労働と深夜は記録する", () => {
+    const punchesByDate = new Map<string, Punch[]>(
+      ["07", "08", "09", "10", "11", "12"].map((d) => [
+        `2026-12-${d}`,
+        shiftOf(`2026-12-${d}`, "09:00", "23:00", ["12:00", "13:00"]),
+      ]),
+    );
+
+    const result = calculateMonth({
+      month: "2026-12",
+      style: style("manager"),
+      dayTypeOf: (date) => dayTypeOf(date, calendar),
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      now: "2026-12-31T00:00:00+09:00",
+    });
+
+    expect(result).toMatchObject({
+      actualMinutes: 6 * 780,
+      legalOvertimeMinutes: 0,
+      overSixtyHoursMinutes: 0,
+      nightMinutes: 6 * 60,
+    });
+  });
+
+  it("L-03 AC-C06 週40時間を働いた後の法定休日の時間も、法定外に入れない", () => {
+    // 法定休日を土曜にした会社。月曜から金曜に8時間ずつ働き、法定休日の土曜に8時間働く
+    const saturdayOff: CompanyCalendar = {
+      legalHolidayWeekday: 6,
+      scheduledHolidayWeekdays: [0],
+      holidays: [],
+    };
+    const punchesByDate = new Map<string, Punch[]>(
+      ["07", "08", "09", "10", "11", "12"].map((d) => [
+        `2026-12-${d}`,
+        shiftOf(`2026-12-${d}`, "09:00", "18:00", ["12:00", "13:00"]),
+      ]),
+    );
+
+    const result = calculateMonth({
+      month: "2026-12",
+      style: style("fixed"),
+      dayTypeOf: (date) => dayTypeOf(date, saturdayOff),
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      now: "2026-12-31T00:00:00+09:00",
+    });
+
+    const saturday = result.days.find((d) => d.date === "2026-12-12");
+    expect(saturday).toMatchObject({
+      legalHolidayMinutes: 480,
+      legalOvertimeMinutes: 0,
+    });
+    expect(result.legalOvertimeMinutes).toBe(0);
   });
 
   it("L-06 AC-C07 月の法定外が65時間なら、60時間を超えた分は5時間", () => {
