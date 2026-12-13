@@ -70,6 +70,7 @@ kynt-ai の開発と運用で守る、情報セキュリティの決まりです
 - **main**：PRとルールセット（[main-protection](../../.github/rulesets/main.json)）を通してだけ変える
 - **承認**：決裁基準に当たるものを承認できるのはオーナーだけ（[0048](../records/decisions/0048-approval-criteria.md)）
 - **ワークフロー**：permissions の既定は `contents: read` とし、要るジョブだけ広げる。checkout は `persist-credentials: false` にする
+- **危ない使い方**：`pull_request_target` は使わない。`workflow_run` は既定のブランチの内容だけを扱い、PRのコードや他のワークフローの成果物を取り込まない。PRの題名や本文のように外から来る値は `run` に `${{ }}` で直接書かず、`env` を通して渡す
 - **外部との連携**：新しい GitHub App や外部のサービスに権限を渡したときは、理由と範囲を作業記録に残す。有料なら決裁基準（費用）に当たる
 
 ## 依存パッケージとCI

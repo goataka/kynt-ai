@@ -24,7 +24,7 @@
 | SEC-02 | 秘密情報が入っていない | `pnpm lint:secrets` が通る。GitHub の secret scanning の知らせが0件 | AI、知らせはオーナー |
 | SEC-03 | 試しのデータが架空だけ | 試しのデータのJSONとスクリプトに、予約された名前以外のメールアドレス、電話番号、住所が無い | AI |
 | SEC-04 | 依存に放置した脆弱性が無い | `pnpm audit` と Dependabot の知らせ。期限を過ぎたものが無い | AI、知らせはオーナー |
-| SEC-05 | ワークフローが規定どおり | Actions がSHAで固定、permissions が最小、checkout が `persist-credentials: false` | AI |
+| SEC-05 | ワークフローが規定どおり | Actions がSHAで固定、permissions が最小、checkout が `persist-credentials: false`。`pull_request_target` が無く、`workflow_run` がPRのコードや成果物を取り込まず、`run` に外から来る値を直接書いていない | AI |
 | SEC-06 | 権限が最小 | 共同作業者とその権限、ルールセットが有効、CODEOWNERS | オーナー（システム部門）。AIは見られる範囲で |
 | SEC-07 | 公開の画面が規定どおり | ビルドした画面に外部のスクリプトと秘密情報が無い。noindex がある。試しのデータだけの表示がある | AI |
 | SEC-08 | GitHub のセキュリティ機能が有効 | secret scanning、push protection、Dependabot の知らせ、コードの検査、脆弱性の非公開の報告 | オーナー（システム部門） |
