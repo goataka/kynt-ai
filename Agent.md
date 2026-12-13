@@ -78,6 +78,7 @@
   - 未決を残さない：承認を依頼するPRに未決の項目を残さない。依頼の前に、未決が残っていないことを確かめる。根拠は[0032](docs/records/decisions/0032-no-pending-in-approval-request.md)
   - 記録だけにする：承認を依頼するPRは意思決定の記録だけにする。README、LICENSE、設計書などの修正は、マージ後にAIが別のPRで行い、AIの判断でマージする。根拠は[0035](docs/records/decisions/0035-approval-pr-records-only.md)
   - 承認に関係のない内容を入れない：承認を依頼するPRには、承認を受ける記録だけを入れる。記録のひな形の修正など、承認に関係のない変更は、同じフォルダにあっても別のPRに分ける。オーナーの指示（2026-12-13 19:14）
+  - まとめて承認する：承認を受けるものが複数あるときは、1つのPRにまとめ、オーナーが1回で承認できるようにする。承認を受けるものごとにコミットを分け、PRの本文に承認の項目を番号付きで並べる。オーナーの指示（2026-12-13 19:24）
   - 参考資料は先に入れる：記録の参考資料は承認の対象ではないため、承認を依頼する前に別のPRで入れ、AIの判断でマージする。根拠は[0044](docs/records/decisions/0044-slim-decision-records.md)
   - 承認できる人：オーナーの goataka だけ。goabot のApproveは承認にならない。承認の対象は意思決定の記録のフォルダ（docs/records/decisions）と .github/CODEOWNERS だけとする。根拠は[0041](docs/records/decisions/0041-owner-approval-for-decisions-folder.md)と[0042](docs/records/decisions/0042-codeowners-under-owner-approval.md)
   - それ以外のPR：承認なしで、AIの判断で自由にマージしてよい
