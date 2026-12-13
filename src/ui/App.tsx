@@ -4,6 +4,7 @@ import type { CollectionStore } from "../data/collection-store";
 import { approverIdsFor } from "../domain/approval";
 import type { Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
+import { closesAwaitingApproval } from "../usecases/monthly-close";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
 import { canSeeClosing, ClosingPanel } from "./ClosingPanel";
 import { LeavePanel } from "./LeavePanel";
@@ -80,7 +81,10 @@ export function App({ store, session: givenSession }: AppProps) {
   const tabs = Object.values(Tab).filter(
     (t) => user !== undefined && canOpen(t, user, employees),
   );
-  const approvalCount = user ? pendingApprovals(state, user).length : 0;
+  const approvalCount = user
+    ? pendingApprovals(state, user).length +
+      closesAwaitingApproval(state.dependencies, user).length
+    : 0;
   const labelOf = (t: Tab) =>
     t === Tab.approval && approvalCount > 0
       ? `${tabLabels[t]}（${approvalCount}件）`
@@ -126,7 +130,7 @@ export function App({ store, session: givenSession }: AppProps) {
             <PunchPanel state={state} user={user} onError={setError} />
           )}
           {shownTab === Tab.timesheet && (
-            <TimesheetPanel state={state} user={user} />
+            <TimesheetPanel state={state} user={user} onError={setError} />
           )}
           {shownTab === Tab.request && (
             <RequestPanel state={state} user={user} onError={setError} />

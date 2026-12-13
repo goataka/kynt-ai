@@ -15,6 +15,7 @@ import {
 import { recordAudit } from "./audit";
 import { takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
+import { assertNotClosed } from "./monthly-close";
 
 export class RequestRuleError extends Error {
   constructor(message: string) {
@@ -93,6 +94,7 @@ function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
 
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   validateSubmit(dependencies, input);
+  assertNotClosed(dependencies, input.applicantId, input.targetDate);
   const request: AttendanceRequest = {
     ...input,
     id: dependencies.createId(),
@@ -166,6 +168,9 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     input.comment.trim() === ""
   ) {
     throw new RequestRuleError("差し戻す時は理由を書いてください。");
+  }
+  if (input.decision === RequestStatus.approved) {
+    assertNotClosed(dependencies, request.applicantId, request.targetDate);
   }
   repositories.requests.save({
     ...request,

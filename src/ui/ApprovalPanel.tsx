@@ -4,6 +4,11 @@ import { toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import { requestKindLabels, type AttendanceRequest } from "../domain/request";
+import { CloseAction } from "../domain/monthly-close";
+import {
+  changeCloseStage,
+  closesAwaitingApproval,
+} from "../usecases/monthly-close";
 import { decideRequest, type Decision } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 
@@ -37,6 +42,21 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const employees = state.dependencies.repositories.employees.list();
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
   const pending = pendingApprovals(state, user);
+  const closes = closesAwaitingApproval(state.dependencies, user);
+  const decideClose = (
+    employeeId: string,
+    month: string,
+    action: typeof CloseAction.approve | typeof CloseAction.sendBack,
+  ) =>
+    onError(
+      state.run(() =>
+        changeCloseStage(state.dependencies, user, {
+          action,
+          employeeId,
+          month,
+        }),
+      ),
+    );
 
   const decide = (requestId: string, decision: Decision) =>
     onError(
@@ -75,6 +95,33 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             </button>
             <button type="button" onClick={() => decide(r.id, "returned")}>
               差し戻す
+            </button>
+          </li>
+        ))}
+      </ul>
+      <h3>月の確定</h3>
+      {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
+      <ul aria-label="承認待ちの月の確定">
+        {closes.map((c) => (
+          <li key={c.id}>
+            <p>
+              {nameOf(c.employeeId)}：{c.month}分の勤務表を確定しました
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                decideClose(c.employeeId, c.month, CloseAction.approve)
+              }
+            >
+              月の確定を承認する
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                decideClose(c.employeeId, c.month, CloseAction.sendBack)
+              }
+            >
+              月の確定を差し戻す
             </button>
           </li>
         ))}

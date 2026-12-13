@@ -280,11 +280,32 @@ const monthlyRecords = [
   monthlyRecord("E003", "2026-10", 0, 0, 90),
 ];
 
+// AC-G01、AC-G02：11月分は、E004 が締め済み、E005 が本人の確定まで
+const monthlyClose = (employeeId, stage, updatedBy, date) => ({
+  id: `${employeeId}-2026-11`,
+  employeeId,
+  month: "2026-11",
+  stage,
+  updatedAt: instant(date, "10:00"),
+  updatedBy,
+});
+const monthlyCloses = [
+  monthlyClose("E004", "closed", "E002", "2026-12-03"),
+  monthlyClose("E005", "confirmed", "E005", "2026-12-01"),
+];
+
 const data = {
   format: "kynt-ai-test-data",
   description:
     "kynt-ai の試しのデータ。人と会社はすべて架空。設計は docs/requirements/test-data.md",
-  collections: { workStyles, employees, punches, requests, monthlyRecords },
+  collections: {
+    workStyles,
+    employees,
+    punches,
+    requests,
+    monthlyRecords,
+    monthlyCloses,
+  },
 };
 
 writeFileSync(output, `${JSON.stringify(data, null, 2)}\n`);

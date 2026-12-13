@@ -11,11 +11,21 @@ import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { flagsOf } from "../domain/attendance-flags";
 import { workStyleKindLabels } from "../domain/work-style";
+import {
+  CloseAction,
+  closeStageLabels,
+  CloseStage,
+} from "../domain/monthly-close";
+import { changeCloseStage, closeStageOf } from "../usecases/monthly-close";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 
-type Props = Readonly<{ state: AppState; user: Employee }>;
+type Props = Readonly<{
+  state: AppState;
+  user: Employee;
+  onError: (message: string | undefined) => void;
+}>;
 
 const monthLength = "YYYY-MM".length;
 
@@ -23,12 +33,13 @@ const monthLength = "YYYY-MM".length;
 const minutesOrBlank = (minutes: number) =>
   minutes === 0 ? "" : formatMinutes(minutes);
 
-export function TimesheetPanel({ state, user }: Props) {
+export function TimesheetPanel({ state, user, onError }: Props) {
   const today = toBusinessDate(state.dependencies.now());
   const thisMonth = today.slice(0, monthLength);
   const [month, setMonth] = useState(thisMonth);
   const { style, period, result, punchesByDate, leaves, requests, history } =
     monthlyTimesheetOf(state.dependencies, user, month);
+  const stage = closeStageOf(state.dependencies, user.id, month);
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
       (punch) => punch.kind === kind,
@@ -66,6 +77,25 @@ export function TimesheetPanel({ state, user }: Props) {
       <p>
         集計期間：{period.first}から{period.last}
       </p>
+      <p>締めの状態：{closeStageLabels[stage]}</p>
+      {stage === CloseStage.open && (
+        <button
+          type="button"
+          onClick={() =>
+            onError(
+              state.run(() =>
+                changeCloseStage(state.dependencies, user, {
+                  action: CloseAction.confirm,
+                  employeeId: user.id,
+                  month,
+                }),
+              ),
+            )
+          }
+        >
+          この月の勤務表を確定する
+        </button>
+      )}
       <div className="table-scroll">
         <table>
           <thead>

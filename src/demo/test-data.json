@@ -2154,6 +2154,24 @@
         "legalHolidayMinutes": 0,
         "workingMinutes": 16028
       }
+    ],
+    "monthlyCloses": [
+      {
+        "id": "E004-2026-11",
+        "employeeId": "E004",
+        "month": "2026-11",
+        "stage": "closed",
+        "updatedAt": "2026-12-03T01:00:00.000Z",
+        "updatedBy": "E002"
+      },
+      {
+        "id": "E005-2026-11",
+        "employeeId": "E005",
+        "month": "2026-11",
+        "stage": "confirmed",
+        "updatedAt": "2026-12-01T01:00:00.000Z",
+        "updatedBy": "E005"
+      }
     ]
   }
 }
