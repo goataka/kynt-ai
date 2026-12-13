@@ -53,3 +53,17 @@ td {
   border-bottom: 1px solid #8888;
   text-align: left;
 }
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 0.25rem 1rem;
+}
+
+.totals dd {
+  margin: 0;
+}

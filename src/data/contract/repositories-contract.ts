@@ -1,3 +1,4 @@
+import { defaultCompanySettings } from "../../domain/company-settings";
 import type { Employee } from "../../domain/employee";
 import type { Punch } from "../../domain/punch";
 import type { Repositories } from "../repositories";
@@ -10,6 +11,7 @@ const employee: Employee = {
   delegateId: undefined,
   roles: ["employee"],
   hireDate: "2024-04-01",
+  workStyleId: "W01",
 };
 
 const punch = (id: string, employeeId: string): Punch => ({
@@ -90,6 +92,36 @@ export function describeRepositoriesContract(
       ]);
     });
 
+    it("勤務形態を保存し、同じIDは上書きする", () => {
+      const { workStyles } = createRepositories();
+      const style = {
+        id: "W01",
+        name: "固定時間",
+        kind: "fixed",
+        scheduledMinutes: 480,
+        deemedMinutes: 0,
+      } as const;
+
+      workStyles.save(style);
+      workStyles.save({ ...style, scheduledMinutes: 360 });
+
+      expect(workStyles.list()).toEqual([{ ...style, scheduledMinutes: 360 }]);
+    });
+
+    it("会社の設定は、保存が無ければ既定の値を返し、保存すれば置き換える", () => {
+      const { settings } = createRepositories();
+
+      expect(settings.get()).toEqual(defaultCompanySettings);
+
+      const changed = {
+        ...defaultCompanySettings,
+        calendar: { ...defaultCompanySettings.calendar, holidays: [] },
+      };
+      settings.save(changed);
+
+      expect(settings.get()).toEqual(changed);
+    });
+
     it("何も保存していない時は空を返す", () => {
       const repositories = createRepositories();
 
@@ -97,6 +129,7 @@ export function describeRepositoriesContract(
       expect(repositories.punches.listByEmployee("e1")).toEqual([]);
       expect(repositories.auditLogs.list()).toEqual([]);
       expect(repositories.requests.list()).toEqual([]);
+      expect(repositories.workStyles.list()).toEqual([]);
     });
   });
 }

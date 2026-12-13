@@ -3,6 +3,8 @@ export const CollectionName = {
   punches: "punches",
   auditLogs: "auditLogs",
   requests: "requests",
+  workStyles: "workStyles",
+  settings: "settings",
 } as const;
 
 export type CollectionName =

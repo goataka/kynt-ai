@@ -2,6 +2,8 @@ import type { AuditLog } from "../domain/audit-log";
 import type { Employee, EmployeeId } from "../domain/employee";
 import type { Punch } from "../domain/punch";
 import type { AttendanceRequest } from "../domain/request";
+import type { CompanySettings } from "../domain/company-settings";
+import type { WorkStyle } from "../domain/work-style";
 
 export type EmployeeRepository = Readonly<{
   list: () => readonly Employee[];
@@ -26,9 +28,22 @@ export type RequestRepository = Readonly<{
   list: () => readonly AttendanceRequest[];
 }>;
 
+export type WorkStyleRepository = Readonly<{
+  save: (workStyle: WorkStyle) => void;
+  list: () => readonly WorkStyle[];
+}>;
+
+/** 会社の設定。保存が無い時は既定の値を返す */
+export type SettingsRepository = Readonly<{
+  save: (settings: CompanySettings) => void;
+  get: () => CompanySettings;
+}>;
+
 export type Repositories = Readonly<{
   employees: EmployeeRepository;
   punches: PunchRepository;
   auditLogs: AuditLogRepository;
   requests: RequestRepository;
+  workStyles: WorkStyleRepository;
+  settings: SettingsRepository;
 }>;
