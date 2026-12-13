@@ -17,6 +17,13 @@ import {
   requestStatusLabels,
   type CorrectedPunch,
 } from "../domain/request";
+import {
+  annualLeaveTypeId,
+  LeaveUnit,
+  leaveUnitLabels,
+  type LeaveDetail,
+} from "../domain/leave";
+import { leaveSummaryOf } from "../usecases/leave";
 import { submitRequest, withdrawRequest } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 
@@ -58,7 +65,16 @@ export function RequestPanel({ state, user, onError }: Props) {
     time: defaultTime,
     replacesPunchId: "",
   });
+  const [leave, setLeave] = useState<LeaveDetail>({
+    typeId: annualLeaveTypeId,
+    unit: LeaveUnit.full,
+  });
   const isCorrection = kind === RequestKind.punchCorrection;
+  const isLeave = kind === RequestKind.leave;
+  const { leaveTypes } = dependencies.repositories.settings.get();
+  const leaveNameOf = (typeId: string) =>
+    leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId;
+  const remaining = leaveSummaryOf(dependencies, user).balance.remaining;
   const originals = dependencies.repositories.punches
     .listByEmployee(user.id)
     .filter((p) => toBusinessDate(p.punchedAt) === targetDate);
@@ -78,6 +94,7 @@ export function RequestPanel({ state, user, onError }: Props) {
         targetDate,
         reason,
         correctedPunch,
+        leave: isLeave ? leave : undefined,
       }),
     );
     onError(error);
@@ -164,6 +181,40 @@ export function RequestPanel({ state, user, onError }: Props) {
             </label>
           </fieldset>
         )}
+        {isLeave && (
+          <fieldset>
+            <legend>休暇</legend>
+            <label>
+              休暇の種類
+              <select
+                value={leave.typeId}
+                onChange={(e) => setLeave({ ...leave, typeId: e.target.value })}
+              >
+                {leaveTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              単位
+              <select
+                value={leave.unit}
+                onChange={(e) =>
+                  setLeave({ ...leave, unit: e.target.value as LeaveUnit })
+                }
+              >
+                {Object.values(LeaveUnit).map((unit) => (
+                  <option key={unit} value={unit}>
+                    {leaveUnitLabels[unit]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>年次有給休暇の残り：{remaining}日</p>
+          </fieldset>
+        )}
         <label>
           理由{isCorrection && "（必須）"}
           <input value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -174,8 +225,10 @@ export function RequestPanel({ state, user, onError }: Props) {
       <ul aria-label="自分の申請">
         {mine.map((r) => (
           <li key={r.id}>
-            {r.targetDate} {requestKindLabels[r.kind]}：
-            {requestStatusLabels[r.status]}
+            {r.targetDate} {requestKindLabels[r.kind]}
+            {r.leave &&
+              `（${leaveNameOf(r.leave.typeId)}、${leaveUnitLabels[r.leave.unit]}）`}
+            ：{requestStatusLabels[r.status]}
             {r.decisionComment && `（${r.decisionComment}）`}
             {r.status === "pending" && (
               <button

@@ -1,4 +1,5 @@
 import type { EmployeeId } from "./employee";
+import type { LeaveDetail } from "./leave";
 import type { Punch } from "./punch";
 
 export const RequestKind = {
@@ -49,6 +50,8 @@ export type AttendanceRequest = Readonly<{
   targetDate: string;
   reason: string;
   correctedPunch: CorrectedPunch | undefined;
+  /** 休暇の申請の種類と単位。休暇でない申請には無い */
+  leave?: LeaveDetail | undefined;
   status: RequestStatus;
   requestedAt: string;
   deciderId: EmployeeId | undefined;

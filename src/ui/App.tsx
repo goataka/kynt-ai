@@ -5,7 +5,9 @@ import { approverIdsFor } from "../domain/approval";
 import type { Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
+import { LeavePanel } from "./LeavePanel";
 import { LoginPanel } from "./LoginPanel";
+import { Notices } from "./Notices";
 import { StartPanel } from "./StartPanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
@@ -19,6 +21,7 @@ const Tab = {
   punch: "punch",
   timesheet: "timesheet",
   request: "request",
+  leave: "leave",
   approval: "approval",
   data: "data",
   password: "password",
@@ -29,6 +32,7 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   punch: "打刻",
   timesheet: "勤務表",
   request: "申請",
+  leave: "休暇",
   approval: "承認",
   data: "データ管理",
   password: "パスワード",
@@ -97,6 +101,7 @@ export function App({ store, session: givenSession }: AppProps) {
               ログアウト
             </button>
           </p>
+          <Notices state={state} user={user} />
           <nav>
             {tabs.map((t) => (
               <button
@@ -124,6 +129,7 @@ export function App({ store, session: givenSession }: AppProps) {
           {shownTab === Tab.data && (
             <DataPanel state={state} onError={setError} />
           )}
+          {shownTab === Tab.leave && <LeavePanel state={state} user={user} />}
           {shownTab === Tab.password && (
             <PasswordPanel state={state} user={user} onError={setError} />
           )}

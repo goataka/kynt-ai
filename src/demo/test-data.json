@@ -673,6 +673,34 @@
         "punchedAt": "2026-12-17T09:00:00.000Z"
       },
       {
+        "id": "T-E007-2026-12-17-clockIn",
+        "employeeId": "E007",
+        "kind": "clockIn",
+        "location": "office",
+        "punchedAt": "2026-12-17T04:00:00.000Z"
+      },
+      {
+        "id": "T-E007-2026-12-17-clockOut",
+        "employeeId": "E007",
+        "kind": "clockOut",
+        "location": "office",
+        "punchedAt": "2026-12-17T07:00:00.000Z"
+      },
+      {
+        "id": "T-E007-2026-12-18-clockIn",
+        "employeeId": "E007",
+        "kind": "clockIn",
+        "location": "office",
+        "punchedAt": "2026-12-18T00:00:00.000Z"
+      },
+      {
+        "id": "T-E007-2026-12-18-clockOut",
+        "employeeId": "E007",
+        "kind": "clockOut",
+        "location": "office",
+        "punchedAt": "2026-12-18T03:00:00.000Z"
+      },
+      {
         "id": "T-E011-2026-12-01-clockIn",
         "employeeId": "E011",
         "kind": "clockIn",
@@ -1205,6 +1233,38 @@
           "punchedAt": "2026-12-17T09:30:00.000Z",
           "replacesPunchId": "T-E004-2026-12-17-clockOut"
         }
+      },
+      {
+        "id": "T-R003",
+        "applicantId": "E007",
+        "kind": "leave",
+        "targetDate": "2026-12-17",
+        "reason": "通院のため",
+        "status": "approved",
+        "requestedAt": "2026-12-10T00:00:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "morning"
+        },
+        "deciderId": "E003",
+        "decidedAt": "2026-12-10T03:00:00.000Z"
+      },
+      {
+        "id": "T-R004",
+        "applicantId": "E007",
+        "kind": "leave",
+        "targetDate": "2026-12-18",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-12-10T00:00:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "afternoon"
+        },
+        "deciderId": "E003",
+        "decidedAt": "2026-12-10T03:00:00.000Z"
       }
     ]
   }

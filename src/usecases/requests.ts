@@ -6,7 +6,14 @@ import {
   type AttendanceRequest,
   type CorrectedPunch,
 } from "../domain/request";
+import {
+  annualLeaveBalance,
+  annualLeaveGrants,
+  annualLeaveTypeId,
+  type LeaveDetail,
+} from "../domain/leave";
 import { recordAudit } from "./audit";
+import { takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 
 export class RequestRuleError extends Error {
@@ -22,9 +29,46 @@ export type SubmitInput = Readonly<{
   targetDate: string;
   reason: string;
   correctedPunch: CorrectedPunch | undefined;
+  leave?: LeaveDetail | undefined;
 }>;
 
-function validateSubmit(input: SubmitInput) {
+function validateLeave(dependencies: Dependencies, input: SubmitInput) {
+  const leave = input.leave;
+  const { leaveTypes } = dependencies.repositories.settings.get();
+  if (!leave || !leaveTypes.some(({ id }) => id === leave.typeId)) {
+    throw new RequestRuleError("休暇の種類を選んでください。");
+  }
+  if (leave.typeId !== annualLeaveTypeId) return;
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === input.applicantId);
+  if (!employee) throw new RequestRuleError("申請する人が見つかりません。");
+  const pending = dependencies.repositories.requests
+    .list()
+    .filter(
+      (r) =>
+        r.applicantId === input.applicantId &&
+        r.status === RequestStatus.pending,
+    )
+    .flatMap(takenLeaveOf);
+  const requested = { date: input.targetDate, ...leave };
+  const { shortage } = annualLeaveBalance(
+    annualLeaveGrants(employee.hireDate, input.targetDate),
+    [...takenLeavesOf(dependencies, employee.id), ...pending, requested],
+    input.targetDate,
+  );
+  if (shortage > 0) {
+    throw new RequestRuleError(
+      "その日に使える年次有給休暇が足りません。承認待ちの休暇も数えています。",
+    );
+  }
+}
+
+function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
+  if (input.kind === RequestKind.leave) {
+    validateLeave(dependencies, input);
+    return;
+  }
   if (input.kind !== RequestKind.punchCorrection) return;
   if (input.reason.trim() === "") {
     throw new RequestRuleError("打刻修正には理由が必要です。");
@@ -37,7 +81,7 @@ function validateSubmit(input: SubmitInput) {
 }
 
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
-  validateSubmit(input);
+  validateSubmit(dependencies, input);
   const request: AttendanceRequest = {
     ...input,
     id: dependencies.createId(),
