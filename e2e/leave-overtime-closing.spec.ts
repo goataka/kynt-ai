@@ -455,7 +455,7 @@ test("締めの期間 締めた月があると締め日は変えられず理由�
     ).toBeVisible();
   });
 
-  await test.step("締めと出力も1月分が出て、締めていない人の数と未確定であることが出て、CSVのファイル名に未確定が付く（AC-G07 AC-G08 L-20）", async () => {
+  await test.step("締めと出力も1月分が出て、締めていない人の数と未確定であることが出て、押すと警告し、確かめて書き出したCSVのファイル名に未確定が付く（AC-G07 AC-G08 L-20）", async () => {
     await openTab(page, "締めと出力");
     await expect(page.getByLabel("対象月")).toHaveValue("2027-01");
     await expect(
@@ -468,6 +468,10 @@ test("締めの期間 締めた月があると締め日は変えられず理由�
     );
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "2027-01分は、まだ締めていない人が11人います",
+    );
+    await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
     expect((await downloading).suggestedFilename()).toBe(
       "kynt-ai-payroll-2027-01-未確定.csv",
     );

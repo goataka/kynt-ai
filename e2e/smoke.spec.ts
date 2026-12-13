@@ -122,8 +122,9 @@ test.describe("公開した画面の基本の流れ", () => {
     await page.getByLabel("対象月", { exact: true }).fill("2026-12");
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
+    // 締めていない人がいるので、確かめてから書き出し、ファイル名に未確定が付く（AC-G08）
+    await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
     const download = await downloading;
-    // 締めていない人がいるので、ファイル名に未確定が付く（AC-G08）
     expect(download.suggestedFilename()).toBe(
       "kynt-ai-payroll-2026-12-未確定.csv",
     );

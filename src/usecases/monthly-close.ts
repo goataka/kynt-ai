@@ -1,11 +1,7 @@
-import { approverIdsFor } from "../domain/approval";
+import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { monthOfDate } from "../domain/closing";
-import {
-  hasRetiredBy,
-  type Employee,
-  type EmployeeId,
-} from "../domain/employee";
+import type { Employee, EmployeeId } from "../domain/employee";
 import {
   CloseAction,
   closeStageLabels,
@@ -71,21 +67,10 @@ const isHr = (actor: Employee) =>
   actor.roles.includes("hr") || actor.roles.includes("admin");
 
 /**
- * 月の確定を承認できる人。上長と、上長の代理承認者。退職日を過ぎた人は数えない
+ * 月の確定を承認できる人。申請の承認とそろえる（deciderIdsFor）。上長と、上長の代理承認者。退職日を過ぎた人は数えない
  * 上長がいない人（E001 のように上長の無い人）と、上長も代理承認者も退職した人は、人事・労務かシステム管理者が承認する。本人は除く。要件 G-01、受け入れ基準 AC-G01、AC-D18
- * 暫定：記録を守る側として、上長がいない人の締めが止まらないようにする。申請の承認（D-04）は変えない
  */
-export function closeApproverIdsFor(
-  employeeId: EmployeeId,
-  employees: readonly Employee[],
-  today: string,
-): readonly EmployeeId[] {
-  const approvers = approverIdsFor(employeeId, employees, today);
-  if (approvers.length > 0) return approvers;
-  return employees
-    .filter((e) => e.id !== employeeId && isHr(e) && !hasRetiredBy(e, today))
-    .map(({ id }) => id);
-}
+export const closeApproverIdsFor = deciderIdsFor;
 
 /** その人が、誰かの月の確定を承認できるか。承認のタブを出すかに使う */
 export function canApproveAnyClose(

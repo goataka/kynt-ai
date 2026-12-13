@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
+import { closingPeriodOf } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   healthCheckThresholdMinutes,
@@ -45,6 +46,11 @@ export function OvertimePanel({ state, user, onError }: Props) {
     dependencies.repositories.employees.list(),
   );
   const today = toBusinessDate(dependencies.now());
+  // 36協定の1か月は、締めの期間と同じとみなす。製品企画の答え（2026-12-14）。要件 F-02、G-04、受け入れ基準 AC-F19
+  const period = closingPeriodOf(
+    month,
+    dependencies.repositories.settings.get().closingDay,
+  );
   const reports = employees.map((e) =>
     overtimeReportOf(dependencies, e, month, today),
   );
@@ -63,6 +69,10 @@ export function OvertimePanel({ state, user, onError }: Props) {
           onChange={(event) => setMonth(event.target.value)}
         />
       </label>
+      <p>
+        36協定の「1か月」は、締めの期間と同じとみなして数えます。{month}
+        分は{period.first}から{period.last}です。
+      </p>
       <div className="table-scroll">
         <table>
           <caption>{month}の時間外と休日労働</caption>
