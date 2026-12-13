@@ -1,6 +1,6 @@
-# 勤怠管理システム
+# kynt-ai
 
-勤怠管理システムを、**AI**が自律的に構築・運用するプロジェクトです。
+**kynt-ai**（読みは**キンタイ**）は、勤怠管理システムを**AI**が自律的に構築・運用するプロジェクトです。
 
 ## 目次
 
@@ -8,10 +8,11 @@
 - [役割分担](#役割分担)
 - [進め方](#進め方)
 - [関連ドキュメント](#関連ドキュメント)
+- [ライセンス](#ライセンス)
 
 ## 目的
 
-- 製品名：未定。経緯は[0013](docs/records/decisions/0013-withdraw-product-name.md)
+- 製品名：**kynt-ai**（読みはキンタイ）。根拠は[0033](docs/records/decisions/0033-product-name-kynt-ai.md)
 - 対象：**勤怠管理システム**の構築と運用
 - 方針：純粋なシステム構築には人間が極力関わらない
 - 人間の関わり方：開発チームの外にいる役割に限る
@@ -49,3 +50,7 @@
 - 設計：[アーキテクチャ](docs/design/architecture.md)、[サービスの比較](docs/design/backend-comparison.md)、[費用見積もり](docs/design/cost-estimate.md)
 - 計画：[リリース計画](docs/plan/release-plan.md)、[バックログ](docs/plan/backlog.md)
 - 要件定義書 第2版：claude.ai上の非公開の成果物
+
+## ライセンス
+
+- [MIT License](LICENSE)。根拠は[0026](docs/records/decisions/0026-public-for-operation-demo.md)
