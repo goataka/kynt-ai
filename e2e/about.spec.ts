@@ -141,3 +141,29 @@ test("ログインの前の画面から、紹介ページとリリース情報�
   await page.getByRole("link", { name: "kynt-ai の紹介と試し方" }).click();
   await expect(page).toHaveTitle(/kynt-ai（キンタイ）の紹介/);
 });
+
+test("3ページに、共有した時のタイトル、説明、画像がある", async ({
+  page,
+  request,
+}) => {
+  for (const path of ["./", "./about/", "./about/releases/"]) {
+    await page.goto(path);
+    for (const property of ["og:title", "og:description", "og:url"]) {
+      await expect(
+        page.locator(`meta[property="${property}"]`),
+      ).toHaveAttribute("content", /.+/);
+    }
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+      "content",
+      "summary_large_image",
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      "https://goataka.github.io/kynt-ai/about/images/og.png",
+    );
+  }
+  // 公開先の画像と同じものが、ビルドに入っている
+  const image = await request.get("./about/images/og.png");
+  expect(image.ok()).toBe(true);
+  expect(image.headers()["content-type"]).toContain("image/png");
+});
