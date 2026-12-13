@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dayTypeLabels, dayTypeOf } from "../domain/calendar";
+import { dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
@@ -9,6 +9,7 @@ import {
   shiftMonthOf,
 } from "../usecases/shifts";
 import { currentMonthOf } from "../usecases/monthly-close";
+import { personalDayTypeFor } from "../usecases/substitute-holiday";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -115,7 +116,8 @@ function ShiftMonthForm({ state, employee, month, onSave }: FormProps) {
     employee,
     month,
   );
-  const { calendar } = state.dependencies.repositories.settings.get();
+  // 振替のある人は、振り替えた後の区分を出す。要件 D-09
+  const dayTypeOf = personalDayTypeFor(state.dependencies, employee.id);
   const [patternIds, setPatternIds] = useState<Record<string, string>>(() =>
     Object.fromEntries(days.map(({ date, patternId }) => [date, patternId])),
   );
@@ -149,7 +151,7 @@ function ShiftMonthForm({ state, employee, month, onSave }: FormProps) {
             {days.map(({ date }) => (
               <tr key={date}>
                 <td>{date}</td>
-                <td>{dayTypeLabels[dayTypeOf(date, calendar)]}</td>
+                <td>{dayTypeLabels[dayTypeOf(date)]}</td>
                 <td>
                   <select
                     aria-label={`${date}の勤務パターン`}

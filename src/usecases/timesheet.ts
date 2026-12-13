@@ -1,4 +1,3 @@
-import { dayTypeOf } from "../domain/calendar";
 import { workStyleIdOn, type Employee } from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
@@ -8,6 +7,7 @@ import { closingPeriodOf, isWithin } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
+import { personalDayTypeFor } from "./substitute-holiday";
 
 /** 暫定：勤務形態が見つからない時は、9時から18時の固定時間として計算する */
 export const fallbackWorkStyle: WorkStyle = {
@@ -52,7 +52,7 @@ export function monthlyTimesheetOf(
   employee: Employee,
   month: string,
 ) {
-  const { calendar, closingDay } = dependencies.repositories.settings.get();
+  const { closingDay } = dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
   // 勤務形態の変更は締めの期間の初日からなので、期間の初日の勤務形態で計算する
   const style = workStyleOf(dependencies, employee, period.first);
@@ -67,7 +67,8 @@ export function monthlyTimesheetOf(
     period,
     style,
     styleOn,
-    dayTypeOf: (date) => dayTypeOf(date, calendar),
+    // 振替のある人は、会社の暦に承認された振替を重ねる。要件 D-09
+    dayTypeOf: personalDayTypeFor(dependencies, employee.id),
     punchesOf: (date) => punchesByDate.get(date) ?? [],
     now: dependencies.now().toISOString(),
   });

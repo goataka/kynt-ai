@@ -11,6 +11,8 @@ import { StorageFullError } from "../data/local-storage/local-storage-store";
 import { createMemoryStore } from "../data/memory/memory-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
+import { addDays, DayType, dayTypeOf, weekdayOf } from "../domain/calendar";
+import { defaultCompanySettings } from "../domain/company-settings";
 import { App } from "./App";
 import { createMemorySession, createStorageSession } from "./session";
 
@@ -262,6 +264,59 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     const mine = screen.getByRole("list", { name: "自分の申請" });
     expect(within(mine).getByText(/残業：承認済み/)).toBeTruthy();
+  });
+
+  it("L-16 AC-D08 従業員が振替休日を申請し、上長が承認すると、勤務表に「振替で出勤日」と「振替で休日」が出る", async () => {
+    // 今日より後の日曜と、同じ週の出勤日を入れ替える
+    const today = toBusinessDate(new Date());
+    const sunday = addDays(today, 7 - weekdayOf(today));
+    const workday = [1, 2, 3, 4, 5]
+      .map((days) => addDays(sunday, days))
+      .find(
+        (date) =>
+          dayTypeOf(date, defaultCompanySettings.calendar) === DayType.workday,
+      )!;
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "holidaySwap" },
+    });
+    fireEvent.change(screen.getByLabelText("出勤日にする休日"), {
+      target: { value: sunday },
+    });
+    fireEvent.change(screen.getByLabelText("休みにする出勤日"), {
+      target: { value: workday },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    const mine = screen.getByRole("list", { name: "自分の申請" });
+    expect(
+      within(mine).getByText(
+        new RegExp(`${sunday} 振替休日（${workday}と入れ替え）：承認待ち`),
+      ),
+    ).toBeTruthy();
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    expect(
+      screen.getByText(new RegExp(`振替休日 ${workday}と入れ替え`)),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "承認する" }));
+
+    await switchUser("E010");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    // 週が月をまたぐこともあるので、それぞれの日の月を開く
+    const rowOf = (date: string) => {
+      fireEvent.change(screen.getByLabelText("月"), {
+        target: { value: date.slice(0, 7) },
+      });
+      return screen.getByRole("cell", { name: date }).closest("tr")!;
+    };
+    expect(
+      within(rowOf(sunday)).getByText("出勤日（振替で出勤日）"),
+    ).toBeTruthy();
+    expect(
+      within(rowOf(workday)).getByText("法定休日（振替で休日）"),
+    ).toBeTruthy();
   });
 
   it("休暇は種類と単位を選んで申請し、自分の申請に出る", async () => {

@@ -21,6 +21,11 @@ import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
 import { assertNotClosed } from "./monthly-close";
+import {
+  compensatoryLeaveProblemOf,
+  holidaySwapApprovalProblemOf,
+  holidaySwapProblemOf,
+} from "./substitute-holiday";
 
 export class RequestRuleError extends Error {
   constructor(message: string) {
@@ -37,7 +42,13 @@ export type SubmitInput = Readonly<{
   correctedPunch: CorrectedPunch | undefined;
   leave?: LeaveDetail | undefined;
   plannedMinutes?: number | undefined;
+  swapDate?: string | undefined;
+  sourceRequestId?: string | undefined;
 }>;
+
+const failIf = (problem: string | undefined) => {
+  if (problem !== undefined) throw new RequestRuleError(problem);
+};
 
 function validateLeave(dependencies: Dependencies, input: SubmitInput) {
   const leave = input.leave;
@@ -72,6 +83,18 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
 }
 
 function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
+  if (input.kind === RequestKind.holidaySwap) {
+    // 休みにする日が締めた月にある時は、決まりより先に締めの理由を出す。受け入れ基準 AC-D22
+    if (input.swapDate !== undefined) {
+      assertNotClosed(dependencies, input.applicantId, input.swapDate);
+    }
+    failIf(holidaySwapProblemOf(dependencies, input));
+    return;
+  }
+  if (input.kind === RequestKind.compensatoryLeave) {
+    failIf(compensatoryLeaveProblemOf(dependencies, input));
+    return;
+  }
   if (input.kind === RequestKind.leave) {
     validateLeave(dependencies, input);
     return;
@@ -160,6 +183,10 @@ function describeRequest(request: AttendanceRequest) {
     parts.push(`予定${request.plannedMinutes}分`);
   }
   if (request.leave) parts.push(request.leave.typeId, request.leave.unit);
+  if (request.swapDate) parts.push(`休みにする日${request.swapDate}`);
+  if (request.sourceRequestId) {
+    parts.push(`元の休日出勤${request.sourceRequestId}`);
+  }
   return parts.join(" ");
 }
 
@@ -238,6 +265,22 @@ export function withdrawRequest(
   });
 }
 
+/** 振替と代休を承認できるか。受け入れ基準 AC-D10、AC-D12、AC-D20、AC-D22 */
+function assertApprovable(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+) {
+  if (request.kind === RequestKind.holidaySwap) {
+    if (request.swapDate !== undefined) {
+      assertNotClosed(dependencies, request.applicantId, request.swapDate);
+    }
+    failIf(holidaySwapApprovalProblemOf(dependencies, request));
+  }
+  if (request.kind === RequestKind.compensatoryLeave) {
+    failIf(compensatoryLeaveProblemOf(dependencies, request, request.id));
+  }
+}
+
 export type Decision =
   typeof RequestStatus.approved | typeof RequestStatus.returned;
 
@@ -272,6 +315,7 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     if (request.correctedPunch) {
       assertNotFuture(dependencies, request.correctedPunch);
     }
+    assertApprovable(dependencies, request);
   }
   repositories.requests.save({
     ...request,

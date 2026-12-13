@@ -23,6 +23,7 @@ import {
   leaveUnitLabels,
   type LeaveDetail,
 } from "../domain/leave";
+import { compensatorySourcesOf } from "../domain/substitute-holiday";
 import { leaveSummaryOf } from "../usecases/leave";
 import { submitRequest, withdrawRequest } from "../usecases/requests";
 import type { AppState } from "./useAppState";
@@ -73,11 +74,15 @@ export function RequestPanel({ state, user, onError }: Props) {
   });
   const [plannedHours, setPlannedHours] = useState("1");
   const [plannedRestMinutes, setPlannedRestMinutes] = useState("0");
+  const [swapDate, setSwapDate] = useState("");
+  const [sourceRequestId, setSourceRequestId] = useState("");
   const [status, setStatus] = useState<string | undefined>(undefined);
   const isCorrection = kind === RequestKind.punchCorrection;
   const isWork =
     kind === RequestKind.overtime || kind === RequestKind.holidayWork;
   const isLeave = kind === RequestKind.leave;
+  const isSwap = kind === RequestKind.holidaySwap;
+  const isCompensatory = kind === RequestKind.compensatoryLeave;
   const { leaveTypes } = dependencies.repositories.settings.get();
   const leaveNameOf = (typeId: string) =>
     leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId;
@@ -88,6 +93,9 @@ export function RequestPanel({ state, user, onError }: Props) {
   const mine = dependencies.repositories.requests
     .list()
     .filter((r) => r.applicantId === user.id);
+  const sources = compensatorySourcesOf(mine);
+  const sourceDateOf = (id: string | undefined) =>
+    mine.find((r) => r.id === id)?.targetDate ?? "";
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -104,6 +112,10 @@ export function RequestPanel({ state, user, onError }: Props) {
         leave: isLeave ? leave : undefined,
         plannedMinutes: isWork
           ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
+          : undefined,
+        swapDate: isSwap ? swapDate : undefined,
+        sourceRequestId: isCompensatory
+          ? sourceRequestId || sources[0]?.id
           : undefined,
       }),
     );
@@ -130,7 +142,11 @@ export function RequestPanel({ state, user, onError }: Props) {
           </select>
         </label>
         <label>
-          対象の日
+          {isSwap
+            ? "出勤日にする休日"
+            : isCompensatory
+              ? "代休の日"
+              : "対象の日"}
           <input
             type="date"
             value={targetDate}
@@ -138,6 +154,47 @@ export function RequestPanel({ state, user, onError }: Props) {
             required
           />
         </label>
+        {isSwap && (
+          <fieldset>
+            <legend>振替休日</legend>
+            <p className="hint">
+              休日を出勤日にし、代わりに出勤日を休みにします。休日の前の日までに承認されると、休日に働いた時間は休日の労働になりません。週40時間を超えた分は法定外です。どちらの週にも休日を1日以上残してください。
+            </p>
+            <label>
+              休みにする出勤日
+              <input
+                type="date"
+                value={swapDate}
+                onChange={(e) => setSwapDate(e.target.value)}
+                required
+              />
+            </label>
+          </fieldset>
+        )}
+        {isCompensatory && (
+          <fieldset>
+            <legend>代休</legend>
+            <p className="hint">
+              休日に働いた後で、代わりに出勤日に休みます。休日に働いた時間は休日の労働のまま数えます。年次有給休暇は使いません。
+            </p>
+            <label>
+              元の休日出勤
+              <select
+                value={sourceRequestId}
+                onChange={(e) => setSourceRequestId(e.target.value)}
+              >
+                {sources.length === 0 && (
+                  <option value="">承認された休日出勤がありません</option>
+                )}
+                {sources.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.targetDate}の休日出勤
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+        )}
         {isCorrection && (
           <fieldset>
             <legend>正しい打刻</legend>
@@ -293,6 +350,9 @@ export function RequestPanel({ state, user, onError }: Props) {
             {r.targetDate} {requestKindLabels[r.kind]}
             {r.leave &&
               `（${leaveNameOf(r.leave.typeId)}、${leaveUnitLabels[r.leave.unit]}）`}
+            {r.swapDate && `（${r.swapDate}と入れ替え）`}
+            {r.sourceRequestId &&
+              `（${sourceDateOf(r.sourceRequestId)}の休日出勤の代わり）`}
             ：{requestStatusLabels[r.status]}
             {r.decisionComment && `（${r.decisionComment}）`}
             {r.status === "pending" && (

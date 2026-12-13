@@ -40,7 +40,8 @@ function describe(request: AttendanceRequest) {
     request.plannedMinutes === undefined
       ? ""
       : ` 予定 ${formatMinutes(request.plannedMinutes)}`;
-  return `${request.targetDate} ${requestKindLabels[request.kind]}${correction}${planned}`;
+  const swap = request.swapDate ? ` ${request.swapDate}と入れ替え` : "";
+  return `${request.targetDate} ${requestKindLabels[request.kind]}${correction}${planned}${swap}`;
 }
 
 export function ApprovalPanel({ state, user, onError }: Props) {
