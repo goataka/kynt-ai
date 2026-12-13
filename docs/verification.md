@@ -26,6 +26,7 @@
 - [業務要件の一覧](requirements/requirements-list.md)と[年末リリースの範囲](requirements/release-scope.md)
 - [画面と操作の流れ](requirements/screens.md)
 - [受け入れ基準とテスト観点](requirements/acceptance-criteria.md)
+- [検証のシナリオ](verification-scenarios.md)
 - [試しのデータ](requirements/test-data.md)
 - [アーキテクチャ](design/architecture.md)
 - [意思決定記録](records/README.md)と[作業記録](records/work-log.md)
@@ -42,7 +43,7 @@
 ## 進め方
 
 1. 公開した画面を開き、試しのデータを読み込む
-2. 従業員を替えてログインし直しながら、[受け入れ基準](requirements/acceptance-criteria.md)の番号ごとに確かめる。試しのデータの場面は、[試しのデータ](requirements/test-data.md)に番号を付けてある
+2. 従業員を替えてログインし直しながら、[受け入れ基準](requirements/acceptance-criteria.md)の番号ごとに確かめる。試しのデータの場面は、[試しのデータ](requirements/test-data.md)に番号を付けてある。場面ごとの手順は[検証のシナリオ](verification-scenarios.md)にある
 3. 計算は、受け入れ基準の期待する結果と画面の数字を比べる
 4. 受け入れ基準にない操作も試し、おかしな動きを探す
 5. 最後にデータを書き出し、別のブラウザで読み込んで同じ状態に戻るかを確かめる
