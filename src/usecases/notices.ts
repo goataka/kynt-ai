@@ -96,14 +96,16 @@ const hoursOf = (minutes: number) => {
 
 /**
  * 36協定の予告と上限超過は、本人、上長、人事・労務に。上限超過は経営者にも。AC-F01〜AC-F06
+ * 月末の見込みの予告も、本人、上長、人事・労務に。AC-F15
  * 月80時間を超えた時間は、本人と人事・労務に。AC-F07
  */
 function overtimeNotices(
   dependencies: Dependencies,
   employee: Employee,
 ): AddressedNotice[] {
-  const month = toBusinessDate(dependencies.now()).slice(0, "YYYY-MM".length);
-  const report = overtimeReportOf(dependencies, employee, month);
+  const today = toBusinessDate(dependencies.now());
+  const month = today.slice(0, "YYYY-MM".length);
+  const report = overtimeReportOf(dependencies, employee, month, today);
   const who = `${employee.name}（${employee.id}）`;
   const agreementNotices = (report.status?.alerts ?? []).map(
     (alert): AddressedNotice => ({
