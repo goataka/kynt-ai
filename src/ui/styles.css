@@ -78,3 +78,16 @@ td {
   color: #555;
   font-size: 0.9rem;
 }
+
+.notices ul {
+  padding-left: 1.25rem;
+}
+
+.notices .warning {
+  color: #8a5a00;
+}
+
+.notices .violation {
+  color: #b00020;
+  font-weight: bold;
+}

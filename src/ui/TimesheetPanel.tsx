@@ -2,6 +2,11 @@ import { useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import { dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
+import {
+  annualLeaveTypeId,
+  leaveDaysOf,
+  leaveUnitLabels,
+} from "../domain/leave";
 import { PunchKind } from "../domain/punch";
 import type { DailyResult } from "../domain/time-calculation";
 import { workStyleKindLabels } from "../domain/work-style";
@@ -30,7 +35,7 @@ export function TimesheetPanel({ state, user }: Props) {
     monthLength,
   );
   const [month, setMonth] = useState(thisMonth);
-  const { style, result, punchesByDate } = monthlyTimesheetOf(
+  const { style, result, punchesByDate, leaves } = monthlyTimesheetOf(
     state.dependencies,
     user,
     month,
@@ -42,6 +47,18 @@ export function TimesheetPanel({ state, user }: Props) {
     const punch = pick === "first" ? matched[0] : matched.at(-1);
     return punch === undefined ? "" : toBusinessTime(punch.punchedAt);
   };
+
+  const { leaveTypes } = state.dependencies.repositories.settings.get();
+  const leaveLabelsOf = (date: string) =>
+    leaves
+      .filter((leave) => leave.date === date)
+      .map(
+        (leave) =>
+          `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitLabels[leave.unit]}）`,
+      );
+  const annualLeaveDays = leaves
+    .filter((leave) => leave.typeId === annualLeaveTypeId)
+    .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0);
 
   return (
     <section aria-labelledby="timesheet-heading">
@@ -89,7 +106,9 @@ export function TimesheetPanel({ state, user }: Props) {
                 <td>{minutesOrBlank(day.nightMinutes)}</td>
                 <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
                 <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
-                <td>{flagsOf(day).join("、")}</td>
+                <td>
+                  {[...leaveLabelsOf(day.date), ...flagsOf(day)].join("、")}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -114,6 +133,8 @@ export function TimesheetPanel({ state, user }: Props) {
         <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
         <dt>所定休日</dt>
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
+        <dt>有休取得日数</dt>
+        <dd>{annualLeaveDays}日</dd>
       </dl>
     </section>
   );

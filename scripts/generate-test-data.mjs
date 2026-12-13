@@ -131,6 +131,9 @@ shift("E003", "2026-12-16", "09:00", "23:00", lunch);
 shift("E006", "2026-12-16", "09:00", "21:00", lunch);
 // AC-D01、AC-D05：承認待ちの打刻修正の元の日
 shift("E004", "2026-12-17", "09:00", "18:00", lunch);
+// AC-E03：午前半休の日は午後だけ、午後半休の日は午前だけ働く
+shift("E007", "2026-12-17", "13:00", "16:00", null);
+shift("E007", "2026-12-18", "09:00", "12:00", null);
 // AC-F01：平日に毎日2時間の残業
 for (const date of dates("2026-12-01", "2026-12-24").filter(isWeekday)) {
   shift("E011", date, "09:00", "20:00", lunch);
@@ -179,6 +182,19 @@ const requests = [
       requestedAt: instant("2026-12-18", "09:00"),
     },
   ),
+  // AC-E03：承認済みの午前半休と午後半休
+  ...[
+    ["T-R003", "2026-12-17", "morning", "通院のため"],
+    ["T-R004", "2026-12-18", "afternoon", "私用のため"],
+  ].map(([id, date, unit, reason]) => ({
+    ...request(id, "E007", "leave", date, reason, {
+      leave: { typeId: "annual", unit },
+      requestedAt: instant("2026-12-10", "09:00"),
+    }),
+    status: "approved",
+    deciderId: "E003",
+    decidedAt: instant("2026-12-10", "12:00"),
+  })),
 ];
 
 const data = {
