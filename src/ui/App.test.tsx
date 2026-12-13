@@ -237,6 +237,56 @@ describe("App", () => {
 });
 
 describe("申請と承認の画面", () => {
+  it("AC-D13 D-10 上長が承認待ちを選んでまとめて承認でき、差し戻しはまとめてできない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    // 試しのデータの E010（上長は E001）に、承認待ちの残業を3件足す
+    const today = toBusinessDate(new Date());
+    const { requests } = createCollectionRepositories(store);
+    ["一", "二", "三"].forEach((reason, index) =>
+      requests.save({
+        id: `AC-D13-${index}`,
+        applicantId: "E010",
+        kind: "overtime",
+        targetDate: today,
+        reason: `締め${reason}`,
+        correctedPunch: undefined,
+        plannedMinutes: 60,
+        status: "pending",
+        requestedAt: new Date().toISOString(),
+        deciderId: undefined,
+        decidedAt: undefined,
+        decisionComment: "",
+      }),
+    );
+
+    await loginAs("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（3件）" }));
+    const bulk = () =>
+      screen.getByRole("button", { name: /選んだ申請をまとめて承認する/ });
+    expect(bulk()).toHaveProperty("disabled", true);
+    expect(
+      screen.queryByRole("button", { name: /まとめて差し戻す/ }),
+    ).toBeNull();
+
+    screen
+      .getAllByRole("checkbox", { name: "まとめて承認に選ぶ" })
+      .forEach((box) => fireEvent.click(box));
+    expect(bulk().textContent).toContain("（3件）");
+    fireEvent.click(bulk());
+
+    expect(screen.getByRole("status").textContent).toBe(
+      "3件の申請を承認しました。",
+    );
+    expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
+    expect(
+      createCollectionRepositories(store)
+        .auditLogs.list()
+        .filter(({ action }) => action === "request.approved"),
+    ).toHaveLength(3);
+  });
+
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));

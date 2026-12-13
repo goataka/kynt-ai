@@ -1,5 +1,6 @@
 import { testEmployees, testMonthlyCloses } from "../demo/test-data";
 import {
+  approveRequests,
   decideRequest,
   RequestRuleError,
   submitRequest,
@@ -339,5 +340,61 @@ describe("退職した上長 要件 D-04、H-01", () => {
     expect(dependencies.repositories.requests.list()).toMatchObject([
       { id, status: "approved", deciderId: "E003" },
     ]);
+  });
+});
+
+describe("まとめて承認（D-10）", () => {
+  const overtimeOn = (targetDate: string): SubmitInput => ({
+    ...overtime,
+    targetDate,
+  });
+
+  it("AC-D13 D-10 上長が選んだ3件をまとめて承認し、監査ログは1件ずつ残る", () => {
+    const dependencies = setup();
+    const ids = ["2026-12-14", "2026-12-15", "2026-12-16"].map(
+      (date) => submitRequest(dependencies, overtimeOn(date)).id,
+    );
+
+    expect(approveRequests(dependencies, "E008", ids)).toBe(3);
+
+    expect(
+      dependencies.repositories.requests.list().map(({ status }) => status),
+    ).toEqual(["approved", "approved", "approved"]);
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .filter(({ action }) => action === "request.approved")
+        .map(({ targetId }) => targetId),
+    ).toEqual(ids);
+  });
+
+  it("AC-D13 承認できない申請が1件でも混ざると、どれも承認せず、どの申請かを出す", () => {
+    const dependencies = setup();
+    const mine = submitRequest(dependencies, overtimeOn("2026-12-14")).id;
+    // E004 の上長は E003 なので、E008 は承認できない
+    const other = submitRequest(dependencies, {
+      ...overtimeOn("2026-12-15"),
+      applicantId: "E004",
+    }).id;
+
+    expect(() => approveRequests(dependencies, "E008", [mine, other])).toThrow(
+      /残業 2026-12-15 予定60分 の申請は承認できません。.*まとめて承認はどれも行っていません。/,
+    );
+    expect(
+      dependencies.repositories.requests.list().map(({ status }) => status),
+    ).toEqual(["pending", "pending"]);
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .filter(({ action }) => action === "request.approved"),
+    ).toEqual([]);
+  });
+
+  it("AC-D13 何も選ばずには承認できない", () => {
+    const dependencies = setup();
+
+    expect(() => approveRequests(dependencies, "E008", [])).toThrow(
+      "まとめて承認する申請を選んでください。",
+    );
   });
 });
