@@ -354,6 +354,13 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: /^承認/ })).toBeNull();
   });
 
+  it("ログインの前に、紹介ページへのリンクが出る", () => {
+    render(<App store={createMemoryStore()} />);
+
+    const link = screen.getByRole("link", { name: "kynt-ai の紹介と試し方" });
+    expect(link.getAttribute("href")).toMatch(/about\/$/);
+  });
+
   it("AC-K07 ログインの前も、どのタブでも実証版の表示が出る", async () => {
     const notice = /^実証版です。/;
     render(<App store={createMemoryStore()} />);
