@@ -352,7 +352,7 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     !canDecide(request, input.deciderId, repositories.employees.list(), today)
   ) {
     throw new RequestRuleError(
-      "この申請を承認できるのは、直属の上長か代理承認者です。",
+      "この申請を承認できるのは、直属の上長か代理承認者です。上長も代理承認者もいない人の申請は、人事・労務かシステム管理者が承認します。",
     );
   }
   if (
