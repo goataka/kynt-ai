@@ -3,6 +3,7 @@ import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
   patternScheduledMinutesOf,
+  weeklyWorkDaysOf,
   WorkStyleKind,
   workStyleKindLabels,
   type ShiftPattern,
@@ -92,6 +93,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
               <th>名前</th>
               <th>種類</th>
               <th>所定（分）</th>
+              <th>週の日数</th>
               <th>みなし（分）</th>
               <th>始業と終業、勤務パターン、コアタイム</th>
               <th>変更</th>
@@ -104,6 +106,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
                 <td>{style.name}</td>
                 <td>{workStyleKindLabels[style.kind]}</td>
                 <td>{style.scheduledMinutes}</td>
+                <td>{weeklyWorkDaysOf(style)}日</td>
                 <td>
                   {style.kind === WorkStyleKind.discretionary
                     ? style.deemedMinutes
@@ -207,6 +210,22 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             }
           />
         </label>
+        <label>
+          週の所定労働日数
+          <input
+            type="number"
+            min={1}
+            max={7}
+            value={weeklyWorkDaysOf(style)}
+            aria-describedby="weekly-days-hint"
+            onChange={(event) =>
+              update({ weeklyWorkDays: toNumber(event.target.value) })
+            }
+          />
+        </label>
+        <p className="hint" id="weekly-days-hint">
+          週30時間未満で週4日以下の勤務形態の人には、年次有給休暇を比例付与の表で付与します（労働基準法第39条第3項）。
+        </p>
         {style.kind === WorkStyleKind.discretionary && (
           <label>
             みなし時間（分）
