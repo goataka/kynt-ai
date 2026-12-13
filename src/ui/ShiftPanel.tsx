@@ -10,6 +10,7 @@ import {
 } from "../usecases/shifts";
 import { currentMonthOf } from "../usecases/monthly-close";
 import type { AppState } from "./useAppState";
+import { canSeeWorkStyles } from "./WorkStylesPanel";
 
 type Props = Readonly<{
   state: AppState;
@@ -79,6 +80,7 @@ export function ShiftPanel({ state, user, onError }: Props) {
             state={state}
             employee={target}
             month={month}
+            canEditPatterns={canSeeWorkStyles(user)}
             onSave={(patternIds) => {
               let count = 0;
               const message = state.run(() => {
@@ -106,10 +108,18 @@ type FormProps = Readonly<{
   state: AppState;
   employee: Employee;
   month: string;
+  /** 勤務パターンを足せる人か。足せない人には、頼む相手を示す */
+  canEditPatterns: boolean;
   onSave: (patternIds: Readonly<Record<string, string>>) => void;
 }>;
 
-function ShiftMonthForm({ state, employee, month, onSave }: FormProps) {
+function ShiftMonthForm({
+  state,
+  employee,
+  month,
+  canEditPatterns,
+  onSave,
+}: FormProps) {
   const { period, style, patterns, days } = shiftMonthOf(
     state.dependencies,
     employee,
@@ -132,7 +142,9 @@ function ShiftMonthForm({ state, employee, month, onSave }: FormProps) {
       </p>
       {patterns.length === 0 && (
         <p>
-          この勤務形態には勤務パターンがありません。勤務形態のタブで足してください。
+          {canEditPatterns
+            ? "この勤務形態には勤務パターンがありません。勤務形態のタブで足してください。"
+            : "この勤務形態には勤務パターンがありません。人事・労務に、勤務形態のタブで足すよう頼んでください。"}
         </p>
       )}
       <div className="table-scroll">

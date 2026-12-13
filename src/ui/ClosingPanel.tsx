@@ -21,6 +21,7 @@ import {
 import { saveClosingDay } from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
+import { useFieldErrors } from "./field-error";
 
 type Props = Readonly<{
   state: AppState;
@@ -165,16 +166,19 @@ function CloseCells({
   month,
 }: Props & Readonly<{ employeeId: string; month: string }>) {
   const [reason, setReason] = useState("");
+  const { record, fieldProps } = useFieldErrors();
   const stage = closeStageOf(state.dependencies, employeeId, month);
   const change = (action: CloseAction) =>
     onError(
-      state.run(() =>
-        changeCloseStage(state.dependencies, user, {
-          action,
-          employeeId,
-          month,
-          reason,
-        }),
+      state.run(
+        () =>
+          changeCloseStage(state.dependencies, user, {
+            action,
+            employeeId,
+            month,
+            reason,
+          }),
+        record(),
       ),
     );
   return (
@@ -189,10 +193,12 @@ function CloseCells({
         {stage === CloseStage.closed && (
           <>
             <label>
-              {employeeId}の解除の理由
+              {employeeId}の解除の理由（必須）
               <input
                 value={reason}
+                aria-required="true"
                 onChange={(e) => setReason(e.target.value)}
+                {...fieldProps("reason")}
               />
             </label>
             <button type="button" onClick={() => change(CloseAction.reopen)}>

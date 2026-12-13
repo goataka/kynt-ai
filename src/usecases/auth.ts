@@ -9,12 +9,13 @@ import {
 import { defaultWorkStyles } from "../domain/work-style";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
+import { withField } from "./input-field";
 import type { Dependencies } from "./dependencies";
 
 /** ログインの失敗。失敗したことは監査ログに残すので、書き込みを戻さない失敗にする。受け入れ基準 AC-J04 */
 export class LoginFailedError extends RecordedFailure {
   constructor() {
-    super("番号かパスワードが違います。");
+    super("従業員番号かパスワードが違います。");
   }
 }
 
@@ -126,10 +127,14 @@ export function logout(dependencies: Dependencies, employeeId: EmployeeId) {
   });
 }
 
-function checkLength(password: string) {
+/** パスワードの長さを確かめる。field は、誤りを付ける入力の項目 */
+function checkLength(password: string, field: string) {
   if (password.length < minimumPasswordLength) {
-    throw new PasswordRuleError(
-      `新しいパスワードは${minimumPasswordLength}文字以上にしてください。`,
+    throw withField(
+      new PasswordRuleError(
+        `パスワードは${minimumPasswordLength}文字以上にしてください。`,
+      ),
+      field,
     );
   }
 }
@@ -181,9 +186,12 @@ export async function changePassword(
 ) {
   const { credentials } = dependencies.repositories;
   if (!(await matches(credentials.find(employeeId), current))) {
-    throw new PasswordRuleError("今のパスワードが違います。");
+    throw withField(
+      new PasswordRuleError("今のパスワードが違います。"),
+      "current",
+    );
   }
-  checkLength(next);
+  checkLength(next, "next");
   await savePassword(
     dependencies,
     employeeId,
@@ -210,7 +218,7 @@ export async function resetPassword(
   if (!employees.some(({ id }) => id === employeeId)) {
     throw new PasswordRuleError("その番号の従業員はいません。");
   }
-  checkLength(password);
+  checkLength(password, "password");
   await savePassword(
     dependencies,
     adminId,
@@ -241,9 +249,12 @@ export async function createFirstAdmin(
   const id = admin.id.trim();
   const name = admin.name.trim();
   if (id === "" || name === "") {
-    throw new PasswordRuleError("番号と氏名を入れてください。");
+    throw withField(
+      new PasswordRuleError("番号と氏名を入れてください。"),
+      id === "" ? "id" : "name",
+    );
   }
-  checkLength(admin.password);
+  checkLength(admin.password, "password");
   const now = dependencies.now();
   const today = toBusinessDate(now);
   const { workStyles } = dependencies.repositories;

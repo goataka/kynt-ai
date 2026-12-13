@@ -233,17 +233,23 @@ function EmployeeForm({
           {isNew ? "新しい従業員" : `${initial.id} ${initial.name}を変える`}
         </legend>
         <label>
-          従業員の番号
+          従業員の番号（必須）
           <input
             value={employee.id}
             disabled={!isNew}
+            aria-required="true"
+            aria-describedby="employee-id-hint"
             onChange={(event) => update({ id: event.target.value })}
           />
         </label>
+        <p className="hint" id="employee-id-hint">
+          英数字とハイフンで20文字まで。例：E012。ログインの従業員番号になり、後から変えられません。
+        </p>
         <label>
-          従業員の氏名
+          従業員の氏名（必須）
           <input
             value={employee.name}
+            aria-required="true"
             onChange={(event) => update({ name: event.target.value })}
           />
         </label>
@@ -287,7 +293,7 @@ function EmployeeForm({
           </select>
         </label>
         <fieldset>
-          <legend>権限</legend>
+          <legend>権限（1つ以上）</legend>
           {Object.values(Role).map((role) => (
             <label key={role}>
               <input
@@ -318,9 +324,10 @@ function EmployeeForm({
           onChange={(workStyleChanges) => update({ workStyleChanges })}
         />
         <label>
-          入社日
+          入社日（必須）
           <input
             type="date"
+            aria-required="true"
             value={employee.hireDate}
             onChange={(event) => update({ hireDate: event.target.value })}
           />

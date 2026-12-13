@@ -515,7 +515,7 @@ test("退職した上長 上長は退職日の当日まで部下の申請を承�
     await page.getByLabel("パスワード", { exact: true }).fill(testPassword);
     await page.getByRole("button", { name: "ログイン" }).click();
     await expect(page.getByRole("alert")).toHaveText(
-      "番号かパスワードが違います。",
+      "従業員番号かパスワードが違います。",
     );
   });
 
