@@ -54,7 +54,7 @@
 - **記録者**：AIが決定と作業のたびに記録する
 - **PR**：記録の追加は、その作業のPRに含める
 - **承認**：重要な判断の記録は1件1PRで出し、オーナーのApproveを得てからマージする。根拠は[0024](decisions/0024-approval-by-pr-review.md)
-- **承認できる人**：オーナーの goataka だけ。承認の対象は CODEOWNERS で決める。根拠は[0040](decisions/0040-only-owner-approves.md)
+- **承認できる人**：オーナーの goataka だけ。承認の対象は意思決定の記録のフォルダだけ。根拠は[0041](decisions/0041-owner-approval-for-decisions-folder.md)
 - **未決**：承認を依頼するPRには、未決の記録や項目を残さない。根拠は[0032](decisions/0032-no-pending-in-approval-request.md)
 - **承認のPR**：承認を依頼するPRは意思決定の記録だけにする。それに伴う修正は、マージ後にAIが別のPRで行う。根拠は[0035](decisions/0035-approval-pr-records-only.md)
 - **出どころの区別**：オーナーの指示とAIの判断を区別して書く。根拠は[0036](decisions/0036-separate-owner-and-ai-decisions.md)
