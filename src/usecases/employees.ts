@@ -5,6 +5,7 @@ import type { Employee, EmployeeId, WorkStyleChange } from "../domain/employee";
 import { CloseStage } from "../domain/monthly-close";
 import { Role, roleLabels } from "../domain/role";
 import type { WorkStyle } from "../domain/work-style";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { parseCsv, toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
@@ -258,12 +259,16 @@ export function saveEmployee(
   saveEmployees(dependencies, actor, [employee]);
 }
 
-/** 複数の従業員を、まとめて確かめてから登録する。1人でも問題があれば1人も登録しない */
+/**
+ * 複数の従業員を、まとめて確かめてから登録する。1人でも問題があれば1人も登録しない
+ * 権限は、保存されている操作する人で確かめる。監査ログには、変える前の権限を残す（本人が自分の権限を変える時のため）
+ */
 function saveEmployees(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   incoming: readonly Employee[],
 ) {
+  const actor = actorOf(dependencies, given.id, "従業員を登録");
   if (!canManageEmployees(actor)) {
     throw new EmployeeRuleError(
       "従業員を登録できるのは、人事・労務とシステム管理者です。",
@@ -297,6 +302,7 @@ function saveEmployees(
     employees.save(employee);
     recordAudit(dependencies, {
       actorId: actor.id,
+      actorRoles: actor.roles,
       action: before ? "employee.update" : "employee.create",
       targetId: employee.id,
       detail: employee.name,

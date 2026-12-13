@@ -88,8 +88,13 @@ export type MonthlyOvertime = Readonly<{
   /** 法定外。法定休日の労働は含めない */
   legalOvertimeMinutes: number;
   legalHolidayMinutes: number;
-  /** 休憩を除いた労働時間。法定休日の労働を含む */
+  /** 休憩を除いた労働時間。法定休日の労働を含む。裁量労働の労働日はみなし時間 */
   workingMinutes: number;
+  /**
+   * 実際に働いた時間。法定休日の労働を含む。労働時間の状況の把握（月80時間）に使う。L-41
+   * 移行した月の合計には無く、その時は workingMinutes を使う
+   */
+  actualMinutes?: number | undefined;
 }>;
 
 export function addMonthsTo(month: string, count: number) {
@@ -376,11 +381,13 @@ export const healthCheckThresholdMinutes = 80 * hour;
 /**
  * 安衛則の計算による、週40時間を超えた時間
  * 働いた時間は締めの期間で数えるので、枠も締めの期間の日数で出す。締め日が無い時（月末締め）は暦月の日数。受け入れ基準 AC-F07
+ * 総労働時間は、労働時間の状況として実際に働いた時間で数える。裁量労働の人もみなし時間ではない。受け入れ基準 AC-F18
  */
 export function excessForHealthOf(
   m: MonthlyOvertime,
   closingDay?: number | undefined,
 ) {
   const days = daysOf(closingPeriodOf(m.month, closingDay));
-  return Math.max(0, m.workingMinutes - Math.floor((40 * hour * days) / 7));
+  const worked = m.actualMinutes ?? m.workingMinutes;
+  return Math.max(0, worked - Math.floor((40 * hour * days) / 7));
 }

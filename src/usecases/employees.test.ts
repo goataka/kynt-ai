@@ -66,6 +66,37 @@ describe("従業員の管理", () => {
     expect(logs[1]?.after).toContain("退職 2027-03-31");
   });
 
+  it("AC-I01 I-01 自分の権限を変えた時は、監査ログに変える前の権限を残す", () => {
+    const { dependencies } = setup();
+    const hr = byId("E002");
+
+    // 人事・労務の E002 が、自分の人事・労務の権限を外す
+    saveEmployee(dependencies, hr, { ...hr, roles: ["employee"] });
+
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.actorId).toBe("E002");
+    expect(log?.actorRoles).toEqual(["employee", "hr"]);
+    expect(log?.after).not.toContain("人事・労務");
+  });
+
+  it("AC-I01 H-02 I-01 CSVで自分の権限を変えても、どの行の監査ログにも変える前の権限を残す", () => {
+    const { dependencies } = setup();
+    const admin = byId("E001");
+    // E001 の行が先にあり、E001 に人事・労務を足す。後の行の監査ログにも、足す前の権限を残す
+    const csv = toEmployeeCsv([
+      { ...admin, roles: [...admin.roles, "hr"] },
+      newcomer,
+    ]);
+
+    importEmployees(dependencies, admin, csv);
+
+    const logs = dependencies.repositories.auditLogs.list();
+    expect(logs).toHaveLength(2);
+    logs.forEach((log) =>
+      expect(log.actorRoles).toEqual(["employee", "admin", "executive"]),
+    );
+  });
+
   it.each([
     ["番号の形", { id: "E 012" }, "番号"],
     ["氏名が空", { name: " " }, "氏名"],

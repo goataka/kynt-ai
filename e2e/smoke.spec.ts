@@ -48,6 +48,29 @@ test.describe("公開した画面の基本の流れ", () => {
     ).toBeVisible();
   });
 
+  test("AC-J06 タブを閉じて開き直すと、ログインし直す必要がある。データは残る", async ({
+    page,
+    context,
+  }) => {
+    await openWithTestData(page);
+    await login(page, "E010");
+    await page.close();
+
+    const reopened = await context.newPage();
+    await reopened.goto("./");
+    await expect(
+      reopened.getByRole("heading", { name: "ログイン" }),
+    ).toBeVisible();
+    await expect(
+      reopened.getByRole("button", { name: "ログアウト" }),
+    ).toBeHidden();
+    // 試しのデータは残っているので、「はじめに」は出ない
+    await expect(
+      reopened.getByRole("heading", { name: "はじめに" }),
+    ).toBeHidden();
+    await login(reopened, "E010");
+  });
+
   test("AC-D01 AC-D07 残業を申請し、上長が承認する", async ({ page }) => {
     await openWithTestData(page);
     await login(page, "E010");
@@ -82,7 +105,10 @@ test.describe("公開した画面の基本の流れ", () => {
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
     const download = await downloading;
-    expect(download.suggestedFilename()).toBe("kynt-ai-payroll-2026-12.csv");
+    // 締めていない人がいるので、ファイル名に未確定が付く（AC-G08）
+    expect(download.suggestedFilename()).toBe(
+      "kynt-ai-payroll-2026-12-未確定.csv",
+    );
     const path = await download.path();
     const { readFile } = await import("node:fs/promises");
     const csv = await readFile(path, "utf8");

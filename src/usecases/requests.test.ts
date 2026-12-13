@@ -6,6 +6,7 @@ import {
   withdrawRequest,
   type SubmitInput,
 } from "./requests";
+import { RetiredEmployeeError } from "./employment";
 import { createTestDependencies } from "./test-dependencies";
 
 const overtime: SubmitInput = {
@@ -332,7 +333,7 @@ describe("退職した上長 要件 D-04、H-01", () => {
 
     expect(() =>
       decideRequest(dependencies, decide(id, "E008", "approved")),
-    ).toThrow(RequestRuleError);
+    ).toThrow(RetiredEmployeeError);
     decideRequest(dependencies, decide(id, "E003", "approved"));
 
     expect(dependencies.repositories.requests.list()).toMatchObject([

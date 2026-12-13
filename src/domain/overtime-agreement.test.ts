@@ -334,6 +334,16 @@ describe("L-41 AC-F07 月80時間を超えた時間", () => {
       250 * h - Math.floor((40 * h * 31) / 7),
     );
   });
+
+  it("L-41 AC-F18 実際に働いた時間があれば、みなし時間ではなくそれで数える。無い時（移行した月）は労働時間で数える", () => {
+    // 20日締めの2027年3月分の枠は160時間。みなし時間では180時間で20時間、実際は250時間で90時間
+    const discretionary = {
+      ...month("2027-03", 0, 0, 180),
+      actualMinutes: 250 * h,
+    };
+    expect(excessForHealthOf(discretionary, 20)).toBe(90 * h);
+    expect(excessForHealthOf(month("2027-03", 0, 0, 180), 20)).toBe(20 * h);
+  });
 });
 
 describe("L-04 月末の法定外の見込み（F-07）", () => {

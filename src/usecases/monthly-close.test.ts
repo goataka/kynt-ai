@@ -1,6 +1,7 @@
 import { loadTestData } from "../demo/test-data";
 import { CloseAction, CloseStage } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
+import { RetiredEmployeeError } from "./employment";
 import {
   changeCloseStage,
   closeStageOf,
@@ -173,7 +174,7 @@ describe("月の締め 要件 G-01、G-02", () => {
     ).not.toContain("E004");
     expect(() =>
       step(dependencies, "E003", CloseAction.approve, "E004"),
-    ).toThrow(CloseRuleError);
+    ).toThrow(RetiredEmployeeError);
     expect(
       closesAwaitingApproval(dependencies, find(dependencies, "E002")).map(
         (c) => [c.employeeId, c.month],

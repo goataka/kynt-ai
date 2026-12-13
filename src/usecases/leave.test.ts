@@ -85,7 +85,8 @@ describe("L-11 年次有給休暇の使い方", () => {
     expect(summary.balance.remaining).toBe(40);
   });
 
-  it("L-11 AC-E07 育児休業のあった E005 にも、2026-04-01に14日付与する", async () => {
+  // AC-E07 のうち「育児休業の期間を出勤とみなす」は、出勤率を計算する時の基準（AC-E11）。実証版は出勤率を計算せず、休業の期間も持たないので、ここでは付与の日数だけを確かめる
+  it("L-11 AC-E07 2022-10-01入社の E005 に、2026-04-01に14日付与する（育児休業を出勤とみなす部分は、出勤率を計算しないため対象外）", async () => {
     const { dependencies } = await setup("2026-12-20T00:00:00Z");
     const summary = leaveSummaryOf(dependencies, find(dependencies, "E005"));
     expect(
