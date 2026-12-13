@@ -23,9 +23,13 @@ export async function login(page: Page, id: string, password = testPassword) {
   await expect(loggedIn).toBeVisible();
 }
 
-export async function switchUser(page: Page, id: string) {
+export async function switchUser(
+  page: Page,
+  id: string,
+  password = testPassword,
+) {
   await page.getByRole("button", { name: "ログアウト" }).click();
-  await login(page, id);
+  await login(page, id, password);
 }
 
 export async function openTab(page: Page, name: string | RegExp) {
