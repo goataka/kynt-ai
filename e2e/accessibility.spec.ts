@@ -76,7 +76,7 @@ test.describe("キーボードだけで使う", () => {
   }) => {
     await page.goto("./");
     const order: string[] = [];
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 16; i += 1) {
       await page.keyboard.press("Tab");
       order.push(
         await page.evaluate(() => {
@@ -94,8 +94,8 @@ test.describe("キーボードだけで使う", () => {
         break;
       }
     }
-    expect(order[0]).toBe("kynt-ai の紹介と試し方");
-    expect(order[1]).toBe("できるようになったこと（リリース情報）");
+    expect(order[0]).toBe("ログインする");
+    expect(order[1]).toBe("kynt-ai のくわしい紹介");
     await expect(
       page.getByRole("textbox", { name: "従業員番号" }),
     ).toBeFocused();
