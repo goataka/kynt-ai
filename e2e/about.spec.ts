@@ -47,8 +47,8 @@ test.describe("紹介ページ", () => {
     ).toBeVisible();
     await page.getByText("不具合や要望はどこに伝えればよいですか").click();
     await expect(
-      page.getByRole("link", { name: "GitHubのリポジトリのIssue" }),
-    ).toHaveAttribute("href", "https://github.com/goataka/kynt-ai/issues");
+      page.getByRole("link", { name: "GitHubのリポジトリのDiscussions" }),
+    ).toHaveAttribute("href", "https://github.com/goataka/kynt-ai/discussions");
     await page
       .getByText("法令への対応は、どこを見れば確かめられますか")
       .click();

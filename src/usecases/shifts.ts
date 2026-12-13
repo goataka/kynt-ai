@@ -4,7 +4,13 @@ import { toBusinessDate } from "../domain/business-date";
 import { addDays } from "../domain/calendar";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { shiftAssignmentIdOf, patternLabelOf } from "../domain/shift";
-import { WorkStyleKind } from "../domain/work-style";
+import {
+  WorkStyleKind,
+  patternScheduledMinutesOf,
+  usesPatterns,
+  type ShiftPattern,
+} from "../domain/work-style";
+import { periodFrameMinutesOf } from "../domain/time-calculation";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
@@ -31,7 +37,7 @@ export function canAssignShiftsOf(
   );
 }
 
-/** シフトを割り当てられる人のうち、その月にシフトの勤務形態の人 */
+/** シフトを割り当てられる人のうち、その月にシフトか1か月単位の変形の勤務形態の人 */
 export function shiftEmployeesFor(
   dependencies: Dependencies,
   actor: Employee,
@@ -43,7 +49,7 @@ export function shiftEmployeesFor(
   return employees.filter(
     (employee) =>
       canAssignShiftsOf(actor, employee, employees, today) &&
-      workStyleOf(dependencies, employee, first).kind === WorkStyleKind.shift,
+      usesPatterns(workStyleOf(dependencies, employee, first).kind),
   );
 }
 
@@ -71,15 +77,38 @@ export function shiftMonthOf(
       .listByEmployee(employee.id)
       .map((a) => [a.date, a.patternId]),
   );
+  const days = datesOf(period).map((date) => ({
+    date,
+    patternId: assigned.get(date) ?? "",
+  }));
+  const patterns = style.patterns ?? [];
   return {
     period,
     style,
-    patterns: style.patterns ?? [],
-    days: datesOf(period).map((date) => ({
-      date,
-      patternId: assigned.get(date) ?? "",
-    })),
+    patterns,
+    days,
+    variable:
+      style.kind === WorkStyleKind.variableMonthly
+        ? {
+            frameMinutes: periodFrameMinutesOf(daysOf(period)),
+            scheduledMinutes: scheduledTotalOf(
+              days.map(({ patternId }) => patternId),
+              patterns,
+            ),
+          }
+        : undefined,
   };
+}
+
+/** 割り当てた勤務パターンの所定の合計。割り当ての無い日は0 */
+function scheduledTotalOf(
+  patternIds: readonly string[],
+  patterns: readonly ShiftPattern[],
+) {
+  return patternIds.reduce((total, patternId) => {
+    const pattern = patterns.find(({ id }) => id === patternId);
+    return total + (pattern ? patternScheduledMinutesOf(pattern) : 0);
+  }, 0);
 }
 
 export type ShiftMonthInput = Readonly<{
@@ -88,6 +117,33 @@ export type ShiftMonthInput = Readonly<{
   /** 日付と勤務パターンの番号。空の文字は割り当てを外す */
   patternIds: Readonly<Record<string, string>>;
 }>;
+
+/**
+ * 1か月単位の変形の割り当てを確かめる。要件 B-07
+ * 変形期間（締めの期間）が始まった後は、その期間の割り当てを変えられない（昭63.1.1 基発1号）
+ * 所定の合計が総枠を超える割り当ては保存しない（第32条の2）
+ */
+function variableProblemOf(
+  dependencies: Dependencies,
+  period: Period,
+  variable: Readonly<{ frameMinutes: number }>,
+  scheduledAfter: () => number,
+) {
+  if (toBusinessDate(dependencies.now()) >= period.first) {
+    throw new ShiftRuleError(
+      `変形期間（${period.first}から${period.last}）が始まったので、この期間の割り当ては変えられません（労働基準法第32条の2）。`,
+    );
+  }
+  const total = scheduledAfter();
+  if (total > variable.frameMinutes) {
+    throw new ShiftRuleError(
+      `所定の合計${hoursOf(total)}が、総枠の${hoursOf(variable.frameMinutes)}を超えます（労働基準法第32条の2）。`,
+    );
+  }
+}
+
+const hoursOf = (minutes: number) =>
+  `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 
 /**
  * その月のシフトを保存する。変えた日だけを監査ログに残す
@@ -115,9 +171,9 @@ export function saveShiftMonth(
     );
   }
   const current = shiftMonthOf(dependencies, employee, input.month);
-  if (current.style.kind !== WorkStyleKind.shift) {
+  if (!usesPatterns(current.style.kind)) {
     throw new ShiftRuleError(
-      `${employee.name}さんのこの月の勤務形態はシフトではありません。`,
+      `${employee.name}さんのこの月の勤務形態は、シフトでも1か月単位の変形でもありません。`,
     );
   }
   const changes = current.days
@@ -147,6 +203,16 @@ export function saveShiftMonth(
   if (closed) {
     throw new ShiftRuleError(
       `${closed.date}は締めた月に入るので、シフトを変えられません。締めの解除は、人事・労務かシステム管理者が締めと出力のタブで行います。`,
+    );
+  }
+  if (current.variable && changes.length > 0) {
+    variableProblemOf(dependencies, current.period, current.variable, () =>
+      scheduledTotalOf(
+        current.days.map(
+          ({ date, patternId }) => input.patternIds[date] ?? patternId,
+        ),
+        current.patterns,
+      ),
     );
   }
   changes.forEach(({ date, before, after }) => {
