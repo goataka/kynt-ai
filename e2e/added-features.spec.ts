@@ -65,7 +65,7 @@ test("比例付与 人事が週3日の勤務形態を作り、半年前に入っ
   });
 
   await test.step("管理簿に、基準日2026-12-01の比例付与5日が出る", async () => {
-    await openTab(page, "休暇");
+    await openTab(page, /^休暇$/);
     const row = page
       .getByRole("table", { name: "年次有給休暇の管理簿" })
       .getByRole("row")
