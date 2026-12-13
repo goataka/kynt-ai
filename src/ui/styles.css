@@ -98,6 +98,23 @@ td {
  * 明るい配色の色は、暗い背景（#121212）では2.5から3.2:1しかない
  */
 @media (prefers-color-scheme: dark) {
+  /*
+   * 背景と文字の色を明示する。ブラウザ任せの暗い背景は、自動の確認（axe）からは
+   * 白に見え、暗い配色向けの文字の色がコントラスト不足と判定される
+   */
+  :root {
+    background-color: #121212;
+    color: #e8e8e8;
+  }
+
+  a {
+    color: #8ab4f8;
+  }
+
+  a:visited {
+    color: #c58af9;
+  }
+
   [role="alert"] {
     color: #ff8a80;
   }
