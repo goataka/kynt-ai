@@ -2,6 +2,7 @@ import type { Employee } from "../domain/employee";
 import {
   weeklyWorkDaysOf,
   workStyleKindLabels,
+  usesPatterns,
   workStyleProblemsOf,
   type WorkStyle,
 } from "../domain/work-style";
@@ -109,7 +110,7 @@ export function saveWorkStyle(
     ...style,
     name: style.name.trim(),
     deemedMinutes: style.kind === "discretionary" ? style.deemedMinutes : 0,
-    patterns: style.kind === "shift" ? style.patterns : undefined,
+    patterns: usesPatterns(style.kind) ? style.patterns : undefined,
     coreStartTime: style.kind === "flex" ? style.coreStartTime : undefined,
     coreEndTime: style.kind === "flex" ? style.coreEndTime : undefined,
   };

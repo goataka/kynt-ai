@@ -3,6 +3,10 @@ import { dayTypeLabels, dayTypeOf } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
+  patternScheduledMinutesOf,
+  type ShiftPattern,
+} from "../domain/work-style";
+import {
   canAssignShiftsOf,
   saveShiftMonth,
   shiftEmployeesFor,
@@ -43,6 +47,9 @@ export function ShiftPanel({ state, user, onError }: Props) {
       <p>
         勤務形態がシフトの人に、日ごとに勤務パターンを割り当てます。割り当てた日は、そのパターンの始業、終業、休憩で所定労働時間を決めます。割り当ての無い日は、勤務形態の所定で計算します。休日は会社の休日で決めます。
       </p>
+      <p>
+        1か月単位の変形の人は、締めの期間を変形期間として、期間が始まる前に割り当てます。割り当ての無い日は所定0です。所定の合計は総枠（40時間×暦日数÷7）までです。週44時間の特例、妊産婦が請求した時と年少者の扱い、期間の途中の入社と退職の清算は、実証版では扱いません。
+      </p>
       <label>
         月
         <input
@@ -56,7 +63,7 @@ export function ShiftPanel({ state, user, onError }: Props) {
       </label>
       {status && <p role="status">{status}</p>}
       {target === undefined ? (
-        <p>この月に勤務形態がシフトの人はいません。</p>
+        <p>この月に勤務形態がシフトか1か月単位の変形の人はいません。</p>
       ) : (
         <>
           <label>
@@ -104,6 +111,19 @@ export function ShiftPanel({ state, user, onError }: Props) {
   );
 }
 
+const hoursOf = (minutes: number) =>
+  `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
+
+/** 選んでいる勤務パターンの所定の合計 */
+const scheduledTotalOf = (
+  patternIds: readonly string[],
+  patterns: readonly ShiftPattern[],
+) =>
+  patternIds.reduce((total, patternId) => {
+    const pattern = patterns.find(({ id }) => id === patternId);
+    return total + (pattern ? patternScheduledMinutesOf(pattern) : 0);
+  }, 0);
+
 type FormProps = Readonly<{
   state: AppState;
   employee: Employee;
@@ -120,7 +140,7 @@ function ShiftMonthForm({
   canEditPatterns,
   onSave,
 }: FormProps) {
-  const { period, style, patterns, days } = shiftMonthOf(
+  const { period, style, patterns, days, variable } = shiftMonthOf(
     state.dependencies,
     employee,
     month,
@@ -140,6 +160,15 @@ function ShiftMonthForm({
       <p>
         勤務形態：{style.name}。集計期間：{period.first}から{period.last}
       </p>
+      {variable && (
+        <p role="note" aria-label="総枠と所定の合計">
+          {`総枠${hoursOf(variable.frameMinutes)}、選んでいる所定の合計${hoursOf(
+            scheduledTotalOf(Object.values(patternIds), patterns),
+          )}。`}
+          {scheduledTotalOf(Object.values(patternIds), patterns) >
+            variable.frameMinutes && "総枠を超えているので保存できません。"}
+        </p>
+      )}
       {patterns.length === 0 && (
         <p>
           {canEditPatterns

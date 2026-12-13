@@ -2,8 +2,12 @@ import { dayTypeOf } from "../domain/calendar";
 import { workStyleIdOn, type Employee } from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
-import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
-import { styleWithPattern } from "../domain/shift";
+import {
+  WorkStyleKind,
+  usesPatterns,
+  type WorkStyle,
+} from "../domain/work-style";
+import { styleWithPattern, variableDayTypeOf } from "../domain/shift";
 import { closingPeriodOf, isWithin } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
@@ -32,19 +36,28 @@ export function workStyleOf(
   );
 }
 
-/** シフトの人の、その日に割り当てた勤務パターン。要件 B-02 */
+/** シフトと1か月単位の変形の人の、その日に割り当てた勤務パターン。要件 B-02、B-07 */
 export function shiftPatternOn(
   dependencies: Dependencies,
   employee: Employee,
   style: WorkStyle,
   date: string,
 ) {
-  if (style.kind !== WorkStyleKind.shift) return undefined;
+  if (!usesPatterns(style.kind)) return undefined;
   const assignment = dependencies.repositories.shiftAssignments
     .listByEmployee(employee.id)
     .find((a) => a.date === date);
   return style.patterns?.find(({ id }) => id === assignment?.patternId);
 }
+
+/** 1か月単位の変形の、勤務パターンを割り当てていない日の勤務形態。所定は0 */
+const unassignedVariableStyle = (style: WorkStyle): WorkStyle => ({
+  ...style,
+  scheduledMinutes: 0,
+  startTime: undefined,
+  endTime: undefined,
+  breakMinutes: undefined,
+});
 
 /** その月の分の勤務表。締め日の設定で期間を決める。承認された打刻修正を反映して計算する。承認された休暇も返す */
 export function monthlyTimesheetOf(
@@ -58,7 +71,15 @@ export function monthlyTimesheetOf(
   const style = workStyleOf(dependencies, employee, period.first);
   const patternOn = (date: string) =>
     shiftPatternOn(dependencies, employee, style, date);
-  const styleOn = (date: string) => styleWithPattern(style, patternOn(date));
+  const styleOn = (date: string) => {
+    const pattern = patternOn(date);
+    // 1か月単位の変形は、割り当ての無い日の所定を0にする。要件 B-07
+    if (!pattern && style.kind === WorkStyleKind.variableMonthly) {
+      return unassignedVariableStyle(style);
+    }
+    return styleWithPattern(style, pattern);
+  };
+  const calendarDayTypeOf = (date: string) => dayTypeOf(date, calendar);
   const punchesByDate = groupByWorkDate(
     effectivePunchesOf(dependencies, employee.id),
   );
@@ -67,7 +88,13 @@ export function monthlyTimesheetOf(
     period,
     style,
     styleOn,
-    dayTypeOf: (date) => dayTypeOf(date, calendar),
+    dayTypeOf:
+      style.kind === WorkStyleKind.variableMonthly
+        ? variableDayTypeOf(
+            calendarDayTypeOf,
+            (date) => patternOn(date) !== undefined,
+          )
+        : calendarDayTypeOf,
     punchesOf: (date) => punchesByDate.get(date) ?? [],
     now: dependencies.now().toISOString(),
   });

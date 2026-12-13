@@ -6,6 +6,7 @@ import {
   weeklyWorkDaysOf,
   WorkStyleKind,
   workStyleKindLabels,
+  usesPatterns,
   type ShiftPattern,
   type WorkStyle,
 } from "../domain/work-style";
@@ -21,7 +22,7 @@ type Props = Readonly<{
 
 /** 一覧に出す始業と終業、勤務パターン、コアタイム */
 function timesOf(style: WorkStyle) {
-  if (style.kind === WorkStyleKind.shift && style.patterns?.length) {
+  if (usesPatterns(style.kind) && style.patterns?.length) {
     return `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
   }
   if (style.kind === WorkStyleKind.flex) {
@@ -250,7 +251,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             />
           </label>
         )}
-        {style.kind === WorkStyleKind.shift && (
+        {usesPatterns(style.kind) && (
           <PatternsEditor
             patterns={style.patterns ?? []}
             onChange={(patterns) => update({ patterns })}
