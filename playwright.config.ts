@@ -25,6 +25,7 @@ export default defineConfig({
     {
       name: "パソコン",
       use: { ...devices["Desktop Chrome"], channel: "chrome" },
+      testIgnore: /mobile\.spec\.ts/,
     },
     {
       name: "スマートフォン",
