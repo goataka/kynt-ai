@@ -35,6 +35,31 @@ test.describe("紹介ページ", () => {
     await expect(answer).toBeVisible();
   });
 
+  test("よくある質問で、データの戻し方と不具合や要望の伝え方が分かる", async ({
+    page,
+  }) => {
+    await page.goto("./about/");
+    const faq = page.locator(".faq details");
+    await expect(faq).toHaveCount(12);
+    await page.getByText("試したデータを最初の状態に戻せますか").click();
+    await expect(
+      page.locator(".faq").getByText(/「試しのデータで置き換える」を押します/),
+    ).toBeVisible();
+    await page.getByText("不具合や要望はどこに伝えればよいですか").click();
+    await expect(
+      page.getByRole("link", { name: "GitHubのリポジトリのIssue" }),
+    ).toHaveAttribute("href", "https://github.com/goataka/kynt-ai/issues");
+    await page
+      .getByText("法令への対応は、どこを見れば確かめられますか")
+      .click();
+    await expect(
+      page
+        .locator(".faq details[open]")
+        .getByRole("link", { name: "法令と機能の対応表" })
+        .first(),
+    ).toBeVisible();
+  });
+
   test("画面の画像がすべて読み込める", async ({ page }) => {
     await page.goto("./about/");
     const images = page.locator("main img");
