@@ -1,6 +1,7 @@
 import type { AuditLog } from "../domain/audit-log";
 import type { Employee } from "../domain/employee";
 import type { Punch } from "../domain/punch";
+import type { AttendanceRequest } from "../domain/request";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -8,11 +9,19 @@ function appendTo<T>(store: CollectionStore, name: CollectionName, item: T) {
   store.write(name, [...store.read<T>(name), item]);
 }
 
-function saveEmployee(store: CollectionStore, employee: Employee) {
-  const others = store
-    .read<Employee>(CollectionName.employees)
-    .filter((existing) => existing.id !== employee.id);
-  store.write(CollectionName.employees, [...others, employee]);
+function upsert<T extends Readonly<{ id: string }>>(
+  store: CollectionStore,
+  name: CollectionName,
+  item: T,
+) {
+  const items = store.read<T>(name);
+  const exists = items.some((existing) => existing.id === item.id);
+  store.write(
+    name,
+    exists
+      ? items.map((existing) => (existing.id === item.id ? item : existing))
+      : [...items, item],
+  );
 }
 
 /** 集まりを丸ごと読み書きする保存先の上に、リポジトリの約束を実装する */
@@ -22,7 +31,7 @@ export function createCollectionRepositories(
   return {
     employees: {
       list: () => store.read<Employee>(CollectionName.employees),
-      save: (employee) => saveEmployee(store, employee),
+      save: (employee) => upsert(store, CollectionName.employees, employee),
     },
     punches: {
       append: (punch) => appendTo(store, CollectionName.punches, punch),
@@ -34,6 +43,10 @@ export function createCollectionRepositories(
     auditLogs: {
       append: (log) => appendTo(store, CollectionName.auditLogs, log),
       list: () => store.read<AuditLog>(CollectionName.auditLogs),
+    },
+    requests: {
+      save: (request) => upsert(store, CollectionName.requests, request),
+      list: () => store.read<AttendanceRequest>(CollectionName.requests),
     },
   };
 }

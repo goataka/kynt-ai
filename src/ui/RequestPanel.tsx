@@ -1,0 +1,199 @@
+import { useState, type FormEvent } from "react";
+import {
+  fromBusinessDateTime,
+  toBusinessDate,
+  toBusinessTime,
+} from "../domain/business-date";
+import type { Employee } from "../domain/employee";
+import {
+  PunchKind,
+  punchKindLabels,
+  WorkLocation,
+  workLocationLabels,
+} from "../domain/punch";
+import {
+  RequestKind,
+  requestKindLabels,
+  requestStatusLabels,
+  type CorrectedPunch,
+} from "../domain/request";
+import { submitRequest, withdrawRequest } from "../usecases/requests";
+import type { AppState } from "./useAppState";
+
+type Props = Readonly<{
+  state: AppState;
+  user: Employee;
+  onError: (message: string | undefined) => void;
+}>;
+
+type CorrectionForm = Readonly<{
+  kind: PunchKind;
+  time: string;
+  replacesPunchId: string;
+}>;
+
+const defaultTime = "09:00";
+
+function toCorrectedPunch(
+  targetDate: string,
+  form: CorrectionForm,
+): CorrectedPunch {
+  return {
+    kind: form.kind,
+    location: WorkLocation.office,
+    punchedAt: fromBusinessDateTime(`${targetDate}T${form.time}`),
+    replacesPunchId: form.replacesPunchId || undefined,
+  };
+}
+
+export function RequestPanel({ state, user, onError }: Props) {
+  const { dependencies } = state;
+  const [kind, setKind] = useState<RequestKind>(RequestKind.overtime);
+  const [targetDate, setTargetDate] = useState(
+    toBusinessDate(dependencies.now()),
+  );
+  const [reason, setReason] = useState("");
+  const [correction, setCorrection] = useState<CorrectionForm>({
+    kind: PunchKind.clockIn,
+    time: defaultTime,
+    replacesPunchId: "",
+  });
+  const isCorrection = kind === RequestKind.punchCorrection;
+  const originals = dependencies.repositories.punches
+    .listByEmployee(user.id)
+    .filter((p) => toBusinessDate(p.punchedAt) === targetDate);
+  const mine = dependencies.repositories.requests
+    .list()
+    .filter((r) => r.applicantId === user.id);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const correctedPunch = isCorrection
+      ? toCorrectedPunch(targetDate, correction)
+      : undefined;
+    const error = state.run(() =>
+      submitRequest(dependencies, {
+        applicantId: user.id,
+        kind,
+        targetDate,
+        reason,
+        correctedPunch,
+      }),
+    );
+    onError(error);
+    if (!error) setReason("");
+  };
+
+  return (
+    <section aria-labelledby="request-heading">
+      <h2 id="request-heading">申請</h2>
+      <form onSubmit={submit}>
+        <label>
+          申請の種類
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as RequestKind)}
+          >
+            {Object.values(RequestKind).map((value) => (
+              <option key={value} value={value}>
+                {requestKindLabels[value]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          対象の日
+          <input
+            type="date"
+            value={targetDate}
+            onChange={(e) => setTargetDate(e.target.value)}
+            required
+          />
+        </label>
+        {isCorrection && (
+          <fieldset>
+            <legend>正しい打刻</legend>
+            <label>
+              打刻の種類
+              <select
+                value={correction.kind}
+                onChange={(e) =>
+                  setCorrection({
+                    ...correction,
+                    kind: e.target.value as PunchKind,
+                  })
+                }
+              >
+                {Object.values(PunchKind).map((value) => (
+                  <option key={value} value={value}>
+                    {punchKindLabels[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              時刻
+              <input
+                type="time"
+                value={correction.time}
+                onChange={(e) =>
+                  setCorrection({ ...correction, time: e.target.value })
+                }
+                required
+              />
+            </label>
+            <label>
+              置き換える打刻
+              <select
+                value={correction.replacesPunchId}
+                onChange={(e) =>
+                  setCorrection({
+                    ...correction,
+                    replacesPunchId: e.target.value,
+                  })
+                }
+              >
+                <option value="">なし（打刻を足す）</option>
+                {originals.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {toBusinessTime(p.punchedAt)} {punchKindLabels[p.kind]}（
+                    {workLocationLabels[p.location]}）
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+        )}
+        <label>
+          理由{isCorrection && "（必須）"}
+          <input value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <button type="submit">申請する</button>
+      </form>
+      <h3>自分の申請</h3>
+      <ul aria-label="自分の申請">
+        {mine.map((r) => (
+          <li key={r.id}>
+            {r.targetDate} {requestKindLabels[r.kind]}：
+            {requestStatusLabels[r.status]}
+            {r.decisionComment && `（${r.decisionComment}）`}
+            {r.status === "pending" && (
+              <button
+                type="button"
+                onClick={() =>
+                  onError(
+                    state.run(() =>
+                      withdrawRequest(dependencies, r.id, user.id),
+                    ),
+                  )
+                }
+              >
+                取り消す
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

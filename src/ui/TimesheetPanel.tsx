@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import { groupByWorkDate, summarizeDay } from "../domain/work-time";
+import { effectivePunchesOf } from "../usecases/attendance";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 
@@ -15,9 +16,7 @@ export function TimesheetPanel({ state, user }: Props) {
     monthLength,
   );
   const [month, setMonth] = useState(thisMonth);
-  const punches = state.dependencies.repositories.punches.listByEmployee(
-    user.id,
-  );
+  const punches = effectivePunchesOf(state.dependencies, user.id);
   const days = [...groupByWorkDate(punches)]
     .filter(([date]) => date.startsWith(month))
     .map(([date, dayPunches]) => summarizeDay(date, dayPunches));
