@@ -20,8 +20,8 @@ test.describe("公開した画面の基本の流れ", () => {
     page,
   }) => {
     await page.goto("./");
-    await page.getByLabel("管理者の番号").fill("A001");
-    await page.getByLabel("管理者の氏名").fill("試験 管理者");
+    await page.getByLabel("管理者の番号", { exact: true }).fill("A001");
+    await page.getByLabel("管理者の氏名", { exact: true }).fill("試験 管理者");
     await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
     await page.getByRole("button", { name: "空で始める" }).click();
     await login(page, "A001", "e2e-admin-pass");
@@ -51,7 +51,7 @@ test.describe("公開した画面の基本の流れ", () => {
     await openWithTestData(page);
     await login(page, "E010");
     await openTab(page, "申請");
-    await page.getByLabel("理由").fill("月末の締め");
+    await page.getByLabel("理由", { exact: true }).fill("月末の締め");
     await page.getByRole("button", { name: "申請する" }).click();
 
     await switchUser(page, "E001");
@@ -64,7 +64,7 @@ test.describe("公開した画面の基本の流れ", () => {
     await openWithTestData(page);
     await login(page, "E009");
     await openTab(page, "勤務表");
-    await page.getByLabel("月").fill("2026-12");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
     await expect(
       page.getByRole("row", { name: /^2026-12-02 / }).first(),
     ).toBeVisible();
@@ -77,7 +77,7 @@ test.describe("公開した画面の基本の流れ", () => {
     await openWithTestData(page);
     await login(page, "E002");
     await openTab(page, "締めと出力");
-    await page.getByLabel("対象月").fill("2026-12");
+    await page.getByLabel("対象月", { exact: true }).fill("2026-12");
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
     const download = await downloading;
@@ -102,8 +102,8 @@ test.describe("公開した画面の基本の流れ", () => {
     const other = await browser.newContext();
     const fresh = await other.newPage();
     await fresh.goto("./");
-    await fresh.getByLabel("管理者の番号").fill("A001");
-    await fresh.getByLabel("管理者の氏名").fill("試験 管理者");
+    await fresh.getByLabel("管理者の番号", { exact: true }).fill("A001");
+    await fresh.getByLabel("管理者の氏名", { exact: true }).fill("試験 管理者");
     await fresh.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
     await fresh.getByRole("button", { name: "空で始める" }).click();
     await login(fresh, "A001", "e2e-admin-pass");

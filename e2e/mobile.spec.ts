@@ -26,7 +26,7 @@ test("AC-K06 スマートフォンの幅で、打刻、勤務表、申請、承�
   await expectNoSideScroll(page);
 
   await openTab(page, "申請");
-  await page.getByLabel("理由").fill("月末の締め");
+  await page.getByLabel("理由", { exact: true }).fill("月末の締め");
   await page.getByRole("button", { name: "申請する" }).click();
   await expectNoSideScroll(page);
 
