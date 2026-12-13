@@ -187,5 +187,30 @@ export function fiveDayStatuses(
     });
 }
 
+/** その付与分のうち、使われずに時効で消えた日数。まだ期限が来ていなければ undefined */
+export function expiredDaysOf(
+  grant: AnnualLeaveGrant,
+  grants: readonly AnnualLeaveGrant[],
+  taken: readonly TakenLeave[],
+  today: string,
+) {
+  if (today < grant.expiresOn) return undefined;
+  const lastDay = addDays(grant.expiresOn, -1);
+  return (
+    annualLeaveBalance(grants, taken, lastDay).grants.find(
+      (g) => g.grantDate === grant.grantDate,
+    )?.remaining ?? 0
+  );
+}
+
+/** 管理簿に載せる付与。保存期間の3年（当分の間）に合わせ、3年より前の付与は載せない。暫定 */
+export function ledgerGrantsOf(
+  grants: readonly AnnualLeaveGrant[],
+  today: string,
+) {
+  const from = addMonths(today, -36);
+  return grants.filter((g) => g.grantDate >= from);
+}
+
 /** 期限の前日。画面に出す時に使う */
 export const lastDayBefore = (date: string) => addDays(date, -1);

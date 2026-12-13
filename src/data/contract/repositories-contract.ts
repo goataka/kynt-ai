@@ -130,6 +130,29 @@ export function describeRepositoriesContract(
       expect(repositories.auditLogs.list()).toEqual([]);
       expect(repositories.requests.list()).toEqual([]);
       expect(repositories.workStyles.list()).toEqual([]);
+      expect(repositories.monthlyRecords.listByEmployee("e1")).toEqual([]);
+    });
+
+    it("移行した月の合計を、同じ人と月は上書きし、月の順に返す", () => {
+      const { monthlyRecords } = createRepositories();
+      const record = (month: string, legalOvertimeMinutes: number) => ({
+        id: `e1-${month}`,
+        employeeId: "e1",
+        month,
+        legalOvertimeMinutes,
+        legalHolidayMinutes: 0,
+        workingMinutes: 0,
+      });
+
+      monthlyRecords.save(record("2026-11", 60));
+      monthlyRecords.save(record("2026-10", 30));
+      monthlyRecords.save(record("2026-11", 90));
+
+      expect(monthlyRecords.listByEmployee("e1")).toEqual([
+        record("2026-10", 30),
+        record("2026-11", 90),
+      ]);
+      expect(monthlyRecords.listByEmployee("e2")).toEqual([]);
     });
   });
 }

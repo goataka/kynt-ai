@@ -1,5 +1,11 @@
 import type { Employee } from "../domain/employee";
-import { lastDayBefore, leaveUnitLabels } from "../domain/leave";
+import {
+  expiredDaysOf,
+  lastDayBefore,
+  ledgerGrantsOf,
+  leaveUnitLabels,
+} from "../domain/leave";
+import { toBusinessDate } from "../domain/business-date";
 import { leaveSummaryOf } from "../usecases/leave";
 import type { AppState } from "./useAppState";
 
@@ -64,9 +70,10 @@ export function LeavePanel({ state, user }: Props) {
 function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
   const { dependencies } = state;
   const employees = dependencies.repositories.employees.list();
+  const today = toBusinessDate(dependencies.now());
   const rows = employees.flatMap((employee) => {
-    const summary = leaveSummaryOf(dependencies, employee);
-    return summary.grants.map((grant) => {
+    const summary = leaveSummaryOf(dependencies, employee, today);
+    return ledgerGrantsOf(summary.grants, today).map((grant) => {
       const nextGrant = summary.grants.find(
         (g) => g.grantDate > grant.grantDate,
       )?.grantDate;
@@ -82,7 +89,13 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
             ? t.date
             : `${t.date}（${leaveUnitLabels[t.unit]}）`,
         );
-      return { employee, grant, takenDates };
+      const expired = expiredDaysOf(
+        grant,
+        summary.grants,
+        summary.taken,
+        today,
+      );
+      return { employee, grant, takenDates, expired };
     });
   });
 
@@ -96,16 +109,18 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
           <th>基準日</th>
           <th>付与日数</th>
           <th>取得日</th>
+          <th>時効で消えた日数</th>
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ employee, grant, takenDates }) => (
+        {rows.map(({ employee, grant, takenDates, expired }) => (
           <tr key={`${employee.id}-${grant.grantDate}`}>
             <td>{employee.id}</td>
             <td>{employee.name}</td>
             <td>{grant.grantDate}</td>
             <td>{grant.days}日</td>
             <td>{takenDates.join("、")}</td>
+            <td>{expired === undefined ? "" : `${expired}日`}</td>
           </tr>
         ))}
       </tbody>

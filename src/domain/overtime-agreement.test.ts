@@ -1,0 +1,327 @@
+import {
+  agreementMonthsUntil,
+  agreementProblemsOf,
+  defaultOvertimeAgreement,
+  excessForHealthOf,
+  OvertimeAlertKind,
+  overtimeStatusOf,
+  type MonthlyOvertime,
+  type OvertimeAgreement,
+} from "./overtime-agreement";
+
+const h = 60;
+const month = (
+  value: string,
+  overtimeHours: number,
+  holidayHours = 0,
+  workingHours = 0,
+): MonthlyOvertime => ({
+  month: value,
+  legalOvertimeMinutes: overtimeHours * h,
+  legalHolidayMinutes: holidayHours * h,
+  workingMinutes: workingHours * h,
+});
+const withoutSpecial: OvertimeAgreement = {
+  ...defaultOvertimeAgreement,
+  specialClause: undefined,
+};
+const kindsOf = (
+  agreement: OvertimeAgreement,
+  value: string,
+  history: readonly MonthlyOvertime[],
+) => overtimeStatusOf(agreement, value, history).alerts.map((a) => a.kind);
+
+describe("agreementMonthsUntil", () => {
+  it.each([
+    [
+      "2026-12",
+      4,
+      [
+        "2026-04",
+        "2026-05",
+        "2026-06",
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10",
+        "2026-11",
+        "2026-12",
+      ],
+    ],
+    [
+      "2027-02",
+      4,
+      [
+        "2026-04",
+        "2026-05",
+        "2026-06",
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10",
+        "2026-11",
+        "2026-12",
+        "2027-01",
+        "2027-02",
+      ],
+    ],
+    ["2027-04", 4, ["2027-04"]],
+    [
+      "2026-12",
+      1,
+      [
+        "2026-01",
+        "2026-02",
+        "2026-03",
+        "2026-04",
+        "2026-05",
+        "2026-06",
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10",
+        "2026-11",
+        "2026-12",
+      ],
+    ],
+  ] as const)("%s、起算月%i", (value, start, expected) => {
+    expect(agreementMonthsUntil(value, start)).toEqual(expected);
+  });
+});
+
+describe("L-04 月45時間と年360時間", () => {
+  it("AC-F01 月の時間外が36時間に達すると予告する", () => {
+    expect(kindsOf(withoutSpecial, "2026-12", [month("2026-12", 35)])).toEqual(
+      [],
+    );
+    expect(kindsOf(withoutSpecial, "2026-12", [month("2026-12", 36)])).toEqual([
+      OvertimeAlertKind.monthlyNear,
+    ]);
+  });
+
+  it("AC-F02 月45時間を超えると上限超過として知らせる", () => {
+    const status = overtimeStatusOf(withoutSpecial, "2026-12", [
+      month("2026-12", 45),
+    ]);
+    expect(status.alerts.map((a) => a.kind)).toEqual([
+      OvertimeAlertKind.monthlyNear,
+    ]);
+    const over = overtimeStatusOf(withoutSpecial, "2026-12", [
+      { ...month("2026-12", 45), legalOvertimeMinutes: 45 * h + 1 },
+    ]);
+    expect(over.alerts).toEqual([
+      expect.objectContaining({
+        kind: OvertimeAlertKind.monthlyOver,
+        level: "exceeded",
+      }),
+    ]);
+  });
+
+  it("休日労働は月45時間に数えない", () => {
+    expect(
+      kindsOf(withoutSpecial, "2026-12", [month("2026-12", 30, 20)]),
+    ).toEqual([]);
+  });
+
+  it("AC-F03 対象期間の時間外が288時間に達すると、年360時間の予告をする", () => {
+    const history = [
+      ...[
+        "2026-04",
+        "2026-05",
+        "2026-06",
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10",
+        "2026-11",
+      ].map((m) => month(m, 32)),
+      month("2026-12", 32),
+    ];
+    const status = overtimeStatusOf(withoutSpecial, "2026-12", history);
+    expect(status.yearlyMinutes).toBe(288 * h);
+    expect(status.alerts.map((a) => a.kind)).toEqual([
+      OvertimeAlertKind.yearlyNear,
+    ]);
+  });
+
+  it("起算月より前の月は年に数えない", () => {
+    const status = overtimeStatusOf(withoutSpecial, "2026-04", [
+      month("2026-03", 40),
+      month("2026-04", 10),
+    ]);
+    expect(status.yearlyMinutes).toBe(10 * h);
+  });
+});
+
+describe("L-05 特別条項と、休日労働を含む上限", () => {
+  it("AC-F04 時間外と法定休日の合計が80時間に達すると、月100時間未満の予告をする", () => {
+    const kinds = kindsOf(defaultOvertimeAgreement, "2026-12", [
+      month("2026-12", 60, 20),
+    ]);
+    expect(kinds).toContain(OvertimeAlertKind.withHolidayNear);
+    expect(kinds).not.toContain(OvertimeAlertKind.withHolidayOver);
+  });
+
+  it("合計が100時間に達すると、特別条項が無くても上限超過", () => {
+    expect(
+      kindsOf(withoutSpecial, "2026-12", [month("2026-12", 45, 55)]),
+    ).toContain(OvertimeAlertKind.withHolidayOver);
+  });
+
+  it("AC-F05 2から6か月の平均が80時間を超えると上限超過", () => {
+    const status = overtimeStatusOf(defaultOvertimeAgreement, "2026-12", [
+      month("2026-11", 70, 10),
+      month("2026-12", 70, 11),
+    ]);
+    expect(status.maxAverageMinutes).toBe(80 * h + 30);
+    expect(status.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.averageOver,
+    );
+  });
+
+  it("平均が80時間ちょうどなら上限超過にしない", () => {
+    expect(
+      kindsOf(defaultOvertimeAgreement, "2026-12", [
+        month("2026-11", 70, 10),
+        month("2026-12", 70, 10),
+      ]),
+    ).not.toContain(OvertimeAlertKind.averageOver);
+  });
+
+  it("AC-F06 月45時間を超えた月が、対象期間で7回目になると上限超過", () => {
+    const six = [
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+    ].map((m) => month(m, 46));
+    expect(kindsOf(defaultOvertimeAgreement, "2026-09", six)).not.toContain(
+      OvertimeAlertKind.specialMonthsOver,
+    );
+    const status = overtimeStatusOf(defaultOvertimeAgreement, "2026-10", [
+      ...six,
+      month("2026-10", 46),
+    ]);
+    expect(status.monthsOverLimit).toBe(7);
+    expect(status.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.specialMonthsOver,
+    );
+  });
+
+  it("特別条項の年720時間を超えると上限超過", () => {
+    const history = agreementMonthsUntil("2027-03", 4).map((m) => month(m, 61));
+    expect(kindsOf(defaultOvertimeAgreement, "2027-03", history)).toContain(
+      OvertimeAlertKind.specialYearlyOver,
+    );
+  });
+});
+
+describe("L-04、L-05 境界の基準", () => {
+  it("AC-F08 月45時間は法定外だけで数え、100時間未満と平均は法定休日を足して数える", () => {
+    const status = overtimeStatusOf(defaultOvertimeAgreement, "2026-12", [
+      month("2026-12", 40, 10),
+    ]);
+    expect(status.monthlyMinutes).toBe(40 * h);
+    expect(status.withHolidayMinutes).toBe(50 * h);
+    expect(status.alerts.map((a) => a.kind)).toEqual([
+      OvertimeAlertKind.monthlyNear,
+    ]);
+  });
+
+  it.each([
+    [false, { ...month("2026-12", 45, 54), legalHolidayMinutes: 54 * h + 59 }],
+    [true, month("2026-12", 45, 55)],
+  ])(
+    "AC-F09 合計が99時間59分は上限内、100時間ちょうどは上限超過（%s）",
+    (over, value) => {
+      const kinds = kindsOf(defaultOvertimeAgreement, "2026-12", [value]);
+      expect(kinds.includes(OvertimeAlertKind.withHolidayOver)).toBe(over);
+    },
+  );
+
+  it("AC-F10 2か月の平均が80時間ちょうどは上限内、1分でも超えると上限超過", () => {
+    const at = (minutes: number) =>
+      kindsOf(defaultOvertimeAgreement, "2026-12", [
+        month("2026-11", 70, 10),
+        { ...month("2026-12", 70, 10), legalHolidayMinutes: minutes },
+      ]).includes(OvertimeAlertKind.averageOver);
+    expect(at(10 * h)).toBe(false);
+    expect(at(10 * h + 1)).toBe(true);
+  });
+
+  it("AC-F11 平均は36協定の起算月をまたいでも続けて数える", () => {
+    const status = overtimeStatusOf(defaultOvertimeAgreement, "2026-04", [
+      month("2026-03", 80, 10),
+      month("2026-04", 65, 10),
+    ]);
+    expect(status.maxAverageMinutes).toBe(82 * h + 30);
+    expect(status.yearlyMinutes).toBe(65 * h);
+    expect(status.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.averageOver,
+    );
+  });
+
+  it("AC-F12 特別条項の人は、年360時間を超えても上限超過にせず、576時間で予告する", () => {
+    const before = [
+      ...["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"].map(
+        (m) => month(m, 50),
+      ),
+      month("2026-10", 30),
+      month("2026-11", 30),
+    ];
+    const december = overtimeStatusOf(defaultOvertimeAgreement, "2026-12", [
+      ...before,
+      month("2026-12", 36),
+    ]);
+    expect(december.yearlyMinutes).toBe(396 * h);
+    expect(december.alerts.map((a) => a.kind)).toEqual([
+      OvertimeAlertKind.monthlyNear,
+    ]);
+    const later = overtimeStatusOf(defaultOvertimeAgreement, "2027-03", [
+      ...before,
+      month("2026-12", 45),
+      month("2027-01", 45),
+      month("2027-02", 45),
+      month("2027-03", 81),
+    ]);
+    expect(later.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.specialYearlyNear,
+    );
+    expect(later.alerts.map((a) => a.kind)).not.toContain(
+      OvertimeAlertKind.yearlyOver,
+    );
+  });
+});
+
+describe("協定の値の確かめ", () => {
+  it("法令の上限いっぱいなら問題は無い", () => {
+    expect(agreementProblemsOf(defaultOvertimeAgreement)).toEqual([]);
+  });
+
+  it("法令の上限を超える値は登録できない", () => {
+    expect(
+      agreementProblemsOf({
+        startMonth: 13,
+        monthlyLimitMinutes: 46 * h,
+        yearlyLimitMinutes: 361 * h,
+        specialClause: {
+          yearlyLimitMinutes: 721 * h,
+          monthlyWithHolidayCapMinutes: 101 * h,
+          monthsPerYear: 7,
+        },
+      }),
+    ).toHaveLength(6);
+  });
+});
+
+describe("L-41 AC-F07 月80時間を超えた時間", () => {
+  it("総労働時間から、暦日数を7で割って40時間を掛けた時間を引く", () => {
+    // 31日の月の枠は177時間8分
+    expect(excessForHealthOf(month("2026-12", 0, 0, 258))).toBe(
+      258 * h - Math.floor((40 * h * 31) / 7),
+    );
+    expect(excessForHealthOf(month("2026-12", 0, 0, 100))).toBe(0);
+  });
+});

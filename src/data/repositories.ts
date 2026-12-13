@@ -5,6 +5,7 @@ import type { AttendanceRequest } from "../domain/request";
 import type { Credential } from "../domain/credential";
 import type { CompanySettings } from "../domain/company-settings";
 import type { WorkStyle } from "../domain/work-style";
+import type { MonthlyRecord } from "../domain/monthly-record";
 
 export type EmployeeRepository = Readonly<{
   list: () => readonly Employee[];
@@ -45,6 +46,12 @@ export type CredentialRepository = Readonly<{
   find: (employeeId: EmployeeId) => Credential | undefined;
 }>;
 
+/** 移行した月の合計。同じ人と月は上書きする */
+export type MonthlyRecordRepository = Readonly<{
+  save: (record: MonthlyRecord) => void;
+  listByEmployee: (employeeId: EmployeeId) => readonly MonthlyRecord[];
+}>;
+
 export type Repositories = Readonly<{
   employees: EmployeeRepository;
   punches: PunchRepository;
@@ -53,4 +60,5 @@ export type Repositories = Readonly<{
   workStyles: WorkStyleRepository;
   settings: SettingsRepository;
   credentials: CredentialRepository;
+  monthlyRecords: MonthlyRecordRepository;
 }>;

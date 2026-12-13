@@ -22,7 +22,16 @@ const workStyles = [
 
 // 番号、氏名、所属、上長、代理承認者、勤務形態、権限、入社日
 const employees = [
-  ["E001", "試験 一郎", "経営", null, null, "W05", ["admin"], "2015-04-01"],
+  [
+    "E001",
+    "試験 一郎",
+    "経営",
+    null,
+    null,
+    "W05",
+    ["admin", "executive"],
+    "2015-04-01",
+  ],
   ["E002", "試験 花子", "人事", "E001", null, "W01", ["hr"], "2018-04-01"],
   ["E003", "試験 次郎", "開発", "E001", null, "W05", ["manager"], "2016-04-01"],
   ["E004", "試験 三郎", "開発", "E003", null, "W01", [], "2024-04-01"],
@@ -97,6 +106,11 @@ const dates = (from, to) => {
   for (let d = from; d <= to; d = nextDay(d)) list.push(d);
   return list;
 };
+const addDaysTo = (date, count) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + count);
+  return d.toISOString().slice(0, 10);
+};
 const weekday = (date) => new Date(`${date}T00:00:00Z`).getUTCDay();
 const isWeekday = (date) => weekday(date) >= 1 && weekday(date) <= 5;
 
@@ -134,6 +148,8 @@ shift("E004", "2026-12-17", "09:00", "18:00", lunch);
 // AC-E03：午前半休の日は午後だけ、午後半休の日は午前だけ働く
 shift("E007", "2026-12-17", "13:00", "16:00", null);
 shift("E007", "2026-12-18", "09:00", "12:00", null);
+// AC-K08：実労働16時間30分。入力に上限を設けない
+shift("E009", "2026-12-22", "06:00", "23:30", lunch);
 // AC-F01：平日に毎日2時間の残業
 for (const date of dates("2026-12-01", "2026-12-24").filter(isWeekday)) {
   shift("E011", date, "09:00", "20:00", lunch);
@@ -197,14 +213,80 @@ const requests = [
   })),
 ];
 
+// AC-E08、AC-E09：E002 の前の年の取得。2022年と2023年の付与分を2024-10-01までに使い切り、2024年の付与分から6日と8日を取る
+// 祝日を避ける
+const pastHolidays = ["2023-11-03", "2023-11-23", "2024-07-15", "2026-08-11"];
+const leaveDates = (from, count) =>
+  dates(from, nextDay(addDaysTo(from, 60)))
+    .filter((date) => isWeekday(date) && !pastHolidays.includes(date))
+    .slice(0, count);
+const pastLeaves = [
+  ...leaveDates("2023-11-01", 16),
+  ...leaveDates("2024-07-01", 18),
+  ...leaveDates("2025-03-03", 6),
+  ...leaveDates("2026-08-03", 8),
+].map((date, i) => ({
+  ...request(
+    `T-R1${String(i + 1).padStart(2, "0")}`,
+    "E002",
+    "leave",
+    date,
+    "私用のため",
+    {
+      leave: { typeId: "annual", unit: "full" },
+      requestedAt: instant(date, "08:30"),
+    },
+  ),
+  status: "approved",
+  deciderId: "E001",
+  decidedAt: instant(date, "09:00"),
+}));
+requests.push(...pastLeaves);
+
+// 11月以前の時間の合計。労働時間は、週40時間の枠に法定外と法定休日を足した時間とする
+const daysOfMonth = (month) => {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+};
+const frameOf = (month) => Math.floor((40 * 60 * daysOfMonth(month)) / 7);
+const monthlyRecord = (
+  employeeId,
+  month,
+  overtimeHours,
+  holidayHours,
+  extraHours = 0,
+) => ({
+  id: `${employeeId}-${month}`,
+  employeeId,
+  month,
+  legalOvertimeMinutes: overtimeHours * 60,
+  legalHolidayMinutes: holidayHours * 60,
+  workingMinutes:
+    frameOf(month) + (overtimeHours + holidayHours + extraHours) * 60,
+});
+const monthlyRecords = [
+  // AC-F04、AC-F07
+  monthlyRecord("E004", "2026-03", 80, 10),
+  // AC-F05、AC-F11
+  monthlyRecord("E004", "2026-04", 65, 10),
+  // AC-F03、AC-F06 の前提
+  ...["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"].map(
+    (m) => monthlyRecord("E011", m, 50, 0),
+  ),
+  // AC-F12 の前提
+  ...["2026-10", "2026-11"].map((m) => monthlyRecord("E011", m, 30, 0)),
+  // AC-F13、AC-F07：管理監督者の、週40時間を超えた時間が90時間
+  monthlyRecord("E003", "2026-10", 0, 0, 90),
+];
+
 const data = {
   format: "kynt-ai-test-data",
   description:
     "kynt-ai の試しのデータ。人と会社はすべて架空。設計は docs/requirements/test-data.md",
-  collections: { workStyles, employees, punches, requests },
+  collections: { workStyles, employees, punches, requests, monthlyRecords },
 };
 
 writeFileSync(output, `${JSON.stringify(data, null, 2)}\n`);
 console.log(
-  `${employees.length}人、打刻${punches.length}件、申請${requests.length}件を書いた`,
+  `${employees.length}人、打刻${punches.length}件、申請${requests.length}件、月の合計${monthlyRecords.length}件を書いた`,
 );

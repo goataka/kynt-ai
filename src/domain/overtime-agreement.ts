@@ -1,0 +1,315 @@
+/*
+ * 36協定の上限の根拠。2026-12-13 に確かめた
+ * - 時間外労働は月45時間、年360時間まで。休日労働は含めない：労働基準法第36条第4項
+ * - 特別条項：年720時間以内、月45時間を超えるのは年6か月まで：第36条第5項
+ * - 時間外と休日労働の合計は月100時間未満、2から6か月の平均で80時間以内。特別条項の有無によらない：第36条第6項
+ *   https://www.mhlw.go.jp/web/t_doc?dataId=73022000
+ *   厚生労働省「働き方改革関連法のあらまし（改正労働基準法編）」 https://www.mhlw.go.jp/content/000611834.pdf
+ * - 管理監督者には第36条の上限は掛からない：第41条第2号
+ * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-04、L-05
+ */
+
+const hour = 60;
+
+/** 法令の上限。協定はこれより小さくできるが、大きくはできない */
+export const legalOvertimeCaps = {
+  monthlyMinutes: 45 * hour,
+  yearlyMinutes: 360 * hour,
+  specialYearlyMinutes: 720 * hour,
+  /** 時間外と休日労働の合計。この値に達すると違反（未満） */
+  monthlyWithHolidayMinutes: 100 * hour,
+  /** 2から6か月の平均。この値を超えると違反（以内） */
+  averageWithHolidayMinutes: 80 * hour,
+  specialMonthsPerYear: 6,
+} as const;
+
+export type OvertimeAgreement = Readonly<{
+  /** 対象期間の起算月。1から12 */
+  startMonth: number;
+  monthlyLimitMinutes: number;
+  yearlyLimitMinutes: number;
+  /** 特別条項。無い時は undefined */
+  specialClause:
+    | Readonly<{
+        yearlyLimitMinutes: number;
+        /** 時間外と休日労働の合計が、この時間に達すると上限超過。100時間まで */
+        monthlyWithHolidayCapMinutes: number;
+        monthsPerYear: number;
+      }>
+    | undefined;
+}>;
+
+/** 暫定：4月起算で、法令の上限いっぱいの特別条項つき協定とする */
+export const defaultOvertimeAgreement: OvertimeAgreement = {
+  startMonth: 4,
+  monthlyLimitMinutes: legalOvertimeCaps.monthlyMinutes,
+  yearlyLimitMinutes: legalOvertimeCaps.yearlyMinutes,
+  specialClause: {
+    yearlyLimitMinutes: legalOvertimeCaps.specialYearlyMinutes,
+    monthlyWithHolidayCapMinutes: legalOvertimeCaps.monthlyWithHolidayMinutes,
+    monthsPerYear: legalOvertimeCaps.specialMonthsPerYear,
+  },
+};
+
+/** 協定の値が法令の上限を超えていないかを確かめ、超えている点を返す */
+export function agreementProblemsOf(agreement: OvertimeAgreement): string[] {
+  const special = agreement.specialClause;
+  return [
+    agreement.startMonth >= 1 && agreement.startMonth <= 12
+      ? undefined
+      : "起算月は1から12です。",
+    agreement.monthlyLimitMinutes <= legalOvertimeCaps.monthlyMinutes
+      ? undefined
+      : "月の上限は45時間までです。",
+    agreement.yearlyLimitMinutes <= legalOvertimeCaps.yearlyMinutes
+      ? undefined
+      : "年の上限は360時間までです。",
+    special === undefined ||
+    special.yearlyLimitMinutes <= legalOvertimeCaps.specialYearlyMinutes
+      ? undefined
+      : "特別条項の年の上限は720時間までです。",
+    special === undefined ||
+    special.monthlyWithHolidayCapMinutes <=
+      legalOvertimeCaps.monthlyWithHolidayMinutes
+      ? undefined
+      : "特別条項の月の上限は、休日労働を含めて100時間未満です。",
+    special === undefined ||
+    special.monthsPerYear <= legalOvertimeCaps.specialMonthsPerYear
+      ? undefined
+      : "月の上限を超えられるのは年6か月までです。",
+  ].filter((problem) => problem !== undefined);
+}
+
+/** ある人のある月の時間。勤務表の計算か、移行した月の合計から作る */
+export type MonthlyOvertime = Readonly<{
+  month: string;
+  /** 法定外。法定休日の労働は含めない */
+  legalOvertimeMinutes: number;
+  legalHolidayMinutes: number;
+  /** 休憩を除いた労働時間。法定休日の労働を含む */
+  workingMinutes: number;
+}>;
+
+export function addMonthsTo(month: string, count: number) {
+  const [year, value] = month.split("-").map(Number) as [number, number];
+  const index = year * 12 + (value - 1) + count;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+/** その月を含む協定の対象期間の、起算月からその月までの月 */
+export function agreementMonthsUntil(month: string, startMonth: number) {
+  const value = Number(month.slice(5, 7));
+  const back = (value - startMonth + 12) % 12;
+  return Array.from({ length: back + 1 }, (_, i) =>
+    addMonthsTo(month, i - back),
+  );
+}
+
+export const OvertimeAlertKind = {
+  monthlyNear: "monthlyNear",
+  monthlyOver: "monthlyOver",
+  yearlyNear: "yearlyNear",
+  yearlyOver: "yearlyOver",
+  specialYearlyNear: "specialYearlyNear",
+  specialYearlyOver: "specialYearlyOver",
+  withHolidayNear: "withHolidayNear",
+  withHolidayOver: "withHolidayOver",
+  averageOver: "averageOver",
+  specialMonthsOver: "specialMonthsOver",
+} as const;
+export type OvertimeAlertKind =
+  (typeof OvertimeAlertKind)[keyof typeof OvertimeAlertKind];
+
+export type OvertimeAlert = Readonly<{
+  kind: OvertimeAlertKind;
+  /** warning は予告。exceeded は上限超過で、経営者にも知らせる */
+  level: "warning" | "exceeded";
+  message: string;
+}>;
+
+/** 暫定：上限の8割に達したら予告する。会社ごとの設定は後に回す（要件 F-05） */
+export const warningRatio = 0.8;
+/** 時間外と休日労働の合計は、80時間で月100時間未満の予告をする。AC-F04 */
+const withHolidayWarningMinutes = 80 * hour;
+
+const hoursOf = (minutes: number) => {
+  const h = Math.floor(minutes / hour);
+  const m = minutes % hour;
+  return m === 0 ? `${h}時間` : `${h}時間${m}分`;
+};
+
+const withHolidayOf = (m: MonthlyOvertime) =>
+  m.legalOvertimeMinutes + m.legalHolidayMinutes;
+
+export type OvertimeStatus = Readonly<{
+  month: string;
+  monthlyMinutes: number;
+  yearlyMinutes: number;
+  withHolidayMinutes: number;
+  /** 2から6か月の平均のうち、いちばん大きいもの */
+  maxAverageMinutes: number;
+  /** 対象期間で、月の上限を超えた月の数 */
+  monthsOverLimit: number;
+  alerts: readonly OvertimeAlert[];
+}>;
+
+/**
+ * その月の36協定の状況。history は月の古い順で、その月と、少なくとも前の5か月と対象期間の起算月からの月を含む
+ * 無い月は0時間とする
+ */
+export function overtimeStatusOf(
+  agreement: OvertimeAgreement,
+  month: string,
+  history: readonly MonthlyOvertime[],
+): OvertimeStatus {
+  const of = (m: string) =>
+    history.find((h) => h.month === m) ?? {
+      month: m,
+      legalOvertimeMinutes: 0,
+      legalHolidayMinutes: 0,
+      workingMinutes: 0,
+    };
+  const current = of(month);
+  const yearMonths = agreementMonthsUntil(month, agreement.startMonth).map(of);
+  const monthlyMinutes = current.legalOvertimeMinutes;
+  const yearlyMinutes = yearMonths.reduce(
+    (total, m) => total + m.legalOvertimeMinutes,
+    0,
+  );
+  const withHolidayMinutes = withHolidayOf(current);
+  const averages = [2, 3, 4, 5, 6].map((count) => {
+    const months = Array.from({ length: count }, (_, i) =>
+      of(addMonthsTo(month, -i)),
+    );
+    const total = months.reduce((sum, m) => sum + withHolidayOf(m), 0);
+    return {
+      count,
+      minutes: Math.floor(total / count),
+      over: total > legalOvertimeCaps.averageWithHolidayMinutes * count,
+    };
+  });
+  const maxAverageMinutes = Math.max(...averages.map((a) => a.minutes));
+  const monthsOverLimit = yearMonths.filter(
+    (m) => m.legalOvertimeMinutes > agreement.monthlyLimitMinutes,
+  ).length;
+  const special = agreement.specialClause;
+  const alerts: OvertimeAlert[] = [];
+  const add = (
+    kind: OvertimeAlertKind,
+    level: OvertimeAlert["level"],
+    message: string,
+  ) => alerts.push({ kind, level, message });
+
+  // 月の時間外。AC-F01、AC-F02
+  if (monthlyMinutes > agreement.monthlyLimitMinutes) {
+    add(
+      OvertimeAlertKind.monthlyOver,
+      "exceeded",
+      special
+        ? `${month}の時間外が${hoursOf(monthlyMinutes)}で、月${hoursOf(agreement.monthlyLimitMinutes)}の上限を超えました。特別条項による延長で、対象期間の${monthsOverLimit}回目です。`
+        : `${month}の時間外が${hoursOf(monthlyMinutes)}で、月${hoursOf(agreement.monthlyLimitMinutes)}の上限を超えました。`,
+    );
+  } else if (monthlyMinutes >= agreement.monthlyLimitMinutes * warningRatio) {
+    add(
+      OvertimeAlertKind.monthlyNear,
+      "warning",
+      `${month}の時間外が${hoursOf(monthlyMinutes)}になり、月${hoursOf(agreement.monthlyLimitMinutes)}の上限に近づいています。`,
+    );
+  }
+
+  // 年の時間外。AC-F03
+  if (yearlyMinutes > agreement.yearlyLimitMinutes) {
+    if (special === undefined) {
+      add(
+        OvertimeAlertKind.yearlyOver,
+        "exceeded",
+        `対象期間の時間外が${hoursOf(yearlyMinutes)}で、年${hoursOf(agreement.yearlyLimitMinutes)}の上限を超えました。`,
+      );
+    }
+  } else if (yearlyMinutes >= agreement.yearlyLimitMinutes * warningRatio) {
+    add(
+      OvertimeAlertKind.yearlyNear,
+      "warning",
+      `対象期間の時間外が${hoursOf(yearlyMinutes)}になり、年${hoursOf(agreement.yearlyLimitMinutes)}の上限に近づいています。`,
+    );
+  }
+  if (special) {
+    if (yearlyMinutes > special.yearlyLimitMinutes) {
+      add(
+        OvertimeAlertKind.specialYearlyOver,
+        "exceeded",
+        `対象期間の時間外が${hoursOf(yearlyMinutes)}で、特別条項の年${hoursOf(special.yearlyLimitMinutes)}の上限を超えました。`,
+      );
+    } else if (yearlyMinutes >= special.yearlyLimitMinutes * warningRatio) {
+      add(
+        OvertimeAlertKind.specialYearlyNear,
+        "warning",
+        `対象期間の時間外が${hoursOf(yearlyMinutes)}になり、特別条項の年${hoursOf(special.yearlyLimitMinutes)}の上限に近づいています。`,
+      );
+    }
+    // 月45時間を超えた月の数。AC-F06
+    if (monthsOverLimit > special.monthsPerYear) {
+      add(
+        OvertimeAlertKind.specialMonthsOver,
+        "exceeded",
+        `月の上限を超えた月が、対象期間で${monthsOverLimit}回になりました。年${special.monthsPerYear}回までです。`,
+      );
+    }
+  }
+
+  // 休日労働を含む月の合計。特別条項の有無によらない。AC-F04
+  const overWithHoliday =
+    withHolidayMinutes >= legalOvertimeCaps.monthlyWithHolidayMinutes ||
+    (special !== undefined &&
+      withHolidayMinutes >= special.monthlyWithHolidayCapMinutes);
+  if (overWithHoliday) {
+    add(
+      OvertimeAlertKind.withHolidayOver,
+      "exceeded",
+      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}で、月100時間未満の上限を超えました。`,
+    );
+  } else if (withHolidayMinutes >= withHolidayWarningMinutes) {
+    add(
+      OvertimeAlertKind.withHolidayNear,
+      "warning",
+      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}になり、月100時間未満の上限に近づいています。`,
+    );
+  }
+
+  // 2から6か月の平均。AC-F05
+  const overAverage = averages.find((a) => a.over);
+  if (overAverage) {
+    add(
+      OvertimeAlertKind.averageOver,
+      "exceeded",
+      `${month}までの${overAverage.count}か月の、時間外と休日労働の平均が${hoursOf(overAverage.minutes)}で、80時間を超えました。`,
+    );
+  }
+
+  return {
+    month,
+    monthlyMinutes,
+    yearlyMinutes,
+    withHolidayMinutes,
+    maxAverageMinutes,
+    monthsOverLimit,
+    alerts,
+  };
+}
+
+/*
+ * 長時間労働の知らせの根拠。2026-12-13 に確かめた
+ * - 時間外と休日労働が月80時間を超えた人に、超えた時間を速やかに知らせる：労働安全衛生規則第52条の2第3項
+ * - 超えた時間は、1か月の総労働時間から、その月の暦日数を7で割って40時間を掛けた時間を引く：同条第1項と
+ *   平成30年12月28日 基発1228第16号 https://www.mhlw.go.jp/content/000465070.pdf
+ * - 管理監督者と裁量労働の人も、労働時間の状況を把握する：労働安全衛生法第66条の8の3
+ * 法令と機能の対応表の L-40、L-41
+ */
+export const healthCheckThresholdMinutes = 80 * hour;
+
+/** 安衛則の計算による、週40時間を超えた時間 */
+export function excessForHealthOf(m: MonthlyOvertime) {
+  const [year, value] = m.month.split("-").map(Number) as [number, number];
+  const days = new Date(Date.UTC(year, value, 0)).getUTCDate();
+  return Math.max(0, m.workingMinutes - Math.floor((40 * hour * days) / 7));
+}

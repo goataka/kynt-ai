@@ -1,5 +1,5 @@
 import { loadTestData, testStartedOn } from "../demo/test-data";
-import { LeaveUnit } from "../domain/leave";
+import { expiredDaysOf, LeaveUnit } from "../domain/leave";
 import { leaveSummaryOf } from "./leave";
 import { noticesFor } from "./notices";
 import { monthlyTimesheetOf } from "./timesheet";
@@ -35,6 +35,36 @@ describe("L-11 年次有給休暇の使い方", () => {
       grantDate: "2026-10-01",
       days: 12,
     });
+  });
+
+  it("L-11 AC-E06、AC-E13 管理監督者 E001 にも、2025-10-01と2026-10-01に各20日付与する", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    const summary = leaveSummaryOf(dependencies, find(dependencies, "E001"));
+    expect(
+      summary.grants
+        .filter((g) => g.grantDate >= "2025-10-01")
+        .map((g) => [g.grantDate, g.days]),
+    ).toEqual([
+      ["2025-10-01", 20],
+      ["2026-10-01", 20],
+    ]);
+    expect(summary.fiveDays.map((s) => s.grantDate)).toEqual(["2026-10-01"]);
+  });
+
+  it("L-11 AC-E08、AC-E09 E002 は繰り越した分から使い、2024年の付与分の残り6日が2026-10-01に消える", async () => {
+    const { dependencies } = await setup("2026-12-20T00:00:00Z");
+    const summary = leaveSummaryOf(dependencies, find(dependencies, "E002"));
+    const grant2024 = summary.grants.find((g) => g.grantDate === "2024-10-01")!;
+    expect(
+      expiredDaysOf(grant2024, summary.grants, summary.taken, "2026-12-20"),
+    ).toBe(6);
+    expect(
+      summary.balance.grants.map((g) => [g.grantDate, g.remaining]),
+    ).toEqual([
+      ["2025-10-01", 20],
+      ["2026-10-01", 20],
+    ]);
+    expect(summary.balance.remaining).toBe(40);
   });
 
   it("勤務表に休暇と、月の有休取得日数が出る元のデータを返す", async () => {

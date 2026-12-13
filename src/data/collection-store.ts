@@ -6,6 +6,7 @@ export const CollectionName = {
   workStyles: "workStyles",
   settings: "settings",
   credentials: "credentials",
+  monthlyRecords: "monthlyRecords",
 } as const;
 
 export type CollectionName =
