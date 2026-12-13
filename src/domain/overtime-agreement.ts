@@ -32,8 +32,8 @@ export type OvertimeAgreement = Readonly<{
   specialClause:
     | Readonly<{
         yearlyLimitMinutes: number;
-        /** 時間外と休日労働の合計の月の上限。100時間未満 */
-        monthlyWithHolidayLimitMinutes: number;
+        /** 時間外と休日労働の合計が、この時間に達すると上限超過。100時間まで */
+        monthlyWithHolidayCapMinutes: number;
         monthsPerYear: number;
       }>
     | undefined;
@@ -46,8 +46,7 @@ export const defaultOvertimeAgreement: OvertimeAgreement = {
   yearlyLimitMinutes: legalOvertimeCaps.yearlyMinutes,
   specialClause: {
     yearlyLimitMinutes: legalOvertimeCaps.specialYearlyMinutes,
-    monthlyWithHolidayLimitMinutes:
-      legalOvertimeCaps.monthlyWithHolidayMinutes - hour,
+    monthlyWithHolidayCapMinutes: legalOvertimeCaps.monthlyWithHolidayMinutes,
     monthsPerYear: legalOvertimeCaps.specialMonthsPerYear,
   },
 };
@@ -70,7 +69,7 @@ export function agreementProblemsOf(agreement: OvertimeAgreement): string[] {
       ? undefined
       : "特別条項の年の上限は720時間までです。",
     special === undefined ||
-    special.monthlyWithHolidayLimitMinutes <
+    special.monthlyWithHolidayCapMinutes <=
       legalOvertimeCaps.monthlyWithHolidayMinutes
       ? undefined
       : "特別条項の月の上限は、休日労働を含めて100時間未満です。",
@@ -182,11 +181,11 @@ export function overtimeStatusOf(
     const months = Array.from({ length: count }, (_, i) =>
       of(addMonthsTo(month, -i)),
     );
+    const total = months.reduce((sum, m) => sum + withHolidayOf(m), 0);
     return {
       count,
-      minutes: Math.floor(
-        months.reduce((total, m) => total + withHolidayOf(m), 0) / count,
-      ),
+      minutes: Math.floor(total / count),
+      over: total > legalOvertimeCaps.averageWithHolidayMinutes * count,
     };
   });
   const maxAverageMinutes = Math.max(...averages.map((a) => a.minutes));
@@ -262,7 +261,7 @@ export function overtimeStatusOf(
   const overWithHoliday =
     withHolidayMinutes >= legalOvertimeCaps.monthlyWithHolidayMinutes ||
     (special !== undefined &&
-      withHolidayMinutes > special.monthlyWithHolidayLimitMinutes);
+      withHolidayMinutes >= special.monthlyWithHolidayCapMinutes);
   if (overWithHoliday) {
     add(
       OvertimeAlertKind.withHolidayOver,
@@ -278,9 +277,7 @@ export function overtimeStatusOf(
   }
 
   // 2から6か月の平均。AC-F05
-  const overAverage = averages.find(
-    (a) => a.minutes > legalOvertimeCaps.averageWithHolidayMinutes,
-  );
+  const overAverage = averages.find((a) => a.over);
   if (overAverage) {
     add(
       OvertimeAlertKind.averageOver,

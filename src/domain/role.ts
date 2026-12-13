@@ -4,6 +4,8 @@ export const Role = {
   hr: "hr",
   auditor: "auditor",
   admin: "admin",
+  /** 暫定：36協定の上限超過の知らせを受ける経営者 */
+  executive: "executive",
 } as const;
 
 export type Role = (typeof Role)[keyof typeof Role];
@@ -14,4 +16,5 @@ export const roleLabels: Readonly<Record<Role, string>> = {
   hr: "人事・労務",
   auditor: "監査",
   admin: "システム管理者",
+  executive: "経営者",
 };

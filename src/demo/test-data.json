@@ -53,7 +53,8 @@
         "department": "経営",
         "roles": [
           "employee",
-          "admin"
+          "admin",
+          "executive"
         ],
         "hireDate": "2015-04-01",
         "workStyleId": "W05"
@@ -701,6 +702,34 @@
         "punchedAt": "2026-12-18T03:00:00.000Z"
       },
       {
+        "id": "T-E009-2026-12-22-clockIn",
+        "employeeId": "E009",
+        "kind": "clockIn",
+        "location": "office",
+        "punchedAt": "2026-12-21T21:00:00.000Z"
+      },
+      {
+        "id": "T-E009-2026-12-22-breakStart",
+        "employeeId": "E009",
+        "kind": "breakStart",
+        "location": "office",
+        "punchedAt": "2026-12-22T03:00:00.000Z"
+      },
+      {
+        "id": "T-E009-2026-12-22-breakEnd",
+        "employeeId": "E009",
+        "kind": "breakEnd",
+        "location": "office",
+        "punchedAt": "2026-12-22T04:00:00.000Z"
+      },
+      {
+        "id": "T-E009-2026-12-22-clockOut",
+        "employeeId": "E009",
+        "kind": "clockOut",
+        "location": "office",
+        "punchedAt": "2026-12-22T14:30:00.000Z"
+      },
+      {
         "id": "T-E011-2026-12-01-clockIn",
         "employeeId": "E011",
         "kind": "clockIn",
@@ -1265,6 +1294,864 @@
         },
         "deciderId": "E003",
         "decidedAt": "2026-12-10T03:00:00.000Z"
+      },
+      {
+        "id": "T-R101",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-01",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-10-31T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-01T00:00:00.000Z"
+      },
+      {
+        "id": "T-R102",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-02",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-01T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-02T00:00:00.000Z"
+      },
+      {
+        "id": "T-R103",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-06",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-05T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-06T00:00:00.000Z"
+      },
+      {
+        "id": "T-R104",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-07",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-06T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-07T00:00:00.000Z"
+      },
+      {
+        "id": "T-R105",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-08",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-07T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-08T00:00:00.000Z"
+      },
+      {
+        "id": "T-R106",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-09",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-08T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-09T00:00:00.000Z"
+      },
+      {
+        "id": "T-R107",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-10",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-09T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-10T00:00:00.000Z"
+      },
+      {
+        "id": "T-R108",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-13",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-12T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-13T00:00:00.000Z"
+      },
+      {
+        "id": "T-R109",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-14",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-13T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-14T00:00:00.000Z"
+      },
+      {
+        "id": "T-R110",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-15",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-14T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-15T00:00:00.000Z"
+      },
+      {
+        "id": "T-R111",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-16",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-15T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-16T00:00:00.000Z"
+      },
+      {
+        "id": "T-R112",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-17",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-16T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-17T00:00:00.000Z"
+      },
+      {
+        "id": "T-R113",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-20",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-19T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-20T00:00:00.000Z"
+      },
+      {
+        "id": "T-R114",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-21",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-20T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-21T00:00:00.000Z"
+      },
+      {
+        "id": "T-R115",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-22",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-21T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-22T00:00:00.000Z"
+      },
+      {
+        "id": "T-R116",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2023-11-24",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2023-11-23T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2023-11-24T00:00:00.000Z"
+      },
+      {
+        "id": "T-R117",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-01",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-06-30T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-01T00:00:00.000Z"
+      },
+      {
+        "id": "T-R118",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-02",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-01T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-02T00:00:00.000Z"
+      },
+      {
+        "id": "T-R119",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-03",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-02T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-03T00:00:00.000Z"
+      },
+      {
+        "id": "T-R120",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-04",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-03T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-04T00:00:00.000Z"
+      },
+      {
+        "id": "T-R121",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-05",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-04T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-05T00:00:00.000Z"
+      },
+      {
+        "id": "T-R122",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-08",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-07T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-08T00:00:00.000Z"
+      },
+      {
+        "id": "T-R123",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-09",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-08T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-09T00:00:00.000Z"
+      },
+      {
+        "id": "T-R124",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-10",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-09T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-10T00:00:00.000Z"
+      },
+      {
+        "id": "T-R125",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-11",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-10T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-11T00:00:00.000Z"
+      },
+      {
+        "id": "T-R126",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-12",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-11T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-12T00:00:00.000Z"
+      },
+      {
+        "id": "T-R127",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-16",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-15T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-16T00:00:00.000Z"
+      },
+      {
+        "id": "T-R128",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-17",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-16T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-17T00:00:00.000Z"
+      },
+      {
+        "id": "T-R129",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-18",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-17T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-18T00:00:00.000Z"
+      },
+      {
+        "id": "T-R130",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-19",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-18T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-19T00:00:00.000Z"
+      },
+      {
+        "id": "T-R131",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-22",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-21T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-22T00:00:00.000Z"
+      },
+      {
+        "id": "T-R132",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-23",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-22T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-23T00:00:00.000Z"
+      },
+      {
+        "id": "T-R133",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-24",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-23T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-24T00:00:00.000Z"
+      },
+      {
+        "id": "T-R134",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2024-07-25",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2024-07-24T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2024-07-25T00:00:00.000Z"
+      },
+      {
+        "id": "T-R135",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2025-03-03",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2025-03-02T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2025-03-03T00:00:00.000Z"
+      },
+      {
+        "id": "T-R136",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2025-03-04",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2025-03-03T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2025-03-04T00:00:00.000Z"
+      },
+      {
+        "id": "T-R137",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2025-03-05",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2025-03-04T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2025-03-05T00:00:00.000Z"
+      },
+      {
+        "id": "T-R138",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2025-03-06",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2025-03-05T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2025-03-06T00:00:00.000Z"
+      },
+      {
+        "id": "T-R139",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2025-03-07",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2025-03-06T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2025-03-07T00:00:00.000Z"
+      },
+      {
+        "id": "T-R140",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2025-03-10",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2025-03-09T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2025-03-10T00:00:00.000Z"
+      },
+      {
+        "id": "T-R141",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2026-08-03",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-08-02T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2026-08-03T00:00:00.000Z"
+      },
+      {
+        "id": "T-R142",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2026-08-04",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-08-03T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2026-08-04T00:00:00.000Z"
+      },
+      {
+        "id": "T-R143",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2026-08-05",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-08-04T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2026-08-05T00:00:00.000Z"
+      },
+      {
+        "id": "T-R144",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2026-08-06",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-08-05T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2026-08-06T00:00:00.000Z"
+      },
+      {
+        "id": "T-R145",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2026-08-07",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-08-06T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2026-08-07T00:00:00.000Z"
+      },
+      {
+        "id": "T-R146",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2026-08-10",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-08-09T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2026-08-10T00:00:00.000Z"
+      },
+      {
+        "id": "T-R147",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2026-08-12",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-08-11T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2026-08-12T00:00:00.000Z"
+      },
+      {
+        "id": "T-R148",
+        "applicantId": "E002",
+        "kind": "leave",
+        "targetDate": "2026-08-13",
+        "reason": "私用のため",
+        "status": "approved",
+        "requestedAt": "2026-08-12T23:30:00.000Z",
+        "decisionComment": "",
+        "leave": {
+          "typeId": "annual",
+          "unit": "full"
+        },
+        "deciderId": "E001",
+        "decidedAt": "2026-08-13T00:00:00.000Z"
+      }
+    ],
+    "monthlyRecords": [
+      {
+        "id": "E004-2026-03",
+        "employeeId": "E004",
+        "month": "2026-03",
+        "legalOvertimeMinutes": 4800,
+        "legalHolidayMinutes": 600,
+        "workingMinutes": 16028
+      },
+      {
+        "id": "E004-2026-04",
+        "employeeId": "E004",
+        "month": "2026-04",
+        "legalOvertimeMinutes": 3900,
+        "legalHolidayMinutes": 600,
+        "workingMinutes": 14785
+      },
+      {
+        "id": "E011-2026-04",
+        "employeeId": "E011",
+        "month": "2026-04",
+        "legalOvertimeMinutes": 3000,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 13285
+      },
+      {
+        "id": "E011-2026-05",
+        "employeeId": "E011",
+        "month": "2026-05",
+        "legalOvertimeMinutes": 3000,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 13628
+      },
+      {
+        "id": "E011-2026-06",
+        "employeeId": "E011",
+        "month": "2026-06",
+        "legalOvertimeMinutes": 3000,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 13285
+      },
+      {
+        "id": "E011-2026-07",
+        "employeeId": "E011",
+        "month": "2026-07",
+        "legalOvertimeMinutes": 3000,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 13628
+      },
+      {
+        "id": "E011-2026-08",
+        "employeeId": "E011",
+        "month": "2026-08",
+        "legalOvertimeMinutes": 3000,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 13628
+      },
+      {
+        "id": "E011-2026-09",
+        "employeeId": "E011",
+        "month": "2026-09",
+        "legalOvertimeMinutes": 3000,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 13285
+      },
+      {
+        "id": "E011-2026-10",
+        "employeeId": "E011",
+        "month": "2026-10",
+        "legalOvertimeMinutes": 1800,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 12428
+      },
+      {
+        "id": "E011-2026-11",
+        "employeeId": "E011",
+        "month": "2026-11",
+        "legalOvertimeMinutes": 1800,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 12085
+      },
+      {
+        "id": "E003-2026-10",
+        "employeeId": "E003",
+        "month": "2026-10",
+        "legalOvertimeMinutes": 0,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 16028
       }
     ]
   }

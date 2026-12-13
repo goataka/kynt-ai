@@ -187,6 +187,10 @@ describe("申請と承認の画面", () => {
     expect(
       within(row).getByText("2026-12-17（午前半休）、2026-12-18（午後半休）"),
     ).toBeTruthy();
+    const expired = within(ledger).getByRole("row", {
+      name: /E002.*2024-10-01/,
+    });
+    expect(within(expired).getByText("6日")).toBeTruthy();
   });
 
   it("従業員の休暇の画面には管理簿が出ない", async () => {
@@ -197,6 +201,30 @@ describe("申請と承認の画面", () => {
     expect(
       screen.queryByRole("table", { name: "年次有給休暇の管理簿" }),
     ).toBeNull();
+  });
+
+  it("L-04 上長は36協定の画面で部下の状況を見られ、月を選んで前の月も見られる", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-09" },
+    });
+
+    const table = screen.getByRole("table", {
+      name: "2026-09の時間外と休日労働",
+    });
+    const row = within(table).getByRole("row", { name: /E011/ });
+    expect(within(row).getByText("300:00")).toBeTruthy();
+    expect(within(table).queryByRole("row", { name: /E004/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "36協定を登録する" }),
+    ).toBeNull();
+  });
+
+  it("従業員には36協定のタブが出ない", async () => {
+    await renderWithDemoData();
+
+    expect(screen.queryByRole("button", { name: "36協定" })).toBeNull();
   });
 
   it("上長のいない従業員には承認のタブが出ない", async () => {

@@ -1,11 +1,17 @@
 import type { CompanyCalendar } from "./calendar";
 import { annualLeaveTypeId, type LeaveType } from "./leave";
+import {
+  defaultOvertimeAgreement,
+  type OvertimeAgreement,
+} from "./overtime-agreement";
 
 export type CompanySettings = Readonly<{
   id: typeof companySettingsId;
   calendar: CompanyCalendar;
   /** 休暇の種類。年次有給休暇は必ずある。要件 E-05 */
   leaveTypes: readonly LeaveType[];
+  /** 36協定の上限と特別条項。要件 F-01 */
+  overtimeAgreement: OvertimeAgreement;
   /**
    * 暫定：このシステムを使い始めた日。これより前に終わった年5日の期間は、記録が無いので判定しない
    * 無い時はすべての期間を判定する
@@ -21,6 +27,7 @@ export const companySettingsId = "company";
  */
 export const defaultCompanySettings: CompanySettings = {
   id: companySettingsId,
+  overtimeAgreement: defaultOvertimeAgreement,
   /** 暫定：年次有給休暇のほかは、よくある特別休暇を置く */
   leaveTypes: [
     { id: annualLeaveTypeId, name: "年次有給休暇", paid: true },

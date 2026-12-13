@@ -1,0 +1,147 @@
+import { loadTestData } from "../demo/test-data";
+import { defaultOvertimeAgreement } from "../domain/overtime-agreement";
+import { OvertimeAlertKind } from "../domain/overtime-agreement";
+import type { Dependencies } from "./dependencies";
+import { noticesFor } from "./notices";
+import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
+import { saveOvertimeAgreement, SettingsRuleError } from "./settings";
+import { createTestDependencies } from "./test-dependencies";
+
+/** 試しのデータの12月25日（日本時間） */
+async function setup(now = "2026-12-25T03:00:00Z") {
+  const { dependencies, store } = createTestDependencies(now);
+  await loadTestData(store, new Date(now));
+  return dependencies;
+}
+const find = (dependencies: Dependencies, id: string) =>
+  dependencies.repositories.employees.list().find((e) => e.id === id)!;
+const kindsOf = (dependencies: Dependencies, id: string, month: string) =>
+  overtimeReportOf(
+    dependencies,
+    find(dependencies, id),
+    month,
+  ).status?.alerts.map((a) => a.kind);
+
+describe("L-04、L-05 試しのデータの36協定", () => {
+  it("移行した月の合計を、打刻からの計算より先に使う", async () => {
+    const dependencies = await setup();
+    expect(
+      monthlyOvertimeOf(dependencies, find(dependencies, "E011"), "2026-04"),
+    ).toMatchObject({ legalOvertimeMinutes: 50 * 60 });
+  });
+
+  it("AC-F01、AC-F12 E011 の12月は月36時間の予告だけ。年396時間でも上限超過にしない", async () => {
+    const dependencies = await setup();
+    const report = overtimeReportOf(
+      dependencies,
+      find(dependencies, "E011"),
+      "2026-12",
+    );
+    expect(report.status?.yearlyMinutes).toBe(396 * 60);
+    expect(report.status?.alerts.map((a) => a.kind)).toEqual([
+      OvertimeAlertKind.monthlyNear,
+    ]);
+  });
+
+  it("AC-F03 E011 の9月は年300時間で、年360時間の予告", async () => {
+    const dependencies = await setup();
+    expect(kindsOf(dependencies, "E011", "2026-09")).toContain(
+      OvertimeAlertKind.yearlyNear,
+    );
+  });
+
+  it("AC-F04 E004 の3月は、法定外と法定休日の合計90時間で、月100時間未満の予告", async () => {
+    const dependencies = await setup();
+    expect(kindsOf(dependencies, "E004", "2026-03")).toContain(
+      OvertimeAlertKind.withHolidayNear,
+    );
+  });
+
+  it("AC-F05、AC-F11 E004 の4月は、起算月をまたいだ3月との平均82時間30分で上限超過", async () => {
+    const dependencies = await setup();
+    const report = overtimeReportOf(
+      dependencies,
+      find(dependencies, "E004"),
+      "2026-04",
+    );
+    expect(report.status?.maxAverageMinutes).toBe(82 * 60 + 30);
+    expect(report.status?.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.averageOver,
+    );
+  });
+
+  it("L-41 AC-F07、AC-F13 管理監督者 E003 の10月は、36協定の対象外で、週40時間を超えた時間が90時間", async () => {
+    const dependencies = await setup();
+    const report = overtimeReportOf(
+      dependencies,
+      find(dependencies, "E003"),
+      "2026-10",
+    );
+    expect(report.status).toBeUndefined();
+    expect(report.healthExcessMinutes).toBe(90 * 60);
+  });
+});
+
+describe("L-04、L-41 知らせる相手", () => {
+  const about = (dependencies: Dependencies, viewerId: string, id: string) =>
+    noticesFor(dependencies, find(dependencies, viewerId))
+      .filter((n) => n.employeeId === id)
+      .map((n) => n.level);
+
+  it("AC-F01 予告は本人、上長、人事に出し、経営者とほかの人には出さない", async () => {
+    const dependencies = await setup();
+    expect(about(dependencies, "E011", "E011")).toEqual(["warning"]);
+    expect(about(dependencies, "E008", "E011")).toEqual(["warning"]);
+    expect(about(dependencies, "E002", "E011")).toEqual(["warning"]);
+    expect(about(dependencies, "E001", "E011")).toEqual([]);
+    expect(about(dependencies, "E004", "E011")).toEqual([]);
+  });
+
+  it("AC-F02 上限超過は経営者にも出す", async () => {
+    const dependencies = await setup("2026-03-31T03:00:00Z");
+    expect(about(dependencies, "E001", "E004")).toContain("violation");
+    expect(about(dependencies, "E003", "E004")).toContain("violation");
+  });
+
+  it("AC-F07 月80時間を超えた時間は、本人と人事に出し、上長には出さない", async () => {
+    const dependencies = await setup("2026-10-31T03:00:00Z");
+    const health = (viewerId: string) =>
+      noticesFor(dependencies, find(dependencies, viewerId)).filter(
+        (n) => n.employeeId === "E003" && n.message.includes("90時間"),
+      );
+    expect(health("E003")).toHaveLength(1);
+    expect(health("E002")).toHaveLength(1);
+    expect(health("E001")).toHaveLength(0);
+  });
+});
+
+describe("L-04 36協定の登録", () => {
+  it("人事は登録でき、監査ログに残る", async () => {
+    const dependencies = await setup();
+    const changed = { ...defaultOvertimeAgreement, startMonth: 1 };
+    saveOvertimeAgreement(dependencies, find(dependencies, "E002"), changed);
+    expect(dependencies.repositories.settings.get().overtimeAgreement).toEqual(
+      changed,
+    );
+    expect(dependencies.repositories.auditLogs.list().at(-1)?.action).toBe(
+      "overtimeAgreementChanged",
+    );
+  });
+
+  it("従業員は登録できず、法令の上限を超える値も登録できない", async () => {
+    const dependencies = await setup();
+    expect(() =>
+      saveOvertimeAgreement(
+        dependencies,
+        find(dependencies, "E004"),
+        defaultOvertimeAgreement,
+      ),
+    ).toThrow(SettingsRuleError);
+    expect(() =>
+      saveOvertimeAgreement(dependencies, find(dependencies, "E002"), {
+        ...defaultOvertimeAgreement,
+        monthlyLimitMinutes: 46 * 60,
+      }),
+    ).toThrow("月の上限は45時間までです。");
+  });
+});

@@ -1,0 +1,245 @@
+import { useState, type FormEvent } from "react";
+import { toBusinessDate } from "../domain/business-date";
+import type { Employee } from "../domain/employee";
+import {
+  healthCheckThresholdMinutes,
+  type OvertimeAgreement,
+} from "../domain/overtime-agreement";
+import { overtimeReportOf } from "../usecases/overtime";
+import { saveOvertimeAgreement } from "../usecases/settings";
+import { formatMinutes } from "./format";
+import type { AppState } from "./useAppState";
+
+type Props = Readonly<{
+  state: AppState;
+  user: Employee;
+  onError: (message: string | undefined) => void;
+}>;
+
+/** 見られる人。人事・労務、経営者、システム管理者は全員、上長は部下。要件 J-01 */
+export function overtimeTargetsOf(
+  user: Employee,
+  employees: readonly Employee[],
+) {
+  if (
+    ["hr", "executive", "admin"].some((r) => user.roles.includes(r as never))
+  ) {
+    return employees;
+  }
+  return employees.filter((e) => e.managerId === user.id);
+}
+
+export const canSeeOvertime = (user: Employee) =>
+  ["hr", "executive", "manager", "admin"].some((role) =>
+    user.roles.includes(role as Employee["roles"][number]),
+  );
+
+/** 36協定の状況。画面 S-12 */
+export function OvertimePanel({ state, user, onError }: Props) {
+  const { dependencies } = state;
+  const thisMonth = toBusinessDate(dependencies.now()).slice(
+    0,
+    "YYYY-MM".length,
+  );
+  const [month, setMonth] = useState(thisMonth);
+  const employees = overtimeTargetsOf(
+    user,
+    dependencies.repositories.employees.list(),
+  );
+  const reports = employees.map((e) =>
+    overtimeReportOf(dependencies, e, month),
+  );
+  const canEdit = user.roles.includes("hr") || user.roles.includes("admin");
+
+  return (
+    <section aria-labelledby="overtime-heading">
+      <h2 id="overtime-heading">36協定の状況</h2>
+      <label>
+        月
+        <input
+          type="month"
+          value={month}
+          onChange={(event) => setMonth(event.target.value)}
+        />
+      </label>
+      <div className="table-scroll">
+        <table>
+          <caption>{month}の時間外と休日労働</caption>
+          <thead>
+            <tr>
+              <th>番号</th>
+              <th>氏名</th>
+              <th>月の法定外</th>
+              <th>対象期間の法定外</th>
+              <th>法定外と法定休日</th>
+              <th>2から6か月の平均（最大）</th>
+              <th>月の上限を超えた回数</th>
+              <th>週40時間を超えた時間</th>
+              <th>知らせ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {reports.map(({ employee, status, healthExcessMinutes }) => (
+              <tr key={employee.id}>
+                <td>{employee.id}</td>
+                <td>{employee.name}</td>
+                {status ? (
+                  <>
+                    <td>{formatMinutes(status.monthlyMinutes)}</td>
+                    <td>{formatMinutes(status.yearlyMinutes)}</td>
+                    <td>{formatMinutes(status.withHolidayMinutes)}</td>
+                    <td>{formatMinutes(status.maxAverageMinutes)}</td>
+                    <td>{status.monthsOverLimit}回</td>
+                  </>
+                ) : (
+                  <td colSpan={5}>管理監督者のため36協定の対象外</td>
+                )}
+                <td>{formatMinutes(healthExcessMinutes)}</td>
+                <td>
+                  {[
+                    ...(status?.alerts ?? []).map((alert) =>
+                      alert.level === "exceeded"
+                        ? `上限超過：${alert.message}`
+                        : `予告：${alert.message}`,
+                    ),
+                    ...(healthExcessMinutes > healthCheckThresholdMinutes
+                      ? [
+                          "月80時間を超えています。本人に超えた時間を知らせています。",
+                        ]
+                      : []),
+                  ].join(" ")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <AgreementForm
+        key={state.revision}
+        state={state}
+        user={user}
+        canEdit={canEdit}
+        onError={onError}
+      />
+    </section>
+  );
+}
+
+const hoursToMinutes = (value: string) => Math.round(Number(value) * 60);
+const minutesToHours = (minutes: number) => String(minutes / 60);
+
+function AgreementForm({
+  state,
+  user,
+  canEdit,
+  onError,
+}: Props & Readonly<{ canEdit: boolean }>) {
+  const current =
+    state.dependencies.repositories.settings.get().overtimeAgreement;
+  const special = current.specialClause;
+  const [form, setForm] = useState({
+    startMonth: String(current.startMonth),
+    monthly: minutesToHours(current.monthlyLimitMinutes),
+    yearly: minutesToHours(current.yearlyLimitMinutes),
+    hasSpecial: special !== undefined,
+    specialYearly: minutesToHours(special?.yearlyLimitMinutes ?? 720 * 60),
+    specialMonthly: minutesToHours(
+      special?.monthlyWithHolidayCapMinutes ?? 100 * 60,
+    ),
+    specialMonths: String(special?.monthsPerYear ?? 6),
+  });
+  const set = (key: keyof typeof form, value: string | boolean) =>
+    setForm({ ...form, [key]: value });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const agreement: OvertimeAgreement = {
+      startMonth: Number(form.startMonth),
+      monthlyLimitMinutes: hoursToMinutes(form.monthly),
+      yearlyLimitMinutes: hoursToMinutes(form.yearly),
+      specialClause: form.hasSpecial
+        ? {
+            yearlyLimitMinutes: hoursToMinutes(form.specialYearly),
+            monthlyWithHolidayCapMinutes: hoursToMinutes(form.specialMonthly),
+            monthsPerYear: Number(form.specialMonths),
+          }
+        : undefined,
+    };
+    onError(
+      state.run(() =>
+        saveOvertimeAgreement(state.dependencies, user, agreement),
+      ),
+    );
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <fieldset disabled={!canEdit}>
+        <legend>36協定の内容</legend>
+        <label>
+          起算月
+          <input
+            type="number"
+            min={1}
+            max={12}
+            value={form.startMonth}
+            onChange={(e) => set("startMonth", e.target.value)}
+          />
+        </label>
+        <label>
+          月の上限（時間）
+          <input
+            type="number"
+            value={form.monthly}
+            onChange={(e) => set("monthly", e.target.value)}
+          />
+        </label>
+        <label>
+          年の上限（時間）
+          <input
+            type="number"
+            value={form.yearly}
+            onChange={(e) => set("yearly", e.target.value)}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={form.hasSpecial}
+            onChange={(e) => set("hasSpecial", e.target.checked)}
+          />
+          特別条項あり
+        </label>
+        {form.hasSpecial && (
+          <>
+            <label>
+              特別条項の年の上限（時間）
+              <input
+                type="number"
+                value={form.specialYearly}
+                onChange={(e) => set("specialYearly", e.target.value)}
+              />
+            </label>
+            <label>
+              休日労働を含む月の上限。この時間に達すると超過（時間）
+              <input
+                type="number"
+                value={form.specialMonthly}
+                onChange={(e) => set("specialMonthly", e.target.value)}
+              />
+            </label>
+            <label>
+              月の上限を超えられる回数（年）
+              <input
+                type="number"
+                value={form.specialMonths}
+                onChange={(e) => set("specialMonths", e.target.value)}
+              />
+            </label>
+          </>
+        )}
+        {canEdit && <button type="submit">36協定を登録する</button>}
+      </fieldset>
+    </form>
+  );
+}
