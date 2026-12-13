@@ -1,6 +1,7 @@
 import { closingPeriodOf } from "../domain/closing";
 import { isEmployedDuring, type Employee } from "../domain/employee";
 import { annualLeaveTypeId, leaveDaysOf } from "../domain/leave";
+import { actorOf } from "./actor";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
@@ -50,9 +51,10 @@ export const canExportPayroll = (user: Employee) =>
  */
 export function payrollRowsOf(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   month: string,
 ): PayrollRow[] {
+  const actor = actorOf(dependencies, given.id, "給与向けの集計を出すことが");
   if (!canExportPayroll(actor)) {
     throw new PayrollRuleError(
       "給与向けの集計を出せるのは、人事・労務とシステム管理者です。",

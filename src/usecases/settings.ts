@@ -8,19 +8,25 @@ import {
   agreementProblemsOf,
   type OvertimeAgreement,
 } from "../domain/overtime-agreement";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 import { isClosedOn } from "./monthly-close";
 
 export class SettingsRuleError extends Error {}
 
+/** 会社の設定を変えられる人。人事・労務とシステム管理者。要件 J-01 */
+const canEditCompany = (actor: Employee) =>
+  actor.roles.includes("hr") || actor.roles.includes("admin");
+
 /** 36協定の内容を登録する。人事・労務とシステム管理者だけができる。要件 F-01 */
 export function saveOvertimeAgreement(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   agreement: OvertimeAgreement,
 ) {
-  if (!actor.roles.includes("hr") && !actor.roles.includes("admin")) {
+  const actor = actorOf(dependencies, given.id, "36協定を登録");
+  if (!canEditCompany(actor)) {
     throw new SettingsRuleError(
       "36協定を登録できるのは、人事・労務とシステム管理者です。",
     );
@@ -46,10 +52,11 @@ export function saveOvertimeAgreement(
  */
 export function saveClosingDay(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   closingDay: number | undefined,
 ) {
-  if (!actor.roles.includes("hr") && !actor.roles.includes("admin")) {
+  const actor = actorOf(dependencies, given.id, "締め日を変更");
+  if (!canEditCompany(actor)) {
     throw new SettingsRuleError(
       "締め日を決められるのは、人事・労務とシステム管理者です。",
     );
@@ -82,9 +89,6 @@ export function saveClosingDay(
   });
 }
 
-const canEditCompany = (actor: Employee) =>
-  actor.roles.includes("hr") || actor.roles.includes("admin");
-
 const weekdayNames = ["日", "月", "火", "水", "木", "金", "土"];
 
 function describeCalendar(calendar: CompanyCalendar) {
@@ -102,9 +106,10 @@ function describeCalendar(calendar: CompanyCalendar) {
  */
 export function saveCalendar(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   calendar: CompanyCalendar,
 ) {
+  const actor = actorOf(dependencies, given.id, "休日を登録");
   if (!canEditCompany(actor)) {
     throw new SettingsRuleError(
       "休日を登録できるのは、人事・労務とシステム管理者です。",
@@ -154,9 +159,10 @@ export function saveCalendar(
  */
 export function saveLeaveTypes(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   leaveTypes: readonly LeaveType[],
 ) {
+  const actor = actorOf(dependencies, given.id, "休暇の種類を登録");
   if (!canEditCompany(actor)) {
     throw new SettingsRuleError(
       "休暇の種類を登録できるのは、人事・労務とシステム管理者です。",

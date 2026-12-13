@@ -6,11 +6,13 @@ import {
   within,
 } from "@testing-library/react";
 import { createCollectionRepositories } from "../data/collection-repositories";
+import type { CollectionStore } from "../data/collection-store";
+import { StorageFullError } from "../data/local-storage/local-storage-store";
 import { createMemoryStore } from "../data/memory/memory-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
 import { App } from "./App";
-import { createMemorySession } from "./session";
+import { createMemorySession, createStorageSession } from "./session";
 
 async function loginAs(id: string, password = testPassword) {
   fireEvent.change(screen.getByLabelText("番号"), { target: { value: id } });
@@ -141,6 +143,85 @@ describe("App", () => {
       "disabled",
       true,
     );
+  });
+
+  it("L-21 AC-K03 K-09 I-01 監査ログを保存できない時は、打刻も残さず、保存できなかったことを出す", async () => {
+    const inner = createMemoryStore();
+    let full = false;
+    const store: CollectionStore = {
+      ...inner,
+      write: (name, items) => {
+        if (full && name === "auditLogs") throw new StorageFullError();
+        inner.write(name, items);
+      },
+    };
+    render(<App store={store} />);
+    await loadDemo();
+    await loginAs("E010");
+    const punches = () =>
+      createCollectionRepositories(inner).punches.listByEmployee("E010");
+    const before = punches();
+    full = true;
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /保存できませんでした。.*書き出し/,
+    );
+    const todays = screen.getByRole("list", { name: "今日の打刻" });
+    expect(within(todays).queryByText(/出勤/)).toBeNull();
+    expect(punches()).toEqual(before);
+  });
+
+  it("AC-J04 I-01 画面でログインに失敗しても、失敗したことは監査ログに残る", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+
+    fireEvent.change(screen.getByLabelText("番号"), {
+      target: { value: "E010" },
+    });
+    fireEvent.change(screen.getByLabelText("パスワード"), {
+      target: { value: "wrong-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+    await screen.findByText("番号かパスワードが違います。");
+
+    expect(
+      createCollectionRepositories(store).auditLogs.list().at(-1),
+    ).toMatchObject({ action: "loginFailed", actorId: "E010" });
+  });
+
+  it("AC-J06 J-03 ログインの状態はタブの保存先から戻す。同じタブの読み直しでは保たれ、開き直したタブではログインし直す", async () => {
+    /** タブごとの保存先（sessionStorage）の代わり */
+    const tabStorage = () => {
+      const items = new Map<string, string>();
+      return {
+        getItem: (key: string) => items.get(key) ?? null,
+        setItem: (key: string, value: string) => void items.set(key, value),
+        removeItem: (key: string) => void items.delete(key),
+      } as unknown as Storage;
+    };
+    const store = createMemoryStore();
+    const tab = tabStorage();
+    const first = render(
+      <App store={store} session={createStorageSession(tab)} />,
+    );
+    await loadDemo();
+    await loginAs("E010");
+    first.unmount();
+
+    // 同じタブで読み直す
+    const reloaded = render(
+      <App store={store} session={createStorageSession(tab)} />,
+    );
+    expect(screen.getByRole("button", { name: "ログアウト" })).toBeTruthy();
+    reloaded.unmount();
+
+    // タブを閉じて開き直すと、タブの保存先は空から始まる
+    render(<App store={store} session={createStorageSession(tabStorage())} />);
+    expect(screen.getByRole("heading", { name: "ログイン" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
   });
 
   it("システム管理者でログインすると、データ管理の画面を開ける", async () => {

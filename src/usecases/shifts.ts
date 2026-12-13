@@ -4,6 +4,7 @@ import { addDays } from "../domain/calendar";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { shiftAssignmentIdOf, patternLabelOf } from "../domain/shift";
 import { WorkStyleKind } from "../domain/work-style";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 import { isClosedOn } from "./monthly-close";
@@ -91,9 +92,10 @@ export type ShiftMonthInput = Readonly<{
  */
 export function saveShiftMonth(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   input: ShiftMonthInput,
 ) {
+  const actor = actorOf(dependencies, given.id, "シフトを割り当て");
   const { employees, shiftAssignments } = dependencies.repositories;
   const employee = employees.list().find(({ id }) => id === input.employeeId);
   if (!employee) throw new ShiftRuleError("その従業員はいません。");

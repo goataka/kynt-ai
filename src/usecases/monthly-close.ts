@@ -8,6 +8,7 @@ import {
   CloseStage,
   monthlyCloseIdOf,
 } from "../domain/monthly-close";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 
@@ -124,10 +125,12 @@ export type CloseInput = Readonly<{
  */
 export function changeCloseStage(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   input: CloseInput,
 ) {
   const { repositories } = dependencies;
+  // 権限は、保存されている操作する人で確かめる。要件 J-01
+  const actor = actorOf(dependencies, given.id, actionLabels[input.action]);
   const employees = repositories.employees.list();
   if (!employees.some(({ id }) => id === input.employeeId)) {
     throw new CloseRuleError("その従業員が見つかりません。");
