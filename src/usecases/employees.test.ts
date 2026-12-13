@@ -1,0 +1,217 @@
+import type { Employee } from "../domain/employee";
+import { testEmployees, testWorkStyles } from "../demo/test-data";
+import { login } from "./auth";
+import { parseCsv } from "./csv";
+import {
+  canManageEmployees,
+  EmployeeRuleError,
+  importEmployees,
+  parseEmployeeCsv,
+  saveEmployee,
+  toEmployeeCsv,
+} from "./employees";
+import { createTestDependencies } from "./test-dependencies";
+
+function setup() {
+  const { dependencies, setNow } = createTestDependencies(
+    "2026-12-14T00:00:00Z",
+  );
+  testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+  testWorkStyles.forEach((w) => dependencies.repositories.workStyles.save(w));
+  return { dependencies, setNow };
+}
+
+const byId = (id: string) => {
+  const found = testEmployees.find((e) => e.id === id);
+  if (!found) throw new Error(id);
+  return found;
+};
+
+const newcomer: Employee = {
+  id: "E012",
+  name: "試験 新人",
+  department: "開発",
+  managerId: "E003",
+  delegateId: undefined,
+  roles: ["employee"],
+  hireDate: "2027-01-04",
+  workStyleId: "W01",
+};
+
+describe("従業員の管理", () => {
+  it("H-01 人事・労務とシステム管理者だけが管理できる", () => {
+    expect(canManageEmployees(byId("E002"))).toBe(true);
+    expect(canManageEmployees(byId("E001"))).toBe(true);
+    expect(canManageEmployees(byId("E003"))).toBe(false);
+    expect(() =>
+      saveEmployee(setup().dependencies, byId("E004"), newcomer),
+    ).toThrow(EmployeeRuleError);
+  });
+
+  it("H-01 I-01 登録すると監査ログに変更前と変更後が残る", () => {
+    const { dependencies } = setup();
+
+    saveEmployee(dependencies, byId("E002"), newcomer);
+    saveEmployee(dependencies, byId("E002"), {
+      ...newcomer,
+      retireDate: "2027-03-31",
+    });
+
+    const logs = dependencies.repositories.auditLogs.list();
+    expect(logs.map(({ action }) => action)).toEqual([
+      "employee.create",
+      "employee.update",
+    ]);
+    expect(logs[1]?.before).toContain("退職 なし");
+    expect(logs[1]?.after).toContain("退職 2027-03-31");
+  });
+
+  it.each([
+    ["番号の形", { id: "E 012" }, "番号"],
+    ["氏名が空", { name: " " }, "氏名"],
+    ["権限が無い", { roles: [] }, "権限"],
+    ["入社日の形", { hireDate: "2027/01/04" }, "入社日"],
+    ["退職日が入社日より前", { retireDate: "2026-12-31" }, "退職日"],
+    ["勤務形態が無い", { workStyleId: "W99" }, "勤務形態"],
+    ["上長がいない", { managerId: "E999" }, "上長"],
+    ["代理承認者がいない", { delegateId: "E999" }, "代理承認者"],
+  ])("H-01 %s時は登録しない", (_, change, word) => {
+    const { dependencies } = setup();
+
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), { ...newcomer, ...change }),
+    ).toThrow(word);
+    expect(
+      dependencies.repositories.employees.list().some((e) => e.id === "E012"),
+    ).toBe(false);
+  });
+
+  it("H-01 上長をたどって本人に戻る時は登録しない", () => {
+    const { dependencies } = setup();
+
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E003"),
+        managerId: "E004",
+      }),
+    ).toThrow("本人に戻ります");
+  });
+
+  it("人事・労務はシステム管理者の権限を付けられない", () => {
+    const { dependencies } = setup();
+
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...newcomer,
+        roles: ["employee", "admin"],
+      }),
+    ).toThrow("システム管理者だけ");
+  });
+
+  it("最後のシステム管理者の権限は外せない", () => {
+    const { dependencies } = setup();
+    const admin = byId("E001");
+
+    expect(() =>
+      saveEmployee(dependencies, admin, {
+        ...admin,
+        roles: admin.roles.filter((role) => role !== "admin"),
+      }),
+    ).toThrow("1人もいなくなる");
+  });
+
+  it("H-01 退職日を過ぎた人はログインできない", async () => {
+    const { dependencies, setNow } = setup();
+    const { createCredential } = await import("./auth");
+    dependencies.repositories.credentials.save(
+      await createCredential("E012", "password-1", "2026-12-14T00:00:00Z"),
+    );
+    saveEmployee(dependencies, byId("E002"), {
+      ...newcomer,
+      hireDate: "2026-12-01",
+      retireDate: "2026-12-15",
+    });
+
+    setNow("2026-12-15T14:00:00Z");
+    await expect(
+      login(dependencies, "E012", "password-1"),
+    ).resolves.toBeTruthy();
+    setNow("2026-12-15T15:00:00Z");
+    await expect(login(dependencies, "E012", "password-1")).rejects.toThrow();
+  });
+});
+
+describe("従業員のCSV", () => {
+  it("H-02 書き出したCSVを読むと同じ従業員になる", () => {
+    const csv = toEmployeeCsv(testEmployees);
+
+    expect(parseEmployeeCsv(csv)).toEqual(
+      testEmployees.map((e) => ({ ...e, retireDate: undefined })),
+    );
+  });
+
+  it("H-02 CSVで登録と変更をまとめて行う。同じファイルの中の上長も使える", () => {
+    const { dependencies } = setup();
+    const csv = [
+      "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日",
+      "E013,試験 部長,営業,,,従業員;上長,W01,2027-01-04,",
+      "E014,試験 営業,営業,E013,,従業員,W01,2027-01-04,",
+      "E004,試験 三郎,開発,E003,,従業員,W01,2024-04-01,2027-03-31",
+    ].join("\r\n");
+
+    expect(importEmployees(dependencies, byId("E002"), csv)).toEqual({
+      created: 2,
+      updated: 1,
+    });
+    const list = dependencies.repositories.employees.list();
+    expect(list.find((e) => e.id === "E014")?.managerId).toBe("E013");
+    expect(list.find((e) => e.id === "E013")?.roles).toEqual([
+      "employee",
+      "manager",
+    ]);
+    expect(list.find((e) => e.id === "E004")?.retireDate).toBe("2027-03-31");
+  });
+
+  it("H-02 1行でも問題があれば1人も登録しない", () => {
+    const { dependencies } = setup();
+    const before = dependencies.repositories.employees.list().length;
+    const csv = [
+      "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日",
+      "E013,試験 部長,営業,,,従業員,W01,2027-01-04,",
+      "E014,,営業,E013,,従業員,W01,2027-01-04,",
+    ].join("\n");
+
+    expect(() => importEmployees(dependencies, byId("E002"), csv)).toThrow(
+      "E014：氏名",
+    );
+    expect(dependencies.repositories.employees.list()).toHaveLength(before);
+    expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+  });
+
+  it.each([
+    ["見出しが違う", "番号,氏名\nE013,試験", "1行目"],
+    [
+      "権限の名前が違う",
+      "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日\nE013,試験,営業,,,社長,W01,2027-01-04,",
+      "社長",
+    ],
+    [
+      "同じ番号が2回",
+      "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日\nE013,試験,営業,,,従業員,W01,2027-01-04,\nE013,試験,営業,,,従業員,W01,2027-01-04,",
+      "2回",
+    ],
+  ])("H-02 %s時は読み込まない", (_, csv, word) => {
+    expect(() =>
+      importEmployees(setup().dependencies, byId("E002"), csv),
+    ).toThrow(word);
+  });
+});
+
+describe("CSVを読む", () => {
+  it("BOM、引用符、引用符の中のカンマと改行を扱う", () => {
+    expect(parseCsv('﻿a,"b,c","d""e"\r\n"f\ng",h\n\n')).toEqual([
+      ["a", "b,c", 'd"e'],
+      ["f\ng", "h"],
+    ]);
+  });
+});

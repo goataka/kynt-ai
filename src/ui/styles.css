@@ -17,6 +17,7 @@ main {
 
 [role="alert"] {
   color: #b3261e;
+  white-space: pre-line;
 }
 
 nav,
