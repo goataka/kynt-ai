@@ -1,0 +1,7 @@
+node_modules
+dist
+pnpm-lock.yaml
+# 決定済みの意思決定の記録は変更できないため、整形の対象から外す
+docs/records/decisions/
+# Markdown は markdownlint で確かめる。文書の持ち主のスレッドと整形がぶつからないようにする
+*.md

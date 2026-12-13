@@ -1,0 +1,50 @@
+# 開発の手引き
+
+実証版の画面を開発するための手引きです。
+構成の方針は[アーキテクチャ](design/architecture.md)にあります。
+
+## 目次
+
+- [使うもの](#使うもの)
+- [コマンド](#コマンド)
+- [自動チェック](#自動チェック)
+- [CIとデプロイ](#ciとデプロイ)
+- [依存の更新](#依存の更新)
+
+## 使うもの
+
+- **実行環境**：Node.js の LTS。版は [.nvmrc](../.nvmrc) にある
+- **パッケージ管理**：pnpm。版は [package.json](../package.json) の packageManager にある
+- **画面**：React、Vite、TypeScript
+- **テスト**：Vitest。テストはテスト対象と同じディレクトリに `*.test.ts` または `*.test.tsx` で置く
+
+## コマンド
+
+- **依存の取得**：`pnpm install`
+- **開発用の起動**：`pnpm dev`
+- **テスト**：`pnpm test`
+- **型の確認**：`pnpm typecheck`
+- **自動チェック**：`pnpm lint`
+- **ビルド**：`pnpm build`
+
+## 自動チェック
+
+- **整形**：prettier。Markdown は対象外とし、markdownlint で確かめる
+- **Markdown**：markdownlint。日本語は1文を1行に書くため、行の長さの規則は使わない
+- **ワークフロー**：node-actionlint。保守の続いている派生版 @tktco/node-actionlint を使う
+- **秘密情報**：secretlint
+- **コミット前**：husky と lint-staged で、変更したファイルだけを確かめる
+- **決定済みの記録**：意思決定の記録は変更できないため、整形の対象から外す
+
+## CIとデプロイ
+
+- **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う
+- **mainへのマージ**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
+- **公開先**：<https://goataka.github.io/kynt-ai/>
+- **検索エンジン**：画面に noindex を付け、検索結果に出ないようにする
+
+## 依存の更新
+
+- **待機日数**：公開から7日経過した版だけを使う。pnpm は [pnpm-workspace.yaml](../pnpm-workspace.yaml)、Dependabot は [dependabot.yml](../.github/dependabot.yml) で設定する
+- **GitHub Actions**：コミットのSHAで固定し、版をコメントで残す
+  - ロックファイル：共通ルールの `gh actions-lock` は、作業環境の gh に無いため、まだ使っていない

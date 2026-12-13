@@ -93,3 +93,6 @@
 - 18:27 AI、運用：main のルールセットの取り込み用ファイルを[.github/rulesets/main.json](../../.github/rulesets/main.json)に置いた。内容は[0041](decisions/0041-owner-approval-for-decisions-folder.md)のとおりで、対象は既定のブランチ、削除と強制プッシュを禁止、PR必須で承認数0、コードオーナーのレビュー必須、プッシュの後に承認を取り消す、最後のプッシュの承認は不要、マージはスカッシュだけ、例外なし。オーナーが取り込んだ後、設定を読み取って確かめる
 - 18:30 オーナー、システム部門：ルールセットの取り込みと Pages の設定を反映したと連絡。発言は「反映しました。」
 - 18:32 AI、運用：ルールセット main-protection（2026-12-13 18:30 作成）を API で読み取り、[取り込み用ファイル](../../.github/rulesets/main.json)と同じであることを確かめた。有効、対象は既定のブランチ、例外なし、goabot は迂回できない。GitHub が既定で足した項目として「帰属の分からない変更に追加の承認を求める」が有効になっている。Pages は、デプロイするワークフローがまだないため公開URLはまだない。画面のワークフローを入れたときに https://goataka.github.io/kynt-ai/ で確かめる
+- 18:32 オーナー、経営者：ほかの作業の状況と、もっと並行して進められることがないかを確認。発言は「他のタスクはどんな状況ですか？もっと並列に進められることはないですか？」
+- 18:36 AI、開発：実証版の雛形を作った。React、Vite、TypeScript、Vitest、pnpm、Node.js の LTS の26。自動チェックは prettier、markdownlint、node-actionlint、secretlint、husky と lint-staged。PRごとのCIと、mainへのマージで GitHub Pages に公開するワークフローを入れた。依存は公開から7日経過した版だけにした。[開発の手引き](../development.md)を追加した。出どころ：AIの判断。業務要件の返事を待つ間に実装を並行して進めるのはオーナーの確認 18:32 による
+- 18:36 AI、開発：共通ルールの `gh actions-lock` は作業環境の gh に無く、使えなかった。代わりにアクションをコミットのSHAで固定した。node-actionlint は2021年から更新が無く、Pages の権限を誤りとして扱うため、派生版の @tktco/node-actionlint にした。出どころ：AIの判断
