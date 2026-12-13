@@ -5,3 +5,6 @@ pnpm-lock.yaml
 docs/records/decisions/
 # Markdown は markdownlint で確かめる。文書の持ち主のスレッドと整形がぶつからないようにする
 *.md
+
+# scripts/generate-test-data.mjs で作るファイル
+src/demo/test-data.json

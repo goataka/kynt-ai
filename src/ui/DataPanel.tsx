@@ -1,4 +1,5 @@
 import { exportBackup, importBackup } from "../data/backup";
+import { loadTestData } from "../demo/test-data";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -29,6 +30,18 @@ export function DataPanel({ state, onError }: Props) {
     onError(state.run(() => importBackup(state.store, json)));
   };
 
+  const resetToTestData = async () => {
+    const confirmed = window.confirm(
+      "今のデータをすべて消し、試しのデータに置き換えます。監査ログも消えます。よろしいですか。",
+    );
+    if (!confirmed) return;
+    onError(
+      await state.runAsync(() =>
+        loadTestData(state.store, state.dependencies.now()),
+      ),
+    );
+  };
+
   return (
     <section aria-labelledby="data-heading">
       <h2 id="data-heading">データの書き出しと読み込み</h2>
@@ -44,6 +57,11 @@ export function DataPanel({ state, onError }: Props) {
           onChange={(event) => void importJson(event.target.files?.[0])}
         />
       </label>
+      <h3>試しのデータに戻す</h3>
+      <p>受け入れの確認や検証を、同じ状態から始め直す時に使います。</p>
+      <button type="button" onClick={() => void resetToTestData()}>
+        試しのデータで置き換える
+      </button>
     </section>
   );
 }

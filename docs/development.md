@@ -10,6 +10,7 @@
 - [自動チェック](#自動チェック)
 - [CIとデプロイ](#ciとデプロイ)
 - [依存の更新](#依存の更新)
+- [試しのデータ](#試しのデータ)
 
 ## 使うもの
 
@@ -48,3 +49,10 @@
 - **待機日数**：公開から7日経過した版だけを使う。pnpm は [pnpm-workspace.yaml](../pnpm-workspace.yaml)、Dependabot は [dependabot.yml](../.github/dependabot.yml) で設定する
 - **GitHub Actions**：コミットのSHAで固定し、版をコメントで残す
   - ロックファイル：共通ルールの `gh actions-lock` は、作業環境の gh に無いため、まだ使っていない
+
+## 試しのデータ
+
+- **設計**：[試しのデータ](requirements/test-data.md)
+- **JSON**：`src/demo/test-data.json`。`node scripts/generate-test-data.mjs` で作り直す。手で直さない
+- **パスワード**：JSONには入れず、読み込む時に全員へ `kynt-demo` を発行する
+- **確かめ**：`src/demo/test-data.test.ts` が、場面ごとに受け入れ基準どおりの計算になるかを確かめる

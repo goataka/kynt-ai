@@ -2,6 +2,12 @@ import type { AuditLog } from "../domain/audit-log";
 import type { Employee } from "../domain/employee";
 import type { Punch } from "../domain/punch";
 import type { AttendanceRequest } from "../domain/request";
+import {
+  defaultCompanySettings,
+  type CompanySettings,
+} from "../domain/company-settings";
+import type { WorkStyle } from "../domain/work-style";
+import type { Credential } from "../domain/credential";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -47,6 +53,24 @@ export function createCollectionRepositories(
     requests: {
       save: (request) => upsert(store, CollectionName.requests, request),
       list: () => store.read<AttendanceRequest>(CollectionName.requests),
+    },
+    workStyles: {
+      save: (workStyle) => upsert(store, CollectionName.workStyles, workStyle),
+      list: () => store.read<WorkStyle>(CollectionName.workStyles),
+    },
+    settings: {
+      save: (settings) => upsert(store, CollectionName.settings, settings),
+      get: () =>
+        store.read<CompanySettings>(CollectionName.settings)[0] ??
+        defaultCompanySettings,
+    },
+    credentials: {
+      save: (credential) =>
+        upsert(store, CollectionName.credentials, credential),
+      find: (employeeId) =>
+        store
+          .read<Credential>(CollectionName.credentials)
+          .find(({ id }) => id === employeeId),
     },
   };
 }

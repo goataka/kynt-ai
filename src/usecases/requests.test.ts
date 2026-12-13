@@ -1,4 +1,4 @@
-import { demoEmployees } from "../demo/demo-data";
+import { testEmployees } from "../demo/test-data";
 import {
   decideRequest,
   RequestRuleError,
@@ -9,7 +9,7 @@ import {
 import { createTestDependencies } from "./test-dependencies";
 
 const overtime: SubmitInput = {
-  applicantId: "demo-employee",
+  applicantId: "E009",
   kind: "overtime",
   targetDate: "2026-12-14",
   reason: "月末の締め",
@@ -18,7 +18,7 @@ const overtime: SubmitInput = {
 
 function setup() {
   const { dependencies } = createTestDependencies("2026-12-14T00:00:00Z");
-  demoEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+  testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
   return dependencies;
 }
 
@@ -46,21 +46,18 @@ describe("申請と承認", () => {
     ]);
   });
 
-  it.each(["demo-manager", "demo-hr"])(
-    "上長と代理承認者 %s は承認できる",
-    (deciderId) => {
-      const dependencies = setup();
-      const { id } = submitRequest(dependencies, overtime);
+  it.each(["E008", "E003"])("上長と代理承認者 %s は承認できる", (deciderId) => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, overtime);
 
-      decideRequest(dependencies, decide(id, deciderId, "approved"));
+    decideRequest(dependencies, decide(id, deciderId, "approved"));
 
-      expect(dependencies.repositories.requests.list()).toMatchObject([
-        { id, status: "approved", deciderId },
-      ]);
-    },
-  );
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "approved", deciderId },
+    ]);
+  });
 
-  it.each(["demo-employee", "demo-admin"])(
+  it.each(["E009", "E001"])(
     "本人と関係のない人 %s は承認できない",
     (deciderId) => {
       const dependencies = setup();
@@ -77,11 +74,11 @@ describe("申請と承認", () => {
     const { id } = submitRequest(dependencies, overtime);
 
     expect(() =>
-      decideRequest(dependencies, decide(id, "demo-manager", "returned")),
+      decideRequest(dependencies, decide(id, "E008", "returned")),
     ).toThrow(RequestRuleError);
     decideRequest(
       dependencies,
-      decide(id, "demo-manager", "returned", "時間を見直して"),
+      decide(id, "E008", "returned", "時間を見直して"),
     );
     expect(dependencies.repositories.requests.list()[0]?.status).toBe(
       "returned",
@@ -93,15 +90,15 @@ describe("申請と承認", () => {
     const first = submitRequest(dependencies, overtime);
     const second = submitRequest(dependencies, overtime);
 
-    withdrawRequest(dependencies, first.id, "demo-employee");
-    decideRequest(dependencies, decide(second.id, "demo-manager", "approved"));
+    withdrawRequest(dependencies, first.id, "E009");
+    decideRequest(dependencies, decide(second.id, "E008", "approved"));
 
     expect(dependencies.repositories.requests.list()[0]?.status).toBe(
       "withdrawn",
     );
-    expect(() =>
-      withdrawRequest(dependencies, second.id, "demo-employee"),
-    ).toThrow(RequestRuleError);
+    expect(() => withdrawRequest(dependencies, second.id, "E009")).toThrow(
+      RequestRuleError,
+    );
   });
 
   it("打刻修正は理由と正しい打刻が要る", () => {

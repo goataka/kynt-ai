@@ -1,0 +1,55 @@
+import { useState } from "react";
+import { login } from "../usecases/auth";
+import type { AppState } from "./useAppState";
+
+type Props = Readonly<{
+  state: AppState;
+  onLogin: (employeeId: string) => void;
+  onError: (message: string | undefined) => void;
+}>;
+
+export function LoginPanel({ state, onLogin, onError }: Props) {
+  const [employeeId, setEmployeeId] = useState("");
+  const [password, setPassword] = useState("");
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const id = employeeId.trim();
+    onError(
+      await state.runAsync(async () => {
+        const user = await login(state.dependencies, id, password);
+        setPassword("");
+        onLogin(user.id);
+      }),
+    );
+  };
+
+  return (
+    <section aria-labelledby="login-heading">
+      <h2 id="login-heading">ログイン</h2>
+      <form onSubmit={(event) => void submit(event)}>
+        <label>
+          番号
+          <input
+            value={employeeId}
+            autoComplete="username"
+            onChange={(event) => setEmployeeId(event.target.value)}
+          />
+        </label>
+        <label>
+          パスワード
+          <input
+            type="password"
+            value={password}
+            autoComplete="current-password"
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+        <button type="submit">ログイン</button>
+      </form>
+      <p className="hint">
+        パスワードはシステム管理者が発行します。試しのデータでは、全員のパスワードは「kynt-demo」です。ほかで使っているパスワードは使わないでください。
+      </p>
+    </section>
+  );
+}
