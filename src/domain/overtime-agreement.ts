@@ -123,6 +123,8 @@ export const OvertimeAlertKind = {
   withHolidayOver: "withHolidayOver",
   averageOver: "averageOver",
   specialMonthsOver: "specialMonthsOver",
+  /** 月末の見込みが月の上限に近い。要件 F-07 */
+  monthlyForecast: "monthlyForecast",
 } as const;
 export type OvertimeAlertKind =
   (typeof OvertimeAlertKind)[keyof typeof OvertimeAlertKind];
@@ -301,6 +303,68 @@ export function overtimeStatusOf(
     maxAverageMinutes,
     monthsOverLimit,
     alerts,
+  };
+}
+
+/**
+ * 月末の法定外の見込みに使う値。要件 F-07
+ * 出勤日は会社のカレンダーの出勤日。過ぎた出勤日は、今日より前の出勤日
+ */
+export type ForecastInput = Readonly<{
+  /** 期間の出勤日の数 */
+  totalWorkdays: number;
+  /** 期間の出勤日のうち、今日より前の日の数 */
+  elapsedWorkdays: number;
+  /** 今日より前の日の法定外 */
+  overtimeMinutes: number;
+  /** フレックスの時だけ。今日より前の日の総労働（法定休日を除く）と、期間の総枠 */
+  flex?: Readonly<{ workingMinutes: number; frameMinutes: number }> | undefined;
+}>;
+
+/**
+ * 月末の法定外の見込み。今日までの分を過ぎた出勤日で割り、期間の出勤日を掛ける
+ * フレックスは総労働を同じように伸ばし、総枠を超える分を見込みとする
+ * 過ぎた出勤日が無い時は出さない（undefined）
+ * 暫定：見込みの出し方はAIの判断。法令の定めは無く、知らせのための目安
+ */
+export function monthEndForecastOf(input: ForecastInput) {
+  if (input.elapsedWorkdays <= 0 || input.totalWorkdays <= 0) return undefined;
+  const extend = (minutes: number) =>
+    Math.floor((minutes * input.totalWorkdays) / input.elapsedWorkdays);
+  if (input.flex) {
+    return Math.max(
+      0,
+      extend(input.flex.workingMinutes) - input.flex.frameMinutes,
+    );
+  }
+  return extend(input.overtimeMinutes);
+}
+
+/**
+ * 月末の見込みの予告。見込みが月の上限の8割に届く時に出す。AC-F15、AC-F16
+ * 今の時間で上限を超えている時と、上限の8割に届いていて見込みが上限の内の時は、今の時間の知らせで足りるので出さない
+ */
+export function forecastAlertOf(
+  agreement: OvertimeAgreement,
+  month: string,
+  currentMinutes: number,
+  forecastMinutes: number | undefined,
+): OvertimeAlert | undefined {
+  const limit = agreement.monthlyLimitMinutes;
+  if (forecastMinutes === undefined || forecastMinutes < limit * warningRatio) {
+    return undefined;
+  }
+  if (currentMinutes > limit) return undefined;
+  if (currentMinutes >= limit * warningRatio && forecastMinutes <= limit) {
+    return undefined;
+  }
+  return {
+    kind: OvertimeAlertKind.monthlyForecast,
+    level: "warning",
+    message:
+      forecastMinutes > limit
+        ? `${month}の時間外は、今のペースだと月末に${hoursOf(forecastMinutes)}になる見込みで、月${hoursOf(limit)}の上限を超えそうです。`
+        : `${month}の時間外は、今のペースだと月末に${hoursOf(forecastMinutes)}になる見込みで、月${hoursOf(limit)}の上限の8割に届きます。`,
   };
 }
 

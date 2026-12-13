@@ -17,7 +17,7 @@
 
 - **1件1PR**：要件1件ごとに小さなPRにする。計算は src/domain、画面は src/ui に分ける
 - **同じPRで直すもの**：受け入れ基準の番号を付けたテスト、[法令の対応表](../compliance/legal-matrix.md)、[機能リファレンス](../manual/feature-reference.md)の「誰の、どの課題」と操作、[リリースノート](../release-notes.md)
-- **範囲の外の表示**：比例付与（E-07）を作ったら、src/domain/out-of-scope.ts から外す
+- **範囲の外の表示**：比例付与（E-07）は作り、src/domain/out-of-scope.ts から外した
 - **データの形**：保存する形を変える時は、src/data/migrations.ts の版を上げ、書き出したJSONを読み込めるよう移行を足す
 - **試しのデータ**：架空の人と値だけを足す。家族、生年月日、住所は持たない
 

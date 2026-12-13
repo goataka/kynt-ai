@@ -33,7 +33,23 @@ export type WorkStyle = Readonly<{
   /** フレックスのコアタイム（HH:mm）。無くてもよい。要件 B-03、受け入れ基準 AC-B06 */
   coreStartTime?: string | undefined;
   coreEndTime?: string | undefined;
+  /**
+   * 週の所定労働日数。年次有給休暇の比例付与に使う。要件 E-07、受け入れ基準 AC-E18
+   * 無い時は週5日として読む。前の版で保存した勤務形態は週5日になり、付与は変わらない
+   */
+  weeklyWorkDays?: number | undefined;
 }>;
+
+/** 週の所定労働日数が無い勤務形態の日数 */
+export const defaultWeeklyWorkDays = 5;
+
+/** 勤務形態の週の所定労働日数 */
+export const weeklyWorkDaysOf = (style: WorkStyle) =>
+  style.weeklyWorkDays ?? defaultWeeklyWorkDays;
+
+/** 週の所定労働時間の分。1日の所定労働時間に週の所定労働日数を掛ける */
+export const weeklyScheduledMinutesOf = (style: WorkStyle) =>
+  style.scheduledMinutes * weeklyWorkDaysOf(style);
 
 /**
  * シフトの勤務パターン。終業が始業より前なら翌日の終業とする（夜勤）
@@ -97,6 +113,10 @@ export function workStyleProblemsOf(style: WorkStyle): string[] {
       style.deemedMinutes > 24 * 60)
   ) {
     problems.push("裁量労働のみなし時間は1分から24時間までにしてください。");
+  }
+  const weeklyDays = weeklyWorkDaysOf(style);
+  if (!Number.isInteger(weeklyDays) || weeklyDays < 1 || weeklyDays > 7) {
+    problems.push("週の所定労働日数は1日から7日までにしてください。");
   }
   problems.push(...patternProblemsOf(style), ...coreTimeProblemsOf(style));
   const { startTime, endTime, breakMinutes = 0 } = style;
