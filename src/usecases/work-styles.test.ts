@@ -1,0 +1,122 @@
+import {
+  testEmployees,
+  testMonthlyCloses,
+  testWorkStyles,
+} from "../demo/test-data";
+import type { Employee } from "../domain/employee";
+import { saveEmployee } from "./employees";
+import { createTestDependencies } from "./test-dependencies";
+import { monthlyTimesheetOf } from "./timesheet";
+import { saveWorkStyle, WorkStyleRuleError } from "./work-styles";
+
+function setup() {
+  const { dependencies } = createTestDependencies("2026-12-14T00:00:00Z");
+  testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+  testWorkStyles.forEach((w) => dependencies.repositories.workStyles.save(w));
+  testMonthlyCloses.forEach((c) =>
+    dependencies.repositories.monthlyCloses.save(c),
+  );
+  return dependencies;
+}
+
+const byId = (id: string): Employee => {
+  const found = testEmployees.find((e) => e.id === id);
+  if (!found) throw new Error(id);
+  return found;
+};
+
+describe("勤務形態の管理", () => {
+  it("B-01 B-06 人事が短時間の勤務形態を足すと、監査ログに残る", () => {
+    const dependencies = setup();
+
+    saveWorkStyle(dependencies, byId("E002"), {
+      id: "W10",
+      name: "短時間（5時間）",
+      kind: "fixed",
+      scheduledMinutes: 300,
+      deemedMinutes: 0,
+    });
+
+    expect(
+      dependencies.repositories.workStyles.list().map(({ id }) => id),
+    ).toContain("W10");
+    expect(dependencies.repositories.auditLogs.list()).toMatchObject([
+      { action: "workStyle.create", targetId: "W10" },
+    ]);
+  });
+
+  it("B-01 上長は勤務形態を登録できない", () => {
+    expect(() =>
+      saveWorkStyle(setup(), byId("E003"), {
+        id: "W10",
+        name: "x",
+        kind: "fixed",
+        scheduledMinutes: 300,
+        deemedMinutes: 0,
+      }),
+    ).toThrow(WorkStyleRuleError);
+  });
+
+  it("G-02 締めた月がある人の勤務形態は、時間を変えられず、名前は変えられる", () => {
+    const dependencies = setup();
+    const w01 = testWorkStyles.find(({ id }) => id === "W01")!;
+
+    expect(() =>
+      saveWorkStyle(dependencies, byId("E002"), {
+        ...w01,
+        scheduledMinutes: 420,
+      }),
+    ).toThrow("締めた月");
+    saveWorkStyle(dependencies, byId("E002"), { ...w01, name: "日勤" });
+    expect(
+      dependencies.repositories.workStyles.list().find(({ id }) => id === "W01")
+        ?.name,
+    ).toBe("日勤");
+  });
+});
+
+describe("勤務形態の変更の適用日", () => {
+  it("B-09 適用日からの期間は新しい勤務形態で計算し、前の期間は前のまま", () => {
+    const dependencies = setup();
+
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      workStyleChanges: [{ from: "2027-01-01", workStyleId: "W05" }],
+    });
+    const employee = dependencies.repositories.employees
+      .list()
+      .find(({ id }) => id === "E004")!;
+
+    expect(monthlyTimesheetOf(dependencies, employee, "2026-12").style.id).toBe(
+      "W01",
+    );
+    expect(monthlyTimesheetOf(dependencies, employee, "2027-01").style.id).toBe(
+      "W05",
+    );
+  });
+
+  it.each([
+    ["期間の初日でない", "2027-01-15", "初日"],
+    ["締めた月に入る", "2026-11-01", "締めた月"],
+  ])("B-09 適用日が%s時は登録しない", (_, from, word) => {
+    const dependencies = setup();
+
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        workStyleChanges: [{ from, workStyleId: "W05" }],
+      }),
+    ).toThrow(word);
+  });
+
+  it("B-09 締めた月がある人の最初の勤務形態は変えられない", () => {
+    const dependencies = setup();
+
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        workStyleId: "W02",
+      }),
+    ).toThrow("最初の勤務形態");
+  });
+});

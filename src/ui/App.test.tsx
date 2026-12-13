@@ -424,4 +424,38 @@ describe("申請と承認の画面", () => {
       ),
     ).toBeTruthy();
   });
+
+  it("B-01 B-09 人事が勤務形態を足し、従業員に適用日を付けて変更を足せる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい勤務形態を足す" }),
+    );
+    fireEvent.change(screen.getByLabelText("勤務形態の番号"), {
+      target: { value: "W10" },
+    });
+    fireEvent.change(screen.getByLabelText("勤務形態の名前"), {
+      target: { value: "短時間（5時間）" },
+    });
+    fireEvent.change(screen.getByLabelText("1日の所定労働時間（分）"), {
+      target: { value: "300" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態を保存する" }));
+    await screen.findByText("W10 短時間（5時間）を保存しました。");
+
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E007を変える" }));
+    fireEvent.change(screen.getByLabelText("適用日（締めの期間の初日）"), {
+      target: { value: "2027-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("変更後の勤務形態"), {
+      target: { value: "W10" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "勤務形態の変更を足す" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+
+    await screen.findByText("E007を変えました。");
+  });
 });

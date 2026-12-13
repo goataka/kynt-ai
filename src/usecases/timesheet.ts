@@ -1,5 +1,5 @@
 import { dayTypeOf } from "../domain/calendar";
-import type { Employee } from "../domain/employee";
+import { workStyleIdOn, type Employee } from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
 import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
@@ -18,11 +18,17 @@ export const fallbackWorkStyle: WorkStyle = {
   deemedMinutes: 0,
 };
 
-export function workStyleOf(dependencies: Dependencies, employee: Employee) {
+/** その日に使う勤務形態。要件 B-09 */
+export function workStyleOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  date: string,
+) {
+  const id = workStyleIdOn(employee, date);
   return (
     dependencies.repositories.workStyles
       .list()
-      .find((style) => style.id === employee.workStyleId) ?? fallbackWorkStyle
+      .find((style) => style.id === id) ?? fallbackWorkStyle
   );
 }
 
@@ -34,7 +40,8 @@ export function monthlyTimesheetOf(
 ) {
   const { calendar, closingDay } = dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
-  const style = workStyleOf(dependencies, employee);
+  // 勤務形態の変更は締めの期間の初日からなので、期間の初日の勤務形態で計算する
+  const style = workStyleOf(dependencies, employee, period.first);
   const punchesByDate = groupByWorkDate(
     effectivePunchesOf(dependencies, employee.id),
   );

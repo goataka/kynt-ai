@@ -13,8 +13,25 @@ export type Employee = Readonly<{
   hireDate: string;
   /** 退職日。この日の翌日からログインできない。要件 H-01 */
   retireDate?: string | undefined;
+  /** 今の勤務形態。workStyleChanges が無い時や、最初の変更の前に使う */
   workStyleId: string;
+  /**
+   * 勤務形態の変更を、適用日つきで残す。要件 B-09
+   * 暫定：適用日は締めの期間の初日に限る。1つの期間の中では勤務形態を変えない
+   */
+  workStyleChanges?: readonly WorkStyleChange[] | undefined;
 }>;
+
+export type WorkStyleChange = Readonly<{ from: string; workStyleId: string }>;
+
+/** その日に使う勤務形態。適用日がその日以前で、いちばん新しい変更を使う */
+export function workStyleIdOn(employee: Employee, date: string) {
+  const applied = (employee.workStyleChanges ?? [])
+    .filter(({ from }) => from <= date)
+    .toSorted((a, b) => a.from.localeCompare(b.from))
+    .at(-1);
+  return applied?.workStyleId ?? employee.workStyleId;
+}
 
 /** その日に在籍しているか。入社日から退職日まで */
 export function isEmployedOn(employee: Employee, date: string) {
