@@ -23,6 +23,7 @@ import { RequestPanel } from "./RequestPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
 import { useAppState } from "./useAppState";
+import { canSeeWorkStyles, WorkStylesPanel } from "./WorkStylesPanel";
 
 const Tab = {
   punch: "punch",
@@ -35,6 +36,7 @@ const Tab = {
   audit: "audit",
   employees: "employees",
   company: "company",
+  workStyles: "workStyles",
   data: "data",
   password: "password",
 } as const;
@@ -51,6 +53,7 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   audit: "監査ログ",
   employees: "従業員",
   company: "休日と休暇",
+  workStyles: "勤務形態",
   data: "データ管理",
   password: "パスワード",
 };
@@ -67,6 +70,7 @@ function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
   if (tab === Tab.audit) return canSeeAuditLogs(user);
   if (tab === Tab.employees) return canSeeEmployees(user);
   if (tab === Tab.company) return canSeeCompany(user);
+  if (tab === Tab.workStyles) return canSeeWorkStyles(user);
   const requiredRole: Role = tab === Tab.data ? "admin" : "employee";
   return user.roles.includes(requiredRole);
 }
@@ -155,6 +159,9 @@ export function App({ store, session: givenSession }: AppProps) {
             <ClosingPanel state={state} user={user} onError={setError} />
           )}
           {shownTab === Tab.audit && <AuditPanel state={state} user={user} />}
+          {shownTab === Tab.workStyles && (
+            <WorkStylesPanel state={state} user={user} onError={setError} />
+          )}
           {shownTab === Tab.company && (
             <CompanyPanel state={state} user={user} onError={setError} />
           )}

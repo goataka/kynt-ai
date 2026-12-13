@@ -1,6 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
-import type { Employee } from "../domain/employee";
+import {
+  workStyleIdOn,
+  type Employee,
+  type WorkStyleChange,
+} from "../domain/employee";
 import { Role, roleLabels } from "../domain/role";
 import { workStyleKindLabels } from "../domain/work-style";
 import {
@@ -156,7 +160,14 @@ export function EmployeesPanel({ state, user, onError }: Props) {
                 <td>
                   {employee.roles.map((role) => roleLabels[role]).join("、")}
                 </td>
-                <td>{styleName(employee.workStyleId)}</td>
+                <td>
+                  {styleName(
+                    workStyleIdOn(
+                      employee,
+                      toBusinessDate(state.dependencies.now()),
+                    ),
+                  )}
+                </td>
                 <td>{employee.hireDate}</td>
                 <td>{employee.retireDate ?? ""}</td>
                 <td>
@@ -287,7 +298,7 @@ function EmployeeForm({
           ))}
         </fieldset>
         <label>
-          勤務形態
+          最初の勤務形態
           <select
             value={employee.workStyleId}
             onChange={(event) => update({ workStyleId: event.target.value })}
@@ -299,6 +310,11 @@ function EmployeeForm({
             ))}
           </select>
         </label>
+        <WorkStyleChanges
+          changes={employee.workStyleChanges ?? []}
+          styles={styles}
+          onChange={(workStyleChanges) => update({ workStyleChanges })}
+        />
         <label>
           入社日
           <input
@@ -325,5 +341,71 @@ function EmployeeForm({
         </div>
       </fieldset>
     </form>
+  );
+}
+
+type ChangesProps = Readonly<{
+  changes: readonly WorkStyleChange[];
+  styles: readonly { id: string; label: string }[];
+  onChange: (changes: readonly WorkStyleChange[]) => void;
+}>;
+
+/** 勤務形態の変更を適用日つきで足す。要件 B-09。適用日は締めの期間の初日 */
+function WorkStyleChanges({ changes, styles, onChange }: ChangesProps) {
+  const [from, setFrom] = useState("");
+  const [workStyleId, setWorkStyleId] = useState(styles[0]?.id ?? "");
+  const labelOf = (id: string) =>
+    styles.find((style) => style.id === id)?.label ?? id;
+
+  return (
+    <fieldset>
+      <legend>勤務形態の変更</legend>
+      <ul aria-label="勤務形態の変更">
+        {changes.map((change) => (
+          <li key={change.from}>
+            {change.from}から{labelOf(change.workStyleId)}{" "}
+            <button
+              type="button"
+              onClick={() =>
+                onChange(changes.filter((c) => c.from !== change.from))
+              }
+            >
+              {change.from}からの変更を外す
+            </button>
+          </li>
+        ))}
+      </ul>
+      <label>
+        適用日（締めの期間の初日）
+        <input
+          type="date"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+        />
+      </label>
+      <label>
+        変更後の勤務形態
+        <select
+          value={workStyleId}
+          onChange={(event) => setWorkStyleId(event.target.value)}
+        >
+          {styles.map((style) => (
+            <option key={style.id} value={style.id}>
+              {style.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={from === ""}
+        onClick={() => {
+          onChange([...changes, { from, workStyleId }]);
+          setFrom("");
+        }}
+      >
+        勤務形態の変更を足す
+      </button>
+    </fieldset>
   );
 }

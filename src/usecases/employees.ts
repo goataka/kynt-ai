@@ -1,10 +1,12 @@
 import { isDateText } from "../domain/business-date";
-import type { Employee, EmployeeId } from "../domain/employee";
+import { closingPeriodOf, monthOfDate } from "../domain/closing";
+import type { Employee, EmployeeId, WorkStyleChange } from "../domain/employee";
 import { Role, roleLabels } from "../domain/role";
 import type { WorkStyle } from "../domain/work-style";
 import { recordAudit } from "./audit";
 import { parseCsv, toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
+import { isClosedOn } from "./monthly-close";
 
 /**
  * 従業員の管理。要件 H-01、H-02、画面 S-13
@@ -42,6 +44,7 @@ export function employeeProblemsOf(
   employee: Employee,
   employees: readonly Employee[],
   workStyles: readonly WorkStyle[],
+  closingDay?: number | undefined,
 ): string[] {
   const problems: string[] = [];
   const others = employees.filter(({ id }) => id !== employee.id);
@@ -75,8 +78,56 @@ export function employeeProblemsOf(
   if (employee.delegateId !== undefined && !exists(employee.delegateId)) {
     problems.push(`代理承認者の番号 ${employee.delegateId} の人がいません。`);
   }
+  return [
+    ...problems,
+    ...workStyleChangeProblemsOf(employee, workStyles, closingDay),
+  ];
+}
+
+/**
+ * 勤務形態の変更を確かめる。要件 B-09
+ * 暫定：適用日は締めの期間の初日に限り、入社日より後。同じ適用日は1つ
+ */
+function workStyleChangeProblemsOf(
+  employee: Employee,
+  workStyles: readonly WorkStyle[],
+  closingDay: number | undefined,
+) {
+  const changes = employee.workStyleChanges ?? [];
+  const problems: string[] = [];
+  const froms = changes.map(({ from }) => from);
+  changes.forEach(({ from, workStyleId }) => {
+    if (!isDateText(from)) {
+      problems.push(`勤務形態の適用日 ${from} は年-月-日で入れてください。`);
+      return;
+    }
+    const first = closingPeriodOf(
+      monthOfDate(from, closingDay),
+      closingDay,
+    ).first;
+    if (from !== first) {
+      problems.push(
+        `勤務形態の適用日は締めの期間の初日にしてください。${from} なら ${first} です。`,
+      );
+    }
+    if (from <= employee.hireDate) {
+      problems.push(`勤務形態の適用日 ${from} は入社日より後にしてください。`);
+    }
+    if (!workStyles.some(({ id }) => id === workStyleId)) {
+      problems.push(`勤務形態 ${workStyleId} がありません。`);
+    }
+  });
+  const twice = froms.find((from, index) => froms.indexOf(from) !== index);
+  if (twice !== undefined) {
+    problems.push(`勤務形態の適用日 ${twice} が2つあります。`);
+  }
   return problems;
 }
+
+const describeChanges = (employee: Employee) =>
+  (employee.workStyleChanges ?? [])
+    .map(({ from, workStyleId }) => `${from}から${workStyleId}`)
+    .join("・");
 
 function describe(employee: Employee | undefined) {
   if (!employee) return "";
@@ -87,6 +138,7 @@ function describe(employee: Employee | undefined) {
     `代理 ${employee.delegateId ?? "なし"}`,
     employee.roles.map((role) => roleLabels[role]).join("・"),
     `勤務形態 ${employee.workStyleId}`,
+    `勤務形態の変更 ${describeChanges(employee) || "なし"}`,
     `入社 ${employee.hireDate}`,
     `退職 ${employee.retireDate ?? "なし"}`,
   ].join("、");
@@ -115,6 +167,48 @@ function checkAdminRole(
   }
 }
 
+/** 締めた月に入る勤務形態の変更は、足せず外せない。締めた月の計算が変わるため。要件 G-02 */
+function checkClosedChanges(
+  dependencies: Dependencies,
+  before: Employee | undefined,
+  after: Employee,
+) {
+  if (!before) return;
+  const key = ({ from, workStyleId }: WorkStyleChange) =>
+    `${from}:${workStyleId}`;
+  const beforeKeys = (before.workStyleChanges ?? []).map(key);
+  const afterKeys = (after.workStyleChanges ?? []).map(key);
+  const changed = [
+    ...(after.workStyleChanges ?? []).filter(
+      (c) => !beforeKeys.includes(key(c)),
+    ),
+    ...(before.workStyleChanges ?? []).filter(
+      (c) => !afterKeys.includes(key(c)),
+    ),
+  ];
+  const closed = changed.find(({ from }) =>
+    isClosedOn(dependencies, after.id, from),
+  );
+  if (closed) {
+    throw new EmployeeRuleError(
+      `${closed.from} は締めた月に入るので、勤務形態の変更を変えられません。`,
+    );
+  }
+  if (
+    before.workStyleId !== after.workStyleId &&
+    dependencies.repositories.monthlyCloses
+      .list()
+      .some(
+        ({ employeeId, stage }) =>
+          employeeId === after.id && stage === "closed",
+      )
+  ) {
+    throw new EmployeeRuleError(
+      "締めた月があるので、最初の勤務形態は変えられません。勤務形態の変更に適用日を付けて足してください。",
+    );
+  }
+}
+
 /** 従業員を登録するか、変える。監査ログに変更前と変更後を残す。要件 H-01、I-01 */
 export function saveEmployee(
   dependencies: Dependencies,
@@ -135,7 +229,8 @@ function saveEmployees(
       "従業員を登録できるのは、人事・労務とシステム管理者です。",
     );
   }
-  const { employees, workStyles } = dependencies.repositories;
+  const { employees, workStyles, settings } = dependencies.repositories;
+  const { closingDay } = settings.get();
   const current = employees.list();
   const ids = incoming.map(({ id }) => id);
   const duplicated = ids.find((id, index) => ids.indexOf(id) !== index);
@@ -147,7 +242,7 @@ function saveEmployees(
     ...incoming,
   ];
   const problems = incoming.flatMap((employee) =>
-    employeeProblemsOf(employee, merged, workStyles.list()).map(
+    employeeProblemsOf(employee, merged, workStyles.list(), closingDay).map(
       (problem) => `${employee.id}：${problem}`,
     ),
   );
@@ -155,6 +250,7 @@ function saveEmployees(
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     checkAdminRole(actor, before, employee, merged);
+    checkClosedChanges(dependencies, before, employee);
   });
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
@@ -275,16 +371,21 @@ export function parseEmployeeCsv(text: string): Employee[] {
  * CSVで従業員を一括で登録する。要件 H-02
  * 番号がある人は変更、無い人は登録。1行でも問題があれば1人も登録しない
  * 暫定：パスワードはCSVに入れず、システム管理者がパスワードの画面で発行する
+ * 暫定：勤務形態の列は最初の勤務形態。適用日つきの変更は画面で行い、CSVでは変えない
  */
 export function importEmployees(
   dependencies: Dependencies,
   actor: Employee,
   csv: string,
 ) {
-  const incoming = parseEmployeeCsv(csv);
-  const existing = new Set(
-    dependencies.repositories.employees.list().map(({ id }) => id),
-  );
+  const current = dependencies.repositories.employees.list();
+  const existing = new Set(current.map(({ id }) => id));
+  // CSVに無い勤務形態の変更の履歴は、今のまま残す
+  const incoming = parseEmployeeCsv(csv).map((employee) => ({
+    ...employee,
+    workStyleChanges: current.find(({ id }) => id === employee.id)
+      ?.workStyleChanges,
+  }));
   saveEmployees(dependencies, actor, incoming);
   const updated = incoming.filter(({ id }) => existing.has(id)).length;
   return { created: incoming.length - updated, updated };

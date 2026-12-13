@@ -1,3 +1,4 @@
+import { closingPeriodOf } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   addMonthsTo,
@@ -60,8 +61,13 @@ export function overtimeReportOf(
     monthlyOvertimeOf(dependencies, employee, m),
   );
   const current = history.find((h) => h.month === month)!;
+  const { closingDay } = dependencies.repositories.settings.get();
   const isManager =
-    workStyleOf(dependencies, employee).kind === WorkStyleKind.manager;
+    workStyleOf(
+      dependencies,
+      employee,
+      closingPeriodOf(month, closingDay).first,
+    ).kind === WorkStyleKind.manager;
   return {
     employee,
     month,
