@@ -11,9 +11,13 @@ import {
 import { toBusinessDate } from "../domain/business-date";
 import {
   annualLeaveBalance,
+  annualLeaveTypeId,
   annualLeaveGrants,
   fiveDayStatuses,
+  lastAnnualLeaveDate,
+  leaveDaysOf,
   LeaveUnit,
+  plannedAnnualLeaveBalance,
   type TakenLeave,
 } from "../domain/leave";
 import {
@@ -74,9 +78,26 @@ export function annualLeaveGrantsOf(
   });
 }
 
+/** 承認待ちの年次有給休暇の日数。半日は0.5日 */
+function pendingAnnualLeaveDaysOf(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+) {
+  return dependencies.repositories.requests
+    .list()
+    .filter(
+      (r) => r.applicantId === employeeId && r.status === RequestStatus.pending,
+    )
+    .flatMap(takenLeaveOf)
+    .filter((t) => t.typeId === annualLeaveTypeId)
+    .reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
+}
+
 /**
  * その日の年次有給休暇の付与、残日数、年5日の状況
- * 退職日より後の付与は無い。要件 H-01、E-01
+ * balance は今日の時点の残り。planned は承認済みの予定（今日より後の休暇）を引いた残り。AC-E28
+ * 承認待ちの申請はどちらにも入れず、pendingDays に分けて出す
+ * 退職日より後の付与は無い。要件 H-01、E-01、E-02
  */
 export function leaveSummaryOf(
   dependencies: Dependencies,
@@ -89,11 +110,23 @@ export function leaveSummaryOf(
       : today;
   const grants = annualLeaveGrantsOf(dependencies, employee, grantsUntil);
   const taken = takenLeavesOf(dependencies, employee.id);
+  // 予定の最後の日までの付与。付与の日をまたぐ予定を、その日に使える付与から引くため。退職日より後の付与は無い
+  const lastPlanned = lastAnnualLeaveDate(taken, grantsUntil);
+  const planGrantsUntil =
+    employee.retireDate !== undefined && employee.retireDate < lastPlanned
+      ? employee.retireDate
+      : lastPlanned;
   return {
     employee,
     grants,
     taken,
     balance: annualLeaveBalance(grants, taken, today),
+    planned: plannedAnnualLeaveBalance(
+      annualLeaveGrantsOf(dependencies, employee, planGrantsUntil),
+      taken,
+      today,
+    ),
+    pendingDays: pendingAnnualLeaveDaysOf(dependencies, employee.id),
     fiveDays: fiveDayStatuses(
       grants,
       taken,
