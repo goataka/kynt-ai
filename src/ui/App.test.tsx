@@ -364,6 +364,41 @@ describe("申請と承認の画面", () => {
     expect(link.getAttribute("href")).toMatch(/about\/$/);
   });
 
+  it("ログインの前に、できることと試し方とリリース情報への道が出る", () => {
+    render(<App store={createMemoryStore()} />);
+
+    const welcome = screen.getByRole("region", {
+      name: /ブラウザだけで試せる勤怠管理です/,
+    });
+    expect(within(welcome).getAllByRole("listitem")).toHaveLength(3);
+    const releases = within(welcome).getByRole("link", {
+      name: "できるようになったこと（リリース情報）",
+    });
+    expect(releases.getAttribute("href")).toMatch(/about\/releases\/$/);
+    const accounts = within(welcome).getByRole("table", {
+      name: /役割ごとの番号/,
+    });
+    for (const id of ["E001", "E002", "E003", "E004", "E010"]) {
+      expect(within(accounts).getByText(id)).toBeTruthy();
+    }
+    expect(within(welcome).getByText("kynt-demo")).toBeTruthy();
+  });
+
+  it("ログインの後は入口を出さず、紹介ページへのリンクだけを出す", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    await loginAs("E004");
+
+    expect(
+      screen.queryByRole("link", {
+        name: "できるようになったこと（リリース情報）",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "kynt-ai の紹介と試し方" }),
+    ).toBeTruthy();
+  });
+
   it("AC-K07 ログインの前も、どのタブでも実証版の表示が出る", async () => {
     const notice = /^実証版です。/;
     render(<App store={createMemoryStore()} />);

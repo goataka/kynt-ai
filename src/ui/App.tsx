@@ -19,6 +19,7 @@ import { LoginPanel } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { StartPanel } from "./StartPanel";
+import { WelcomePanel } from "./WelcomePanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
 import { canSeeCompany, CompanyPanel } from "./CompanyPanel";
@@ -159,9 +160,15 @@ export function App({ store, session: givenSession }: AppProps) {
       <p className="notice">
         実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
       </p>
-      <p className="about-link">
-        <a href={`${import.meta.env.BASE_URL}about/`}>kynt-ai の紹介と試し方</a>
-      </p>
+      {user ? (
+        <p className="about-link">
+          <a href={`${import.meta.env.BASE_URL}about/`}>
+            kynt-ai の紹介と試し方
+          </a>
+        </p>
+      ) : (
+        <WelcomePanel />
+      )}
       {error && (
         <p role="alert" ref={alertRef} tabIndex={-1}>
           {error}
