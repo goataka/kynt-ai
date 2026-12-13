@@ -33,6 +33,16 @@ button {
   font-size: 1rem;
 }
 
+/*
+ * キーボードで移った先を、明るい配色でも暗い配色でも太い枠で見せる。WCAG 2.4.7
+ * ブラウザ任せの枠は細く、弱視の人や画面を拡大して使う人が見失いやすい
+ * 色は文字と同じ色（currentColor）にし、背景とのコントラストを文字と同じだけ保つ
+ */
+:focus-visible {
+  outline: 3px solid;
+  outline-offset: 2px;
+}
+
 button[aria-pressed="true"] {
   font-weight: bold;
   text-decoration: underline;
