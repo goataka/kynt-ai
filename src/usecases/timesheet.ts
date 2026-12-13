@@ -4,6 +4,7 @@ import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
 import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
 import { toBusinessDate } from "../domain/business-date";
+import { closingPeriodOf, isWithin } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
@@ -25,32 +26,34 @@ export function workStyleOf(dependencies: Dependencies, employee: Employee) {
   );
 }
 
-/** その月の勤務表。承認された打刻修正を反映して計算する。承認された休暇も返す */
+/** その月の分の勤務表。締め日の設定で期間を決める。承認された打刻修正を反映して計算する。承認された休暇も返す */
 export function monthlyTimesheetOf(
   dependencies: Dependencies,
   employee: Employee,
   month: string,
 ) {
-  const { calendar } = dependencies.repositories.settings.get();
+  const { calendar, closingDay } = dependencies.repositories.settings.get();
+  const period = closingPeriodOf(month, closingDay);
   const style = workStyleOf(dependencies, employee);
   const punchesByDate = groupByWorkDate(
     effectivePunchesOf(dependencies, employee.id),
   );
   const result = calculateMonth({
     month,
+    period,
     style,
     dayTypeOf: (date) => dayTypeOf(date, calendar),
     punchesOf: (date) => punchesByDate.get(date) ?? [],
     today: toBusinessDate(dependencies.now()),
   });
   const leaves = takenLeavesOf(dependencies, employee.id).filter((leave) =>
-    leave.date.startsWith(month),
+    isWithin(leave.date, period),
   );
   const requests = dependencies.repositories.requests
     .list()
     .filter(
-      (r) => r.applicantId === employee.id && r.targetDate.startsWith(month),
+      (r) => r.applicantId === employee.id && isWithin(r.targetDate, period),
     );
-  const history = punchHistoryOf(dependencies, employee.id, month);
-  return { style, result, punchesByDate, leaves, requests, history };
+  const history = punchHistoryOf(dependencies, employee.id, period);
+  return { style, period, result, punchesByDate, leaves, requests, history };
 }

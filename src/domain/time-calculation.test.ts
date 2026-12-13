@@ -424,4 +424,30 @@ describe("calculateMonth", () => {
     // 23日 × 7時間45分 = 178時間15分。177時間8分を超えた67分
     expect(longer.legalOvertimeMinutes).toBe(67);
   });
+
+  it("L-08 締め日が20日なら、フレックスの総枠は期間の30日で171時間25分", () => {
+    const workdays = Array.from({ length: 20 }, (_, i) =>
+      i < 7
+        ? `2026-11-${String(24 + i)}`
+        : `2026-12-${String(i - 6).padStart(2, "0")}`,
+    );
+    const punchesByDate = new Map<string, Punch[]>(
+      workdays.map((date) => [
+        date,
+        shiftOf(date, "09:00", "19:00", ["12:00", "13:00"]),
+      ]),
+    );
+
+    const result = calculateMonth({
+      month: "2026-12",
+      period: { first: "2026-11-21", last: "2026-12-20" },
+      style: style("flex"),
+      dayTypeOf: () => DayType.workday,
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      today: "2026-12-31",
+    });
+
+    expect(result.workingMinutes).toBe(180 * 60);
+    expect(result.legalOvertimeMinutes).toBe(180 * 60 - (171 * 60 + 25));
+  });
 });

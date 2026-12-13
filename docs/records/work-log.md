@@ -162,3 +162,5 @@
 - 19:31 AI、開発：勤務表に「打刻の履歴」を足した。元の打刻と打刻修正の申請を時刻の順に並べ、計算に使うかを示す（AC-D05、L-31）。出どころ：AIの判断
 - 19:31 AI、テスト：受け入れ基準の番号の無かったテストを足し、または番号を付けた（AC-C15、C19、D05、E07、E12、F14、K04、K08）。時間の計算のテストに対応表の番号も付けた。AC-E10、E11 は出勤率を計算するときの基準で、年末の範囲の外。出どころ：AIの判断
 - 19:31 AI、運用：公開URLは、こちらの環境からも開けない（通信の設定で github.io に繋がらない）。代わりに GitHub の deployments の状態で確かめた。環境 github-pages の最新のデプロイ（main の f3be61d、2026-12-13 19:27）は state が success、environment_url が https://goataka.github.io/kynt-ai/ 。確かめ方は `gh api "repos/goataka/kynt-ai/deployments?environment=github-pages&per_page=1"` で id を取り、`gh api repos/goataka/kynt-ai/deployments/<id>/statuses` を見る。Pages の設定のAPIは通信の設定で使えない。デプロイの記録は https://github.com/goataka/kynt-ai/actions/runs/49098167585 。出どころ：AIの判断
+- 19:34 AI、開発：PR [#60](https://github.com/goataka/kynt-ai/pull/60)（乖離の印、打刻の履歴、テストの受け入れ基準の番号）をCIの成功を確かめてマージした。出どころ：AIの判断（マージはオーナーの指示 2026-12-12）
+- 19:34 AI、開発：締め日と給与向けのCSVを足した。締め日は1日から28日か月末で、人事・労務とシステム管理者が決め、監査ログに残す。20日締めは前の月の21日からその月の20日をその月の分とする（AC-G05の暫定案のとおり）。勤務表、36協定の月の時間、フレックスの総枠も、この期間で数える。CSVは AC-G04 の12列、時間は分の整数、UTF-8でBOM付き、改行はCRLF。出せるのは人事・労務とシステム管理者。29日から31日を締め日にできないこと、文字コード、36協定の月を締めの期間で数えることはAIの判断による暫定案。出どころ：AIの判断

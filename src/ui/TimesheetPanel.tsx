@@ -27,7 +27,7 @@ export function TimesheetPanel({ state, user }: Props) {
   const today = toBusinessDate(state.dependencies.now());
   const thisMonth = today.slice(0, monthLength);
   const [month, setMonth] = useState(thisMonth);
-  const { style, result, punchesByDate, leaves, requests, history } =
+  const { style, period, result, punchesByDate, leaves, requests, history } =
     monthlyTimesheetOf(state.dependencies, user, month);
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
@@ -63,6 +63,9 @@ export function TimesheetPanel({ state, user }: Props) {
           onChange={(event) => setMonth(event.target.value)}
         />
       </label>
+      <p>
+        集計期間：{period.first}から{period.last}
+      </p>
       <div className="table-scroll">
         <table>
           <thead>

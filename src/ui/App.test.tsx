@@ -227,6 +227,25 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "36協定" })).toBeNull();
   });
 
+  it("L-20 AC-G04 人事は締めと出力の画面で、月の給与向けの集計を見てCSVを書き出せる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+
+    const table = screen.getByRole("table", {
+      name: "2026-12分の給与向けの集計（時間は分）",
+    });
+    expect(within(table).getByRole("row", { name: /E004/ })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
+    ).toBeTruthy();
+  });
+
+  it("従業員には締めと出力のタブが出ない", async () => {
+    await renderWithDemoData();
+
+    expect(screen.queryByRole("button", { name: "締めと出力" })).toBeNull();
+  });
+
   it("上長のいない従業員には承認のタブが出ない", async () => {
     await renderWithDemoData();
 
