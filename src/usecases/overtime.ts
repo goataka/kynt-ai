@@ -74,6 +74,6 @@ export function overtimeReportOf(
     status: isManager
       ? undefined
       : overtimeStatusOf(overtimeAgreement, month, history),
-    healthExcessMinutes: excessForHealthOf(current),
+    healthExcessMinutes: excessForHealthOf(current, closingDay),
   };
 }

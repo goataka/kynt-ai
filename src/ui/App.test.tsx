@@ -278,6 +278,25 @@ describe("申請と承認の画面", () => {
     expect(within(row).getByText("締め済み")).toBeTruthy();
   });
 
+  it("L-20 AC-G01 上長がいない E001 が確定すると、人事の E002 の承認のタブに件数が出て、承認できる", async () => {
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    expect(screen.getByText("締めの状態：本人が確定")).toBeTruthy();
+
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
+    const item =
+      within(closes).getByText(/試験 一郎：2026-12分/).parentElement!;
+    fireEvent.click(
+      within(item).getByRole("button", { name: "月の確定を承認する" }),
+    );
+    expect(screen.getByText("承認待ちの月の確定はありません。")).toBeTruthy();
+  });
+
   it("AC-J02 従業員には、承認、締め、マスタ、監査ログの画面が出ない", async () => {
     await renderWithDemoData("E004");
 

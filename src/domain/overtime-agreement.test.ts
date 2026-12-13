@@ -324,4 +324,12 @@ describe("L-41 AC-F07 月80時間を超えた時間", () => {
     );
     expect(excessForHealthOf(month("2026-12", 0, 0, 100))).toBe(0);
   });
+
+  it("L-41 AC-F07 締め日が20日なら、枠は締めの期間の日数で出す。2027年3月分は2月21日から3月20日の28日で160時間", () => {
+    // 暦月の31日（177時間8分）で数えると72時間52分になり、80時間を超えたことを知らせ損なう
+    expect(excessForHealthOf(month("2027-03", 0, 0, 250), 20)).toBe(90 * h);
+    expect(excessForHealthOf(month("2027-03", 0, 0, 250))).toBe(
+      250 * h - Math.floor((40 * h * 31) / 7),
+    );
+  });
 });

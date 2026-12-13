@@ -1,12 +1,13 @@
 import { isDateText } from "../domain/business-date";
+import { addDays } from "../domain/calendar";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import type { Employee, EmployeeId, WorkStyleChange } from "../domain/employee";
+import { CloseStage } from "../domain/monthly-close";
 import { Role, roleLabels } from "../domain/role";
 import type { WorkStyle } from "../domain/work-style";
 import { recordAudit } from "./audit";
 import { parseCsv, toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
-import { isClosedOn } from "./monthly-close";
 
 /**
  * 従業員の管理。要件 H-01、H-02、画面 S-13
@@ -167,7 +168,29 @@ function checkAdminRole(
   }
 }
 
-/** 締めた月に入る勤務形態の変更は、足せず外せない。締めた月の計算が変わるため。要件 G-02 */
+/**
+ * 足す・外す勤務形態の変更が効く期間。適用日から、次の変更の適用日の前日まで。次が無ければ以後ずっと（last は undefined）
+ * 次の変更は、足す変更は変えた後の、外す変更は変える前の変更から探す
+ */
+function affectedRangeOf(
+  change: WorkStyleChange,
+  changes: readonly WorkStyleChange[],
+) {
+  const next = changes
+    .map(({ from }) => from)
+    .filter((from) => from > change.from)
+    .toSorted()
+    .at(0);
+  return {
+    first: change.from,
+    last: next === undefined ? undefined : addDays(next, -1),
+  };
+}
+
+/**
+ * 締めた月に効く勤務形態の変更は、足せず外せない。締めた月の計算が変わるため。要件 B-09、G-02、受け入れ基準 AC-B12
+ * 適用日が締めた月より前でも、次の変更までの間に締めた月があれば断る
+ */
 function checkClosedChanges(
   dependencies: Dependencies,
   before: Employee | undefined,
@@ -176,23 +199,40 @@ function checkClosedChanges(
   if (!before) return;
   const key = ({ from, workStyleId }: WorkStyleChange) =>
     `${from}:${workStyleId}`;
-  const beforeKeys = (before.workStyleChanges ?? []).map(key);
-  const afterKeys = (after.workStyleChanges ?? []).map(key);
-  const changed = [
-    ...(after.workStyleChanges ?? []).filter(
-      (c) => !beforeKeys.includes(key(c)),
-    ),
-    ...(before.workStyleChanges ?? []).filter(
-      (c) => !afterKeys.includes(key(c)),
-    ),
+  const beforeChanges = before.workStyleChanges ?? [];
+  const afterChanges = after.workStyleChanges ?? [];
+  const beforeKeys = beforeChanges.map(key);
+  const afterKeys = afterChanges.map(key);
+  const ranges = [
+    ...afterChanges
+      .filter((c) => !beforeKeys.includes(key(c)))
+      .map((c) => affectedRangeOf(c, afterChanges)),
+    ...beforeChanges
+      .filter((c) => !afterKeys.includes(key(c)))
+      .map((c) => affectedRangeOf(c, beforeChanges)),
   ];
-  const closed = changed.find(({ from }) =>
-    isClosedOn(dependencies, after.id, from),
-  );
-  if (closed) {
-    throw new EmployeeRuleError(
-      `${closed.from} は締めた月に入るので、勤務形態の変更を変えられません。`,
-    );
+  const { closingDay } = dependencies.repositories.settings.get();
+  const closedPeriods = dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      ({ employeeId, stage }) =>
+        employeeId === after.id && stage === CloseStage.closed,
+    )
+    .map(({ month }) => ({ month, ...closingPeriodOf(month, closingDay) }));
+  for (const range of ranges) {
+    const closed = closedPeriods
+      .filter(
+        (period) =>
+          period.last >= range.first &&
+          (range.last === undefined || period.first <= range.last),
+      )
+      .toSorted((a, b) => a.month.localeCompare(b.month))
+      .at(0);
+    if (closed) {
+      throw new EmployeeRuleError(
+        `${range.first} からの勤務形態の変更は、締めた月（${closed.month}分）の計算を変えるので、足すことも外すこともできません。人事・労務に締めの解除を頼んでください。`,
+      );
+    }
   }
   if (
     before.workStyleId !== after.workStyleId &&
@@ -200,7 +240,7 @@ function checkClosedChanges(
       .list()
       .some(
         ({ employeeId, stage }) =>
-          employeeId === after.id && stage === "closed",
+          employeeId === after.id && stage === CloseStage.closed,
       )
   ) {
     throw new EmployeeRuleError(
