@@ -462,7 +462,14 @@ test("退職した上長 上長は退職日の当日まで部下の申請を承�
   });
 
   await test.step("部下の申請は、代理承認者 E003 が承認する（AC-D18）", async () => {
-    await login(page, "E003");
+    // 前のログインの失敗の知らせが出ているので、login の代わりに、ログアウトの表示と知らせが消えるのを待つ
+    await page.getByLabel("従業員番号", { exact: true }).fill("E003");
+    await page.getByLabel("パスワード", { exact: true }).fill(testPassword);
+    await page.getByRole("button", { name: "ログイン" }).click();
+    await expect(
+      page.getByRole("button", { name: "ログアウト" }),
+    ).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
     await openTab(page, /^承認/);
     await pendingRequest(page, "試験 竹", "2026-12-21", "残業")
       .getByRole("button", { name: "承認する" })
