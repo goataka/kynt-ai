@@ -182,8 +182,15 @@ export function calculateDay(input: DayInput): DailyResult {
   };
 }
 
+/**
+ * 週40時間を掛ける勤務形態。裁量労働も、みなし時間は第32条の労働時間として数えるので掛ける
+ * 労働日はみなし時間、所定休日は実際に働いた時間で週に足す（workingMinutes）。第38条の3、労働基準法施行規則第24条の2の2
+ * 法令と機能の対応表の L-09。受け入れ基準 AC-C25
+ */
 const usesWeeklyLimit = (style: WorkStyle) =>
-  style.kind === WorkStyleKind.fixed || style.kind === WorkStyleKind.shift;
+  style.kind === WorkStyleKind.fixed ||
+  style.kind === WorkStyleKind.shift ||
+  style.kind === WorkStyleKind.discretionary;
 
 /** 週40時間を超えた分を、超えた日の法定外に足す。日ごとの法定外は数えない */
 function applyWeeklyLimit(days: readonly DailyResult[]) {

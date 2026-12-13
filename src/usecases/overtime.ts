@@ -34,6 +34,7 @@ export function monthlyOvertimeOf(
     legalOvertimeMinutes: result.legalOvertimeMinutes,
     legalHolidayMinutes: result.legalHolidayMinutes,
     workingMinutes: result.workingMinutes,
+    actualMinutes: result.actualMinutes,
   };
 }
 
