@@ -33,10 +33,39 @@ function upsert<T extends Readonly<{ id: string }>>(
   );
 }
 
+/**
+ * 人ごとに分けた値。読んだ配列が同じ間（保存先が変わっていない間）は分け直さない
+ * 画面は1回の表示で人数分を探すため、毎回すべてを絞ると、人数の2乗で遅くなる。docs/references/data-volume.md
+ */
+function indexBy<T>(keyOf: (item: T) => string) {
+  const indexes = new WeakMap<
+    readonly T[],
+    ReadonlyMap<string, readonly T[]>
+  >();
+  return (items: readonly T[], key: string): readonly T[] => {
+    let index = indexes.get(items);
+    if (!index) {
+      const groups = new Map<string, T[]>();
+      items.forEach((item) => {
+        const group = groups.get(keyOf(item));
+        if (group) group.push(item);
+        else groups.set(keyOf(item), [item]);
+      });
+      index = groups;
+      indexes.set(items, index);
+    }
+    return index.get(key) ?? [];
+  };
+}
+
 /** 集まりを丸ごと読み書きする保存先の上に、リポジトリの約束を実装する */
 export function createCollectionRepositories(
   store: CollectionStore,
 ): Repositories {
+  const punchesOf = indexBy<Punch>((punch) => punch.employeeId);
+  const monthlyRecordsOf = indexBy<MonthlyRecord>((r) => r.employeeId);
+  const closesOf = indexBy<MonthlyClose>((c) => `${c.employeeId}:${c.month}`);
+  const shiftsOf = indexBy<ShiftAssignment>((a) => a.employeeId);
   return {
     employees: {
       list: () => store.read<Employee>(CollectionName.employees),
@@ -45,9 +74,7 @@ export function createCollectionRepositories(
     punches: {
       append: (punch) => appendTo(store, CollectionName.punches, punch),
       listByEmployee: (employeeId) =>
-        store
-          .read<Punch>(CollectionName.punches)
-          .filter((punch) => punch.employeeId === employeeId),
+        punchesOf(store.read<Punch>(CollectionName.punches), employeeId),
     },
     auditLogs: {
       append: (log) => appendTo(store, CollectionName.auditLogs, log),
@@ -78,17 +105,18 @@ export function createCollectionRepositories(
     monthlyRecords: {
       save: (record) => upsert(store, CollectionName.monthlyRecords, record),
       listByEmployee: (employeeId) =>
-        store
-          .read<MonthlyRecord>(CollectionName.monthlyRecords)
-          .filter((record) => record.employeeId === employeeId)
-          .sort((a, b) => a.month.localeCompare(b.month)),
+        monthlyRecordsOf(
+          store.read<MonthlyRecord>(CollectionName.monthlyRecords),
+          employeeId,
+        ).toSorted((a, b) => a.month.localeCompare(b.month)),
     },
     monthlyCloses: {
       save: (close) => upsert(store, CollectionName.monthlyCloses, close),
       find: (employeeId, month) =>
-        store
-          .read<MonthlyClose>(CollectionName.monthlyCloses)
-          .find((c) => c.employeeId === employeeId && c.month === month),
+        closesOf(
+          store.read<MonthlyClose>(CollectionName.monthlyCloses),
+          `${employeeId}:${month}`,
+        )[0],
       list: () => store.read<MonthlyClose>(CollectionName.monthlyCloses),
     },
     shiftAssignments: {
@@ -102,10 +130,10 @@ export function createCollectionRepositories(
             .filter((assignment) => assignment.id !== id),
         ),
       listByEmployee: (employeeId) =>
-        store
-          .read<ShiftAssignment>(CollectionName.shiftAssignments)
-          .filter((assignment) => assignment.employeeId === employeeId)
-          .sort((a, b) => a.date.localeCompare(b.date)),
+        shiftsOf(
+          store.read<ShiftAssignment>(CollectionName.shiftAssignments),
+          employeeId,
+        ).toSorted((a, b) => a.date.localeCompare(b.date)),
     },
   };
 }
