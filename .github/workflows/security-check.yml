@@ -1,0 +1,136 @@
+name: Security check
+
+# 情報セキュリティのチェックリスト（docs/security/checklist.md）のうち、自動で確かめられる項目を確かめる
+# - 毎月1日と手動で動く。公開リポジトリの GitHub Actions は無料で、費用はかからない
+# - 結果は実行の要約と成果物「security-audit」に、監査の記録の形で出す
+#   AIが月の確認でそれを docs/security/audits/ に取り込み、作業記録に残す
+# - 書き込みの権限は持たない。PRの本文とコメントは読むだけ
+# - 見つけたことは場所だけを出し、中身はログに出さない
+
+on:
+  schedule:
+    - cron: "23 0 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - id: sec01_files
+        name: SEC-01 SEC-03 リポジトリのファイルに個人情報らしい文字列が無い
+        continue-on-error: true
+        run: pnpm lint:personal-info
+
+      - id: sec01_text
+        name: SEC-01 この35日のPR、Issue、コメントに個人情報らしい文字列が無い
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          since=$(date -u -d '35 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          dir=$(mktemp -d)
+          gh api --paginate "repos/$REPO/issues?state=all&since=$since&per_page=100" \
+            --jq '.[] | "\(.number)\t\(.title)\n\(.body // "")" | @base64' |
+            while read -r item; do
+              text=$(echo "$item" | base64 -d)
+              number=${text%%$'\t'*}
+              printf '%s\n' "$text" > "$dir/issue-or-pr-$number.txt"
+            done
+          gh api --paginate "repos/$REPO/issues/comments?since=$since&per_page=100" \
+            --jq '.[] | "\(.id)\t\(.body // "")" | @base64' |
+            while read -r item; do
+              text=$(echo "$item" | base64 -d)
+              printf '%s\n' "$text" > "$dir/comment-${text%%$'\t'*}.txt"
+            done
+          gh api --paginate "repos/$REPO/pulls/comments?since=$since&per_page=100" \
+            --jq '.[] | "\(.id)\t\(.body // "")" | @base64' |
+            while read -r item; do
+              text=$(echo "$item" | base64 -d)
+              printf '%s\n' "$text" > "$dir/review-comment-${text%%$'\t'*}.txt"
+            done
+          cd "$dir"
+          shopt -s nullglob
+          files=(./*.txt)
+          if [ ${#files[@]} -eq 0 ]; then echo "この35日の本文とコメントはありません"; exit 0; fi
+          node "$GITHUB_WORKSPACE/scripts/check-personal-info.mjs" "${files[@]}"
+
+      - id: sec02
+        name: SEC-02 秘密情報が入っていない
+        continue-on-error: true
+        run: pnpm lint:secrets
+
+      - id: sec04
+        name: SEC-04 依存に脆弱性が無い
+        continue-on-error: true
+        run: pnpm audit
+
+      - id: sec05
+        name: SEC-05 ワークフローが規定どおり
+        continue-on-error: true
+        run: node scripts/check-security.mjs workflows
+
+      - id: sec06_codeowners
+        name: SEC-06 CODEOWNERS にオーナーの承認が要る場所がある
+        continue-on-error: true
+        run: node scripts/check-security.mjs codeowners
+
+      - id: sec06_ruleset
+        name: SEC-06 main のルールセットが有効
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          active=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name == "main-protection" and .enforcement == "active")] | length')
+          test "$active" = "1"
+
+      - id: sec07
+        name: SEC-07 ビルドした画面が規定どおり
+        continue-on-error: true
+        run: |
+          pnpm build
+          node scripts/check-security.mjs dist
+          pnpm exec secretlint "dist/**/*"
+
+      - name: 結果を監査の記録の形にまとめる
+        env:
+          SEC01_FILES: ${{ steps.sec01_files.outcome }}
+          SEC01_TEXT: ${{ steps.sec01_text.outcome }}
+          SEC02: ${{ steps.sec02.outcome }}
+          SEC04: ${{ steps.sec04.outcome }}
+          SEC05: ${{ steps.sec05.outcome }}
+          SEC06_CODEOWNERS: ${{ steps.sec06_codeowners.outcome }}
+          SEC06_RULESET: ${{ steps.sec06_ruleset.outcome }}
+          SEC07: ${{ steps.sec07.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # 成果物を取れない環境からも読めるよう、ログにも出す
+        run: |
+          node scripts/security-audit-report.mjs > security-audit.md
+          cat security-audit.md >> "$GITHUB_STEP_SUMMARY"
+          cat security-audit.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-audit
+          path: security-audit.md
+          retention-days: 90
+
+      - name: 満たさない項目があれば失敗にする
+        run: '! grep -q "| 満たさない |" security-audit.md'

@@ -1,0 +1,163 @@
+// 情報セキュリティのチェックリストのうち、ファイルを見て確かめられる項目を確かめる
+// 使い方：
+//   node scripts/check-security.mjs workflows   … SEC-05 ワークフロー
+//   node scripts/check-security.mjs dist [dir]  … SEC-07 ビルドした画面（既定は dist）
+//   node scripts/check-security.mjs codeowners  … SEC-06 のうち CODEOWNERS
+// 見つけたことは場所だけを出す。根拠：docs/security/checklist.md
+import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const shaPinned = /@[0-9a-f]{40}(\s|$)/;
+const untrustedInRun = /\$\{\{\s*(github\.event\.|github\.head_ref)/;
+
+/**
+ * ワークフローの1ファイルを確かめ、見つけたことを返す
+ * @param {string} name
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function checkWorkflow(name, text) {
+  const problems = [];
+  const lines = text.split("\n");
+  if (!lines.some((line) => /^permissions:/.test(line))) {
+    problems.push(`${name}: 先頭に permissions が無い`);
+  }
+  if (/\bpull_request_target\b/.test(text)) {
+    problems.push(`${name}: pull_request_target を使っている`);
+  }
+  lines.forEach((line, index) => {
+    const uses = line.match(/^\s*-?\s*uses:\s*(\S+)/);
+    if (uses && !uses[1].startsWith("./") && !shaPinned.test(`${uses[1]} `)) {
+      problems.push(`${name}:${index + 1}: アクションがSHAで固定されていない`);
+    }
+    if (uses && uses[1].startsWith("actions/checkout@")) {
+      const step = [];
+      for (let i = index + 1; i < lines.length; i += 1) {
+        if (/^\s*-\s/.test(lines[i]) || /^\S/.test(lines[i])) break;
+        step.push(lines[i]);
+      }
+      if (!step.some((s) => /persist-credentials:\s*false/.test(s))) {
+        problems.push(
+          `${name}:${index + 1}: checkout に persist-credentials: false が無い`,
+        );
+      }
+    }
+  });
+  runBlocks(lines).forEach(({ start, body }) => {
+    if (untrustedInRun.test(body)) {
+      problems.push(`${name}:${start}: run に外から来る値を直接書いている`);
+    }
+  });
+  return problems;
+}
+
+/**
+ * run の中身を、始まりの行の番号と一緒に取り出す
+ * @param {string[]} lines
+ */
+function runBlocks(lines) {
+  const blocks = [];
+  lines.forEach((line, index) => {
+    const match = line.match(/^(\s*)(-\s*)?run:\s*(.*)$/);
+    if (!match) return;
+    const indent = match[1].length + (match[2] ? match[2].length : 0);
+    const body = [match[3]];
+    for (let i = index + 1; i < lines.length; i += 1) {
+      const next = lines[i];
+      if (next.trim() !== "" && next.search(/\S/) <= indent) break;
+      body.push(next);
+    }
+    blocks.push({ start: index + 1, body: body.join("\n") });
+  });
+  return blocks;
+}
+
+/**
+ * ビルドした HTML を1つ確かめ、見つけたことを返す
+ * @param {string} name
+ * @param {string} html
+ * @returns {string[]}
+ */
+export function checkHtml(name, html) {
+  const problems = [];
+  const csp = html.match(
+    /<meta[^>]*http-equiv="Content-Security-Policy"[^>]*content="([^"]*)"/i,
+  );
+  const policy = csp ? csp[1].replace(/&#39;|&apos;/g, "'") : "";
+  if (!policy.includes("default-src 'none'")) {
+    problems.push(`${name}: CSP が無い`);
+  }
+  if (!/<meta[^>]*name="robots"[^>]*noindex/i.test(html)) {
+    problems.push(`${name}: noindex が無い`);
+  }
+  const external =
+    /<(script|img|iframe)[^>]*\ssrc="(https?:)?\/\/|<link[^>]*rel="(stylesheet|preload|modulepreload)"[^>]*href="(https?:)?\/\//i;
+  if (external.test(html)) {
+    problems.push(`${name}: 外部のスクリプトや読み込みがある`);
+  }
+  return problems;
+}
+
+/**
+ * CODEOWNERS に、オーナーの承認が要る場所が残っているかを確かめる
+ * @param {string} text
+ */
+export function checkCodeowners(text) {
+  const required = ["/docs/records/decisions/", "/.github/CODEOWNERS"];
+  return required
+    .filter(
+      (path) =>
+        !text
+          .split("\n")
+          .some((line) => line.startsWith(`${path} `) && line.includes("@")),
+    )
+    .map((path) => `CODEOWNERS: ${path} の承認者が無い`);
+}
+
+function htmlFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return htmlFiles(path);
+    return entry.name.endsWith(".html") ? [path] : [];
+  });
+}
+
+function main(args) {
+  const [kind, target] = args;
+  let problems;
+  if (kind === "workflows") {
+    const dir = ".github/workflows";
+    problems = readdirSync(dir)
+      .filter((file) => /\.ya?ml$/.test(file))
+      .flatMap((file) =>
+        checkWorkflow(file, readFileSync(join(dir, file), "utf8")),
+      );
+  } else if (kind === "dist") {
+    const dir = target ?? "dist";
+    if (!existsSync(dir)) {
+      console.error(`${dir} がありません。先に pnpm build を走らせてください`);
+      return 2;
+    }
+    problems = htmlFiles(dir).flatMap((file) =>
+      checkHtml(file, readFileSync(file, "utf8")),
+    );
+  } else if (kind === "codeowners") {
+    problems = checkCodeowners(readFileSync(".github/CODEOWNERS", "utf8"));
+  } else {
+    console.error(
+      "使い方：check-security.mjs workflows | dist [dir] | codeowners",
+    );
+    return 2;
+  }
+  if (problems.length > 0) {
+    problems.forEach((problem) => console.error(problem));
+    return 1;
+  }
+  console.log(`${kind}：規定どおりです`);
+  return 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(process.argv.slice(2));
+}
