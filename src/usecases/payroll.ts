@@ -1,5 +1,6 @@
 import type { Employee } from "../domain/employee";
 import { annualLeaveTypeId, leaveDaysOf } from "../domain/leave";
+import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 
@@ -81,20 +82,10 @@ export function payrollRowsOf(
     });
 }
 
-/** CSVの1つの値。カンマ、引用符、改行を含む時は引用符で囲む */
-function csvCell(value: string | number) {
-  const text = String(value);
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-/**
- * 給与向けのCSV。表計算ソフトで文字化けしないよう、先頭にBOMを付け、改行はCRLF
- * 暫定：文字コードはUTF-8。給与計算ソフトの形式（要件 G-05）は後に回す
- */
+/** 給与向けのCSV。暫定：給与計算ソフトの形式（要件 G-05）は後に回す */
 export function toPayrollCsv(rows: readonly PayrollRow[]) {
-  const lines = [
+  return toCsv([
     payrollColumns.map(([label]) => label),
     ...rows.map((row) => payrollColumns.map(([, key]) => row[key])),
-  ].map((cells) => cells.map(csvCell).join(","));
-  return `﻿${lines.join("\r\n")}\r\n`;
+  ]);
 }

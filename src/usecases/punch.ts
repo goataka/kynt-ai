@@ -5,6 +5,7 @@ import {
   type Punch,
   type PunchKind,
   type WorkLocation,
+  workLocationLabels,
 } from "../domain/punch";
 import { allowedNextKinds } from "../domain/punch-sequence";
 import { effectivePunchesOf } from "./attendance";
@@ -59,6 +60,7 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
     action: "punch",
     targetId: punch.id,
     detail: `${input.kind} ${input.location}`,
+    after: `${punchKindLabels[input.kind]} ${workLocationLabels[input.location]} ${punch.punchedAt}`,
   });
   return punch;
 }

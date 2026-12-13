@@ -1,0 +1,143 @@
+import { loadTestData } from "../demo/test-data";
+import { CloseAction } from "../domain/monthly-close";
+import { AuditViewRuleError, searchAuditLogs, toAuditCsv } from "./audit-view";
+import type { Dependencies } from "./dependencies";
+import { changeCloseStage } from "./monthly-close";
+import { recordPunch } from "./punch";
+import { decideRequest, submitRequest } from "./requests";
+import { saveClosingDay } from "./settings";
+import { createTestDependencies } from "./test-dependencies";
+
+async function setup(now = "2026-12-24T23:30:00Z") {
+  const { dependencies, store, setNow } = createTestDependencies(now);
+  await loadTestData(store, new Date(now));
+  return { dependencies, setNow };
+}
+const find = (dependencies: Dependencies, id: string) =>
+  dependencies.repositories.employees.list().find((e) => e.id === id)!;
+
+/** 打刻、修正の申請、承認、締め、設定の変更を1つずつする */
+function operate(dependencies: Dependencies) {
+  recordPunch(dependencies, {
+    employeeId: "E004",
+    kind: "clockIn",
+    location: "office",
+  });
+  const request = submitRequest(dependencies, {
+    applicantId: "E004",
+    kind: "punchCorrection",
+    targetDate: "2026-12-23",
+    reason: "退勤の押し忘れ",
+    correctedPunch: {
+      kind: "clockOut",
+      location: "office",
+      punchedAt: "2026-12-23T09:00:00Z",
+      replacesPunchId: undefined,
+    },
+  });
+  decideRequest(dependencies, {
+    requestId: request.id,
+    deciderId: "E003",
+    decision: "approved",
+    comment: "確認した",
+  });
+  changeCloseStage(dependencies, find(dependencies, "E002"), {
+    action: CloseAction.reopen,
+    employeeId: "E004",
+    month: "2026-11",
+    reason: "直し漏れ",
+  });
+  saveClosingDay(dependencies, find(dependencies, "E002"), 20);
+}
+
+describe("監査ログ 要件 I-01 から I-03", () => {
+  it("AC-I01 日時、操作した人、権限、操作、対象、変更前、変更後、理由が残る", async () => {
+    const { dependencies } = await setup();
+    operate(dependencies);
+    const logs = dependencies.repositories.auditLogs.list();
+
+    expect(logs.map((log) => log.action)).toEqual([
+      "punch",
+      "request.submit",
+      "request.approved",
+      "monthlyClose.reopen",
+      "closingDayChanged",
+    ]);
+    logs.forEach((log) => {
+      expect(log.occurredAt).toBe("2026-12-24T23:30:00.000Z");
+      expect(log.actorRoles?.length).toBeGreaterThan(0);
+      expect(log.after).toBeTruthy();
+    });
+    expect(logs[1]).toMatchObject({
+      actorId: "E004",
+      actorRoles: ["employee"],
+      reason: "退勤の押し忘れ",
+    });
+    expect(logs[2]).toMatchObject({
+      actorId: "E003",
+      actorRoles: ["employee", "manager"],
+      after: "承認済み",
+      reason: "確認した",
+    });
+    expect(logs[3]).toMatchObject({
+      targetId: "E004-2026-11",
+      before: "締め済み",
+      after: "未確定",
+      reason: "直し漏れ",
+    });
+    expect(logs[4]).toMatchObject({ before: "月末", after: "20日" });
+  });
+
+  it("AC-I02 監査は期間と人で検索でき、CSVで出せる", async () => {
+    const { dependencies, setNow } = await setup();
+    operate(dependencies);
+    setNow("2026-12-26T01:00:00Z");
+    recordPunch(dependencies, {
+      employeeId: "E009",
+      kind: "clockIn",
+      location: "office",
+    });
+    const auditor = find(dependencies, "E010");
+
+    const byPerson = searchAuditLogs(dependencies, auditor, {
+      actorId: "E004",
+    });
+    expect(byPerson.map((log) => log.action)).toEqual([
+      "request.submit",
+      "punch",
+    ]);
+    const byPeriod = searchAuditLogs(dependencies, auditor, {
+      from: "2026-12-26",
+      to: "2026-12-26",
+    });
+    expect(byPeriod.map((log) => log.actorId)).toEqual(["E009"]);
+
+    const csv = toAuditCsv(
+      byPerson,
+      dependencies.repositories.employees.list(),
+    );
+    const [header, first] = csv.replace("﻿", "").split("\r\n");
+    expect(header).toBe(
+      "日時,操作した人,氏名,権限,操作,対象,変更前,変更後,理由,詳細",
+    );
+    expect(first).toMatch(/^2026-12-25 08:30,E004,試験 三郎,従業員,申請,/);
+  });
+
+  it("監査とシステム管理者のほかは、監査ログを見られない", async () => {
+    const { dependencies } = await setup();
+    expect(() =>
+      searchAuditLogs(dependencies, find(dependencies, "E002"), {}),
+    ).toThrow(AuditViewRuleError);
+    expect(() =>
+      searchAuditLogs(dependencies, find(dependencies, "E001"), {}),
+    ).not.toThrow();
+  });
+
+  it("AC-I03 監査ログの保存先には、追記と読み出ししかない", async () => {
+    const { dependencies } = await setup();
+    expect(Object.keys(dependencies.repositories.auditLogs).sort()).toEqual([
+      "append",
+      "list",
+    ]);
+  });
+});
