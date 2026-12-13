@@ -208,7 +208,10 @@ test("基本の運用 登録から打刻、申請と承認、休暇、締め、�
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
     const download = await downloading;
-    expect(download.suggestedFilename()).toBe("kynt-ai-payroll-2026-12.csv");
+    // 試しのデータのほかの人は締めていないので、ファイル名に未確定が付く（AC-G08）
+    expect(download.suggestedFilename()).toBe(
+      "kynt-ai-payroll-2026-12-未確定.csv",
+    );
     const csv = await (await download.createReadStream()).toArray();
     const lines = Buffer.concat(csv).toString("utf8").split(/\r?\n/);
     // 4日出勤、実労働 480+480+600+480=2040分。所定は8時間なので、所定外（法定内の残業）は0分、法定外は3日の120分

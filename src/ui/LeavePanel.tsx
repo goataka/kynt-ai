@@ -1,10 +1,5 @@
 import type { Employee } from "../domain/employee";
-import {
-  expiredDaysOf,
-  lastDayBefore,
-  ledgerGrantsOf,
-  leaveUnitLabels,
-} from "../domain/leave";
+import { lastDayBefore, leaveLedgerOf, leaveUnitLabels } from "../domain/leave";
 import { toBusinessDate } from "../domain/business-date";
 import { leaveSummaryOf } from "../usecases/leave";
 import type { AppState } from "./useAppState";
@@ -68,37 +63,23 @@ export function LeavePanel({ state, user }: Props) {
   );
 }
 
-/** 年次有給休暇の管理簿。基準日、付与日数、取得日を出す。AC-E05、要件 E-04 */
+/**
+ * 年次有給休暇の管理簿。基準日、付与日数、時季（取得日）、取得日数を出す。AC-E05、要件 E-04
+ * 労働基準法施行規則第24条の7。期間の満了後3年までの付与を載せる。AC-E27
+ */
 function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
   const { dependencies } = state;
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
   const rows = employees.flatMap((employee) => {
     const summary = leaveSummaryOf(dependencies, employee, today);
-    return ledgerGrantsOf(summary.grants, today).map((grant) => {
-      const nextGrant = summary.grants.find(
-        (g) => g.grantDate > grant.grantDate,
-      )?.grantDate;
-      const takenDates = summary.taken
-        .filter(
-          (t) =>
-            t.typeId === "annual" &&
-            t.date >= grant.grantDate &&
-            (nextGrant === undefined || t.date < nextGrant),
-        )
-        .map((t) =>
-          t.unit === "full"
-            ? t.date
-            : `${t.date}（${leaveUnitLabels[t.unit]}）`,
-        );
-      const expired = expiredDaysOf(
-        grant,
-        summary.grants,
-        summary.taken,
-        today,
-      );
-      return { employee, grant, takenDates, expired };
-    });
+    return leaveLedgerOf(summary.grants, summary.taken, today).map((row) => ({
+      employee,
+      ...row,
+      takenDates: row.taken.map((t) =>
+        t.unit === "full" ? t.date : `${t.date}（${leaveUnitLabels[t.unit]}）`,
+      ),
+    }));
   });
 
   return (
@@ -111,18 +92,20 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
           <th>基準日</th>
           <th>付与日数</th>
           <th>取得日</th>
+          <th>取得日数</th>
           <th>時効で消えた日数</th>
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ employee, grant, takenDates, expired }) => (
+        {rows.map(({ employee, grant, takenDates, takenDays, expiredDays }) => (
           <tr key={`${employee.id}-${grant.grantDate}`}>
             <td>{employee.id}</td>
             <td>{employee.name}</td>
             <td>{grant.grantDate}</td>
             <td>{grant.days}日</td>
             <td>{takenDates.join("、")}</td>
-            <td>{expired === undefined ? "" : `${expired}日`}</td>
+            <td>{`${takenDays}日`}</td>
+            <td>{expiredDays === undefined ? "" : `${expiredDays}日`}</td>
           </tr>
         ))}
       </tbody>

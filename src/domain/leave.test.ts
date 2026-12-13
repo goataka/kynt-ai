@@ -3,6 +3,7 @@ import {
   annualLeaveBalance,
   annualLeaveGrants,
   fiveDayStatuses,
+  leaveLedgerOf,
   type TakenLeave,
 } from "./leave";
 
@@ -136,5 +137,41 @@ describe("L-12 fiveDayStatuses 第39条第7項", () => {
       takenDays: 5,
       needsNotice: false,
     });
+  });
+});
+
+describe("L-22 leaveLedgerOf 施行規則第24条の7、第71条", () => {
+  const grants = annualLeaveGrants("2015-04-01", "2027-12-31");
+
+  it("L-22 AC-E05 基準日ごとに、その1年に取った日と、半日を0.5日とした取得日数を出す", () => {
+    const taken = [
+      annual("2026-09-30"),
+      annual("2026-10-01"),
+      annual("2026-12-17", "morning"),
+      annual("2027-09-30", "afternoon"),
+      annual("2027-10-01"),
+      { date: "2026-11-02", typeId: "refresh", unit: "full" as const },
+    ];
+    const row = leaveLedgerOf(grants, taken, "2027-12-31").find(
+      (r) => r.grant.grantDate === "2026-10-01",
+    );
+    expect(row?.periodEndsOn).toBe("2027-10-01");
+    expect(row?.taken.map((t) => t.date)).toEqual([
+      "2026-10-01",
+      "2026-12-17",
+      "2027-09-30",
+    ]);
+    expect(row?.takenDays).toBe(2);
+  });
+
+  it("L-22 AC-E27 年休を与えた期間（基準日から1年）の満了後3年までは載せ、過ぎたら載せない", () => {
+    const grantDates = (today: string) =>
+      leaveLedgerOf(grants, [], today).map((r) => r.grant.grantDate);
+
+    // 2023-10-01の付与の期間は2024-09-30まで。その後3年の2027-09-30まで残す
+    expect(grantDates("2027-01-01")).toContain("2023-10-01");
+    expect(grantDates("2027-09-30")).toContain("2023-10-01");
+    expect(grantDates("2027-10-01")).not.toContain("2023-10-01");
+    expect(grantDates("2027-10-01")[0]).toBe("2024-10-01");
   });
 });

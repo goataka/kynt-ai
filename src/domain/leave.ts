@@ -8,7 +8,9 @@ import { addDays } from "./calendar";
  * - 時効は発生日から2年：第115条。厚生労働省の資料 https://www.mhlw.go.jp/content/11201250/000551619.pdf
  * - 繰越分から先に使う：定めが無ければ繰越分からと推定する。厚生労働省のQ&A
  *   https://www.startup-roudou.mhlw.go.jp/qa/zigyonushi/yukyu/q6.html
- * - 管理簿は3年保存：厚生労働省の資料 https://www.mhlw.go.jp/content/000350327.pdf
+ * - 管理簿は、時季、日数、基準日を人ごとに書き、年休を与えた期間中と、その期間の満了後5年（当分の間3年）保存する：
+ *   労働基準法施行規則第24条の7、第71条 https://www.mhlw.go.jp/web/t_doc?dataId=73023000
+ *   期間は基準日から1年：平成30年9月7日 基発0907第1号 https://www.mhlw.go.jp/content/000465064.pdf
  * - 時間単位の取得は年5日から引けない：兵庫労働局の資料
  *   https://jsite.mhlw.go.jp/hyogo-roudoukyoku/content/contents/002887204.pdf
  * - 半日の取得は1回0.5日として年5日から引ける：厚生労働省のQ&A
@@ -203,13 +205,58 @@ export function expiredDaysOf(
   );
 }
 
-/** 管理簿に載せる付与。保存期間の3年（当分の間）に合わせ、3年より前の付与は載せない。暫定 */
-export function ledgerGrantsOf(
+/** 管理簿を残す、年休を与えた期間の満了後の年数。施行規則第24条の7は5年、第71条で当分の間3年 */
+export const ledgerRetentionYears = 3;
+
+/** 年次有給休暇の管理簿の1行。基準日ごとに、その期間の時季（取得日）と日数を書く。施行規則第24条の7 */
+export type LeaveLedgerRow = Readonly<{
+  grant: AnnualLeaveGrant;
+  /** この日の前日までが、年休を与えた期間。基準日から1年 */
+  periodEndsOn: string;
+  /** 期間に取った年次有給休暇。日の順 */
+  taken: readonly TakenLeave[];
+  /** 期間に取った日数。半日は0.5日 */
+  takenDays: number;
+  /** 時効で消えた日数。まだ期限が来ていなければ undefined */
+  expiredDays: number | undefined;
+}>;
+
+/**
+ * 管理簿。年休を与えた期間（基準日から1年）の満了後3年までの付与を載せる。AC-E05、AC-E27
+ * 期間の満了後3年を過ぎた付与は、保存の義務が無いので載せない
+ */
+export function leaveLedgerOf(
   grants: readonly AnnualLeaveGrant[],
+  taken: readonly TakenLeave[],
   today: string,
-) {
-  const from = addMonths(today, -36);
-  return grants.filter((g) => g.grantDate >= from);
+): LeaveLedgerRow[] {
+  return grants
+    .filter((grant) => grant.grantDate <= today)
+    .map((grant) => ({
+      grant,
+      periodEndsOn: addMonths(grant.grantDate, monthsPerYear),
+    }))
+    .filter(
+      ({ periodEndsOn }) =>
+        today < addMonths(periodEndsOn, ledgerRetentionYears * monthsPerYear),
+    )
+    .map(({ grant, periodEndsOn }) => {
+      const inPeriod = taken
+        .filter(
+          (t) =>
+            t.typeId === annualLeaveTypeId &&
+            grant.grantDate <= t.date &&
+            t.date < periodEndsOn,
+        )
+        .toSorted((a, b) => a.date.localeCompare(b.date));
+      return {
+        grant,
+        periodEndsOn,
+        taken: inPeriod,
+        takenDays: inPeriod.reduce((sum, t) => sum + leaveDaysOf(t.unit), 0),
+        expiredDays: expiredDaysOf(grant, grants, taken, today),
+      };
+    });
 }
 
 /** 期限の前日。画面に出す時に使う */

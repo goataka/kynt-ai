@@ -1,4 +1,5 @@
 import { approverIdsFor } from "../domain/approval";
+import { toBusinessDate } from "../domain/business-date";
 import { monthOfDate } from "../domain/closing";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
@@ -12,6 +13,15 @@ import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 
 export class CloseRuleError extends Error {}
+
+/**
+ * 今日が入る月の分。暦の月ではなく、締め日に合わせた期間で決める
+ * 締め日が20日なら、12月21日は1月分。要件 G-04、受け入れ基準 AC-G07
+ */
+export function currentMonthOf(dependencies: Dependencies) {
+  const { closingDay } = dependencies.repositories.settings.get();
+  return monthOfDate(toBusinessDate(dependencies.now()), closingDay);
+}
 
 /** その人のその月の締めの段階。記録が無ければ未確定 */
 export function closeStageOf(

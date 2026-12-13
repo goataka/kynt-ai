@@ -193,21 +193,39 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
-  it("L-22 AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日を見られる", async () => {
+  it("L-22 AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日、取得日数を見られる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休暇" }));
 
     const ledger = screen.getByRole("table", { name: "年次有給休暇の管理簿" });
-    const row = within(ledger).getByRole("row", { name: /E007/ });
-    expect(within(row).getByText("2026-10-01")).toBeTruthy();
-    expect(within(row).getByText("10日")).toBeTruthy();
-    expect(
-      within(row).getByText("2026-12-17（午前半休）、2026-12-18（午後半休）"),
-    ).toBeTruthy();
-    const expired = within(ledger).getByRole("row", {
-      name: /E002.*2024-10-01/,
-    });
-    expect(within(expired).getByText("6日")).toBeTruthy();
+    const headers = within(ledger)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual([
+      "番号",
+      "氏名",
+      "基準日",
+      "付与日数",
+      "取得日",
+      "取得日数",
+      "時効で消えた日数",
+    ]);
+    const cellsOf = (name: RegExp) =>
+      within(within(ledger).getByRole("row", { name }))
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+    expect(cellsOf(/E007/)).toEqual([
+      "E007",
+      "試験 桜",
+      "2026-10-01",
+      "10日",
+      "2026-12-17（午前半休）、2026-12-18（午後半休）",
+      "1日",
+      "",
+    ]);
+    const expired = cellsOf(/E002.*2024-10-01/);
+    expect(expired[5]).toBe("6日");
+    expect(expired[6]).toBe("6日");
   });
 
   it("従業員の休暇の画面には管理簿が出ない", async () => {
@@ -255,6 +273,25 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
     ).toBeTruthy();
+  });
+
+  it("L-20 AC-G08 AC-G09 締めていない人がいる月は未確定と出し、使い始める前の月はCSVを出さない", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    expect(screen.getByText(/締めていない人が\d+人います/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    expect(
+      screen.getByText(/2026-11分は、このシステムを使い始めた日/),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
+    );
+    expect(
+      screen.getAllByText(/給与向けのCSVは出せません/).length,
+    ).toBeGreaterThan(1);
   });
 
   it("AC-G01 本人が勤務表で確定し、上長が承認し、人事が締める", async () => {
