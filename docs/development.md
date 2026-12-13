@@ -34,7 +34,8 @@
 - **Markdown**：markdownlint。日本語は1文を1行に書くため、行の長さの規則は使わない
 - **ワークフロー**：node-actionlint。保守の続いている派生版 @tktco/node-actionlint を使う
 - **秘密情報**：secretlint
-- **コミット前**：husky と lint-staged で、変更したファイルだけを確かめる
+- **個人情報**：[check-personal-info](../scripts/check-personal-info.mjs) が、例示のための名前以外のメールアドレスと電話番号を見つける。見つけた文字列そのものはログに出さない。根拠は[情報セキュリティ規定](security/README.md)
+- **コミット前**：husky と lint-staged で、変更したファイルだけを確かめる。整形、Markdown、ワークフローに加え、秘密情報と個人情報も確かめる
 - **決定済みの記録**：意思決定の記録は変更できないため、整形の対象から外す
 
 ## CIとデプロイ
