@@ -17,7 +17,18 @@ async function prepare(page: Page, id: string) {
 
 async function shoot(page: Page, name: string) {
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: `${outputDirectory}/${name}.png` });
+  const image = await page.screenshot({
+    path: `${outputDirectory}/${name}.png`,
+  });
+  printForExtraction(name, image);
+}
+
+/** 一時的：CI のログから画像を取り出すために出す。取り出したら消す */
+export function printForExtraction(name: string, image: Buffer) {
+  const text = image.toString("base64");
+  for (let i = 0; i < text.length; i += 8000) {
+    console.log(`ABOUTIMG ${name} ${i} ${text.slice(i, i + 8000)}`);
+  }
 }
 
 test.describe("紹介ページの画面の画像", () => {

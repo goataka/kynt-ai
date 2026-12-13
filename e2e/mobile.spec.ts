@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { printForExtraction } from "./about-screenshots.spec";
 import { login, openTab, openWithTestData, switchUser } from "./helpers";
 
 /** ページ全体が横に広がらず、横に動かさずに使える */
@@ -52,6 +53,11 @@ test("紹介ページに載せる、スマートフォンでの打刻の画像�
   await page.clock.setFixedTime(new Date("2026-12-18T08:55:00+09:00"));
   await openWithTestData(page);
   await login(page, "E004");
-  await expect(page.getByRole("heading", { name: "打刻" })).toBeVisible();
-  await page.screenshot({ path: "test-results/about-images/punch-phone.png" });
+  await expect(
+    page.getByRole("heading", { name: "打刻", exact: true }),
+  ).toBeVisible();
+  const image = await page.screenshot({
+    path: "test-results/about-images/punch-phone.png",
+  });
+  printForExtraction("punch-phone", image);
 });
