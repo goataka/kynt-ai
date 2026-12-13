@@ -159,6 +159,12 @@ describe("申請と承認の画面", () => {
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("分"), {
+      target: { value: "30" },
+    });
     fireEvent.change(screen.getByLabelText("理由"), {
       target: { value: "締め" },
     });
@@ -166,6 +172,8 @@ describe("申請と承認の画面", () => {
 
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    // 予定の時間は、時間と分で入れた合計が、承認する人に出る
+    expect(screen.getByText(/残業 予定 2:30/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
 
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
