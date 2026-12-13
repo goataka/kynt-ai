@@ -44,7 +44,7 @@
 
 ## 関連ドキュメント
 
-- 使い方：[機能リファレンス](docs/manual/feature-reference.md)、[リリースノート](docs/release-notes.md)
+- 使い方：[運用の手引き](docs/manual/operations-guide.md)、[機能リファレンス](docs/manual/feature-reference.md)、[リリースノート](docs/release-notes.md)
 - 紹介ページ：<https://goataka.github.io/kynt-ai/about/>。実証版は <https://goataka.github.io/kynt-ai/>
 - AI向けの開発ルール：[Agent.md](Agent.md)
 - 意思決定と作業の記録：[docs/records](docs/records/README.md)
