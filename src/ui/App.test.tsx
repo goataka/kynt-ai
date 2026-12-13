@@ -194,6 +194,29 @@ describe("App", () => {
     ).toMatchObject({ action: "loginFailed", actorId: "E010" });
   });
 
+  it("AC-J04 ログインに失敗した知らせは、次のログインを始めた時に消え、成功した後の画面に残らない", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
+      target: { value: "E010" },
+    });
+    fireEvent.change(screen.getByLabelText("パスワード"), {
+      target: { value: "wrong-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+    await screen.findByText("番号かパスワードが違います。");
+
+    fireEvent.change(screen.getByLabelText("パスワード"), {
+      target: { value: testPassword },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+
+    // パスワードを確かめている間も、前の失敗の知らせは出さない
+    expect(screen.queryByRole("alert")).toBeNull();
+    await screen.findByRole("button", { name: "ログアウト" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("AC-J06 J-03 ログインの状態はタブの保存先から戻す。同じタブの読み直しでは保たれ、開き直したタブではログインし直す", async () => {
     /** タブごとの保存先（sessionStorage）の代わり */
     const tabStorage = () => {
