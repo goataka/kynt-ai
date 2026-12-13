@@ -16,6 +16,7 @@ const collectionNames = Object.values(CollectionName);
 /** 後から足した集まり。前に書き出したJSONに無くても読み込み、空として扱う */
 const optionalCollections: ReadonlySet<CollectionName> = new Set([
   CollectionName.monthlyRecords,
+  CollectionName.monthlyCloses,
 ]);
 
 export function exportBackup(store: CollectionStore, exportedAt: Date): Backup {

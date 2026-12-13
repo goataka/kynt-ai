@@ -9,6 +9,7 @@ import {
 import type { WorkStyle } from "../domain/work-style";
 import type { Credential } from "../domain/credential";
 import type { MonthlyRecord } from "../domain/monthly-record";
+import type { MonthlyClose } from "../domain/monthly-close";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -80,6 +81,14 @@ export function createCollectionRepositories(
           .read<MonthlyRecord>(CollectionName.monthlyRecords)
           .filter((record) => record.employeeId === employeeId)
           .sort((a, b) => a.month.localeCompare(b.month)),
+    },
+    monthlyCloses: {
+      save: (close) => upsert(store, CollectionName.monthlyCloses, close),
+      find: (employeeId, month) =>
+        store
+          .read<MonthlyClose>(CollectionName.monthlyCloses)
+          .find((c) => c.employeeId === employeeId && c.month === month),
+      list: () => store.read<MonthlyClose>(CollectionName.monthlyCloses),
     },
   };
 }

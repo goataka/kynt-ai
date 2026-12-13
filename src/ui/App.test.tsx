@@ -240,6 +240,30 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-G01 本人が勤務表で確定し、上長が承認し、人事が締める", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    expect(screen.getByText("締めの状態：本人が確定")).toBeTruthy();
+
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
+    const item =
+      within(closes).getByText(/試験 三郎：2026-12分/).parentElement!;
+    fireEvent.click(
+      within(item).getByRole("button", { name: "月の確定を承認する" }),
+    );
+
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.click(screen.getByRole("button", { name: "E004を締める" }));
+    const row = screen.getByRole("row", { name: /E004/ });
+    expect(within(row).getByText("締め済み")).toBeTruthy();
+  });
+
   it("従業員には締めと出力のタブが出ない", async () => {
     await renderWithDemoData();
 
