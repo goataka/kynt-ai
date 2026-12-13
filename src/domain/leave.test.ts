@@ -22,7 +22,7 @@ describe("addMonths", () => {
   });
 });
 
-describe("annualLeaveGrants 第39条第1項、第2項", () => {
+describe("L-11 annualLeaveGrants 第39条第1項、第2項", () => {
   it("AC-E01 2026-04-01入社は、2026-10-01に10日", () => {
     expect(annualLeaveGrants("2026-04-01", "2026-12-31")).toEqual([
       { grantDate: "2026-10-01", days: 10, expiresOn: "2028-10-01" },
@@ -54,7 +54,7 @@ describe("annualLeaveGrants 第39条第1項、第2項", () => {
   });
 });
 
-describe("annualLeaveBalance", () => {
+describe("L-11 annualLeaveBalance", () => {
   const grants = annualLeaveGrants("2024-04-01", "2026-12-31");
 
   it("AC-E03 半日を2回取ると、残日数が1日減る", () => {
@@ -94,7 +94,7 @@ describe("annualLeaveBalance", () => {
   });
 });
 
-describe("fiveDayStatuses 第39条第7項", () => {
+describe("L-12 fiveDayStatuses 第39条第7項", () => {
   const grants = annualLeaveGrants("2026-04-01", "2027-12-31");
 
   it("AC-E04 期限の3か月前に5日未満なら知らせる", () => {

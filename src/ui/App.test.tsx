@@ -176,7 +176,7 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
-  it("AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日を見られる", async () => {
+  it("L-22 AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日を見られる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休暇" }));
 

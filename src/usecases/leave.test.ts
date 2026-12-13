@@ -14,7 +14,7 @@ async function setup(now: string) {
   return { dependencies, setNow };
 }
 
-describe("年次有給休暇の使い方", () => {
+describe("L-11 年次有給休暇の使い方", () => {
   const find = (dependencies: Dependencies, id: string) =>
     dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
@@ -99,7 +99,7 @@ describe("年次有給休暇の使い方", () => {
   });
 });
 
-describe("AC-E04 年5日の知らせ", () => {
+describe("L-12 AC-E04 年5日の知らせ", () => {
   const find = (dependencies: Dependencies, id: string) =>
     dependencies.repositories.employees.list().find((e) => e.id === id)!;
   const aboutE007 = (dependencies: Dependencies, viewerId: string) =>

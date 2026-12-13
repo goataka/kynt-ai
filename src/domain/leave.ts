@@ -11,7 +11,9 @@ import { addDays } from "./calendar";
  * - 管理簿は3年保存：厚生労働省の資料 https://www.mhlw.go.jp/content/000350327.pdf
  * - 時間単位の取得は年5日から引けない：兵庫労働局の資料
  *   https://jsite.mhlw.go.jp/hyogo-roudoukyoku/content/contents/002887204.pdf
- * 暫定：半日の取得を0.5日として年5日に数えることは、一次資料でまだ確かめていない
+ * - 半日の取得は1回0.5日として年5日から引ける：厚生労働省のQ&A
+ *   https://www.startup-roudou.mhlw.go.jp/qa/zigyonushi/yukyu/q11.html
+ * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-11、L-12、L-22
  */
 
 export const annualLeaveTypeId = "annual";
