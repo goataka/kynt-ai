@@ -29,7 +29,7 @@ export function LoginPanel({ state, onLogin, onError }: Props) {
       <h2 id="login-heading">ログイン</h2>
       <form onSubmit={(event) => void submit(event)}>
         <label>
-          番号
+          従業員番号
           <input
             value={employeeId}
             autoComplete="username"

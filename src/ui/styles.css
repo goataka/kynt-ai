@@ -173,3 +173,95 @@ td {
 .about-link {
   margin: 0.5rem 0 0;
 }
+
+/*
+ * ログインの前の入口。何ができるかと試し方を、最初に目に入る位置に出す
+ * 暗い配色でも読めるよう、文字の色は決めず、線と太さで区切る
+ */
+.welcome {
+  margin: 1rem 0 1.5rem;
+}
+
+.welcome-lead {
+  font-size: 1.25rem;
+  line-height: 1.5;
+  margin: 0 0 0.75rem;
+}
+
+.benefits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0 0 1rem;
+  list-style: none;
+}
+
+.benefits li {
+  padding: 0.75rem;
+  border: 1px solid;
+  border-radius: 0.5rem;
+}
+
+.benefits strong {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.entry-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.entry-link {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border: 2px solid;
+  border-radius: 0.5rem;
+  font-weight: bold;
+}
+
+.try-accounts {
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed;
+  border-radius: 0.5rem;
+}
+
+.try-accounts summary {
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.try-accounts table {
+  border-collapse: collapse;
+}
+
+.try-accounts th,
+.try-accounts td {
+  padding: 0.25rem 0.75rem 0.25rem 0;
+  text-align: left;
+}
+
+.try-accounts caption {
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .welcome-lead {
+    font-size: 1.1rem;
+  }
+
+  .benefits {
+    grid-template-columns: 1fr;
+  }
+
+  .entry-link {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: center;
+  }
+}
