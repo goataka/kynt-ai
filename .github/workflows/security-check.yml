@@ -16,6 +16,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+  discussions: read
 
 jobs:
   check:
@@ -38,7 +39,7 @@ jobs:
         run: pnpm lint:personal-info
 
       - id: sec01_text
-        name: SEC-01 この35日のPR、Issue、コメントに個人情報らしい文字列が無い
+        name: SEC-01 この35日のPR、Issue、Discussions、コメントに個人情報らしい文字列が無い
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,6 +65,30 @@ jobs:
             while read -r item; do
               text=$(echo "$item" | base64 -d)
               printf '%s\n' "$text" > "$dir/review-comment-${text%%$'\t'*}.txt"
+            done
+          # Discussions は REST に無いため GraphQL で読む。更新が新しい順に100件を見て、35日より前のものは除く
+          owner=${REPO%%/*}
+          name=${REPO#*/}
+          gh api graphql -f owner="$owner" -f name="$name" -f query='
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                discussions(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+                  nodes {
+                    number title body updatedAt
+                    comments(first: 100) {
+                      nodes { id body replies(first: 50) { nodes { id body } } }
+                    }
+                  }
+                }
+              }
+            }' --jq ".data.repository.discussions.nodes[] | select(.updatedAt >= \"$since\")
+              | (\"discussion-\(.number)\t\(.title)\n\(.body // \"\")\"),
+                (.comments.nodes[] | (\"discussion-comment-\(.id)\t\(.body // \"\")\"),
+                  (.replies.nodes[] | \"discussion-comment-\(.id)\t\(.body // \"\")\"))
+              | @base64" |
+            while read -r item; do
+              text=$(echo "$item" | base64 -d)
+              printf '%s\n' "$text" > "$dir/${text%%$'\t'*}.txt"
             done
           cd "$dir"
           shopt -s nullglob
