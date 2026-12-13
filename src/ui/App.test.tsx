@@ -264,6 +264,51 @@ describe("申請と承認の画面", () => {
     expect(within(row).getByText("締め済み")).toBeTruthy();
   });
 
+  it("AC-J02 従業員には、承認、締め、マスタ、監査ログの画面が出ない", async () => {
+    await renderWithDemoData("E004");
+
+    ["承認", "締めと出力", "データ管理", "監査ログ", "36協定"].forEach((name) =>
+      expect(
+        screen.queryByRole("button", { name: new RegExp(`^${name}`) }),
+      ).toBeNull(),
+    );
+  });
+
+  it("AC-J01 上長は勤務表で、自分と部下だけを選べる", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+
+    const select = screen.getByLabelText("対象の人");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.getAttribute("value")),
+    ).toEqual(["E008", "E009", "E011"]);
+    fireEvent.change(select, { target: { value: "E009" } });
+    expect(
+      screen.queryByRole("button", { name: "この月の勤務表を確定する" }),
+    ).toBeNull();
+  });
+
+  it("AC-I02、AC-I03 監査は監査ログを人で絞って見られ、直す操作や消す操作はない", async () => {
+    await renderWithDemoData("E010");
+    fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
+    fireEvent.change(screen.getByLabelText("操作した人"), {
+      target: { value: "E010" },
+    });
+
+    const table = screen.getByRole("table", { name: "監査ログの検索の結果" });
+    expect(
+      within(table).getAllByRole("row", { name: /ログイン/ }),
+    ).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: /直す|消す|削除|編集/ }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "監査ログをCSVで書き出す" }),
+    ).toBeTruthy();
+  });
+
   it("従業員には締めと出力のタブが出ない", async () => {
     await renderWithDemoData();
 

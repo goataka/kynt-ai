@@ -6,6 +6,8 @@ import type { Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
 import { closesAwaitingApproval } from "../usecases/monthly-close";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
+import { AuditPanel } from "./AuditPanel";
+import { canSeeAuditLogs } from "../usecases/audit-view";
 import { canSeeClosing, ClosingPanel } from "./ClosingPanel";
 import { LeavePanel } from "./LeavePanel";
 import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
@@ -28,6 +30,7 @@ const Tab = {
   overtime: "overtime",
   approval: "approval",
   closing: "closing",
+  audit: "audit",
   data: "data",
   password: "password",
 } as const;
@@ -41,6 +44,7 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   overtime: "36協定",
   approval: "承認",
   closing: "締めと出力",
+  audit: "監査ログ",
   data: "データ管理",
   password: "パスワード",
 };
@@ -54,6 +58,7 @@ function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
   if (tab === Tab.password) return true;
   if (tab === Tab.overtime) return canSeeOvertime(user);
   if (tab === Tab.closing) return canSeeClosing(user);
+  if (tab === Tab.audit) return canSeeAuditLogs(user);
   const requiredRole: Role = tab === Tab.data ? "admin" : "employee";
   return user.roles.includes(requiredRole);
 }
@@ -141,6 +146,7 @@ export function App({ store, session: givenSession }: AppProps) {
           {shownTab === Tab.closing && (
             <ClosingPanel state={state} user={user} onError={setError} />
           )}
+          {shownTab === Tab.audit && <AuditPanel state={state} user={user} />}
           {shownTab === Tab.data && (
             <DataPanel state={state} onError={setError} />
           )}

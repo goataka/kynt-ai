@@ -1,8 +1,11 @@
 import { canDecide } from "../domain/approval";
 import type { EmployeeId } from "../domain/employee";
+import { punchKindLabels } from "../domain/punch";
 import {
   RequestKind,
+  requestKindLabels,
   RequestStatus,
+  requestStatusLabels,
   type AttendanceRequest,
   type CorrectedPunch,
 } from "../domain/request";
@@ -92,6 +95,22 @@ function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
   }
 }
 
+/** 監査ログに残す、申請の中身 */
+function describeRequest(request: AttendanceRequest) {
+  const parts = [requestKindLabels[request.kind], request.targetDate];
+  if (request.correctedPunch) {
+    parts.push(
+      punchKindLabels[request.correctedPunch.kind],
+      request.correctedPunch.punchedAt,
+    );
+  }
+  if (request.plannedMinutes !== undefined) {
+    parts.push(`予定${request.plannedMinutes}分`);
+  }
+  if (request.leave) parts.push(request.leave.typeId, request.leave.unit);
+  return parts.join(" ");
+}
+
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   validateSubmit(dependencies, input);
   assertNotClosed(dependencies, input.applicantId, input.targetDate);
@@ -110,6 +129,8 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
     action: "request.submit",
     targetId: request.id,
     detail: `${input.kind} ${input.targetDate} ${input.reason}`,
+    after: describeRequest(request),
+    reason: input.reason,
   });
   return request;
 }
@@ -142,6 +163,8 @@ export function withdrawRequest(
     action: "request.withdraw",
     targetId: requestId,
     detail: "",
+    before: requestStatusLabels.pending,
+    after: requestStatusLabels.withdrawn,
   });
 }
 
@@ -184,5 +207,8 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     action: `request.${input.decision}`,
     targetId: request.id,
     detail: input.comment,
+    before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
+    after: requestStatusLabels[input.decision],
+    reason: input.comment,
   });
 }

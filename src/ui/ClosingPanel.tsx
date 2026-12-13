@@ -15,6 +15,7 @@ import {
 } from "../domain/monthly-close";
 import { changeCloseStage, closeStageOf } from "../usecases/monthly-close";
 import { saveClosingDay } from "../usecases/settings";
+import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -28,17 +29,6 @@ export const canSeeClosing = canExportPayroll;
 
 const monthLength = "YYYY-MM".length;
 const monthEnd = "end";
-
-function downloadCsv(fileName: string, content: string) {
-  const url = URL.createObjectURL(
-    new Blob([content], { type: "text/csv;charset=utf-8" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 export function ClosingPanel({ state, user, onError }: Props) {
   const today = toBusinessDate(state.dependencies.now());

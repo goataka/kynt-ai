@@ -135,6 +135,9 @@ export function changeCloseStage(
     action: `monthlyClose.${input.action}`,
     targetId: monthlyCloseIdOf(input.employeeId, input.month),
     detail: reason,
+    before: closeStageLabels[from],
+    after: closeStageLabels[to],
+    reason,
   });
 }
 

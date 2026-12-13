@@ -18,6 +18,7 @@ import {
 } from "../domain/monthly-close";
 import { changeCloseStage, closeStageOf } from "../usecases/monthly-close";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
+import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 
@@ -37,9 +38,17 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const today = toBusinessDate(state.dependencies.now());
   const thisMonth = today.slice(0, monthLength);
   const [month, setMonth] = useState(thisMonth);
+  const targets = visibleEmployeesOf(
+    user,
+    state.dependencies.repositories.employees.list(),
+    timesheetWideRoles,
+  );
+  const [targetId, setTargetId] = useState(user.id);
+  const target = targets.find(({ id }) => id === targetId) ?? user;
+  const isSelf = target.id === user.id;
   const { style, period, result, punchesByDate, leaves, requests, history } =
-    monthlyTimesheetOf(state.dependencies, user, month);
-  const stage = closeStageOf(state.dependencies, user.id, month);
+    monthlyTimesheetOf(state.dependencies, target, month);
+  const stage = closeStageOf(state.dependencies, target.id, month);
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
       (punch) => punch.kind === kind,
@@ -63,6 +72,21 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="timesheet-heading">
       <h2 id="timesheet-heading">勤務表</h2>
+      {targets.length > 1 && (
+        <label>
+          対象の人
+          <select
+            value={target.id}
+            onChange={(event) => setTargetId(event.target.value)}
+          >
+            {targets.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.id} {e.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <p>
         勤務形態：{style.name}（{workStyleKindLabels[style.kind]}）
       </p>
@@ -78,7 +102,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         集計期間：{period.first}から{period.last}
       </p>
       <p>締めの状態：{closeStageLabels[stage]}</p>
-      {stage === CloseStage.open && (
+      {isSelf && stage === CloseStage.open && (
         <button
           type="button"
           onClick={() =>
