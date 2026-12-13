@@ -51,9 +51,6 @@
    - 暫定案：足りる。人事システムとの連携は後に回す
 3. **サービスとアカウント**：使うサービスはAIが選び、新しいアカウントはオーナーが作る形でよいですか。根拠は[0011](../records/decisions/0011-service-selection.md)
    - 暫定案：よい
-4. **年末のリリースの使い方**：LocalStorage ではデータがブラウザごとに分かれます。年末のリリースは、1つのブラウザで従業員、上長、人事などの役割を切り替えて試す実証版でよいですか。経営者としても答えてほしい質問です
-   - 暫定案：よい。実在の個人の勤怠は入れず、試しのデータで使う
-   - できないこと：別々のブラウザの間での申請と承認、改ざんできない打刻と監査ログ、5年の保存
 
 ## 財務部門として
 
@@ -70,4 +67,5 @@
 
 - **画面とDB**：画面は GitHub Pages で運用し、DBは切り替えられるつくりにする。根拠は[0021](../records/decisions/0021-github-pages-and-switchable-db.md)
 - **データの保存**：Supabase は使わず、当面はブラウザの LocalStorage に保存する。根拠は[0034](../records/decisions/0034-localstorage-first.md)
+- **年末のリリース**：1つのブラウザで役割を切り替えて試す実証版とし、別のAIも検証する。根拠は[0037](../records/decisions/0037-year-end-demo-release.md)
 - **Claudeの利用料**：費用の上限に含めない。根拠は[0019](../records/decisions/0019-claude-fee-excluded.md)
