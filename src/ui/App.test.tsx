@@ -137,7 +137,7 @@ describe("App", () => {
 });
 
 describe("申請と承認の画面", () => {
-  it("従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
+  it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     fireEvent.change(screen.getByLabelText("理由"), {
@@ -319,5 +319,22 @@ describe("申請と承認の画面", () => {
     await renderWithDemoData();
 
     expect(screen.queryByRole("button", { name: /^承認/ })).toBeNull();
+  });
+
+  it("AC-K07 ログインの前も、どのタブでも実証版の表示が出る", async () => {
+    const notice = /^実証版です。/;
+    render(<App store={createMemoryStore()} />);
+    expect(screen.getByText(notice)).toBeTruthy();
+    await loadDemo();
+    await loginAs("E001");
+
+    const tabButtons = screen
+      .getAllByRole("button")
+      .filter((button) => button.hasAttribute("aria-pressed"));
+    expect(tabButtons.length).toBeGreaterThan(5);
+    for (const button of tabButtons) {
+      fireEvent.click(button);
+      expect(screen.getByText(notice)).toBeTruthy();
+    }
   });
 });

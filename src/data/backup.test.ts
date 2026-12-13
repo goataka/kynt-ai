@@ -2,7 +2,7 @@ import { exportBackup, importBackup } from "./backup";
 import { createMemoryStore } from "./memory/memory-store";
 
 describe("バックアップ", () => {
-  it("書き出したJSONを別の保存先に読み込むと同じデータになる", () => {
+  it("AC-K02 書き出したJSONを別の保存先に読み込むと同じデータになる", () => {
     const source = createMemoryStore();
     source.write("employees", [{ id: "e1" }]);
     source.write("punches", [{ id: "p1" }]);
@@ -18,18 +18,39 @@ describe("バックアップ", () => {
     expect(target.read("auditLogs")).toEqual([]);
   });
 
-  it("移行した月の合計が無い前の版のJSONも、空として読み込む", () => {
+  it("AC-K05 版1のJSONは、移行した月の合計と月の締めを空にして読み込む", () => {
     const source = createMemoryStore();
     source.write("employees", [{ id: "e1" }]);
     source.write("monthlyRecords", [{ id: "old" }]);
     const backup = exportBackup(source, new Date("2026-12-14T00:00:00Z"));
-    const { monthlyRecords: _, ...older } = backup.collections;
+    const {
+      monthlyRecords: _records,
+      monthlyCloses: _closes,
+      ...older
+    } = backup.collections;
     const target = createMemoryStore();
 
-    importBackup(target, JSON.stringify({ ...backup, collections: older }));
+    importBackup(
+      target,
+      JSON.stringify({ ...backup, schemaVersion: 1, collections: older }),
+    );
 
     expect(target.read("employees")).toEqual([{ id: "e1" }]);
     expect(target.read("monthlyRecords")).toEqual([]);
+    expect(target.read("monthlyCloses")).toEqual([]);
+  });
+
+  it("今の版で集まりが欠けたJSONは読み込まない", () => {
+    const source = createMemoryStore();
+    const backup = exportBackup(source, new Date("2026-12-14T00:00:00Z"));
+    const { monthlyRecords: _, ...broken } = backup.collections;
+
+    expect(() =>
+      importBackup(
+        createMemoryStore(),
+        JSON.stringify({ ...backup, collections: broken }),
+      ),
+    ).toThrow("足りない");
   });
 
   it.each([

@@ -14,10 +14,10 @@ describeRepositoriesContract("LocalStorage", () =>
 
 describe("LocalStorage の保存先", () => {
   it("製品の接頭辞と保存の形の版をキーに付ける", () => {
-    expect(storageKey("punches")).toBe("kynt-ai:v1:punches");
+    expect(storageKey("punches")).toBe("kynt-ai:v2:punches");
   });
 
-  it("容量を超えた時は StorageFullError にする", () => {
+  it("AC-K03 容量を超えた時は StorageFullError にする", () => {
     const fullStorage = {
       ...localStorage,
       getItem: () => null,

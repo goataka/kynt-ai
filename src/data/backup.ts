@@ -1,9 +1,12 @@
 import { CollectionName, type CollectionStore } from "./collection-store";
-import { schemaVersion } from "./local-storage/local-storage-store";
+import {
+  isComplete,
+  migrate,
+  schemaVersion,
+  type Collections,
+} from "./migrations";
 
 const backupFormat = "kynt-ai-backup";
-
-type Collections = Readonly<Record<CollectionName, readonly unknown[]>>;
 
 export type Backup = Readonly<{
   format: typeof backupFormat;
@@ -13,11 +16,6 @@ export type Backup = Readonly<{
 }>;
 
 const collectionNames = Object.values(CollectionName);
-/** 後から足した集まり。前に書き出したJSONに無くても読み込み、空として扱う */
-const optionalCollections: ReadonlySet<CollectionName> = new Set([
-  CollectionName.monthlyRecords,
-  CollectionName.monthlyCloses,
-]);
 
 export function exportBackup(store: CollectionStore, exportedAt: Date): Backup {
   const collections = Object.fromEntries(
@@ -31,29 +29,35 @@ export function exportBackup(store: CollectionStore, exportedAt: Date): Backup {
   };
 }
 
-function isBackup(value: unknown): value is Backup {
+type StoredBackup = Readonly<{
+  format: typeof backupFormat;
+  schemaVersion: number;
+  collections: Readonly<Partial<Record<string, readonly unknown[]>>>;
+}>;
+
+function isStoredBackup(value: unknown): value is StoredBackup {
   if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Partial<Backup>;
-  const collections = candidate.collections as Partial<Collections> | undefined;
+  const candidate = value as Partial<StoredBackup>;
   return (
     candidate.format === backupFormat &&
-    candidate.schemaVersion === schemaVersion &&
-    collections !== undefined &&
-    collectionNames.every(
-      (name) =>
-        Array.isArray(collections[name]) ||
-        (optionalCollections.has(name) && collections[name] === undefined),
-    )
+    typeof candidate.schemaVersion === "number" &&
+    typeof candidate.collections === "object" &&
+    candidate.collections !== null
   );
 }
 
-/** 書き出したJSONを読み込み、今のデータを置き換える */
+/**
+ * 書き出したJSONを読み込み、今のデータを置き換える
+ * 前の版のJSONは、今の版の形に移行してから読み込む（AC-K05）
+ */
 export function importBackup(store: CollectionStore, json: string) {
   const parsed: unknown = JSON.parse(json);
-  if (!isBackup(parsed)) {
-    throw new Error("kynt-ai で書き出した、同じ版のJSONではありません。");
+  if (!isStoredBackup(parsed)) {
+    throw new Error("kynt-ai で書き出したJSONではありません。");
   }
-  collectionNames.forEach((name) =>
-    store.write(name, parsed.collections[name] ?? []),
-  );
+  const collections = migrate(parsed.collections, parsed.schemaVersion);
+  if (!isComplete(collections)) {
+    throw new Error("JSONに足りないデータがあります。");
+  }
+  collectionNames.forEach((name) => store.write(name, collections[name]));
 }

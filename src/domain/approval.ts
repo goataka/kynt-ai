@@ -4,6 +4,7 @@ import type { AttendanceRequest } from "./request";
 /**
  * 承認できるのは、申請した人の直属の上長と、その上長の代理承認者
  * 暫定：承認は1段階。要件 D-04
+ * 暫定：上長の不在を切り替える設定は持たず、代理承認者はいつでも承認できる（AC-D02）
  */
 export function approverIdsFor(
   applicantId: EmployeeId,
