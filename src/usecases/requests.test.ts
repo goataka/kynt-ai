@@ -152,4 +152,26 @@ describe("申請と承認", () => {
       RequestRuleError,
     );
   });
+
+  it("L-32 AC-D04 正しい打刻があっても、理由が空なら申請できず、何も残さない", () => {
+    const dependencies = setup();
+    const correction: SubmitInput = {
+      applicantId: "E009",
+      kind: "punchCorrection",
+      targetDate: "2026-12-11",
+      reason: "",
+      correctedPunch: {
+        kind: "clockOut",
+        location: "office",
+        punchedAt: "2026-12-11T09:00:00.000Z",
+        replacesPunchId: undefined,
+      },
+    };
+
+    expect(() => submitRequest(dependencies, correction)).toThrow(
+      new RequestRuleError("打刻修正には理由が必要です。"),
+    );
+    expect(dependencies.repositories.requests.list()).toEqual([]);
+    expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+  });
 });

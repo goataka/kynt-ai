@@ -29,7 +29,7 @@ function monthOf(employeeId: string) {
     style,
     dayTypeOf: (date) => dayTypeOf(date, defaultCompanySettings.calendar),
     punchesOf: (date) => byDate.get(date) ?? [],
-    today: "2026-12-31",
+    now: "2026-12-31T00:00:00+09:00",
   });
 }
 

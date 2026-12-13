@@ -1,6 +1,10 @@
 import { toBusinessDate } from "../domain/business-date";
 import type { Credential } from "../domain/credential";
-import type { Employee, EmployeeId } from "../domain/employee";
+import {
+  hasRetiredBy,
+  type Employee,
+  type EmployeeId,
+} from "../domain/employee";
 import { defaultWorkStyles } from "../domain/work-style";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
@@ -68,8 +72,7 @@ export async function login(
   const { employees, credentials } = dependencies.repositories;
   const employee = employees.list().find(({ id }) => id === employeeId);
   const today = toBusinessDate(dependencies.now());
-  const retired =
-    employee?.retireDate !== undefined && employee.retireDate < today;
+  const retired = employee !== undefined && hasRetiredBy(employee, today);
   const ok =
     employee !== undefined &&
     !retired &&

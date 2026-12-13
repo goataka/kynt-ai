@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { approverIdsFor } from "../domain/approval";
-import type { Employee } from "../domain/employee";
+import { toBusinessDate } from "../domain/business-date";
+import { hasRetiredBy, type Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
 import { closesAwaitingApproval } from "../usecases/monthly-close";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
@@ -89,7 +90,17 @@ export function App({ store, session: givenSession }: AppProps) {
   const [tab, setTab] = useState<Tab>(Tab.punch);
   const [error, setError] = useState<string>();
   const employees = state.dependencies.repositories.employees.list();
-  const user = employees.find(({ id }) => id === userId);
+  const today = toBusinessDate(state.dependencies.now());
+  // 退職日を過ぎた人は、ログインの状態を戻さない。AC-H03
+  const found = employees.find(({ id }) => id === userId);
+  const user = found && !hasRetiredBy(found, today) ? found : undefined;
+  const signedIn = user !== undefined;
+  useEffect(() => {
+    if (userId !== undefined && !signedIn) {
+      session.clear();
+      setUserId(undefined);
+    }
+  }, [session, userId, signedIn]);
   const signIn = (employeeId: string) => {
     session.set(employeeId);
     setUserId(employeeId);
