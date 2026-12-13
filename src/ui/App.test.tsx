@@ -797,3 +797,37 @@ describe("キーボードと読み上げの位置", () => {
     await waitFor(() => expect(document.activeElement).toBe(alert));
   });
 });
+
+describe("打刻修正の働く場所", () => {
+  it("AC-D19 打刻を足す打刻修正で、働く場所にテレワークを選んで申請できる", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    const yesterday = toBusinessDate(
+      new Date(Date.now() - 24 * 60 * 60 * 1000),
+    );
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: yesterday },
+    });
+    fireEvent.change(screen.getByLabelText("働く場所"), {
+      target: { value: "remote" },
+    });
+    fireEvent.change(screen.getByLabelText(/^理由/), {
+      target: { value: "自宅で働いた日の出勤を押し忘れた" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    await screen.findByText("申請しました。");
+    const corrections = createCollectionRepositories(store)
+      .requests.list()
+      .filter((r) => r.applicantId === "E010" && r.correctedPunch);
+    expect(corrections.map((r) => r.correctedPunch?.location)).toEqual([
+      "remote",
+    ]);
+  });
+});
