@@ -35,6 +35,15 @@
             <a class="button" href="../">実証版を試す</a>
             <a class="button button-ghost" href="#try">試し方を見る</a>
           </div>
+          <ul class="quick-facts" aria-label="試す前に知っておくこと">
+            <li><strong>登録なし、無料</strong>ブラウザで開くだけ</li>
+            <li>
+              <strong>架空の11人分</strong>12月の勤怠が入ったデータで試せる
+            </li>
+            <li>
+              <strong>法令との対応表つき</strong>条項ごとに出典と確認日を公開
+            </li>
+          </ul>
           <div
             class="demo-note"
             role="note"
@@ -229,15 +238,18 @@
           <ol class="steps">
             <li>
               <a href="../">実証版</a
-              >を開き、「試しのデータを読み込む」を押します。
+              >を開きます。「はじめに」の画面が出たら「試しのデータを読み込む」を押します。前に試したことがあり、ログインの画面が出たら、そのまま次へ進みます。
             </li>
             <li>
               下の表の従業員番号と、全員共通の試し用のパスワード「<code>kynt-demo</code>」でログインします。
             </li>
             <li>
-              役割を替えるときは、ログアウトして別の従業員番号でログインし直します。
+              役割を替えるときは、画面の上の「ログアウト」を押し、別の従業員番号でログインし直します。
             </li>
           </ol>
+          <p class="small">
+            試しのデータは2026年12月の勤怠です。勤務表は今月を開くので、ほかの月に試すときは月を2026年12月に替えてください。
+          </p>
           <div class="table-wrap">
             <table>
               <caption>
@@ -315,6 +327,75 @@
               割増賃金の金額の計算、変形労働時間制、時間単位の年休、多段階の承認、メールでの知らせ
             </li>
           </ul>
+        </div>
+      </section>
+      <section
+        class="section section-alt"
+        id="faq"
+        aria-labelledby="faq-heading"
+      >
+        <div class="wrap">
+          <h2 id="faq-heading">よくある質問</h2>
+          <div class="faq">
+            <details>
+              <summary>入れたデータはどこに保存されますか</summary>
+              <p>
+                お使いのブラウザの中（LocalStorage）にだけ保存され、サーバーには送られません。そのため、別のパソコンやブラウザからは見えません。ブラウザのデータを消すと、入れたデータも消えます。システム管理者は、データ管理のタブでJSONのファイルに書き出したり、読み込んだりできます。
+              </p>
+            </details>
+            <details>
+              <summary>費用はかかりますか</summary>
+              <p>
+                実証版を試すのに費用はかかりません。登録や支払いの情報の入力もありません。画面はGitHub
+                Pagesから配っているだけで、データを預かるサーバーはありません。
+              </p>
+            </details>
+            <details>
+              <summary>本番の勤怠管理に使えますか</summary>
+              <p>
+                まだ使えません。データが1つのブラウザの中にしか無く、打刻の時刻もブラウザの時計によるためです。勤怠の記録の5年の保存もできず、ログインも試し用の簡素なものです。本番で使うには、データを外部に保存する版が要ります。
+              </p>
+            </details>
+            <details>
+              <summary>日本の労働法に準拠していますか</summary>
+              <p>
+                労働基準法と労働時間の把握の指針などを条項ごとに機能と結び付けた<a
+                  href="https://github.com/goataka/kynt-ai/blob/main/docs/compliance/legal-matrix.md"
+                  >法令と機能の対応表</a
+                >を作り、毎月とリリースの前に<a
+                  href="https://github.com/goataka/kynt-ai/tree/main/docs/compliance/audits"
+                  >確かめた結果</a
+                >を公開しています。ただし、実証版では満たせない項目や、後に回した制度（変形労働時間制など）もあり、対応表にそう書いています。会社ごとの就業規則や労使協定への当てはめは、社会保険労務士などの専門家に確かめてください。
+              </p>
+            </details>
+            <details>
+              <summary>実在の社員のデータを入れてもよいですか</summary>
+              <p>
+                入れないでください。実証版は公開の場で試すための版です。架空の試しのデータか、作った架空の人で試してください。
+              </p>
+            </details>
+            <details>
+              <summary>スマートフォンでも使えますか</summary>
+              <p>
+                はい。スマートフォンの幅でも、打刻、勤務表、申請、承認が使えます。ただし、データはそのスマートフォンのブラウザの中にだけ入ります。
+              </p>
+            </details>
+            <details>
+              <summary>給与ソフトとつなげられますか</summary>
+              <p>
+                月の締めのあとに、給与向けの集計をCSVで書き出せます。特定の給与ソフトの形式に合わせた出力や、自動の連携はまだありません。
+              </p>
+            </details>
+            <details>
+              <summary>誰が作っていますか</summary>
+              <p>
+                設計、開発、テスト、運用はAIが担い、決めたことと行った作業の記録をすべて<a
+                  href="https://github.com/goataka/kynt-ai"
+                  >GitHubのリポジトリ</a
+                >で公開しています。
+              </p>
+            </details>
+          </div>
         </div>
       </section>
     </main>
