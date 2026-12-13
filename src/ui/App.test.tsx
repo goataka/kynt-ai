@@ -396,7 +396,10 @@ describe("申請と承認の画面", () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "休暇" }));
 
-    expect(screen.getByText(/年次有給休暇の残り/)).toBeTruthy();
+    expect(screen.getByText(/年次有給休暇の今日の時点の残り/)).toBeTruthy();
+    expect(
+      screen.getByText(/年次有給休暇の承認済みの予定を引いた残り/),
+    ).toBeTruthy();
     expect(
       screen.queryByRole("table", { name: "年次有給休暇の管理簿" }),
     ).toBeNull();
@@ -853,12 +856,17 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(within(row).getByText("コアタイム 10:00から15:00")).toBeTruthy();
   });
 
-  it("AC-B08 管理監督者の勤務表に、年次有給休暇の残日数が出る", async () => {
+  it("AC-B08 AC-E28 管理監督者の勤務表に、年次有給休暇の今日の時点の残りと、承認済みの予定を引いた残りが出る", async () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
     expect(screen.getByText(/管理監督者/)).toBeTruthy();
-    const term = screen.getByText("年休の残日数（今日）");
-    expect(term.nextElementSibling?.textContent).toMatch(/^\d+(\.\d+)?日$/);
+    for (const label of [
+      "年休の今日の時点の残り",
+      "年休の承認済みの予定を引いた残り",
+    ]) {
+      const term = screen.getByText(label);
+      expect(term.nextElementSibling?.textContent).toMatch(/^\d+(\.\d+)?日$/);
+    }
   });
 });
 
