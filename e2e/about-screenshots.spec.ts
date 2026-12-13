@@ -21,7 +21,12 @@ async function prepare(page: Page, id: string) {
 }
 
 async function shoot(page: Page, name: string) {
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // タブの並びを上の端にして、タブと開いた画面が入るようにする
+  await page.evaluate(() => {
+    const nav = document.querySelector("nav");
+    const top = nav ? nav.getBoundingClientRect().top + window.scrollY : 0;
+    window.scrollTo(0, Math.max(0, top - 16));
+  });
   const image = await page.screenshot({
     path: `${outputDirectory}/${name}.png`,
   });
@@ -29,7 +34,7 @@ async function shoot(page: Page, name: string) {
 }
 
 test.describe("紹介ページの画面の画像", () => {
-  test.use({ viewport: { width: 1200, height: 760 } });
+  test.use({ viewport: { width: 880, height: 820 } });
 
   test("従業員の勤務表", async ({ page }) => {
     await prepare(page, "E004");
