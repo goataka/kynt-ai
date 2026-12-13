@@ -21,7 +21,7 @@
 
 ## 遅刻、早退、欠勤（A-10）
 
-置き場所：src/domain/attendance-flags.test.ts、src/domain/monthly-record.test.ts、src/ui/App.test.tsx
+置き場所：src/domain/tardiness.test.ts、src/usecases/tardiness.test.ts、src/usecases/payroll.test.ts、src/ui/App.test.tsx
 
 | テストの名前 | 前提と操作 | 確かめること |
 | --- | --- | --- |

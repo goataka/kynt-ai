@@ -787,6 +787,21 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     const term = screen.getByText("年休の残日数（今日）");
     expect(term.nextElementSibling?.textContent).toMatch(/^\d+(\.\d+)?日$/);
   });
+
+  it("AC-A01 AC-A02 AC-A03 勤務表に、月の遅刻、早退、欠勤の回数が出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    for (const term of ["遅刻", "早退"]) {
+      expect(
+        screen.getByText(term, { selector: "dt" }).nextElementSibling
+          ?.textContent,
+      ).toMatch(/^\d+回（\d+分）$/);
+    }
+    expect(
+      screen.getByText("欠勤", { selector: "dt" }).nextElementSibling
+        ?.textContent,
+    ).toMatch(/^\d+日$/);
+  });
 });
 
 describe("実証版の範囲の外の表示", () => {
