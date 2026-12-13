@@ -637,32 +637,54 @@ describe("申請と承認の画面", () => {
   it("ログインの前に、紹介ページへのリンクが出る", () => {
     render(<App store={createMemoryStore()} />);
 
-    const link = screen.getByRole("link", { name: "kynt-ai の紹介と試し方" });
+    const link = screen.getByRole("link", { name: "kynt-ai のくわしい紹介" });
     expect(link.getAttribute("href")).toMatch(/about\/$/);
   });
 
-  it("ログインの前に、できることと試し方とリリース情報への道が出る", () => {
+  it("ログインの前に、誰の困りごとを解くか、AIに任せる流れ、始め方、試しのデータへの道が出る", () => {
     render(<App store={createMemoryStore()} />);
 
     const welcome = screen.getByRole("region", {
-      name: /ブラウザだけで試せる勤怠管理です/,
+      name: "AIが運用し、自社に合わせて変えてくれる勤怠管理です",
     });
-    expect(within(welcome).getAllByRole("listitem")).toHaveLength(3);
+    const lists = within(welcome).getAllByRole("list");
+    expect(lists).toHaveLength(3);
+    for (const list of lists) {
+      expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    }
+    const signIn = within(welcome).getByRole("link", { name: "ログインする" });
+    expect(signIn.getAttribute("href")).toBe("#sign-in");
+    expect(document.getElementById("sign-in")).toBeTruthy();
+    const discussions = within(welcome).getByRole("link", {
+      name: "Discussions",
+    });
+    expect(discussions.getAttribute("href")).toBe(
+      "https://github.com/goataka/kynt-ai/discussions",
+    );
     const releases = within(welcome).getByRole("link", {
       name: "できるようになったこと（リリース情報）",
     });
     expect(releases.getAttribute("href")).toMatch(/about\/releases\/$/);
     const guide = within(welcome).getByRole("link", {
       name: "役割ごとに5分で試す",
+      hidden: true,
     });
     expect(guide.getAttribute("href")).toMatch(/about\/#guide$/);
     const accounts = within(welcome).getByRole("table", {
       name: /役割ごとの番号/,
+      hidden: true,
     });
     for (const id of ["E001", "E002", "E003", "E004", "E010"]) {
       expect(within(accounts).getByText(id)).toBeTruthy();
     }
     expect(within(welcome).getByText("kynt-demo")).toBeTruthy();
+  });
+
+  it("ログインの前は、実証版の知らせをログインと始め方の手前に出す", () => {
+    render(<App store={createMemoryStore()} />);
+
+    const signIn = document.getElementById("sign-in");
+    expect(signIn?.firstElementChild?.textContent).toMatch(/^実証版です。/);
   });
 
   it("ログインの後は入口を出さず、紹介ページへのリンクだけを出す", async () => {

@@ -227,10 +227,33 @@ td {
   margin: 1rem 0 1.5rem;
 }
 
+.welcome-eyebrow {
+  margin: 0 0 0.25rem;
+  font-weight: bold;
+}
+
 .welcome-lead {
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   line-height: 1.5;
   margin: 0 0 0.75rem;
+}
+
+.welcome h3 {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.benefit-answer {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.flow {
+  margin: 0 0 1rem;
+  padding-left: 1.5rem;
+}
+
+.flow li {
+  margin-bottom: 0.25rem;
 }
 
 .benefits {
@@ -266,6 +289,10 @@ td {
   border: 2px solid;
   border-radius: 0.5rem;
   font-weight: bold;
+}
+
+.entry-link-main {
+  font-size: 1.1rem;
 }
 
 .try-accounts {
