@@ -10,11 +10,16 @@ import { login, openTab, openWithTestData, switchUser } from "./helpers";
 const outputDirectory = "test-results/about-images";
 
 /** 画像の上の端を、見せたい見出しや表に合わせて撮る */
-async function shootFrom(page: Page, target: Locator, name: string) {
-  await target.evaluate((element) => {
+async function shootFrom(
+  page: Page,
+  target: Locator,
+  name: string,
+  above = 16,
+) {
+  await target.evaluate((element, margin) => {
     const top = element.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo(0, Math.max(0, top - 16));
-  });
+    window.scrollTo(0, Math.max(0, top - margin));
+  }, above);
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
 }
 
@@ -123,6 +128,14 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
       await expect(
         page.getByRole("button", { name: "E005の締めを解除する" }),
       ).toBeVisible();
+      // 一時的：書き出しのリンクが押されたかを出す
+      await page.evaluate(() => {
+        const original = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+          console.log(`ANCHOR ${this.download} ${this.href.slice(0, 40)}`);
+          original.call(this);
+        };
+      });
       const download = page.waitForEvent("download", { timeout: 15_000 });
       await page
         .getByRole("button", { name: "給与向けのCSVを書き出す" })
@@ -133,6 +146,9 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         (error: Error) => `届かない：${error.message.split("\n")[0]}`,
       );
       expect.soft(fileName).toBe("kynt-ai-payroll-2026-11.csv");
+      console.log(
+        `ALERTS ${JSON.stringify(await page.getByRole("alert").allTextContents())}`,
+      );
 
       await openTab(page, "勤務形態");
       await page.getByRole("button", { name: "W02を変える" }).click();
@@ -145,7 +161,13 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
       await expect(
         ledger.getByRole("row").filter({ hasText: "E007" }),
       ).toContainText("5日（比例付与）");
-      await shootFrom(page, ledger, "guide-hr");
+      // 比例付与に変わった試験 桜さんの行が、画像の中ほどに入るようにする
+      await shootFrom(
+        page,
+        ledger.getByRole("row").filter({ hasText: "E007" }).first(),
+        "guide-hr",
+        300,
+      );
     });
   });
 });
