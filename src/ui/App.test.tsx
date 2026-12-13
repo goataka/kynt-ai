@@ -1010,6 +1010,18 @@ describe("キーボードと読み上げの位置", () => {
     );
   });
 
+  it("打刻すると、押したボタンは押せなくなり、今日の打刻の見出しへ移る", async () => {
+    await renderWithDemoData("E010");
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 3, name: "今日の打刻" }),
+      ),
+    );
+  });
+
   it("AC-K10 誤りになると、誤りの文へ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();

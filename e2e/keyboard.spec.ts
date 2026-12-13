@@ -113,11 +113,13 @@ async function openTabByKeyboard(page: Page, name: string | RegExp) {
 async function punchByKeyboard(page: Page, kind: string, key: string) {
   await tabTo(page.getByRole("button", { name: kind, exact: true }));
   await page.keyboard.press(key);
-  // 押した後にフォーカスがどこにあるかを残す。押したボタンは押せなくなるため
-  console.log(`${kind}を押した後のフォーカス：${await focusedLabel(page)}`);
   await expect(
     page.getByRole("list", { name: "今日の打刻" }).getByText(kind),
   ).toBeVisible();
+  // 押したボタンは押せなくなるので、位置は今日の打刻の見出しへ移り、続きを Tab で進める
+  await expect(
+    page.getByRole("heading", { name: "今日の打刻", exact: true }),
+  ).toBeFocused();
 }
 
 test("キーボードだけで、ログインから打刻、打刻修正の申請と承認、月の締め、ログアウトまでできる（AC-K09）", async ({
@@ -142,6 +144,8 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
   });
 
   await test.step("退勤の時刻を直す打刻修正を申請する", async () => {
+    // 直した時刻（18:30）より後に申請する
+    await at(page, `${day}T19:00`);
     await openTabByKeyboard(page, "申請");
     const kind = page.getByLabel("申請の種類");
     await tabTo(kind);
@@ -159,7 +163,12 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
     await page.keyboard.type("退勤の打刻が早すぎた");
     await tabTo(page.getByRole("button", { name: "申請する" }));
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("status")).toHaveText("申請しました。");
+    const accepted = page.getByRole("status");
+    const refused = page.getByRole("alert");
+    await expect(accepted.or(refused)).toBeVisible();
+    // 断られた時は、画面に出た理由をそのまま示す
+    expect(await refused.allTextContents()).toEqual([]);
+    await expect(accepted).toHaveText("申請しました。");
     await logoutByKeyboard(page);
   });
 
