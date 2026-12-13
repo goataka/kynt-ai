@@ -25,7 +25,8 @@ export const companySettingsId = "company";
 
 /**
  * 暫定：設定が無い時の値。日曜を法定休日、土曜と祝日と年末年始を所定休日とする
- * 祝日は内閣府の「国民の祝日」による。2027年の春分と秋分は国立天文台の発表による
+ * 祝日は内閣府の「国民の祝日」による。2027年の春分の日（3月21日）と秋分の日（9月23日）は、国立天文台が2026-02-02に発表した令和9年暦要項による
+ * 2027-03-21 の春分の日は日曜のため、翌日の 2027-03-22 が振替休日になる
  */
 export const defaultCompanySettings: CompanySettings = {
   id: companySettingsId,
@@ -52,6 +53,7 @@ export const defaultCompanySettings: CompanySettings = {
       "2027-01-11",
       "2027-02-11",
       "2027-02-23",
+      "2027-03-21",
       "2027-03-22",
       "2027-04-29",
       "2027-05-03",

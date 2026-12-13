@@ -44,3 +44,39 @@ describe("recordPunch", () => {
     ).toThrow(ClockWentBackError);
   });
 });
+
+describe("先の時刻の打刻修正が残っている時の打刻 要件 A-01、D-02", () => {
+  it("L-30 L-31 AC-D16 前の版で承認された、先の日の打刻修正があっても、今日の打刻ができる", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2026-12-14T00:00:00Z",
+    );
+    dependencies.repositories.requests.save({
+      id: "legacy",
+      applicantId: "e1",
+      kind: "punchCorrection",
+      targetDate: "2026-12-20",
+      reason: "前の版の申請",
+      correctedPunch: {
+        kind: "clockIn",
+        location: "office",
+        punchedAt: "2026-12-20T00:00:00.000Z",
+        replacesPunchId: undefined,
+      },
+      status: "approved",
+      requestedAt: "2026-12-13T00:00:00.000Z",
+      deciderId: "m1",
+      decidedAt: "2026-12-13T01:00:00.000Z",
+      decisionComment: "",
+    });
+
+    recordPunch(dependencies, clockIn);
+    setNow("2026-12-14T09:00:00Z");
+    recordPunch(dependencies, { ...clockIn, kind: "clockOut" });
+
+    expect(
+      dependencies.repositories.punches
+        .listByEmployee("e1")
+        .map(({ kind }) => kind),
+    ).toEqual(["clockIn", "clockOut"]);
+  });
+});

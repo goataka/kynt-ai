@@ -44,6 +44,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     user,
     state.dependencies.repositories.employees.list(),
     timesheetWideRoles,
+    today,
   );
   const [targetId, setTargetId] = useState(user.id);
   const target = targets.find(({ id }) => id === targetId) ?? user;
@@ -140,6 +141,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
       )}
       <div className="table-scroll">
         <table>
+          <caption>{`${target.name}さんの${month}の勤務表`}</caption>
           <thead>
             <tr>
               <th>日付</th>
