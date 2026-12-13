@@ -1,0 +1,158 @@
+import { expect, test, type Page } from "@playwright/test";
+import { login, openTab, openWithTestData, switchUser } from "./helpers";
+
+/**
+ * 2026-12-13 に足した3件（比例付与、36協定の月末の見込み、状況の一覧）を、実際の画面で通して確かめる
+ * 時計を日本時間の決まった日時に合わせ、役割ごとにログインして操作する
+ */
+
+/** 画面の時計を日本時間の日時に合わせる（例 "2026-12-01T09:00"） */
+async function at(page: Page, dateTime: string) {
+  await page.clock.setFixedTime(new Date(`${dateTime}:00+09:00`));
+}
+
+async function punch(page: Page, dateTime: string, kind: string) {
+  await at(page, dateTime);
+  await page.getByRole("button", { name: kind, exact: true }).click();
+  await expect(
+    page.getByRole("list", { name: "今日の打刻" }).getByText(kind),
+  ).toBeVisible();
+}
+
+test("比例付与 人事が週3日の勤務形態を作り、半年前に入った人を登録すると、管理簿に比例付与の5日が出る（AC-E18 AC-E19）", async ({
+  page,
+}) => {
+  await at(page, "2026-12-01T09:00");
+  await openWithTestData(page);
+  await login(page, "E002");
+
+  await test.step("週3日、1日6時間の勤務形態を作る", async () => {
+    await openTab(page, "勤務形態");
+    await page.getByRole("button", { name: "新しい勤務形態を足す" }).click();
+    await page.getByLabel("勤務形態の番号").fill("W90");
+    await page.getByLabel("勤務形態の名前").fill("週3日のパート");
+    await page.getByLabel("種類").selectOption({ label: "固定時間" });
+    await page.getByLabel("1日の所定労働時間（分）").fill("360");
+    await page.getByLabel("週の所定労働日数").fill("3");
+    await page.getByLabel("始業（無ければ空）").fill("09:00");
+    await page.getByLabel("終業（無ければ空）").fill("16:00");
+    await page.getByLabel("休憩（分）").fill("60");
+    await page.getByRole("button", { name: "勤務形態を保存する" }).click();
+    await expect(
+      page
+        .getByRole("table", { name: "勤務形態の一覧" })
+        .getByRole("row")
+        .filter({ hasText: "W90" }),
+    ).toContainText("週3日");
+  });
+
+  await test.step("2026年6月1日に入った人を、その勤務形態で登録する", async () => {
+    await openTab(page, "従業員");
+    await page.getByRole("button", { name: "新しい従業員を登録する" }).click();
+    await page.getByLabel("従業員の番号").fill("E012");
+    await page.getByLabel("従業員の氏名").fill("試験 短時間");
+    await page.getByLabel("所属").fill("店舗");
+    await page.getByLabel("直属の上長").selectOption("E008");
+    await page.getByLabel("最初の勤務形態").selectOption("W90");
+    await page.getByLabel("入社日").fill("2026-06-01");
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(
+      page
+        .getByRole("table", { name: "従業員の一覧" })
+        .getByRole("row")
+        .filter({ hasText: "試験 短時間" }),
+    ).toBeVisible();
+  });
+
+  await test.step("管理簿に、基準日2026-12-01の比例付与5日が出る", async () => {
+    await openTab(page, "休暇");
+    const row = page
+      .getByRole("table", { name: "年次有給休暇の管理簿" })
+      .getByRole("row")
+      .filter({ hasText: "E012" });
+    await expect(row).toContainText("2026-12-01");
+    await expect(row).toContainText("5日（比例付与）");
+  });
+});
+
+test("36協定の月末の見込みと状況の一覧 月の初めに長く働いた人に予告が出て、人事と経営者の状況の一覧に載る（AC-F15 AC-M01 AC-M02）", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await at(page, "2026-12-01T08:30");
+  await openWithTestData(page);
+  await login(page, "E010");
+
+  await test.step("12月1日から4日まで、9時から22時まで休憩1時間で働く（1日4時間の法定外）", async () => {
+    for (const date of [
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+    ]) {
+      await punch(page, `${date}T09:00`, "出勤");
+      await punch(page, `${date}T12:00`, "休憩の開始");
+      await punch(page, `${date}T13:00`, "休憩の終了");
+      await punch(page, `${date}T22:00`, "退勤");
+    }
+  });
+
+  await test.step("7日に本人のお知らせに、月末の見込みの予告が出る（AC-F15）", async () => {
+    await at(page, "2026-12-07T09:00");
+    await switchUser(page, "E010");
+    await expect(page.getByRole("region", { name: "お知らせ" })).toContainText(
+      "月末に80時間になる見込みで、月45時間の上限を超えそうです。",
+    );
+    await expect(
+      page.getByRole("navigation").getByRole("button", { name: "状況" }),
+    ).toHaveCount(0);
+  });
+
+  await test.step("人事の36協定のタブに、月末の見込みが出る（AC-F15）", async () => {
+    await switchUser(page, "E002");
+    await openTab(page, "36協定");
+    await expect(
+      page
+        .getByRole("table", { name: "2026-12の時間外と休日労働" })
+        .getByRole("row")
+        .filter({ hasText: "E010" }),
+    ).toContainText("80:00");
+  });
+
+  await test.step("人事の状況の一覧で、36協定の予告に載る（AC-M01）", async () => {
+    await openTab(page, "状況");
+    const row = page
+      .getByRole("table", { name: "2026-12の、全員の気をつけること" })
+      .getByRole("row")
+      .filter({ hasText: "36協定の予告" });
+    await expect(row).toContainText("試験 梅（E010）");
+    await expect(
+      page.getByRole("table", { name: "2026-12の締めの段階" }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("table", { name: "2026-12の所属ごとの時間" })
+        .getByRole("row")
+        .filter({ hasText: "経営" }),
+    ).toBeVisible();
+  });
+
+  await test.step("経営者にも載り、E010 の上長でない E008 には出ない（AC-M01 AC-M02）", async () => {
+    await switchUser(page, "E001");
+    await openTab(page, "状況");
+    await expect(
+      page
+        .getByRole("table", { name: "2026-12の、全員の気をつけること" })
+        .getByRole("row")
+        .filter({ hasText: "36協定の予告" }),
+    ).toContainText("試験 梅（E010）");
+
+    await switchUser(page, "E008");
+    await openTab(page, "状況");
+    const items = page.getByRole("table", {
+      name: "2026-12の、あなたが承認する人の気をつけること",
+    });
+    await expect(items).toBeVisible();
+    await expect(items).not.toContainText("E010");
+  });
+});
