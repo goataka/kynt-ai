@@ -23,12 +23,15 @@ export function saveOvertimeAgreement(
   const problems = agreementProblemsOf(agreement);
   if (problems.length > 0) throw new SettingsRuleError(problems.join(""));
   const { settings } = dependencies.repositories;
+  const before = settings.get().overtimeAgreement;
   settings.save({ ...settings.get(), overtimeAgreement: agreement });
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "overtimeAgreementChanged",
     targetId: "company",
     detail: JSON.stringify(agreement),
+    before: JSON.stringify(before),
+    after: JSON.stringify(agreement),
   });
 }
 
@@ -46,11 +49,16 @@ export function saveClosingDay(
   const problem = closingDayProblemOf(closingDay);
   if (problem) throw new SettingsRuleError(problem);
   const { settings } = dependencies.repositories;
+  const labelOf = (day: number | undefined) =>
+    day === undefined ? "月末" : `${day}日`;
+  const before = settings.get().closingDay;
   settings.save({ ...settings.get(), closingDay });
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "closingDayChanged",
     targetId: "company",
-    detail: closingDay === undefined ? "月末" : `${closingDay}日`,
+    detail: labelOf(closingDay),
+    before: labelOf(before),
+    after: labelOf(closingDay),
   });
 }

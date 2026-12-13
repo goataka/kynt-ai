@@ -1,0 +1,90 @@
+import { auditActionLabelOf, type AuditLog } from "../domain/audit-log";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import type { Employee, EmployeeId } from "../domain/employee";
+import { roleLabels } from "../domain/role";
+import { toCsv } from "./csv";
+import type { Dependencies } from "./dependencies";
+
+export class AuditViewRuleError extends Error {}
+
+/** 監査ログを見られる人。監査とシステム管理者。要件 I-03、J-01 */
+export const canSeeAuditLogs = (user: Employee) =>
+  user.roles.includes("auditor") || user.roles.includes("admin");
+
+/** 監査ログの検索の条件。日付は日本の日付で、両端を含む */
+export type AuditQuery = Readonly<{
+  from?: string | undefined;
+  to?: string | undefined;
+  actorId?: EmployeeId | undefined;
+}>;
+
+/** 監査ログを期間と人で探す。新しい順。要件 I-03、受け入れ基準 AC-I02 */
+export function searchAuditLogs(
+  dependencies: Dependencies,
+  viewer: Employee,
+  query: AuditQuery,
+): AuditLog[] {
+  if (!canSeeAuditLogs(viewer)) {
+    throw new AuditViewRuleError(
+      "監査ログを見られるのは、監査とシステム管理者です。",
+    );
+  }
+  return dependencies.repositories.auditLogs
+    .list()
+    .filter((log) => {
+      const date = toBusinessDate(log.occurredAt);
+      return (
+        (query.from === undefined || query.from === "" || date >= query.from) &&
+        (query.to === undefined || query.to === "" || date <= query.to) &&
+        (query.actorId === undefined ||
+          query.actorId === "" ||
+          log.actorId === query.actorId)
+      );
+    })
+    .toSorted((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+}
+
+/** 画面とCSVに出す、1行の値 */
+export function auditRowOf(log: AuditLog, employees: readonly Employee[]) {
+  return {
+    occurredAt: `${toBusinessDate(log.occurredAt)} ${toBusinessTime(log.occurredAt)}`,
+    actorId: log.actorId,
+    actorName: employees.find(({ id }) => id === log.actorId)?.name ?? "",
+    roles: (log.actorRoles ?? []).map((r) => roleLabels[r]).join("、"),
+    action: auditActionLabelOf(log.action),
+    targetId: log.targetId,
+    before: log.before ?? "",
+    after: log.after ?? "",
+    reason: log.reason ?? "",
+    detail: log.detail,
+  };
+}
+
+export type AuditRow = ReturnType<typeof auditRowOf>;
+
+export const auditColumns: readonly (readonly [string, keyof AuditRow])[] = [
+  ["日時", "occurredAt"],
+  ["操作した人", "actorId"],
+  ["氏名", "actorName"],
+  ["権限", "roles"],
+  ["操作", "action"],
+  ["対象", "targetId"],
+  ["変更前", "before"],
+  ["変更後", "after"],
+  ["理由", "reason"],
+  ["詳細", "detail"],
+];
+
+/** 監査ログのCSV。受け入れ基準 AC-I02 */
+export function toAuditCsv(
+  logs: readonly AuditLog[],
+  employees: readonly Employee[],
+) {
+  return toCsv([
+    auditColumns.map(([label]) => label),
+    ...logs.map((log) => {
+      const row = auditRowOf(log, employees);
+      return auditColumns.map(([, key]) => row[key]);
+    }),
+  ]);
+}
