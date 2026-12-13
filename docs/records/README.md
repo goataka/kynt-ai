@@ -54,9 +54,9 @@
 - **追記のみ**：過去の記録は書き換えない
 - **決定済みの記録**：マージした意思決定の記録は、内容も体裁も一切変えない。欄の追加、状態の更新、引用の言い換え、リンクの付け替えも含む。根拠は[0038](decisions/0038-keep-decided-records-unchanged.md)
 - **訂正**：誤り、変更、未決の確定は、新しい記録を追加して行い、「置き換える記録」に古い記録の番号を書く。古い記録は変えない
-- **記録者**：AIが決定と作業のたびに記録する
+- **記録者**：AIが記録する。意思決定の記録にするのは決裁基準に当たる決定だけで、それ以外のオーナーの指示とAIの判断は出どころを書いて作業記録に残す。根拠は[0048](decisions/0048-approval-criteria.md)
 - **PR**：記録の追加は、その作業のPRに含める
-- **承認**：重要な判断の記録は1件1PRで出し、オーナーのApproveを得てからマージする。根拠は[0024](decisions/0024-approval-by-pr-review.md)
+- **承認**：決裁基準（費用、リリース、公開とライセンスと製品名、承認の仕組み）に当たる判断の記録はPRで出し、オーナーのApproveを得てからマージする。複数あるときは1つのPRにまとめる。決裁基準の変更にもオーナーの承認が要る。根拠は[0048](decisions/0048-approval-criteria.md)（[0024](decisions/0024-approval-by-pr-review.md)を置き換え）
 - **承認できる人**：オーナーの goataka だけ。承認の対象は意思決定の記録のフォルダと CODEOWNERS だけ。根拠は[0041](decisions/0041-owner-approval-for-decisions-folder.md)と[0042](decisions/0042-codeowners-under-owner-approval.md)
 - **未決**：承認を依頼するPRには、未決の記録や項目を残さない。根拠は[0032](decisions/0032-no-pending-in-approval-request.md)
 - **承認のPR**：承認を依頼するPRは意思決定の記録だけにする。それに伴う修正は、マージ後にAIが別のPRで行う。根拠は[0035](decisions/0035-approval-pr-records-only.md)
