@@ -47,6 +47,7 @@
 - **紹介ページの画面の画像**：`public/about/images/` に置く。試しのデータ（架空の会社と人）だけで撮る。撮り直す時は、PR の E2E（[e2e/about-screenshots.spec.ts](../e2e/about-screenshots.spec.ts) と、[e2e/mobile.spec.ts](../e2e/mobile.spec.ts) の打刻の画像）が `test-results/about-images/` に出した画像を、成果物 e2e-report から取り出し、WebP（品質82程度、スマートフォンの画像は幅540px）に縮めて置き換える。CI には日本語のフォントを入れてある
 - **リリース情報のページ**：`public/about/releases/index.html`。リリースノートの「入っている機能」の名前ごとに `data-feature` の項目を置く。食い違うと `pnpm lint:release-info`（`scripts/check-release-info.mjs`）が落ちる
 - **使いやすさの自動の確認**：[e2e/accessibility.spec.ts](../e2e/accessibility.spec.ts) で、ログインの前の画面、紹介ページ、リリース情報を axe（`@axe-core/playwright`、MPL-2.0、開発の時だけ使い、公開するものには入らない）で WCAG 2.1 の A と AA に当てて確かめる。明るい配色と暗い配色の両方で見る。キーボードだけで移れることも確かめる
+- **役割ごとに5分で試す手順**：紹介ページの `#guide` の手順は、[e2e/quick-guide.spec.ts](../e2e/quick-guide.spec.ts) が書いてあるとおりに通す。手順の文を変えたら、このテストも合わせる。添える画像（`public/about/images/guide-*.webp`）も同じテストで撮る。管理簿の画像は、試験 桜さんの行の前後だけを切り出す
 - **共有した時の表示**：3ページに OGP（og:title、og:description、og:image など）と twitter:card を付ける。画像は `public/about/images/og.png`（1200×630）で、試しのデータで撮った勤務表の画面から作る。og:image は公開先の絶対の URL を書く
 - **検索エンジン**：画面と紹介ページに noindex を付け、検索結果に出ないようにする
 - **CSP**：画面と紹介ページに Content Security Policy と referrer の meta を付け、外部への送信と外部の読み込みをブラウザに止めさせる。画面はビルドの時だけ付け（開発用の起動はスクリプトを差し込むため）、設定は [vite.config.ts](../vite.config.ts) にある
