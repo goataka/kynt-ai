@@ -20,9 +20,13 @@ type Props = Readonly<{
 const monthLength = "YYYY-MM".length;
 
 /** シフトの画面を開ける人。人事・労務、システム管理者と、だれかの承認者 */
-export function canSeeShifts(user: Employee, employees: readonly Employee[]) {
+export function canSeeShifts(
+  user: Employee,
+  employees: readonly Employee[],
+  today: string,
+) {
   return employees.some((employee) =>
-    canAssignShiftsOf(user, employee, employees),
+    canAssignShiftsOf(user, employee, employees, today),
   );
 }
 

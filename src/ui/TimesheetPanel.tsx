@@ -44,6 +44,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     user,
     state.dependencies.repositories.employees.list(),
     timesheetWideRoles,
+    today,
   );
   const [targetId, setTargetId] = useState(user.id);
   const target = targets.find(({ id }) => id === targetId) ?? user;

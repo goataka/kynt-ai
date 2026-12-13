@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { canDecide } from "../domain/approval";
-import { toBusinessTime } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import { requestKindLabels, type AttendanceRequest } from "../domain/request";
@@ -22,9 +22,12 @@ type Props = Readonly<{
 export function pendingApprovals(state: AppState, user: Employee) {
   const { employees, requests } = state.dependencies.repositories;
   const everyone = employees.list();
+  const today = toBusinessDate(state.dependencies.now());
   return requests
     .list()
-    .filter((r) => r.status === "pending" && canDecide(r, user.id, everyone));
+    .filter(
+      (r) => r.status === "pending" && canDecide(r, user.id, everyone, today),
+    );
 }
 
 function describe(request: AttendanceRequest) {

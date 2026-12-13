@@ -10,13 +10,15 @@ export function visibleEmployeesOf(
   viewer: Employee,
   employees: readonly Employee[],
   wideRoles: readonly Role[],
+  today: string,
 ): Employee[] {
   if (wideRoles.some((role) => viewer.roles.includes(role))) {
     return [...employees];
   }
   return employees.filter(
     (e) =>
-      e.id === viewer.id || approverIdsFor(e.id, employees).includes(viewer.id),
+      e.id === viewer.id ||
+      approverIdsFor(e.id, employees, today).includes(viewer.id),
   );
 }
 

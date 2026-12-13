@@ -56,12 +56,9 @@ export function saveClosingDay(
   }
   const problem = closingDayProblemOf(closingDay);
   if (problem) throw new SettingsRuleError(problem);
-  const { settings, monthlyCloses } = dependencies.repositories;
+  const { settings } = dependencies.repositories;
   // 締め日を変えると、締めた月の期間がずれ、締めた日が締めていない扱いになる。要件 G-02、G-04、受け入れ基準 AC-G05
-  const closed = monthlyCloses
-    .list()
-    .filter(({ stage }) => stage === CloseStage.closed)
-    .toSorted((a, b) => a.month.localeCompare(b.month));
+  const closed = closedMonthsOldestFirst(dependencies);
   const [first] = closed;
   if (closingDay !== settings.get().closingDay && first) {
     throw new SettingsRuleError(
@@ -95,10 +92,44 @@ function describeCalendar(calendar: CompanyCalendar) {
   return `法定休日 ${weekdayNames[calendar.legalHolidayWeekday]}、所定休日 ${scheduled || "なし"}、休日 ${calendar.holidays.length}日`;
 }
 
+const isWeekday = (day: number) =>
+  Number.isInteger(day) && day >= 0 && day <= 6;
+
+/**
+ * 曜日の決まりが正しいか。法定休日の曜日は必ず1つ置き、所定休日の曜日と重ねない
+ * 重なる曜日は黙って捨てず、理由を出して断る。要件 H-03、受け入れ基準 AC-H12
+ */
+function weekdayProblemOf(calendar: CompanyCalendar) {
+  const { legalHolidayWeekday, scheduledHolidayWeekdays } = calendar;
+  if (![legalHolidayWeekday, ...scheduledHolidayWeekdays].every(isWeekday)) {
+    return "曜日は日曜から土曜の中から選んでください。";
+  }
+  if (scheduledHolidayWeekdays.includes(legalHolidayWeekday)) {
+    return `${weekdayNames[legalHolidayWeekday]}曜は所定休日の曜日なので、法定休日の曜日にできません。先に所定休日の曜日から外してください。`;
+  }
+  return undefined;
+}
+
+const sortedWeekdays = (calendar: CompanyCalendar) =>
+  [...new Set(calendar.scheduledHolidayWeekdays)].sort().join();
+
+const sameWeekdays = (a: CompanyCalendar, b: CompanyCalendar) =>
+  a.legalHolidayWeekday === b.legalHolidayWeekday &&
+  sortedWeekdays(a) === sortedWeekdays(b);
+
+/** 締めた月の記録。月の古い順 */
+function closedMonthsOldestFirst(dependencies: Dependencies) {
+  return dependencies.repositories.monthlyCloses
+    .list()
+    .filter(({ stage }) => stage === CloseStage.closed)
+    .toSorted((a, b) => a.month.localeCompare(b.month));
+}
+
 /**
  * 休日の決まりと、祝日と会社の休日を登録する。要件 H-03、画面 S-15
- * 法定休日の曜日は必ず1つ置く（労働基準法第35条の週1日の休日）。所定休日の曜日は法定休日と重ねない
- * 暫定：締めた月に入る日の休日は足せず、外せない。曜日の決まりの変更は、締めた月の計算にも及ぶ
+ * 法定休日の曜日は必ず1つ置く（労働基準法第35条の週1日の休日）。所定休日の曜日は法定休日と重ねない（AC-H12）
+ * 締めた月に入る日の休日は足せず、外せない（AC-H11）
+ * 曜日の決まりは日付を問わずに効くため、締めた月が1件でもあれば変えない。締め日（AC-G05）と勤務形態（AC-B12）の守りに合わせる（AC-H14）
  */
 export function saveCalendar(
   dependencies: Dependencies,
@@ -110,12 +141,27 @@ export function saveCalendar(
       "休日を登録できるのは、人事・労務とシステム管理者です。",
     );
   }
+  const weekdayProblem = weekdayProblemOf(calendar);
+  if (weekdayProblem) throw new SettingsRuleError(weekdayProblem);
   const { settings, employees } = dependencies.repositories;
   const before = settings.get().calendar;
   const holidays = [...new Set(calendar.holidays)].sort();
   const badDate = holidays.find((date) => !isDateText(date));
   if (badDate !== undefined) {
     throw new SettingsRuleError(`休日 ${badDate} は年-月-日で入れてください。`);
+  }
+  const next: CompanyCalendar = {
+    legalHolidayWeekday: calendar.legalHolidayWeekday,
+    scheduledHolidayWeekdays: [
+      ...new Set(calendar.scheduledHolidayWeekdays),
+    ].sort(),
+    holidays,
+  };
+  const [closed, ...moreClosed] = closedMonthsOldestFirst(dependencies);
+  if (closed && !sameWeekdays(before, next)) {
+    throw new SettingsRuleError(
+      `締めた月が${moreClosed.length + 1}件あるので、法定休日と所定休日の曜日は変えられません（最も古いのは ${closed.employeeId} の ${closed.month}分）。曜日の決まりは締めた月の計算にも及ぶためです。先に締めを解除してください。`,
+    );
   }
   const changed = [
     ...holidays.filter((date) => !before.holidays.includes(date)),
@@ -129,13 +175,6 @@ export function saveCalendar(
       `${closedDate} は締めた月に入るので、休日を変えられません。先に締めを解除してください。`,
     );
   }
-  const next: CompanyCalendar = {
-    legalHolidayWeekday: calendar.legalHolidayWeekday,
-    scheduledHolidayWeekdays: [...new Set(calendar.scheduledHolidayWeekdays)]
-      .filter((day) => day !== calendar.legalHolidayWeekday)
-      .sort(),
-    holidays,
-  };
   settings.save({ ...settings.get(), calendar: next });
   recordAudit(dependencies, {
     actorId: actor.id,

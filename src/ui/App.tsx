@@ -66,16 +66,21 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   password: "パスワード",
 };
 
-function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
+function canOpen(
+  tab: Tab,
+  user: Employee,
+  employees: readonly Employee[],
+  today: string,
+) {
   if (tab === Tab.approval) {
     return (
       employees.some((e) =>
-        approverIdsFor(e.id, employees).includes(user.id),
-      ) || canApproveAnyClose(user, employees)
+        approverIdsFor(e.id, employees, today).includes(user.id),
+      ) || canApproveAnyClose(user, employees, today)
     );
   }
   if (tab === Tab.password) return true;
-  if (tab === Tab.shifts) return canSeeShifts(user, employees);
+  if (tab === Tab.shifts) return canSeeShifts(user, employees, today);
   if (tab === Tab.overtime) return canSeeOvertime(user);
   if (tab === Tab.closing) return canSeeClosing(user);
   if (tab === Tab.audit) return canSeeAuditLogs(user);
@@ -134,7 +139,9 @@ export function App({ store, session: givenSession }: AppProps) {
     setUserId(undefined);
   };
   const tabs = Object.values(Tab).filter(
-    (t) => user !== undefined && canOpen(t, user, employees),
+    (t) =>
+      user !== undefined &&
+      canOpen(t, user, employees, toBusinessDate(state.dependencies.now())),
   );
   const approvalCount = user
     ? pendingApprovals(state, user).length +
