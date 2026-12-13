@@ -32,7 +32,9 @@ export function LeavePanel({ state, user }: Props) {
           {summary.balance.grants.map((grant) => (
             <tr key={grant.grantDate}>
               <td>{grant.grantDate}</td>
-              <td>{grant.days}日</td>
+              <td>
+                {grant.days}日{grant.proportional ? "（比例付与）" : ""}
+              </td>
               <td>{grant.remaining}日</td>
               <td>{lastDayBefore(grant.expiresOn)}</td>
             </tr>
@@ -102,7 +104,9 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
             <td>{employee.id}</td>
             <td>{employee.name}</td>
             <td>{grant.grantDate}</td>
-            <td>{grant.days}日</td>
+            <td>
+              {grant.days}日{grant.proportional ? "（比例付与）" : ""}
+            </td>
             <td>{takenDates.join("、")}</td>
             <td>{`${takenDays}日`}</td>
             <td>{expiredDays === undefined ? "" : `${expiredDays}日`}</td>

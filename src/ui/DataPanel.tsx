@@ -20,8 +20,15 @@ export function DataPanel({ state, user, onError }: Props) {
     );
   };
 
-  const importJson = async (file: File | undefined) => {
+  const importJson = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
     if (!file) return;
+    const confirmed = window.confirm(
+      `「${file.name}」で今のデータを置き換えます。監査ログは消さずに残します。よろしいですか。`,
+    );
+    // 同じファイルを選び直しても読み込めるよう、選んだファイルを外す
+    input.value = "";
+    if (!confirmed) return;
     const json = await file.text();
     onError(
       state.run(() =>
@@ -54,7 +61,7 @@ export function DataPanel({ state, user, onError }: Props) {
         <input
           type="file"
           accept="application/json"
-          onChange={(event) => void importJson(event.target.files?.[0])}
+          onChange={(event) => void importJson(event.currentTarget)}
         />
       </label>
       <h3>試しのデータに戻す</h3>

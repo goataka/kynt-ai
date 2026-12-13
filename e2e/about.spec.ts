@@ -1,0 +1,169 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * 紹介ページ（public/about/）の確認
+ * 初めての人が、実証版であることと試し方を読み、実証版へ移れることを確かめる
+ */
+test.describe("紹介ページ", () => {
+  test("実証版であること、試し方、よくある質問が出て、検索に載せない設定がある", async ({
+    page,
+  }) => {
+    await page.goto("./about/");
+    await expect(page).toHaveTitle(/kynt-ai（キンタイ）の紹介/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("note", { name: "実証版です" })).toContainText(
+      "サーバーには送られません",
+    );
+    await expect(page.getByRole("heading", { name: "試し方" })).toBeVisible();
+    await expect(
+      page.getByRole("table", { name: /役割ごとの試しのアカウント/ }),
+    ).toContainText("E004");
+    await expect(
+      page.getByRole("heading", { name: "よくある質問" }),
+    ).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      /noindex/,
+    );
+  });
+
+  test("よくある質問を開くと答えが読める", async ({ page }) => {
+    await page.goto("./about/");
+    const answer = page.getByText(/LocalStorage/);
+    await expect(answer).toBeHidden();
+    await page.getByText("入れたデータはどこに保存されますか").click();
+    await expect(answer).toBeVisible();
+  });
+
+  test("画面の画像がすべて読み込める", async ({ page }) => {
+    await page.goto("./about/");
+    const images = page.locator("main img");
+    const count = await images.count();
+    for (let i = 0; i < count; i += 1) {
+      const image = images.nth(i);
+      await image.scrollIntoViewIfNeeded();
+      await expect(image).toHaveAttribute("alt", /.+/);
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+    }
+  });
+
+  test("外部のサイトから何も読み込まない", async ({ page, baseURL }) => {
+    const origin = new URL(baseURL ?? "").origin;
+    const requested: string[] = [];
+    page.on("request", (request) => requested.push(request.url()));
+    await page.goto("./about/");
+    await page.mouse.wheel(0, 20_000);
+    await page.waitForLoadState("networkidle");
+    expect(requested.filter((url) => new URL(url).origin !== origin)).toEqual(
+      [],
+    );
+  });
+
+  test("「実証版を試す」から実証版の画面へ移れる", async ({ page }) => {
+    await page.goto("./about/");
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "実証版を試す" })
+      .first()
+      .click();
+    await expect(
+      page.getByRole("button", { name: "試しのデータを読み込む" }),
+    ).toBeVisible();
+  });
+});
+
+/**
+ * リリース情報のページ（public/about/releases/）の確認
+ * 機能ごとに困りごとと試し方が出て、実証版へ移れることを確かめる
+ */
+test.describe("リリース情報", () => {
+  test("機能ごとに、困りごと、楽になること、試し方が出る", async ({ page }) => {
+    await page.goto("./about/releases/");
+    await expect(page).toHaveTitle(/リリース情報/);
+    await expect(page.getByRole("note", { name: "実証版です" })).toBeVisible();
+    const items = page.locator("[data-feature]");
+    expect(await items.count()).toBeGreaterThan(10);
+    for (const item of await items.all()) {
+      await expect(item).toContainText("困りごと");
+      await expect(item).toContainText("こう楽になる");
+      await expect(item).toContainText("試すなら");
+      await expect(item.getByRole("link")).toHaveCount(1);
+    }
+    await expect(page.getByRole("heading", { name: /検討中/ })).toBeVisible();
+  });
+
+  test("紹介ページから開け、「実証版で試す」から実証版の画面へ移れる", async ({
+    page,
+  }) => {
+    await page.goto("./about/");
+    await page
+      .getByRole("navigation", { name: "ページ" })
+      .getByRole("link", { name: "リリース情報" })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "できるようになったこと",
+    );
+    await page
+      .locator('[data-feature="打刻"]')
+      .getByRole("link", { name: "実証版で試す" })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "試しのデータを読み込む" }),
+    ).toBeVisible();
+  });
+
+  test("外部のサイトから何も読み込まない", async ({ page, baseURL }) => {
+    const origin = new URL(baseURL ?? "").origin;
+    const requested: string[] = [];
+    page.on("request", (request) => requested.push(request.url()));
+    await page.goto("./about/releases/");
+    await page.waitForLoadState("networkidle");
+    expect(requested.filter((url) => new URL(url).origin !== origin)).toEqual(
+      [],
+    );
+  });
+});
+
+test("ログインの前の画面から、紹介ページとリリース情報へ移れる", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await expect(page.getByText("全員共通のパスワード")).toBeVisible();
+  await page
+    .getByRole("link", { name: "できるようになったこと（リリース情報）" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "できるようになったこと",
+  );
+  await page.goBack();
+  await page.getByRole("link", { name: "kynt-ai の紹介と試し方" }).click();
+  await expect(page).toHaveTitle(/kynt-ai（キンタイ）の紹介/);
+});
+
+test("3ページに、共有した時のタイトル、説明、画像がある", async ({
+  page,
+  request,
+}) => {
+  for (const path of ["./", "./about/", "./about/releases/"]) {
+    await page.goto(path);
+    for (const property of ["og:title", "og:description", "og:url"]) {
+      await expect(
+        page.locator(`meta[property="${property}"]`),
+      ).toHaveAttribute("content", /.+/);
+    }
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+      "content",
+      "summary_large_image",
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      "https://goataka.github.io/kynt-ai/about/images/og.png",
+    );
+  }
+  // 公開先の画像と同じものが、ビルドに入っている
+  const image = await request.get("./about/images/og.png");
+  expect(image.ok()).toBe(true);
+  expect(image.headers()["content-type"]).toContain("image/png");
+});

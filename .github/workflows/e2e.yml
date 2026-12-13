@@ -37,6 +37,11 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # 日本語の文字を出すため。無いと画面の画像の日本語が四角になる
+      - name: 日本語のフォントを入れる
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - if: github.event_name == 'pull_request'
         run: pnpm build
       - name: 画面の自動確認

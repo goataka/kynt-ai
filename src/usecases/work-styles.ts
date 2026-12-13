@@ -1,5 +1,6 @@
 import type { Employee } from "../domain/employee";
 import {
+  weeklyWorkDaysOf,
   workStyleKindLabels,
   workStyleProblemsOf,
   type WorkStyle,
@@ -25,6 +26,7 @@ function describe(style: WorkStyle | undefined) {
     style.name,
     workStyleKindLabels[style.kind],
     `所定 ${hours(style.scheduledMinutes)}`,
+    `週${weeklyWorkDaysOf(style)}日`,
     style.kind === "discretionary"
       ? `みなし ${hours(style.deemedMinutes)}`
       : "",
@@ -74,11 +76,13 @@ const affectsCalculation = (before: WorkStyle, after: WorkStyle) =>
   before.kind !== after.kind ||
   before.scheduledMinutes !== after.scheduledMinutes ||
   before.deemedMinutes !== after.deemedMinutes ||
+  weeklyWorkDaysOf(before) !== weeklyWorkDaysOf(after) ||
   changesAssignedPattern(before, after);
 
 /**
  * 勤務形態を登録するか、変える。監査ログに変更前と変更後を残す
- * 締めた月がある人が使っている勤務形態は、計算に関わる値（種類、所定、みなし）を変えられない
+ * 締めた月がある人が使っている勤務形態は、計算に関わる値（種類、所定、みなし、週の日数）を変えられない
+ * 週の日数は年次有給休暇の付与日数に関わるため、付与済みの日数が変わらないように同じに扱う
  * 締めた月の計算が変わるため。名前と始業・終業の表示は変えられる
  * 勤務パターンは足せる。今あるパターンの時間を変えるか外すのは、締めた月が無い時だけ（AC-B12）
  * 割り当てに使っているパターンは外せない。割り当てた日の所定が分からなくなるため

@@ -110,7 +110,8 @@ test("基本の運用 登録から打刻、申請と承認、休暇、締め、�
     await openTab(page, "申請");
     await page.getByLabel("申請の種類").selectOption({ label: "残業" });
     await page.getByLabel("対象の日").fill("2026-12-03");
-    await page.getByLabel("予定の時間（分）").fill("120");
+    await page.getByLabel("時間", { exact: true }).fill("2");
+    await page.getByLabel("分", { exact: true }).fill("0");
     await page.getByLabel(/^理由/).fill("見積もりの締め切り");
     await page.getByRole("button", { name: "申請する" }).click();
 

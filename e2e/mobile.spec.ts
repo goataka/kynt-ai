@@ -36,3 +36,35 @@ test("AC-K06 スマートフォンの幅で、打刻、勤務表、申請、承�
   await expect(page.getByText("承認待ちの申請はありません。")).toBeVisible();
   await expectNoSideScroll(page);
 });
+
+test("紹介ページは、スマートフォンの幅で横に動かさずに読める", async ({
+  page,
+}) => {
+  await page.goto("./about/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expectNoSideScroll(page);
+});
+
+test("リリース情報とログインの前の画面は、スマートフォンの幅で横に動かさずに読める", async ({
+  page,
+}) => {
+  await page.goto("./about/releases/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expectNoSideScroll(page);
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  await expectNoSideScroll(page);
+});
+
+test("紹介ページに載せる、スマートフォンでの打刻の画像を撮る", async ({
+  page,
+}) => {
+  // 試しのデータ（架空の会社と人）で撮る。手順は e2e/about-screenshots.spec.ts
+  await page.clock.setFixedTime(new Date("2026-12-18T08:55:00+09:00"));
+  await openWithTestData(page);
+  await login(page, "E004");
+  await expect(
+    page.getByRole("heading", { name: "打刻", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: "test-results/about-images/punch-phone.png" });
+});

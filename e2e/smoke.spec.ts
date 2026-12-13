@@ -113,6 +113,8 @@ test.describe("公開した画面の基本の流れ", () => {
     await expect(fresh.getByRole("heading", { name: "はじめに" })).toBeHidden();
     await login(fresh, "A001", "e2e-admin-pass");
     await openTab(fresh, "データ管理");
+    // 置き換える前の確かめに答える
+    fresh.once("dialog", (dialog) => void dialog.accept());
     await fresh.getByLabel(/JSONを読み込む/).setInputFiles(path);
     // 読み込んだデータに A001 はいないので、ログインの画面に戻る
     await expect(

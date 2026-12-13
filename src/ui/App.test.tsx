@@ -13,7 +13,9 @@ import { App } from "./App";
 import { createMemorySession } from "./session";
 
 async function loginAs(id: string, password = testPassword) {
-  fireEvent.change(screen.getByLabelText("番号"), { target: { value: id } });
+  fireEvent.change(screen.getByLabelText("従業員番号"), {
+    target: { value: id },
+  });
   fireEvent.change(screen.getByLabelText("パスワード"), {
     target: { value: password },
   });
@@ -98,7 +100,7 @@ describe("App", () => {
   it("パスワードが違うとログインできず、理由を出す", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
-    fireEvent.change(screen.getByLabelText("番号"), {
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
       target: { value: "E010" },
     });
     fireEvent.change(screen.getByLabelText("パスワード"), {
@@ -157,6 +159,12 @@ describe("申請と承認の画面", () => {
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("分"), {
+      target: { value: "30" },
+    });
     fireEvent.change(screen.getByLabelText("理由"), {
       target: { value: "締め" },
     });
@@ -164,6 +172,8 @@ describe("申請と承認の画面", () => {
 
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    // 予定の時間は、時間と分で入れた合計が、承認する人に出る
+    expect(screen.getByText(/残業 予定 2:30/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
 
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
@@ -254,6 +264,42 @@ describe("申請と承認の画面", () => {
     expect(
       screen.queryByRole("button", { name: "36協定を登録する" }),
     ).toBeNull();
+  });
+
+  it("L-04 L-12 AC-M01 人事は状況の一覧で、全員の承認待ちの件数と当てはまる人を見る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "状況" }));
+
+    const table = screen.getByRole("table", { name: /全員の気をつけること/ });
+    const row = within(table).getByRole("row", { name: /承認待ちの申請/ });
+    expect(within(row).getByText("1件")).toBeTruthy();
+    expect(within(row).getByText(/試験 三郎（E004）/)).toBeTruthy();
+    expect(screen.getByRole("table", { name: /締めの段階/ })).toBeTruthy();
+    expect(
+      within(screen.getByRole("table", { name: /所属ごとの時間/ })).getByRole(
+        "row",
+        { name: /人事/ },
+      ),
+    ).toBeTruthy();
+  });
+
+  it("J-02 AC-M02 AC-M03 上長の状況の一覧には、自分が承認する部下の所属だけが出る", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "状況" }));
+
+    expect(
+      screen.getByRole("table", { name: /あなたが承認する人の気をつけること/ }),
+    ).toBeTruthy();
+    const hours = screen.getByRole("table", { name: /所属ごとの時間/ });
+    expect(within(hours).getByRole("row", { name: /店舗 2人/ })).toBeTruthy();
+    expect(within(hours).queryByRole("row", { name: /開発/ })).toBeNull();
+  });
+
+  it("J-02 AC-M02 承認する部下がいない従業員と監査には、状況のタブが出ない", async () => {
+    await renderWithDemoData("E010");
+    expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
+    await switchUser("E004");
+    expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
   });
 
   it("従業員には36協定のタブが出ない", async () => {
@@ -399,6 +445,41 @@ describe("申請と承認の画面", () => {
 
     const link = screen.getByRole("link", { name: "kynt-ai の紹介と試し方" });
     expect(link.getAttribute("href")).toMatch(/about\/$/);
+  });
+
+  it("ログインの前に、できることと試し方とリリース情報への道が出る", () => {
+    render(<App store={createMemoryStore()} />);
+
+    const welcome = screen.getByRole("region", {
+      name: /ブラウザだけで試せる勤怠管理です/,
+    });
+    expect(within(welcome).getAllByRole("listitem")).toHaveLength(3);
+    const releases = within(welcome).getByRole("link", {
+      name: "できるようになったこと（リリース情報）",
+    });
+    expect(releases.getAttribute("href")).toMatch(/about\/releases\/$/);
+    const accounts = within(welcome).getByRole("table", {
+      name: /役割ごとの番号/,
+    });
+    for (const id of ["E001", "E002", "E003", "E004", "E010"]) {
+      expect(within(accounts).getByText(id)).toBeTruthy();
+    }
+    expect(within(welcome).getByText("kynt-demo")).toBeTruthy();
+  });
+
+  it("ログインの後は入口を出さず、紹介ページへのリンクだけを出す", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    await loginAs("E004");
+
+    expect(
+      screen.queryByRole("link", {
+        name: "できるようになったこと（リリース情報）",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "kynt-ai の紹介と試し方" }),
+    ).toBeTruthy();
   });
 
   it("AC-K07 ログインの前も、どのタブでも実証版の表示が出る", async () => {
@@ -630,7 +711,7 @@ describe("実証版の範囲の外の表示", () => {
     ).getAllByRole("listitem");
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
       "労働基準法第32条の2、第32条の4",
-      "労働基準法第39条第3項、第4項",
+      "労働基準法第39条第4項",
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
     ]);
@@ -686,6 +767,44 @@ describe("権限と監査ログの画面（受け入れ基準の補強）", () =
     expect(
       within(table).getAllByRole("row", { name: /ログイン/ }),
     ).toHaveLength(1);
+  });
+});
+
+describe("JSONの読み込みの前の確かめ", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const chooseFile = () => {
+    const input = screen.getByLabelText(/JSONを読み込む/);
+    const file = new File(["{"], "backup.json", { type: "application/json" });
+    fireEvent.change(input, { target: { files: [file] } });
+  };
+
+  it("AC-K02 確かめで取り消すと、読み込まない", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+
+    chooseFile();
+
+    await waitFor(() =>
+      expect(confirm).toHaveBeenCalledWith(
+        expect.stringContaining("「backup.json」で今のデータを置き換えます"),
+      ),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("AC-K02 確かめで進めると、読み込む", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+
+    chooseFile();
+
+    // 中身が壊れたJSONなので、読み込んだ結果の誤りが出る
+    expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });
 
@@ -774,7 +893,7 @@ describe("キーボードと読み上げの位置", () => {
   it("AC-K10 誤りになると、誤りの文へ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
-    fireEvent.change(screen.getByLabelText("番号"), {
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
       target: { value: "E004" },
     });
     fireEvent.change(screen.getByLabelText("パスワード"), {
@@ -784,5 +903,39 @@ describe("キーボードと読み上げの位置", () => {
 
     const alert = await screen.findByRole("alert");
     await waitFor(() => expect(document.activeElement).toBe(alert));
+  });
+});
+
+describe("打刻修正の働く場所", () => {
+  it("AC-D19 打刻を足す打刻修正で、働く場所にテレワークを選んで申請できる", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    const yesterday = toBusinessDate(
+      new Date(Date.now() - 24 * 60 * 60 * 1000),
+    );
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: yesterday },
+    });
+    fireEvent.change(screen.getByLabelText("働く場所"), {
+      target: { value: "remote" },
+    });
+    fireEvent.change(screen.getByLabelText(/^理由/), {
+      target: { value: "自宅で働いた日の出勤を押し忘れた" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    await screen.findByText("申請しました。");
+    const corrections = createCollectionRepositories(store)
+      .requests.list()
+      .filter((r) => r.applicantId === "E010" && r.correctedPunch);
+    expect(corrections.map((r) => r.correctedPunch?.location)).toEqual([
+      "remote",
+    ]);
   });
 });

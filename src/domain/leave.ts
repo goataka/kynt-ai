@@ -15,7 +15,9 @@ import { addDays } from "./calendar";
  *   https://jsite.mhlw.go.jp/hyogo-roudoukyoku/content/contents/002887204.pdf
  * - 半日の取得は1回0.5日として年5日から引ける：厚生労働省のQ&A
  *   https://www.startup-roudou.mhlw.go.jp/qa/zigyonushi/yukyu/q11.html
- * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-11、L-12、L-22
+ * - 比例付与（週30時間未満かつ週4日以下の人の付与日数の表）：第39条第3項。厚生労働省の表
+ *   https://work-holiday.mhlw.go.jp/kyuuka-sokushin/jigyousya.html
+ * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-11、L-12、L-14、L-22
  */
 
 export const annualLeaveTypeId = "annual";
@@ -50,6 +52,8 @@ export type TakenLeave = Readonly<{
 export type AnnualLeaveGrant = Readonly<{
   grantDate: string;
   days: number;
+  /** 比例付与の表で付与した。第39条第3項 */
+  proportional?: boolean;
   /** この日から使えない。付与の日から2年 */
   expiresOn: string;
 }>;
@@ -67,6 +71,42 @@ const maximumDays = 20;
 const maximumFromMonths = 78;
 const monthsPerYear = 12;
 
+/** 週の所定労働日数と所定労働時間の分。基準日の勤務形態から作る */
+export type WeeklySchedule = Readonly<{ days: number; minutes: number }>;
+
+/**
+ * 比例付与の表。週の所定労働日数ごとに、継続勤務6か月、1年6か月、…、6年6か月以上の付与日数
+ * 第39条第3項。厚生労働省の表で 2026-12-13 に確かめた
+ */
+const proportionalTable: Readonly<Record<number, readonly number[]>> = {
+  4: [7, 8, 9, 10, 12, 13, 15],
+  3: [5, 6, 6, 8, 9, 10, 11],
+  2: [3, 4, 4, 5, 6, 6, 7],
+  1: [1, 2, 2, 2, 3, 3, 3],
+};
+const proportionalMaximumWeeklyDays = 4;
+const proportionalBelowWeeklyMinutes = 30 * 60;
+
+/**
+ * 比例付与の対象か。週の所定労働時間が30時間未満で、週の所定労働日数が4日以下
+ * 暫定：年の所定労働日数で決める人（年216日以下）は扱わない。週の日数で決める
+ */
+export const isProportional = (schedule: WeeklySchedule) =>
+  schedule.minutes < proportionalBelowWeeklyMinutes &&
+  schedule.days <= proportionalMaximumWeeklyDays;
+
+/** 何回目の付与か（0から）と、基準日の週の所定から、付与日数を決める */
+function grantDaysOf(index: number, schedule: WeeklySchedule | undefined) {
+  if (schedule && isProportional(schedule)) {
+    const row = proportionalTable[schedule.days] ?? [];
+    return {
+      days: row[Math.min(index, row.length - 1)] ?? 0,
+      proportional: true,
+    };
+  }
+  return { days: grantTable[index]?.days ?? maximumDays, proportional: false };
+}
+
 /** 月を足す。足した先の月にその日が無い時は、その月の末日にする。暫定 */
 export function addMonths(date: string, months: number) {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
@@ -80,11 +120,13 @@ export function addMonths(date: string, months: number) {
 
 /**
  * 入社日から、その日までに付与される年次有給休暇
+ * 付与日数は、基準日の週の所定（scheduleOn）で決める。週の所定が無い時は通常の付与
  * 暫定：出勤率8割以上を満たすものとして数える。出勤率の計算は後で作る
  */
 export function annualLeaveGrants(
   hireDate: string,
   until: string,
+  scheduleOn?: (date: string) => WeeklySchedule | undefined,
 ): AnnualLeaveGrant[] {
   const grants: AnnualLeaveGrant[] = [];
   for (let index = 0; ; index += 1) {
@@ -93,9 +135,11 @@ export function annualLeaveGrants(
       maximumFromMonths + (index - grantTable.length) * monthsPerYear;
     const grantDate = addMonths(hireDate, months);
     if (grantDate > until) return grants;
+    const { days, proportional } = grantDaysOf(index, scheduleOn?.(grantDate));
     grants.push({
       grantDate,
-      days: grantTable[index]?.days ?? maximumDays,
+      days,
+      ...(proportional ? { proportional } : {}),
       expiresOn: addMonths(grantDate, 2 * monthsPerYear),
     });
   }
