@@ -30,11 +30,6 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
     page,
   }) => {
     test.setTimeout(120_000);
-    // 一時的：書き出しが届かない原因を探すため、画面のエラーを出す
-    page.on("pageerror", (error) => console.log(`PAGEERROR ${error.message}`));
-    page.on("console", (message) =>
-      console.log(`CONSOLE ${message.type()} ${message.text()}`),
-    );
     await page.clock.setFixedTime(new Date("2026-12-18T10:00:00+09:00"));
     await openWithTestData(page);
 
@@ -128,26 +123,13 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
       await expect(
         page.getByRole("button", { name: "E005の締めを解除する" }),
       ).toBeVisible();
-      // 一時的：書き出しのリンクが押されたかを出す
-      await page.evaluate(() => {
-        const original = HTMLAnchorElement.prototype.click;
-        HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-          console.log(`ANCHOR ${this.download} ${this.href.slice(0, 40)}`);
-          original.call(this);
-        };
-      });
-      const download = page.waitForEvent("download", { timeout: 15_000 });
+      await page.getByLabel("対象月").fill("2026-12");
+      const download = page.waitForEvent("download");
       await page
         .getByRole("button", { name: "給与向けのCSVを書き出す" })
         .click();
-      // 一時的：届かなくても後の手順と画像を確かめるため、名前を後で比べる
-      const fileName = await download.then(
-        (d) => d.suggestedFilename(),
-        (error: Error) => `届かない：${error.message.split("\n")[0]}`,
-      );
-      expect.soft(fileName).toBe("kynt-ai-payroll-2026-11.csv");
-      console.log(
-        `ALERTS ${JSON.stringify(await page.getByRole("alert").allTextContents())}`,
+      expect((await download).suggestedFilename()).toBe(
+        "kynt-ai-payroll-2026-12.csv",
       );
 
       await openTab(page, "勤務形態");
@@ -170,17 +152,4 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
       );
     });
   });
-});
-
-/** 一時的：CI のログから画像を取り出すために出す。取り出したら消す */
-test.afterAll(async () => {
-  const { readFileSync, existsSync } = await import("node:fs");
-  for (const name of ["guide-employee", "guide-manager", "guide-hr"]) {
-    const path = `${outputDirectory}/${name}.png`;
-    if (!existsSync(path)) continue;
-    const text = readFileSync(path).toString("base64");
-    for (let i = 0; i < text.length; i += 8000) {
-      console.log(`ABOUTIMG ${name} ${i} ${text.slice(i, i + 8000)}`);
-    }
-  }
 });
