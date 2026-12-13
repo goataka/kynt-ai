@@ -45,15 +45,38 @@ async function hashPassword(password: string, salt: string, rounds: number) {
   return toHex(new Uint8Array(bits));
 }
 
-/** パスワードが発行されていない人は、ログインできない */
+/** 番号が無い時に計算する、ダミーのハッシュの塩。値に意味は無い */
+const dummySalt = "00".repeat(saltBytes);
+
+/**
+ * パスワードが発行されていない人は、ログインできない
+ * 番号の有無を応答の速さで推測されないよう、記録が無い時もダミーのハッシュを1回計算する
+ */
 async function matches(credential: Credential | undefined, password: string) {
-  if (!credential) return false;
+  if (!credential) {
+    await hashPassword(password, dummySalt, iterations);
+    return false;
+  }
   const hash = await hashPassword(
     password,
     credential.salt,
     credential.iterations,
   );
   return hash === credential.hash;
+}
+
+/** ログインに失敗した時に監査ログに残す番号の長さの上限 */
+export const maxLoggedLoginIdLength = 32;
+
+/**
+ * ログインに失敗した時に入れられた番号を、監査ログに残せる形にする
+ * 英数字とハイフンだけを残し、ほかの文字は ? にして、32文字までにする
+ * 長い文字や式に使う文字を、そのまま監査ログとCSVに入れないため
+ */
+export function loggableLoginId(employeeId: string) {
+  const cut = employeeId.slice(0, maxLoggedLoginIdLength);
+  const safe = cut.replace(/[^A-Za-z0-9-]/g, "?");
+  return safe === "" ? "?" : safe;
 }
 
 /**
@@ -70,14 +93,18 @@ export async function login(
   const today = toBusinessDate(dependencies.now());
   const retired =
     employee?.retireDate !== undefined && employee.retireDate < today;
-  const ok =
-    employee !== undefined &&
-    !retired &&
-    (await matches(credentials.find(employeeId), password));
+  // 番号が無い時、退職した時も、ハッシュを1回計算してから断る
+  const credential =
+    employee !== undefined && !retired
+      ? credentials.find(employeeId)
+      : undefined;
+  const ok = (await matches(credential, password)) && employee !== undefined;
+  // 番号がある人はその番号を、無い時は入れられた番号を絞って残す
+  const loggedId = employee ? employee.id : loggableLoginId(employeeId);
   recordAudit(dependencies, {
-    actorId: employeeId,
+    actorId: loggedId,
     action: ok ? "login" : "loginFailed",
-    targetId: employeeId,
+    targetId: loggedId,
     detail: "",
   });
   if (!ok || !employee) throw new LoginFailedError();

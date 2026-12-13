@@ -49,6 +49,8 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "workStyle.update": "勤務形態の変更",
   "shift.assign": "シフトの割り当て",
   leaveTypesChanged: "休暇の種類の変更",
+  "data.import": "データの読み込み",
+  "data.reset": "試しのデータへの置き換え",
 };
 
 export const auditActionLabelOf = (action: string) =>

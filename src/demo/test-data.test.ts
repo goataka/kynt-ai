@@ -104,7 +104,7 @@ describe("試しのデータ", () => {
     expect(monthOf("E011").legalOvertimeMinutes).toBe(36 * 60);
   });
 
-  it("読み込むと今のデータを置き換え、全員が同じパスワードで入れるようにする", async () => {
+  it("AC-I03 読み込むと今のデータを置き換え、全員が同じパスワードで入れるようにする。監査ログは残す", async () => {
     const store = createMemoryStore();
     const repositories = createCollectionRepositories(store);
     repositories.auditLogs.append({
@@ -119,7 +119,7 @@ describe("試しのデータ", () => {
     await loadTestData(store, new Date("2026-12-13T00:00:00Z"));
 
     expect(repositories.employees.list()).toHaveLength(11);
-    expect(repositories.auditLogs.list()).toEqual([]);
+    expect(repositories.auditLogs.list().map(({ id }) => id)).toEqual(["old"]);
     expect(repositories.credentials.find("E004")?.hash).toBeTruthy();
     expect(JSON.stringify(store.read("credentials"))).not.toContain(
       "kynt-demo",

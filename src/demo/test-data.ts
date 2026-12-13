@@ -69,10 +69,13 @@ export const testShiftAssignments = (raw.collections.shiftAssignments ??
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
 
-/** 今のデータを消し、試しのデータに置き換える。パスワードはここで発行する */
 /** 試しのデータで、システムを使い始めた日とする日 */
 export const testStartedOn = "2026-12-01";
 
+/**
+ * 今のデータを消し、試しのデータに置き換える。パスワードはここで発行する
+ * 監査ログは消さずに残す。要件 I-02、AC-I03
+ */
 export async function loadTestData(store: CollectionStore, now: Date) {
   const changedAt = now.toISOString();
   const credentials = await Promise.all(
@@ -83,7 +86,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
   const collections: Readonly<Record<CollectionName, readonly unknown[]>> = {
     employees: testEmployees,
     punches: testPunches,
-    auditLogs: [],
+    auditLogs: store.read(CollectionName.auditLogs),
     requests: testRequests,
     workStyles: testWorkStyles,
     settings: [{ ...defaultCompanySettings, startedOn: testStartedOn }],

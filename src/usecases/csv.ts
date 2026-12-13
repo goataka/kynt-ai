@@ -1,6 +1,15 @@
-/** CSVの1つの値。カンマ、引用符、改行を含む時は引用符で囲む */
+/** 表計算ソフトが式として動かす文字。値の先頭にあると、式の注入になる */
+const formulaStart = /^[=+\-@\t\r]/;
+
+/**
+ * CSVの1つの値。カンマ、引用符、改行を含む時は引用符で囲む
+ * 式の注入を防ぐため、式として動く文字で始まる文字列の前に ' を付ける。数の値は変えない
+ */
 function csvCell(value: string | number) {
-  const text = String(value);
+  const text =
+    typeof value === "string" && formulaStart.test(value)
+      ? `'${value}`
+      : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

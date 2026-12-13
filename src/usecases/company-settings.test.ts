@@ -4,8 +4,10 @@ import { annualLeaveTypeId } from "../domain/leave";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import { createMemoryStore } from "../data/memory/memory-store";
 import { saveCalendar, saveLeaveTypes, SettingsRuleError } from "./settings";
+import { recordPunch } from "./punch";
 import { submitRequest } from "./requests";
 import { createTestDependencies } from "./test-dependencies";
+import { monthlyTimesheetOf } from "./timesheet";
 
 function setup() {
   const { dependencies } = createTestDependencies("2026-12-14T00:00:00Z");
@@ -200,5 +202,72 @@ describe("空で始めた時の会社の休日", () => {
         "2027-12-31",
       ]),
     );
+  });
+});
+
+describe("休日と休暇の種類（受け入れ基準の補強）", () => {
+  it("AC-H10 H-03 I-01 2027-08-13 を休日に足すと、その日は所定休日として計算し、監査ログに残る", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2027-08-01T00:00:00Z",
+    );
+    testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+    const employee = byId("E004");
+    // 金曜 2027-08-13 の 9:00〜18:00、休憩 12:00〜13:00（日本の時刻）
+    (
+      [
+        ["clockIn", "2027-08-13T00:00:00Z"],
+        ["breakStart", "2027-08-13T03:00:00Z"],
+        ["breakEnd", "2027-08-13T04:00:00Z"],
+        ["clockOut", "2027-08-13T09:00:00Z"],
+      ] as const
+    ).forEach(([kind, instant]) => {
+      setNow(instant);
+      recordPunch(dependencies, {
+        employeeId: employee.id,
+        kind,
+        location: "office",
+      });
+    });
+    setNow("2027-08-14T00:00:00Z");
+    const dayOf = () =>
+      monthlyTimesheetOf(dependencies, employee, "2027-08").result.days.find(
+        ({ date }) => date === "2027-08-13",
+      );
+    expect(dayOf()?.dayType).toBe("workday");
+    const { calendar } = dependencies.repositories.settings.get();
+
+    saveCalendar(dependencies, byId("E002"), {
+      ...calendar,
+      holidays: [...calendar.holidays, "2027-08-13"],
+    });
+
+    expect(dayOf()).toMatchObject({
+      dayType: "scheduledHoliday",
+      scheduledHolidayMinutes: 480,
+    });
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .filter(({ action }) => action === "calendarChanged"),
+    ).toMatchObject([{ actorId: "E002", detail: "2027-08-13" }]);
+  });
+
+  it("AC-E14 E-05 I-01 休暇の種類を足すと、監査ログに変更前と変更後が残る", () => {
+    const dependencies = setup();
+    const { leaveTypes } = dependencies.repositories.settings.get();
+
+    saveLeaveTypes(dependencies, byId("E002"), [
+      ...leaveTypes,
+      { id: "refresh", name: "リフレッシュ休暇", paid: true },
+    ]);
+
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log).toMatchObject({
+      action: "leaveTypesChanged",
+      actorId: "E002",
+      targetId: "company",
+    });
+    expect(log?.before).not.toContain("リフレッシュ休暇");
+    expect(log?.after).toContain("リフレッシュ休暇（有給）");
   });
 });

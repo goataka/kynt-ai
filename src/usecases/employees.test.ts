@@ -207,6 +207,32 @@ describe("従業員のCSV", () => {
   });
 });
 
+describe("従業員のCSVの監査ログ（受け入れ基準の補強）", () => {
+  it("AC-H07 H-02 I-01 CSVで登録と変更をまとめて行うと、監査ログが1人ずつ残る", () => {
+    const { dependencies } = setup();
+    const csv = [
+      "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日",
+      "E013,試験 部長,営業,,,従業員;上長,W01,2027-01-04,",
+      "E014,試験 営業,営業,E013,,従業員,W01,2027-01-04,",
+      "E004,試験 三郎,開発,E003,,従業員,W01,2024-04-01,2027-03-31",
+    ].join("\r\n");
+
+    importEmployees(dependencies, byId("E002"), csv);
+
+    const logs = dependencies.repositories.auditLogs
+      .list()
+      .map(({ action, actorId, targetId }) => [action, actorId, targetId]);
+    expect(logs).toHaveLength(3);
+    expect(logs).toEqual(
+      expect.arrayContaining([
+        ["employee.create", "E002", "E013"],
+        ["employee.create", "E002", "E014"],
+        ["employee.update", "E002", "E004"],
+      ]),
+    );
+  });
+});
+
 describe("CSVを読む", () => {
   it("AC-H09 BOM、引用符、引用符の中のカンマと改行を扱う", () => {
     expect(parseCsv('﻿a,"b,c","d""e"\r\n"f\ng",h\n\n')).toEqual([

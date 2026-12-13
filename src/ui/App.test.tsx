@@ -585,3 +585,40 @@ describe("実証版の範囲の外の表示", () => {
     ).toBeTruthy();
   });
 });
+
+describe("権限と監査ログの画面（受け入れ基準の補強）", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("AC-B13 AC-J02 従業員の権限だけの人には、勤務形態と休日と休暇のタブが出ない", async () => {
+    await renderWithDemoData("E004");
+
+    ["勤務形態", "休日と休暇", "従業員"].forEach((name) =>
+      expect(screen.queryByRole("button", { name })).toBeNull(),
+    );
+  });
+
+  it("AC-I03 L-21 システム管理者が試しのデータで置き換えても、前の監査ログが残り、置き換えたことも残る", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "試しのデータで置き換える" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "監査ログ" }));
+
+    const table = await screen.findByRole("table", {
+      name: "監査ログの検索の結果",
+    });
+    await waitFor(() =>
+      expect(
+        within(table).getAllByRole("row", { name: /試しのデータへの置き換え/ }),
+      ).toHaveLength(1),
+    );
+    expect(
+      within(table).getAllByRole("row", { name: /ログイン/ }),
+    ).toHaveLength(1);
+  });
+});

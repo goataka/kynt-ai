@@ -5,6 +5,7 @@ import {
 } from "../demo/test-data";
 import type { Employee } from "../domain/employee";
 import { saveEmployee } from "./employees";
+import { recordPunch } from "./punch";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 import { saveWorkStyle, WorkStyleRuleError } from "./work-styles";
@@ -126,5 +127,121 @@ describe("勤務形態の変更の適用日", () => {
         workStyleId: "W02",
       }),
     ).toThrow("最初の勤務形態");
+  });
+});
+
+describe("勤務形態の登録と計算（受け入れ基準の補強）", () => {
+  const dayShift = {
+    id: "W10",
+    name: "日勤（試し）",
+    kind: "fixed",
+    scheduledMinutes: 480,
+    deemedMinutes: 0,
+    startTime: "09:00",
+    endTime: "18:00",
+    breakMinutes: 60,
+  } as const;
+
+  it("AC-B01 B-01 I-01 固定時間 9:00〜18:00、休憩60分、所定8時間を登録すると、監査ログに変更前と変更後が残る", () => {
+    const dependencies = setup();
+
+    saveWorkStyle(dependencies, byId("E002"), dayShift);
+    saveWorkStyle(dependencies, byId("E002"), {
+      ...dayShift,
+      name: "日勤（試し2）",
+    });
+
+    expect(
+      dependencies.repositories.workStyles
+        .list()
+        .find(({ id }) => id === "W10"),
+    ).toMatchObject({ scheduledMinutes: 480, breakMinutes: 60 });
+    expect(dependencies.repositories.auditLogs.list()).toMatchObject([
+      {
+        action: "workStyle.create",
+        actorId: "E002",
+        targetId: "W10",
+        before: "",
+        after: "日勤（試し）、固定時間、所定 8時間、09:00から18:00、休憩60分",
+      },
+      {
+        action: "workStyle.update",
+        targetId: "W10",
+        before: "日勤（試し）、固定時間、所定 8時間、09:00から18:00、休憩60分",
+        after: "日勤（試し2）、固定時間、所定 8時間、09:00から18:00、休憩60分",
+      },
+    ]);
+  });
+
+  it("AC-B09 AC-C02 B-06 所定6時間の勤務形態を割り当てた人だけ、9:00〜18:00、休憩60分で所定外が2時間になる", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2027-01-04T00:00:00Z",
+    );
+    testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+    testWorkStyles.forEach((w) => dependencies.repositories.workStyles.save(w));
+    saveWorkStyle(dependencies, byId("E002"), {
+      id: "W11",
+      name: "短時間（6時間）",
+      kind: "fixed",
+      scheduledMinutes: 360,
+      deemedMinutes: 0,
+    });
+    const newcomer = (id: string, workStyleId: string): Employee => ({
+      id,
+      name: `試験 ${id}`,
+      department: "開発",
+      managerId: "E003",
+      delegateId: undefined,
+      roles: ["employee"],
+      hireDate: "2027-01-04",
+      workStyleId,
+    });
+    saveEmployee(dependencies, byId("E002"), newcomer("E012", "W11"));
+    saveEmployee(dependencies, byId("E002"), newcomer("E013", "W01"));
+    // 火曜 2027-01-05 の 9:00〜18:00、休憩 12:00〜13:00（日本の時刻）
+    const workDay = (employeeId: string) =>
+      (
+        [
+          ["clockIn", "2027-01-05T00:00:00Z"],
+          ["breakStart", "2027-01-05T03:00:00Z"],
+          ["breakEnd", "2027-01-05T04:00:00Z"],
+          ["clockOut", "2027-01-05T09:00:00Z"],
+        ] as const
+      ).forEach(([kind, instant]) => {
+        setNow(instant);
+        recordPunch(dependencies, { employeeId, kind, location: "office" });
+      });
+    workDay("E012");
+    workDay("E013");
+    setNow("2027-01-06T00:00:00Z");
+    const monthOf = (id: string) => {
+      const employee = dependencies.repositories.employees
+        .list()
+        .find((e) => e.id === id)!;
+      return monthlyTimesheetOf(dependencies, employee, "2027-01").result;
+    };
+
+    expect(monthOf("E012")).toMatchObject({
+      actualMinutes: 480,
+      scheduledExcessMinutes: 120,
+      legalOvertimeMinutes: 0,
+    });
+    expect(monthOf("E013")).toMatchObject({
+      actualMinutes: 480,
+      scheduledExcessMinutes: 0,
+      legalOvertimeMinutes: 0,
+    });
+  });
+
+  it("AC-B13 J-01 従業員の権限だけの人は勤務形態を保存できない", () => {
+    const dependencies = setup();
+
+    expect(() => saveWorkStyle(dependencies, byId("E004"), dayShift)).toThrow(
+      WorkStyleRuleError,
+    );
+    expect(dependencies.repositories.workStyles.list()).toHaveLength(
+      testWorkStyles.length,
+    );
+    expect(dependencies.repositories.auditLogs.list()).toEqual([]);
   });
 });
