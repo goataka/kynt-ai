@@ -11,7 +11,7 @@ import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { flagsOf } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
-import { WorkStyleKind, workStyleKindLabels } from "../domain/work-style";
+import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
 import {
   CloseAction,
@@ -61,7 +61,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     requests,
     history,
   } = monthlyTimesheetOf(state.dependencies, target, month);
-  const isShift = style.kind === WorkStyleKind.shift;
+  const isShift = usesPatterns(style.kind);
   const shiftLabelOf = (date: string) => {
     const pattern = patternOn(date);
     return pattern ? patternLabelOf(pattern) : "";

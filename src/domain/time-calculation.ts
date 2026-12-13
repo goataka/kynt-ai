@@ -20,6 +20,7 @@ import {
  * - 管理監督者は労働時間と休憩と休日の規定から外れるが、深夜は外れない：第41条第2号
  *   深夜は厚生労働省の資料による https://www.mhlw.go.jp/bunya/roudoukijun/dl/kanri.pdf
  * - フレックスの総枠は、清算期間を平均して週40時間：第32条の3
+ * - 1か月単位の変形の法定外は、日、週、期間の3段で数える：第32条の2、昭63.1.1 基発1号
  * - 週は、就業規則に定めが無ければ日曜から土曜：昭63.1.1 基発1号
  * - 日をまたぐ勤務は、始業した日の1日の労働とする：昭63.1.1 基発1号
  *   通達は大阪府の労働相談の資料で確かめた https://www.pref.osaka.lg.jp/documents/6136/028.pdf
@@ -121,11 +122,24 @@ function workingMinutesOf(
   return usesDeemed ? input.style.deemedMinutes : actualMinutes;
 }
 
+const isVariable = (style: WorkStyle) =>
+  style.kind === WorkStyleKind.variableMonthly;
+
+/**
+ * 1日の法定外の基準。1か月単位の変形は、8時間とその日の所定の大きい方（①）。要件 B-07、AC-B19
+ * ほかの勤務形態は8時間
+ */
+function dailyBaseOf(style: WorkStyle) {
+  return isVariable(style)
+    ? Math.max(legalDailyMinutes, style.scheduledMinutes)
+    : legalDailyMinutes;
+}
+
 /** 法定休日の分を除いた労働時間。法定外は、この時間で数える */
 function dailyOvertimeOf(input: DayInput, countedMinutes: number) {
   const exempt =
     isManager(input.style) || input.style.kind === WorkStyleKind.flex;
-  return exempt ? 0 : Math.max(0, countedMinutes - legalDailyMinutes);
+  return exempt ? 0 : Math.max(0, countedMinutes - dailyBaseOf(input.style));
 }
 
 function scheduledExcessOf(
@@ -136,7 +150,8 @@ function scheduledExcessOf(
   const usesSchedule =
     dayType === DayType.workday &&
     (input.style.kind === WorkStyleKind.fixed ||
-      input.style.kind === WorkStyleKind.shift);
+      input.style.kind === WorkStyleKind.shift ||
+      isVariable(input.style));
   if (!usesSchedule) return 0;
   const withinLegal = Math.min(countedMinutes, legalDailyMinutes);
   return Math.max(0, withinLegal - input.style.scheduledMinutes);
@@ -210,6 +225,89 @@ function applyWeeklyLimit(days: readonly DailyResult[]) {
   });
 }
 
+/**
+ * 1か月単位の変形とフレックスの総枠。40時間×暦日数÷7を、分未満で切り捨てる
+ * 31日は177時間8分。第32条の2、第32条の3、昭63.1.1 基発1号
+ */
+export const periodFrameMinutesOf = (days: number) =>
+  Math.floor((legalWeeklyMinutes * days) / daysPerWeek);
+
+/** 週の基準。40時間と、その週の所定の合計の大きい方（②）。期間の端の週は40時間を日数で按分する */
+function weeklyBaseOf(days: readonly DailyResult[], scheduledOf: ScheduledOf) {
+  const prorated = periodFrameMinutesOf(days.length);
+  const scheduled = days.reduce((total, d) => total + scheduledOf(d.date), 0);
+  return Math.max(prorated, scheduled);
+}
+
+type ScheduledOf = (date: string) => number;
+
+/**
+ * 1か月単位の変形の、週（②）と期間（③）の法定外を足す。日（①）の分は calculateDay で数えた
+ * 週は日曜から土曜で、変形期間の中の日だけを数える。週の基準を超えた分を、超えた日の法定外に足す
+ * 期間の総枠（40時間×暦日数÷7、分未満は切り捨て）を超えた分を、期間の最後の日の法定外に足す
+ * 要件 B-07、受け入れ基準 AC-B20、AC-B21、AC-B23
+ * 暫定：期間の端の週の按分は、確かめられる一次資料が無い（docs/design/calculation-foundation.md）
+ */
+function applyVariableLimits(
+  days: readonly DailyResult[],
+  scheduledOf: ScheduledOf,
+) {
+  const weeks = new Map<string, DailyResult[]>();
+  days.forEach((day) => {
+    const week = weekStartOf(day.date);
+    weeks.set(week, [...(weeks.get(week) ?? []), day]);
+  });
+  const bases = new Map(
+    [...weeks].map(([week, inWeek]) => [
+      week,
+      weeklyBaseOf(inWeek, scheduledOf),
+    ]),
+  );
+  const totals = new Map<string, number>();
+  const weekly = days.map((day) => {
+    const week = weekStartOf(day.date);
+    const base = bases.get(week) ?? legalWeeklyMinutes;
+    const before = totals.get(week) ?? 0;
+    const counted = day.workingMinutes - day.legalHolidayMinutes;
+    const after = before + counted - day.legalOvertimeMinutes;
+    totals.set(week, after);
+    const excess = Math.max(0, after - Math.max(before, base));
+    return { ...day, ...withoutWeeklyOverlap(day, excess) };
+  });
+  const frame = periodFrameMinutesOf(days.length);
+  const worked = sum(
+    weekly,
+    (d) => d.workingMinutes - d.legalHolidayMinutes - d.legalOvertimeMinutes,
+  );
+  const periodExcess = Math.max(0, worked - frame);
+  const last = weekly.at(-1);
+  if (!last || periodExcess === 0) return weekly;
+  const withExcess = [
+    ...weekly.slice(0, -1),
+    { ...last, legalOvertimeMinutes: last.legalOvertimeMinutes + periodExcess },
+  ];
+  return withoutPeriodOverlap(withExcess, periodExcess);
+}
+
+/**
+ * 期間の総枠を超えた分を、所定外から引く。所定の合計は総枠までなので、総枠を超えた分は所定を超えた時間
+ * 期間の最後の日から前へ、所定外のある日から引く。AC-C25 と同じく、同じ分を両方に数えない
+ */
+function withoutPeriodOverlap(days: readonly DailyResult[], excess: number) {
+  let remaining = excess;
+  return days
+    .toReversed()
+    .map((day) => {
+      const taken = Math.min(day.scheduledExcessMinutes, remaining);
+      remaining -= taken;
+      return {
+        ...day,
+        scheduledExcessMinutes: day.scheduledExcessMinutes - taken,
+      };
+    })
+    .toReversed();
+}
+
 export type MonthInput = Readonly<{
   month: string;
   /** その月の分の集計期間。無い時は月の1日から末日。要件 G-04 */
@@ -270,10 +368,15 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
       now: input.now,
     }),
   );
-  const weekly = usesWeeklyLimit(input.style)
-    ? applyWeeklyLimit(computed)
-    : computed;
-  const days = weekly.filter((d) => d.date >= first);
+  const days = isVariable(input.style)
+    ? applyVariableLimits(
+        computed.filter((d) => d.date >= first),
+        (date) => (input.styleOn?.(date) ?? input.style).scheduledMinutes,
+      )
+    : (usesWeeklyLimit(input.style)
+        ? applyWeeklyLimit(computed)
+        : computed
+      ).filter((d) => d.date >= first);
   const legalOvertimeMinutes =
     sum(days, (d) => d.legalOvertimeMinutes) + flexExcessOf(input, days);
   return {
