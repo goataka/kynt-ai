@@ -52,7 +52,8 @@
 
 - **場所**：[docs/records](docs/records/README.md)
 - **意思決定**：決定のたびに、[decisions](docs/records/decisions/) に1件1ファイルで記録する
-  - 内容：日付、状態、決定内容、決めた人と役割、理由、根拠となる会話
+  - 内容：必須の部分だけにする。ひな形の欄、決定内容、根拠となる会話
+  - 参考資料：理由、選択肢、調査の結果、検討の経緯は [docs/references](docs/references/README.md) に分け、記録からリンクする。根拠は[0044](docs/records/decisions/0044-slim-decision-records.md)
   - 未決：提案中のものも「未決」として記録する。決まったら、新しい記録で確定させる
 - **作業**：作業のたびに、[work-log.md](docs/records/work-log.md) に記録する
   - 内容：日時、誰が、何をしたか、結果
@@ -73,6 +74,7 @@
   - 承認の方法：AIのPRはマシンアカウント goabot の名義で作り、オーナーの goataka がPR画面でApproveする。根拠は[0029](docs/records/decisions/0029-approve-on-pr.md)
   - 未決を残さない：承認を依頼するPRに未決の項目を残さない。依頼の前に、未決が残っていないことを確かめる。根拠は[0032](docs/records/decisions/0032-no-pending-in-approval-request.md)
   - 記録だけにする：承認を依頼するPRは意思決定の記録だけにする。README、LICENSE、設計書などの修正は、マージ後にAIが別のPRで行い、AIの判断でマージする。根拠は[0035](docs/records/decisions/0035-approval-pr-records-only.md)
+  - 参考資料は先に入れる：記録の参考資料は承認の対象ではないため、承認を依頼する前に別のPRで入れ、AIの判断でマージする。根拠は[0044](docs/records/decisions/0044-slim-decision-records.md)
   - 承認できる人：オーナーの goataka だけ。goabot のApproveは承認にならない。承認の対象は意思決定の記録のフォルダ（docs/records/decisions）と .github/CODEOWNERS だけとする。根拠は[0041](docs/records/decisions/0041-owner-approval-for-decisions-folder.md)と[0042](docs/records/decisions/0042-codeowners-under-owner-approval.md)
   - それ以外のPR：承認なしで、AIの判断で自由にマージしてよい
 - **出どころの区別**：意思決定の記録と作業記録では、オーナーの指示によるものと、AIが自分で決めたものを区別して書く。根拠は[0036](docs/records/decisions/0036-separate-owner-and-ai-decisions.md)。0001〜0034 の出どころは[0039](docs/records/decisions/0039-origins-of-records-0001-0034.md)
