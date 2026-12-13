@@ -12,17 +12,23 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "format": "prettier --write .",
-    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets",
+    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets && pnpm run lint:personal-info",
     "lint:format": "prettier --check .",
     "lint:markdown": "markdownlint \"**/*.md\" --ignore node_modules --ignore dist",
     "lint:actionlint": "node-actionlint",
     "lint:secrets": "secretlint \"**/*\"",
-    "prepare": "husky"
+    "lint:personal-info": "node scripts/check-personal-info.mjs",
+    "prepare": "husky",
+    "e2e": "playwright test"
   },
   "lint-staged": {
-    "*": "prettier --check --ignore-unknown",
+    "*": [
+      "prettier --check --ignore-unknown",
+      "secretlint",
+      "node scripts/check-personal-info.mjs"
+    ],
     "*.md": "markdownlint",
     ".github/workflows/*.yml": "node-actionlint"
   },
@@ -31,9 +37,11 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@tktco/node-actionlint": "^1.6.0",
+    "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

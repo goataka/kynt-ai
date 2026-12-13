@@ -127,3 +127,4 @@ DBを切り替えられるように、画面と業務の計算はDBを直接呼�
 - [費用見積もり](cost-estimate.md)
 - [リリース計画](../plan/release-plan.md)
 - [バックログ](../plan/backlog.md)
+- [追加機能の候補の設計](feature-candidates.md)

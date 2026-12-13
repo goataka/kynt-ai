@@ -5,9 +5,12 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { createCollectionRepositories } from "../data/collection-repositories";
 import { createMemoryStore } from "../data/memory/memory-store";
-import { testPassword } from "../demo/test-data";
+import { loadTestData, testPassword } from "../demo/test-data";
+import { toBusinessDate } from "../domain/business-date";
 import { App } from "./App";
+import { createMemorySession } from "./session";
 
 async function loginAs(id: string, password = testPassword) {
   fireEvent.change(screen.getByLabelText("番号"), { target: { value: id } });
@@ -278,6 +281,25 @@ describe("申請と承認の画面", () => {
     expect(within(row).getByText("締め済み")).toBeTruthy();
   });
 
+  it("L-20 AC-G01 上長がいない E001 が確定すると、人事の E002 の承認のタブに件数が出て、承認できる", async () => {
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    expect(screen.getByText("締めの状態：本人が確定")).toBeTruthy();
+
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
+    const item =
+      within(closes).getByText(/試験 一郎：2026-12分/).parentElement!;
+    fireEvent.click(
+      within(item).getByRole("button", { name: "月の確定を承認する" }),
+    );
+    expect(screen.getByText("承認待ちの月の確定はありません。")).toBeTruthy();
+  });
+
   it("AC-J02 従業員には、承認、締め、マスタ、監査ログの画面が出ない", async () => {
     await renderWithDemoData("E004");
 
@@ -333,6 +355,13 @@ describe("申請と承認の画面", () => {
     await renderWithDemoData();
 
     expect(screen.queryByRole("button", { name: /^承認/ })).toBeNull();
+  });
+
+  it("ログインの前に、紹介ページへのリンクが出る", () => {
+    render(<App store={createMemoryStore()} />);
+
+    const link = screen.getByRole("link", { name: "kynt-ai の紹介と試し方" });
+    expect(link.getAttribute("href")).toMatch(/about\/$/);
   });
 
   it("AC-K07 ログインの前も、どのタブでも実証版の表示が出る", async () => {
@@ -620,5 +649,73 @@ describe("権限と監査ログの画面（受け入れ基準の補強）", () =
     expect(
       within(table).getAllByRole("row", { name: /ログイン/ }),
     ).toHaveLength(1);
+  });
+});
+
+describe("ホームの知らせと、退職した人のログインの状態", () => {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const noticesText = () =>
+    screen.queryByRole("region", { name: "お知らせ" })?.textContent ?? "";
+
+  it("L-32 AC-C14 前の日までの打刻漏れは、本人と承認者のホームに知らせが出る", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    // 試しのデータの E010 には12月の打刻が無い。2日前に出勤だけを打刻した形にする
+    const clockedInAt = new Date(Date.now() - 2 * dayMs);
+    createCollectionRepositories(store).punches.append({
+      id: "AC-C14-clockIn",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: clockedInAt.toISOString(),
+    });
+    const expected = `${toBusinessDate(clockedInAt)}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）`;
+
+    await loginAs("E010");
+    expect(noticesText()).toContain(expected);
+
+    await switchUser("E001");
+    expect(noticesText()).toContain(expected);
+
+    await switchUser("E004");
+    expect(noticesText()).not.toContain(expected);
+  });
+
+  it("AC-H03 J-03 退職日を過ぎた人は、ログインの状態を戻さず、ログインの画面に戻す", async () => {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const repositories = createCollectionRepositories(store);
+    const e010 = repositories.employees.list().find((e) => e.id === "E010")!;
+    repositories.employees.save({
+      ...e010,
+      retireDate: toBusinessDate(new Date(Date.now() - dayMs)),
+    });
+    const session = createMemorySession();
+    session.set("E010");
+
+    render(<App store={store} session={session} />);
+
+    expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
+    await waitFor(() => expect(session.get()).toBeUndefined());
+  });
+
+  it("AC-H03 J-03 退職日の当日までは、ログインの状態を戻す", async () => {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const repositories = createCollectionRepositories(store);
+    const e010 = repositories.employees.list().find((e) => e.id === "E010")!;
+    repositories.employees.save({
+      ...e010,
+      retireDate: toBusinessDate(new Date()),
+    });
+    const session = createMemorySession();
+    session.set("E010");
+
+    render(<App store={store} session={session} />);
+
+    expect(screen.getByRole("button", { name: "ログアウト" })).toBeTruthy();
+    expect(session.get()).toBe("E010");
   });
 });

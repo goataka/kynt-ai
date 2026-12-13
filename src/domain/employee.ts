@@ -40,3 +40,20 @@ export function isEmployedOn(employee: Employee, date: string) {
     (employee.retireDate === undefined || date <= employee.retireDate)
   );
 }
+
+/** 退職日を過ぎているか。退職日の翌日から true。要件 H-01、受け入れ基準 AC-H03 */
+export function hasRetiredBy(employee: Employee, date: string) {
+  return employee.retireDate !== undefined && employee.retireDate < date;
+}
+
+/** 期間の中に、1日でも在籍している日があるか。両端の日を含む */
+export function isEmployedDuring(
+  employee: Employee,
+  period: Readonly<{ first: string; last: string }>,
+) {
+  return (
+    isEmployedOn(employee, period.first) ||
+    isEmployedOn(employee, period.last) ||
+    (period.first <= employee.hireDate && employee.hireDate <= period.last)
+  );
+}

@@ -11,6 +11,7 @@ import { allowedNextKinds } from "../domain/punch-sequence";
 import { effectivePunchesOf } from "./attendance";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
+import { assertNotRetired } from "./employment";
 import { assertNotClosed } from "./monthly-close";
 
 export type PunchInput = Readonly<{
@@ -41,6 +42,7 @@ function assertNotBefore(previous: readonly Punch[], now: Date) {
 }
 
 export function recordPunch(dependencies: Dependencies, input: PunchInput) {
+  assertNotRetired(dependencies, input.employeeId, "打刻");
   const history = effectivePunchesOf(dependencies, input.employeeId);
   const now = dependencies.now();
   assertNotBefore(history, now);

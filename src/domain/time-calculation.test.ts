@@ -66,7 +66,7 @@ const day = ({
   date: "2026-12-01",
   dayTypeOf: () => dayType,
   style: style("fixed"),
-  isPast: true,
+  now: "2027-01-01T00:00:00+09:00",
   ...overrides,
 });
 
@@ -194,26 +194,36 @@ describe("L-23 calculateDay 受け入れ基準の計算。日ごとの時間は�
       "L-02 AC-C08 7時間で休憩30分は休憩不足",
       "16:30",
       ["12:00", "12:30"],
+      420,
       true,
     ],
     [
       "L-02 AC-C09 6時間ちょうどで休憩なしは不足でない",
       "15:00",
       undefined,
+      360,
       false,
     ],
     [
       "L-02 AC-C10 8時間45分で休憩45分は休憩不足",
       "18:30",
       ["12:00", "12:45"],
+      525,
       true,
     ],
-    ["8時間ちょうどで休憩45分は不足でない", "17:45", ["12:00", "12:45"], false],
-  ] as const)("%s", (_, end, rest, expected) => {
+    [
+      "8時間ちょうどで休憩45分は不足でない",
+      "17:45",
+      ["12:00", "12:45"],
+      480,
+      false,
+    ],
+  ] as const)("%s", (_, end, rest, actualMinutes, expected) => {
     const result = calculateDay(
       day({ punches: shiftOf("2026-12-14", "09:00", end, rest) }),
     );
 
+    expect(result.actualMinutes).toBe(actualMinutes);
     expect(result.insufficientBreak).toBe(expected);
   });
 
@@ -249,13 +259,37 @@ describe("L-23 calculateDay 受け入れ基準の計算。日ごとの時間は�
     });
   });
 
-  it("L-32 AC-C14 前の日に出勤だけの打刻は、打刻漏れの印が付く", () => {
+  it("L-32 AC-C14 前の日に出勤だけの打刻は、出勤から24時間が過ぎると打刻漏れの印が付く", () => {
     const punches = [punch("clockIn", "2026-12-15T09:00")];
+    const missingAt = (now: string) =>
+      calculateDay(day({ date: "2026-12-15", punches, now: at(now) }))
+        .missingClockOut;
 
-    expect(calculateDay(day({ punches })).missingClockOut).toBe(true);
-    expect(calculateDay(day({ punches, isPast: false })).missingClockOut).toBe(
-      false,
+    expect(missingAt("2026-12-15T18:00")).toBe(false);
+    expect(missingAt("2026-12-16T08:59")).toBe(false);
+    expect(missingAt("2026-12-16T09:00")).toBe(true);
+  });
+
+  it("L-32 L-33 AC-C14 AC-K08 22時に出勤した夜勤の人は、0時を過ぎて働いていても打刻漏れにしない", () => {
+    const punches = [punch("clockIn", "2026-12-15T22:00")];
+    const resultAt = (now: string) =>
+      calculateDay(day({ date: "2026-12-15", punches, now: at(now) }));
+
+    expect(resultAt("2026-12-16T00:30").missingClockOut).toBe(false);
+    expect(resultAt("2026-12-16T21:59").missingClockOut).toBe(false);
+    expect(resultAt("2026-12-16T22:00").missingClockOut).toBe(true);
+  });
+
+  it("L-32 AC-C14 退勤まで打刻した夜勤は、打刻漏れにしない", () => {
+    const result = calculateDay(
+      day({
+        date: "2026-12-15",
+        punches: shiftOf("2026-12-15", "22:00", "07:00", ["02:00", "03:00"]),
+        now: at("2026-12-20T00:00"),
+      }),
     );
+
+    expect(result.missingClockOut).toBe(false);
   });
 });
 
@@ -274,7 +308,7 @@ describe("calculateMonth", () => {
       style: style("fixed"),
       dayTypeOf: (date) => dayTypeOf(date, calendar),
       punchesOf: (date) => punchesByDate.get(date) ?? [],
-      today: "2026-12-31",
+      now: "2026-12-31T00:00:00+09:00",
     });
 
     const saturday = result.days.find((d) => d.date === "2026-12-12");
@@ -313,7 +347,7 @@ describe("calculateMonth", () => {
       style: style("fixed"),
       dayTypeOf: (date) => dayTypeOf(date, calendar),
       punchesOf: (date) => longDays.get(date) ?? [],
-      today: "2026-12-31",
+      now: "2026-12-31T00:00:00+09:00",
     });
 
     expect(result.legalOvertimeMinutes).toBe(65 * 60);
@@ -355,7 +389,7 @@ describe("calculateMonth", () => {
       style: style("fixed"),
       dayTypeOf: (date) => dayTypeOf(date, calendar),
       punchesOf: (date) => punchesByDate.get(date) ?? [],
-      today: "2026-12-31",
+      now: "2026-12-31T00:00:00+09:00",
     });
 
     expect(result).toMatchObject({
@@ -382,7 +416,7 @@ describe("calculateMonth", () => {
       style: style("flex"),
       dayTypeOf: () => DayType.workday,
       punchesOf: (date) => punchesByDate.get(date) ?? [],
-      today: "2027-03-01",
+      now: "2027-03-01T00:00:00+09:00",
     });
 
     expect(result.workingMinutes).toBe(165 * 60);
@@ -406,7 +440,7 @@ describe("calculateMonth", () => {
       style: style("flex"),
       dayTypeOf: () => DayType.workday,
       punchesOf: (date) => punchesByDate.get(date) ?? [],
-      today: "2027-04-01",
+      now: "2027-04-01T00:00:00+09:00",
     });
 
     // 23日 × 7時間30分 = 172時間30分。総枠以下なので法定外は0
@@ -419,7 +453,7 @@ describe("calculateMonth", () => {
         punchesByDate.has(date)
           ? shiftOf(date, "09:00", "17:15", ["12:00", "12:30"])
           : [],
-      today: "2027-04-01",
+      now: "2027-04-01T00:00:00+09:00",
     });
     // 23日 × 7時間45分 = 178時間15分。177時間8分を超えた67分
     expect(longer.legalOvertimeMinutes).toBe(67);
@@ -444,7 +478,7 @@ describe("calculateMonth", () => {
       style: style("flex"),
       dayTypeOf: () => DayType.workday,
       punchesOf: (date) => punchesByDate.get(date) ?? [],
-      today: "2026-12-31",
+      now: "2026-12-31T00:00:00+09:00",
     });
 
     expect(result.workingMinutes).toBe(180 * 60);

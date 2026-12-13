@@ -1,4 +1,8 @@
-import type { Employee, EmployeeId } from "../domain/employee";
+import {
+  hasRetiredBy,
+  type Employee,
+  type EmployeeId,
+} from "../domain/employee";
 import { toBusinessDate } from "../domain/business-date";
 import {
   annualLeaveBalance,
@@ -43,13 +47,20 @@ export function takenLeavesOf(
     .flatMap(takenLeaveOf);
 }
 
-/** その日の年次有給休暇の付与、残日数、年5日の状況 */
+/**
+ * その日の年次有給休暇の付与、残日数、年5日の状況
+ * 退職日より後の付与は無い。要件 H-01、E-01
+ */
 export function leaveSummaryOf(
   dependencies: Dependencies,
   employee: Employee,
   today = toBusinessDate(dependencies.now()),
 ) {
-  const grants = annualLeaveGrants(employee.hireDate, today);
+  const grantsUntil =
+    employee.retireDate !== undefined && hasRetiredBy(employee, today)
+      ? employee.retireDate
+      : today;
+  const grants = annualLeaveGrants(employee.hireDate, grantsUntil);
   const taken = takenLeavesOf(dependencies, employee.id);
   return {
     employee,

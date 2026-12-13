@@ -1,0 +1,122 @@
+import { expect, test } from "@playwright/test";
+import { login, openTab, openWithTestData, switchUser } from "./helpers";
+
+test.describe("公開した画面の基本の流れ", () => {
+  test("AC-K01 AC-K07 初めて開くと、試しのデータか空で始めるかを選べ、実証版の表示が出る", async ({
+    page,
+  }) => {
+    await page.goto("./");
+    await expect(page).toHaveTitle(/kynt-ai/);
+    await expect(
+      page.getByRole("button", { name: "試しのデータを読み込む" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "空で始める" }),
+    ).toBeVisible();
+    await expect(page.getByText(/実証版です。/)).toBeVisible();
+  });
+
+  test("AC-K01 空で始めて最初のシステム管理者でログインできる", async ({
+    page,
+  }) => {
+    await page.goto("./");
+    await page.getByLabel("管理者の番号", { exact: true }).fill("A001");
+    await page.getByLabel("管理者の氏名", { exact: true }).fill("試験 管理者");
+    await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
+    await page.getByRole("button", { name: "空で始める" }).click();
+    await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
+    await login(page, "A001", "e2e-admin-pass");
+    await expect(page.getByText("試験 管理者（")).toBeVisible();
+  });
+
+  test("J-03 ログインした状態は、ページを読み直しても保たれ、データも残る", async ({
+    page,
+  }) => {
+    await openWithTestData(page);
+    await login(page, "E010");
+    await page.getByRole("button", { name: "出勤" }).click();
+    await expect(
+      page.getByRole("list", { name: "今日の打刻" }).getByText(/出勤/),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "ログアウト" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "今日の打刻" }).getByText(/出勤/),
+    ).toBeVisible();
+  });
+
+  test("AC-D01 AC-D07 残業を申請し、上長が承認する", async ({ page }) => {
+    await openWithTestData(page);
+    await login(page, "E010");
+    await openTab(page, "申請");
+    await page.getByLabel("理由", { exact: true }).fill("月末の締め");
+    await page.getByRole("button", { name: "申請する" }).click();
+
+    await switchUser(page, "E001");
+    await openTab(page, "承認（1件）");
+    await page.getByRole("button", { name: "承認する" }).click();
+    await expect(page.getByText("承認待ちの申請はありません。")).toBeVisible();
+  });
+
+  test("AC-C04 夜勤の人の12月の勤務表が出る", async ({ page }) => {
+    await openWithTestData(page);
+    await login(page, "E009");
+    await openTab(page, "勤務表");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
+    await expect(
+      page.getByRole("row", { name: /^2026-12-02 / }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByText("夜勤（22:00から07:00）").first(),
+    ).toBeVisible();
+  });
+
+  test("AC-G04 人事が給与向けのCSVを書き出せる", async ({ page }) => {
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "締めと出力");
+    await page.getByLabel("対象月", { exact: true }).fill("2026-12");
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe("kynt-ai-payroll-2026-12.csv");
+    const path = await download.path();
+    const { readFile } = await import("node:fs/promises");
+    const csv = await readFile(path, "utf8");
+    expect(csv).toContain("E004");
+  });
+
+  test("AC-K02 データをJSONで書き出し、空のブラウザで読み込むと同じ状態に戻る", async ({
+    page,
+    browser,
+  }) => {
+    await openWithTestData(page);
+    await login(page, "E001");
+    await openTab(page, "データ管理");
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "JSONで書き出す" }).click();
+    const path = await (await downloading).path();
+
+    const other = await browser.newContext();
+    const fresh = await other.newPage();
+    await fresh.goto("./");
+    await fresh.getByLabel("管理者の番号", { exact: true }).fill("A001");
+    await fresh.getByLabel("管理者の氏名", { exact: true }).fill("試験 管理者");
+    await fresh.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
+    await fresh.getByRole("button", { name: "空で始める" }).click();
+    await expect(fresh.getByRole("heading", { name: "はじめに" })).toBeHidden();
+    await login(fresh, "A001", "e2e-admin-pass");
+    await openTab(fresh, "データ管理");
+    await fresh.getByLabel(/JSONを読み込む/).setInputFiles(path);
+    // 読み込んだデータに A001 はいないので、ログインの画面に戻る
+    await expect(
+      fresh.getByRole("heading", { name: "ログイン" }),
+    ).toBeVisible();
+    await login(fresh, "E004");
+    await expect(fresh.getByText(/試験 三郎（/)).toBeVisible();
+    await other.close();
+  });
+});

@@ -118,6 +118,63 @@ describe("勤務形態の変更の適用日", () => {
     ).toThrow(word);
   });
 
+  it("L-21 AC-B12 B-09 適用日が締めた月より前でも、締めた月に効く変更は足せない。E004 は11月を締め、10月は締めていない", () => {
+    const dependencies = setup();
+
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        workStyleChanges: [{ from: "2026-10-01", workStyleId: "W05" }],
+      }),
+    ).toThrow(/2026-10-01 からの勤務形態の変更は、締めた月（2026-11分）/);
+    const employee = dependencies.repositories.employees
+      .list()
+      .find(({ id }) => id === "E004")!;
+    expect(monthlyTimesheetOf(dependencies, employee, "2026-11").style.id).toBe(
+      "W01",
+    );
+  });
+
+  it("L-21 AC-B12 B-09 締めた月に効いている変更は、適用日が締めた月より前でも外せない", () => {
+    const dependencies = setup();
+    dependencies.repositories.employees.save({
+      ...byId("E004"),
+      workStyleChanges: [{ from: "2026-10-01", workStyleId: "W05" }],
+    });
+
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        workStyleChanges: [],
+      }),
+    ).toThrow(/締めた月（2026-11分）/);
+  });
+
+  it("L-21 AC-B12 B-09 次の変更が締めた月より前にあり、締めた月に効かない変更は足せる", () => {
+    const dependencies = setup();
+    dependencies.repositories.employees.save({
+      ...byId("E004"),
+      workStyleChanges: [{ from: "2026-11-01", workStyleId: "W02" }],
+    });
+
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      workStyleChanges: [
+        { from: "2026-10-01", workStyleId: "W05" },
+        { from: "2026-11-01", workStyleId: "W02" },
+      ],
+    });
+    const employee = dependencies.repositories.employees
+      .list()
+      .find(({ id }) => id === "E004")!;
+    expect(monthlyTimesheetOf(dependencies, employee, "2026-10").style.id).toBe(
+      "W05",
+    );
+    expect(monthlyTimesheetOf(dependencies, employee, "2026-11").style.id).toBe(
+      "W02",
+    );
+  });
+
   it("AC-B12 B-09 締めた月がある人の最初の勤務形態は変えられない", () => {
     const dependencies = setup();
 

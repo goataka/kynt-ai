@@ -1,10 +1,14 @@
-import type { Employee } from "../domain/employee";
+import { approverIdsFor } from "../domain/approval";
+import { addDays } from "../domain/calendar";
+import { closingPeriodOf, monthOfDate } from "../domain/closing";
+import { hasRetiredBy, type Employee } from "../domain/employee";
 import { lastDayBefore } from "../domain/leave";
 import { healthCheckThresholdMinutes } from "../domain/overtime-agreement";
 import { toBusinessDate } from "../domain/business-date";
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
 import { overtimeReportOf } from "./overtime";
+import { monthlyTimesheetOf } from "./timesheet";
 
 export type Notice = Readonly<{
   /** 誰についての知らせか */
@@ -13,16 +17,21 @@ export type Notice = Readonly<{
   message: string;
 }>;
 
-/** 本人のほかに知らせる相手。人事・労務には、いつも知らせる */
+/**
+ * 本人のほかに知らせる相手。人事・労務には、いつも知らせる
+ * manager は、その人の申請を承認できる人（直属の上長と代理承認者）。承認の相手とそろえる
+ */
 type Audience = Readonly<{ manager: boolean; executive: boolean }>;
 type AddressedNotice = Notice & Readonly<{ audience: Audience }>;
 
 const toManagerAndHr: Audience = { manager: true, executive: false };
 
+/** 年5日の知らせ。退職日を過ぎた人には出さない。AC-E04 */
 function leaveNotices(
   dependencies: Dependencies,
   employee: Employee,
 ): AddressedNotice[] {
+  if (hasRetiredBy(employee, toBusinessDate(dependencies.now()))) return [];
   const who = `${employee.name}（${employee.id}）`;
   return leaveSummaryOf(dependencies, employee).fiveDays.flatMap(
     (status): AddressedNotice[] => {
@@ -50,6 +59,34 @@ function leaveNotices(
       return [];
     },
   );
+}
+
+/**
+ * 打刻漏れの知らせ。本人、承認者、人事・労務に。AC-C14
+ * 暫定：今日が入る月の分と、その前の月の分を見る。それより前は勤務表で確かめる
+ */
+function missingClockOutNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const { closingDay } = dependencies.repositories.settings.get();
+  const current = monthOfDate(toBusinessDate(dependencies.now()), closingDay);
+  const previous = monthOfDate(
+    addDays(closingPeriodOf(current, closingDay).first, -1),
+    closingDay,
+  );
+  const who = `${employee.name}（${employee.id}）`;
+  return [previous, current]
+    .flatMap(
+      (month) => monthlyTimesheetOf(dependencies, employee, month).result.days,
+    )
+    .filter((day) => day.missingClockOut)
+    .map((day) => ({
+      employeeId: employee.id,
+      level: "warning",
+      audience: toManagerAndHr,
+      message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。`,
+    }));
 }
 
 const hoursOf = (minutes: number) => {
@@ -94,14 +131,13 @@ function canSee(
   viewer: Employee,
   about: Employee,
   audience: Audience,
+  employees: readonly Employee[],
 ): boolean {
   if (viewer.id === about.id) return true;
   if (viewer.roles.includes("hr")) return true;
   if (audience.executive && viewer.roles.includes("executive")) return true;
   return (
-    audience.manager &&
-    viewer.roles.includes("manager") &&
-    about.managerId === viewer.id
+    audience.manager && approverIdsFor(about.id, employees).includes(viewer.id)
   );
 }
 
@@ -110,12 +146,14 @@ export function noticesFor(
   dependencies: Dependencies,
   user: Employee,
 ): Notice[] {
-  return dependencies.repositories.employees.list().flatMap((employee) =>
+  const employees = dependencies.repositories.employees.list();
+  return employees.flatMap((employee) =>
     [
+      ...missingClockOutNotices(dependencies, employee),
       ...leaveNotices(dependencies, employee),
       ...overtimeNotices(dependencies, employee),
     ]
-      .filter((notice) => canSee(user, employee, notice.audience))
+      .filter((notice) => canSee(user, employee, notice.audience, employees))
       .map(({ employeeId, level, message }) => ({
         employeeId,
         level,

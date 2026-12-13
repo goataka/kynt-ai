@@ -18,6 +18,7 @@ import {
 import { recordAudit } from "./audit";
 import { takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
+import { assertNotRetired } from "./employment";
 import { assertNotClosed } from "./monthly-close";
 
 export class RequestRuleError extends Error {
@@ -111,7 +112,24 @@ function describeRequest(request: AttendanceRequest) {
   return parts.join(" ");
 }
 
+/** 退職日より後の日は、働く日でも休む日でもないので申請できない */
+function assertBeforeRetirement(
+  dependencies: Dependencies,
+  input: SubmitInput,
+) {
+  const retireDate = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === input.applicantId)?.retireDate;
+  if (retireDate !== undefined && input.targetDate > retireDate) {
+    throw new RequestRuleError(
+      `退職日（${retireDate}）より後の日は申請できません。`,
+    );
+  }
+}
+
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
+  assertNotRetired(dependencies, input.applicantId, "申請");
+  assertBeforeRetirement(dependencies, input);
   validateSubmit(dependencies, input);
   assertNotClosed(dependencies, input.applicantId, input.targetDate);
   const request: AttendanceRequest = {

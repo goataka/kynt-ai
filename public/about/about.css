@@ -1,0 +1,425 @@
+/* kynt-ai の紹介ページ。外部のフォントや画像は使わない */
+:root {
+  --bg: #ffffff;
+  --bg-alt: #f3f6f8;
+  --text: #1b2329;
+  --muted: #4a5864;
+  --accent: #0b6b62;
+  --accent-text: #ffffff;
+  --accent-soft: #e2f2ef;
+  --border: #d5dde3;
+  --warn-bg: #fff6dc;
+  --warn-border: #b98900;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Hiragino Sans",
+    "Noto Sans JP",
+    "Yu Gothic UI",
+    sans-serif;
+  line-height: 1.75;
+  color-scheme: light dark;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12181d;
+    --bg-alt: #1a2228;
+    --text: #e6ecf0;
+    --muted: #b2bec8;
+    --accent: #5cc7b8;
+    --accent-text: #0b1a18;
+    --accent-soft: #173a36;
+    --border: #33414b;
+    --warn-bg: #3a3010;
+    --warn-border: #e0b84a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+a:focus-visible,
+.button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.95em;
+  padding: 0.05em 0.35em;
+  border-radius: 0.3em;
+  background: var(--accent-soft);
+}
+
+.wrap {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.skip {
+  position: absolute;
+  left: -999px;
+}
+
+.skip:focus {
+  left: 1rem;
+  top: 1rem;
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  background: var(--bg);
+}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+
+.logo {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+
+.logo-kana {
+  margin-left: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.8rem 1.5rem;
+  border: 2px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  text-decoration: none;
+  text-align: center;
+}
+
+.button:hover {
+  filter: brightness(1.08);
+}
+
+.button-ghost {
+  background: transparent;
+  color: var(--accent);
+}
+
+.button-small {
+  padding: 0.4rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+.hero {
+  padding: 3.5rem 0 3rem;
+  background: linear-gradient(180deg, var(--accent-soft), var(--bg));
+}
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+h1 {
+  margin: 0 0 1.25rem;
+  font-size: clamp(1.8rem, 5vw, 2.8rem);
+  line-height: 1.35;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.4rem, 3.5vw, 1.9rem);
+  line-height: 1.4;
+}
+
+h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.lead {
+  max-width: 44rem;
+  font-size: 1.1rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+}
+
+.demo-note {
+  max-width: 44rem;
+  padding: 1rem 1.25rem;
+  border: 2px solid var(--warn-border);
+  border-radius: 0.5rem;
+  background: var(--warn-bg);
+}
+
+.demo-note p {
+  margin: 0;
+}
+
+.demo-note .demo-note-title {
+  margin-bottom: 0.25rem;
+  font-weight: 700;
+}
+
+.section {
+  padding: 3rem 0;
+}
+
+.section-alt {
+  background: var(--bg-alt);
+}
+
+.section-lead {
+  margin-top: 0;
+  color: var(--muted);
+}
+
+.cards,
+.points,
+.limits {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1rem;
+}
+
+.card {
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+}
+
+.card p {
+  margin: 0;
+}
+
+.card .card-role {
+  display: inline-block;
+  margin-bottom: 0.6rem;
+  padding: 0.1rem 0.7rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.card-problem {
+  color: var(--muted);
+}
+
+.card .card-answer {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--border);
+  font-weight: 600;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 0;
+}
+
+.feature {
+  padding: 1.25rem;
+  border-left: 4px solid var(--accent);
+  border-radius: 0.25rem;
+  background: var(--bg);
+}
+
+.feature dt {
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+
+.feature dd {
+  margin: 0.35rem 0 0;
+}
+
+.points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1.5rem;
+}
+
+.point p {
+  margin: 0 0 0.75rem;
+}
+
+.steps {
+  padding-left: 1.5rem;
+}
+
+.steps li {
+  margin-bottom: 0.4rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin: 1.5rem 0 1rem;
+}
+
+table {
+  width: 100%;
+  min-width: 32rem;
+  border-collapse: collapse;
+  background: var(--bg);
+}
+
+caption {
+  padding-bottom: 0.5rem;
+  text-align: left;
+  color: var(--muted);
+}
+
+th,
+td {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+thead th {
+  background: var(--accent-soft);
+}
+
+.small {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.limits li {
+  position: relative;
+  margin-bottom: 0.5rem;
+  padding-left: 1.5rem;
+}
+
+.limits li::before {
+  content: "－";
+  position: absolute;
+  left: 0;
+  color: var(--muted);
+}
+
+.site-footer {
+  padding: 2rem 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.site-footer p {
+  margin: 0.25rem 0;
+}
+
+@media (max-width: 600px) {
+  .hero {
+    padding: 2.25rem 0 2rem;
+  }
+
+  .actions .button {
+    flex: 1 1 100%;
+  }
+
+  .section {
+    padding: 2.25rem 0;
+  }
+}
+
+.feature .for {
+  display: block;
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.quick-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-facts li {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.quick-facts strong {
+  display: block;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.faq details {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  margin: 0 0 0.75rem;
+}
+
+.faq summary {
+  cursor: pointer;
+  padding: 0.9rem 1rem;
+  font-weight: 600;
+}
+
+.faq summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.faq details p {
+  margin: 0;
+  padding: 0 1rem 1rem;
+}

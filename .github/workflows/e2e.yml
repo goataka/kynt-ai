@@ -1,0 +1,53 @@
+name: E2E
+
+# 画面の自動確認。実際のブラウザ（Ubuntu に入っている Chrome）で主な流れを確かめる
+# - PR：手元で作った版を開く
+# - 公開の後：GitHub Pages の URL を開き、公開した画面が動くことを確かめる
+# 公開リポジトリの GitHub Actions は無料なので、費用はかからない
+
+on:
+  pull_request:
+  workflow_run:
+    workflows: [Deploy to GitHub Pages]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # 公開の後と手動の時は、公開中の画面を確かめる
+      E2E_BASE_URL: ${{ github.event_name != 'pull_request' && 'https://goataka.github.io/kynt-ai/' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: github.event_name == 'pull_request'
+        run: pnpm build
+      - name: 画面の自動確認
+        run: |
+          if [ -z "$E2E_BASE_URL" ]; then unset E2E_BASE_URL; fi
+          pnpm e2e
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

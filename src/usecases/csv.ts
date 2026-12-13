@@ -1,16 +1,29 @@
-/** 表計算ソフトが式として動かす文字。値の先頭にあると、式の注入になる */
-const formulaStart = /^[=+\-@\t\r]/;
-
 /**
- * CSVの1つの値。カンマ、引用符、改行を含む時は引用符で囲む
- * 式の注入を防ぐため、式として動く文字で始まる文字列の前に ' を付ける。数の値は変えない
+ * 表計算ソフトが数式として読む先頭の文字。日本語の環境では全角も数式になることがある
+ * 根拠：OWASP「CSV Injection」 https://community.owasp.org/attacks/CSV_Injection
  */
+const formulaStart = /^[=+\-@\t\r\n＝＋－＠]/;
+
+/** 数や時間だけの値。負の時間（-1:30 など）は数式にならないので、そのまま出す */
+const plainNumber = /^-?\d+(?:[.:]\d+)*$/;
+
+/** 文字の値が数式として動かないよう、先頭にアポストロフィを付ける */
+function neutralizeFormula(text: string) {
+  return formulaStart.test(text) && !plainNumber.test(text) ? `'${text}` : text;
+}
+
+/** CSVの1つの値。カンマ、引用符、改行を含む時は引用符で囲む */
 function csvCell(value: string | number) {
   const text =
-    typeof value === "string" && formulaStart.test(value)
-      ? `'${value}`
-      : String(value);
+    typeof value === "string" ? neutralizeFormula(value) : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/** 書き出す時に付けたアポストロフィを外し、読み込んだ値を元に戻す */
+function restoreFormula(cell: string) {
+  return cell.startsWith("'") && formulaStart.test(cell.slice(1))
+    ? cell.slice(1)
+    : cell;
 }
 
 /**
@@ -24,7 +37,7 @@ export function toCsv(rows: readonly (readonly (string | number)[])[]) {
 
 /**
  * CSVを表にする。先頭のBOM、引用符で囲んだ値、CRLFとLFの改行を扱う
- * 空の行は飛ばす
+ * 空の行は飛ばす。書き出す時に数式を防ぐため付けたアポストロフィは外す
  */
 export function parseCsv(text: string): string[][] {
   const source = text.startsWith("\uFEFF") ? text.slice(1) : text;
@@ -62,5 +75,7 @@ export function parseCsv(text: string): string[][] {
     row.push(cell);
     rows.push(row);
   }
-  return rows.filter((cells) => cells.some((value) => value.trim() !== ""));
+  return rows
+    .filter((cells) => cells.some((value) => value.trim() !== ""))
+    .map((cells) => cells.map(restoreFormula));
 }

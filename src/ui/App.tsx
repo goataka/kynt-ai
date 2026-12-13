@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { approverIdsFor } from "../domain/approval";
-import type { Employee } from "../domain/employee";
+import { toBusinessDate } from "../domain/business-date";
+import { hasRetiredBy, type Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
-import { closesAwaitingApproval } from "../usecases/monthly-close";
+import {
+  canApproveAnyClose,
+  closesAwaitingApproval,
+} from "../usecases/monthly-close";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
 import { AuditPanel } from "./AuditPanel";
 import { canSeeAuditLogs } from "../usecases/audit-view";
@@ -64,8 +68,10 @@ const tabLabels: Readonly<Record<Tab, string>> = {
 
 function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
   if (tab === Tab.approval) {
-    return employees.some((e) =>
-      approverIdsFor(e.id, employees).includes(user.id),
+    return (
+      employees.some((e) =>
+        approverIdsFor(e.id, employees).includes(user.id),
+      ) || canApproveAnyClose(user, employees)
     );
   }
   if (tab === Tab.password) return true;
@@ -89,7 +95,17 @@ export function App({ store, session: givenSession }: AppProps) {
   const [tab, setTab] = useState<Tab>(Tab.punch);
   const [error, setError] = useState<string>();
   const employees = state.dependencies.repositories.employees.list();
-  const user = employees.find(({ id }) => id === userId);
+  const today = toBusinessDate(state.dependencies.now());
+  // 退職日を過ぎた人は、ログインの状態を戻さない。AC-H03
+  const found = employees.find(({ id }) => id === userId);
+  const user = found && !hasRetiredBy(found, today) ? found : undefined;
+  const signedIn = user !== undefined;
+  useEffect(() => {
+    if (userId !== undefined && !signedIn) {
+      session.clear();
+      setUserId(undefined);
+    }
+  }, [session, userId, signedIn]);
   const signIn = (employeeId: string) => {
     session.set(employeeId);
     setUserId(employeeId);
@@ -118,6 +134,9 @@ export function App({ store, session: givenSession }: AppProps) {
       <h1>kynt-ai 勤怠管理</h1>
       <p className="notice">
         実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
+      </p>
+      <p className="about-link">
+        <a href={`${import.meta.env.BASE_URL}about/`}>kynt-ai の紹介と試し方</a>
       </p>
       {error && <p role="alert">{error}</p>}
       {!user ? (

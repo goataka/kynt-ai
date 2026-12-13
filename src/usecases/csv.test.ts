@@ -4,36 +4,39 @@ import { toPayrollCsv } from "./payroll";
 
 const bodyOf = (csv: string) => csv.replace("﻿", "").split("\r\n");
 
-describe("CSVの式の注入を防ぐ", () => {
-  it.each([
-    ["=", "=1+1", "'=1+1"],
-    ["+", "+81", "'+81"],
-    ["-", "-1", "'-1"],
-    ["@", "@SUM(A1)", "'@SUM(A1)"],
-    ["タブ", "\t=1", "'\t=1"],
-  ])("先頭が%sの文字列の値は、前に ' を付ける", (_, value, expected) => {
-    expect(bodyOf(toCsv([[value]]))[0]).toBe(expected);
+describe("toCsv の数式の注入を防ぐ", () => {
+  it("数式として読まれる文字で始まる文字の値は、先頭にアポストロフィを付ける", () => {
+    const csv = toCsv([["=1+1", "+cmd", "@SUM(A1)", "-x", "＝1", "\tA"]]);
+    expect(csv).toBe(`﻿'=1+1,'+cmd,'@SUM(A1),'-x,'＝1,'\tA\r\n`);
   });
 
   it("先頭がCRの文字列の値は、前に ' を付けて引用符で囲む", () => {
     expect(toCsv([["\r=1"]])).toBe('﻿"\'\r=1"\r\n');
   });
 
-  it("引用符やカンマを含む式は、' を付けてから引用符で囲む", () => {
-    const csv = toCsv([['=HYPERLINK("x","y")']]);
-
-    expect(bodyOf(csv)[0]).toBe('"\'=HYPERLINK(""x"",""y"")"');
-    expect(parseCsv(csv)).toEqual([['\'=HYPERLINK("x","y")']]);
-  });
-
-  it("数の値は変えない。負の数も数のまま出す", () => {
-    expect(bodyOf(toCsv([[480, -30, 0, 1.5]]))[0]).toBe("480,-30,0,1.5");
+  it("数と負の時間はそのまま出す", () => {
+    expect(
+      toCsv([[480, -30, 0, 1.5, -3, "-1:30", "-0.5", "8:00", "E001"]]),
+    ).toBe("﻿480,-30,0,1.5,-3,-1:30,-0.5,8:00,E001\r\n");
   });
 
   it("途中に式の文字がある値と、日付の値は変えない", () => {
     expect(bodyOf(toCsv([["a=1", "2026-12-14", "E-001", ""]]))[0]).toBe(
       "a=1,2026-12-14,E-001,",
     );
+  });
+
+  it("引用符で囲む値にも付ける", () => {
+    expect(toCsv([['=HYPERLINK("x","y")']])).toBe(
+      `﻿"'=HYPERLINK(""x"",""y"")"\r\n`,
+    );
+  });
+
+  it("書き出した値を読み込むと元に戻る", () => {
+    const rows = [
+      ["=1+1", "@a", "名前", "-1:30", "'普通の引用", '=HYPERLINK("x","y")'],
+    ];
+    expect(parseCsv(toCsv(rows))).toEqual(rows);
   });
 
   it("AC-G04 L-20 給与向けのCSVの数の列は変わらず、文字の列だけを無害にする", () => {
@@ -68,14 +71,17 @@ describe("CSVの式の注入を防ぐ", () => {
           action: "loginFailed",
           targetId: "@x",
           occurredAt: "2026-12-14T00:00:00.000Z",
-          detail: "-1",
+          detail: "-cmd",
         },
       ],
       [],
     );
 
-    const [cells] = parseCsv(bodyOf(csv)[1] ?? "");
-    expect(cells).toBeDefined();
-    expect(cells?.every((cell) => !/^[=+\-@\t\r]/.test(cell))).toBe(true);
+    // 書き出したままの値を見る。読み込むとアポストロフィは外れる
+    const cells = (bodyOf(csv)[1] ?? "").split(",");
+    expect(cells.length).toBeGreaterThan(1);
+    expect(cells.every((cell) => !/^[=+\-@\t\r＝＋－＠]/.test(cell))).toBe(
+      true,
+    );
   });
 });
