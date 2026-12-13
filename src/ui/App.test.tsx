@@ -578,7 +578,8 @@ describe("申請と承認の画面", () => {
       fireEvent.click(button);
       expect(screen.getByText(notice)).toBeTruthy();
     }
-  });
+    // すべてのタブを描くので、CI の遅い runner では5秒を超えることがある
+  }, 20_000);
 
   it("AC-H01 H-01 人事が従業員を登録し、システム管理者がパスワードを発行すると、その人がログインできる", async () => {
     await renderWithDemoData("E002");
