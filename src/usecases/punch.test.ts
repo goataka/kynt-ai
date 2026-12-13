@@ -32,7 +32,7 @@ describe("recordPunch", () => {
     expect(dependencies.repositories.auditLogs.list()).toEqual([]);
   });
 
-  it("前の打刻より早い時刻では打刻できない", () => {
+  it("L-30 AC-K04 前の打刻より早い時刻では打刻できない", () => {
     const { dependencies, setNow } = createTestDependencies(
       "2026-12-14T09:00:00Z",
     );

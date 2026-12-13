@@ -14,6 +14,7 @@ const overtime: SubmitInput = {
   targetDate: "2026-12-14",
   reason: "月末の締め",
   correctedPunch: undefined,
+  plannedMinutes: 60,
 };
 
 function setup() {
@@ -101,7 +102,18 @@ describe("申請と承認", () => {
     );
   });
 
-  it("打刻修正は理由と正しい打刻が要る", () => {
+  it("残業の申請には、1分以上の予定の時間が要る", () => {
+    const dependencies = setup();
+
+    expect(() =>
+      submitRequest(dependencies, { ...overtime, plannedMinutes: undefined }),
+    ).toThrow(RequestRuleError);
+    expect(() =>
+      submitRequest(dependencies, { ...overtime, plannedMinutes: 0 }),
+    ).toThrow(RequestRuleError);
+  });
+
+  it("L-32 AC-D04 打刻修正は理由と正しい打刻が要る", () => {
     const dependencies = setup();
     const correction = { ...overtime, kind: "punchCorrection" } as const;
 

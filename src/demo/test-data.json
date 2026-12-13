@@ -1244,6 +1244,7 @@
         "status": "approved",
         "requestedAt": "2026-12-15T23:30:00.000Z",
         "decisionComment": "",
+        "plannedMinutes": 60,
         "deciderId": "E003",
         "decidedAt": "2026-12-16T01:00:00.000Z"
       },
