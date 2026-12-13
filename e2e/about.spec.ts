@@ -142,6 +142,27 @@ test("ログインの前の画面から、紹介ページとリリース情報�
   await expect(page).toHaveTitle(/kynt-ai（キンタイ）の紹介/);
 });
 
+test("ログインの前の画面とリリース情報から、役割ごとに5分で試す手順へ移れる", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page.getByRole("link", { name: "役割ごとに5分で試す" }).click();
+  const guide = page.getByRole("heading", { name: "役割ごとに5分で試す" });
+  await expect(guide).toBeInViewport();
+  for (const role of ["従業員", "上長", "人事・労務"]) {
+    await expect(
+      page.getByRole("article", { name: new RegExp(`^${role}：`) }),
+    ).toBeVisible();
+  }
+
+  await page.goto("./about/releases/");
+  await page
+    .getByRole("navigation", { name: "ページ" })
+    .getByRole("link", { name: "5分で試す" })
+    .click();
+  await expect(guide).toBeInViewport();
+});
+
 test("3ページに、共有した時のタイトル、説明、画像がある", async ({
   page,
   request,
