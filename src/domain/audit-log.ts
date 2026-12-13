@@ -44,6 +44,8 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   passwordReset: "パスワードの再設定",
   "employee.create": "従業員の登録",
   "employee.update": "従業員の変更",
+  calendarChanged: "休日の変更",
+  leaveTypesChanged: "休暇の種類の変更",
 };
 
 export const auditActionLabelOf = (action: string) =>
