@@ -128,7 +128,8 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
       await page
         .getByRole("button", { name: "給与向けのCSVを書き出す" })
         .click();
-      // 12月はまだ締めていない人がいるため、ファイル名に「未確定」が付く
+      // 12月はまだ締めていない人がいるため、警告を確かめてから書き出し、ファイル名に「未確定」が付く
+      await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
       expect((await download).suggestedFilename()).toBe(
         "kynt-ai-payroll-2026-12-未確定.csv",
       );

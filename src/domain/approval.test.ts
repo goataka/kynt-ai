@@ -1,6 +1,6 @@
 import { testEmployees } from "../demo/test-data";
 import type { Employee } from "./employee";
-import { approverIdsFor, canDecide } from "./approval";
+import { approverIdsFor, canDecide, deciderIdsFor } from "./approval";
 
 const today = "2026-12-21";
 
@@ -40,6 +40,38 @@ describe("approverIdsFor", () => {
     const employees = withChanges({ E003: { retireDate: "2026-12-20" } });
 
     expect(approverIdsFor("E004", employees, today)).toEqual([]);
+  });
+});
+
+describe("deciderIdsFor", () => {
+  it("L-04 L-20 AC-D18 上長か代理承認者がいれば、その人たちだけが承認する", () => {
+    expect(deciderIdsFor("E009", testEmployees, today)).toEqual([
+      "E008",
+      "E003",
+    ]);
+  });
+
+  it("L-04 L-20 AC-D18 上長のいない E001 は、人事・労務の E002 が承認する。本人でシステム管理者の E001 は除く", () => {
+    expect(deciderIdsFor("E001", testEmployees, today)).toEqual(["E002"]);
+  });
+
+  it("L-04 L-20 AC-D18 上長も代理承認者も退職日を過ぎた人は、人事・労務とシステム管理者が承認する。退職日の当日までは上長が承認する", () => {
+    const employees = withChanges({
+      E008: { retireDate: "2026-12-20" },
+      E003: { retireDate: "2026-12-20" },
+    });
+
+    expect(deciderIdsFor("E009", employees, today)).toEqual(["E001", "E002"]);
+    expect(deciderIdsFor("E009", employees, "2026-12-20")).toEqual([
+      "E008",
+      "E003",
+    ]);
+  });
+
+  it("L-04 L-20 AC-D18 退職日を過ぎた人事・労務は承認者に数えない", () => {
+    const employees = withChanges({ E002: { retireDate: "2026-12-20" } });
+
+    expect(deciderIdsFor("E001", employees, today)).toEqual([]);
   });
 });
 

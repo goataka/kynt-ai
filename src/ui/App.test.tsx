@@ -457,6 +457,20 @@ describe("申請と承認の画面", () => {
     },
   );
 
+  it("L-04 AC-F19 36協定の画面に、36協定の1か月は締めの期間と同じとみなすことと、その月の分の期間を出す", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-11" },
+    });
+
+    expect(
+      screen.getByText(
+        "36協定の「1か月」は、締めの期間と同じとみなして数えます。2026-11分は2026-11-01から2026-11-30です。",
+      ),
+    ).toBeTruthy();
+  });
+
   it("L-04 L-12 AC-M01 人事は状況の一覧で、全員の承認待ちの件数と当てはまる人を見る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
@@ -510,6 +524,50 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
     ).toBeTruthy();
+  });
+
+  it("L-20 AC-G08 締めていない人がいる月は、押した時に未確定であることを警告し、確かめてから未確定のまま書き出す", async () => {
+    const downloaded: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloaded.push(this.download);
+      });
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:test";
+    // 書き出しの1秒後に呼ばれる。jsdom には無いので、テストの後も何もしないものを置いておく
+    URL.revokeObjectURL ??= () => undefined;
+    try {
+      await renderWithDemoData("E002");
+      fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+      const csvButton = screen.getByRole("button", {
+        name: "給与向けのCSVを書き出す",
+      });
+
+      fireEvent.click(csvButton);
+      const warning = screen.getByRole("alert");
+      expect(warning.textContent).toMatch(
+        /2026-12分は、まだ締めていない人が\d+人います（E001、/,
+      );
+      expect(downloaded).toEqual([]);
+      fireEvent.click(
+        within(warning).getByRole("button", { name: "書き出さない" }),
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(downloaded).toEqual([]);
+
+      fireEvent.click(csvButton);
+      fireEvent.click(
+        within(screen.getByRole("alert")).getByRole("button", {
+          name: "未確定のまま書き出す",
+        }),
+      );
+      expect(downloaded).toEqual(["kynt-ai-payroll-2026-12-未確定.csv"]);
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = createObjectURL;
+    }
   });
 
   it("L-20 AC-G08 AC-G09 締めていない人がいる月は未確定と出し、使い始める前の月はCSVを出さない", async () => {
@@ -1194,6 +1252,27 @@ describe("打刻修正の働く場所", () => {
 });
 
 describe("代理承認者の承認待ち", () => {
+  it("L-04 AC-D18 AC-D07 上長も代理承認者もいない E001 の申請は、人事の E002 の承認のタブに件数とともに出て、承認できる", async () => {
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "締め" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    // 本人は自分の申請を承認できない
+    expect(screen.queryByRole("button", { name: /^承認（/ })).toBeNull();
+
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    expect(screen.getByText(/試験 一郎/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "承認する" }));
+
+    expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
+  });
+
   it("AC-D02 AC-D07 上長に代理承認者がいる人の申請は、代理承認者の承認のタブに件数とともに出て、関係のない上長には出ない", async () => {
     // E011 の上長は E008、E008 の代理承認者は E003
     await renderWithDemoData("E011");
