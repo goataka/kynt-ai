@@ -29,6 +29,22 @@ test.describe("公開した画面の基本の流れ", () => {
     await expect(page.getByText("試験 管理者（")).toBeVisible();
   });
 
+  test("AC-J04 違うパスワードでは入れず、どちらが違うかを出さない。続けて正しいパスワードで入ると、前の失敗の知らせは残らない", async ({
+    page,
+  }) => {
+    await openWithTestData(page);
+    await page.getByLabel("従業員番号", { exact: true }).fill("E010");
+    await page.getByLabel("パスワード", { exact: true }).fill("wrong-password");
+    await page.getByRole("button", { name: "ログイン" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "番号かパスワードが違います。",
+    );
+
+    // login は、ログアウトのボタンか知らせのどちらかが出た時に、知らせが無いことを確かめる
+    await login(page, "E010");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
   test("J-03 ログインした状態は、ページを読み直しても保たれ、データも残る", async ({
     page,
   }) => {

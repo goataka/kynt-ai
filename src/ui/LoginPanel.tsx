@@ -15,6 +15,8 @@ export function LoginPanel({ state, onLogin, onError }: Props) {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const id = employeeId.trim();
+    // 前の失敗の知らせは、新しいログインを始めた時に消す。確かめている間と成功した後に、古い知らせを残さない。AC-J04
+    onError(undefined);
     onError(
       await state.runAsync(async () => {
         const user = await login(state.dependencies, id, password);
