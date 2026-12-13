@@ -77,3 +77,5 @@
 - 18:20 AI、セキュリティ：CODEOWNERS を承認の対象に戻し、[0042](decisions/0042-codeowners-under-owner-approval.md)に記録した。Agent.md と記録のREADMEの承認の対象を直した。出どころ：AIの判断（オーナーが判断を任せた 18:18）
 - 18:19 オーナー、システム部門：古いブランチを削除したと連絡。発言は「ブランチは削除しました。」
 - 18:20 AI、運用：リモートのブランチ一覧で、docs/audit-records、docs/product-name-tokiroku、docs/apply-public-and-name が消えたことを確かめた。wip/scaffold は残っている。出どころ：オーナーの指示（2026-12-12 23:14 のブランチ削除の依頼）
+- 18:20 オーナー、内部監査：PRを示すときはURLをリンクするよう指示。発言は「PR提示時はURLをリンクしておいて下さい。」
+- 18:22 AI、プロダクトマネージャー：このルールを[0043](decisions/0043-link-pr-urls.md)に記録し、Agent.md に加えた。出どころ：オーナーの指示 18:20
