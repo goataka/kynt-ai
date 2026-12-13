@@ -25,6 +25,11 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
     page,
   }) => {
     test.setTimeout(120_000);
+    // 一時的：書き出しが届かない原因を探すため、画面のエラーを出す
+    page.on("pageerror", (error) => console.log(`PAGEERROR ${error.message}`));
+    page.on("console", (message) =>
+      console.log(`CONSOLE ${message.type()} ${message.text()}`),
+    );
     await page.clock.setFixedTime(new Date("2026-12-18T10:00:00+09:00"));
     await openWithTestData(page);
 
@@ -118,13 +123,16 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
       await expect(
         page.getByRole("button", { name: "E005の締めを解除する" }),
       ).toBeVisible();
-      const download = page.waitForEvent("download");
+      const download = page.waitForEvent("download", { timeout: 15_000 });
       await page
         .getByRole("button", { name: "給与向けのCSVを書き出す" })
         .click();
-      expect((await download).suggestedFilename()).toBe(
-        "kynt-ai-payroll-2026-11.csv",
+      // 一時的：届かなくても後の手順と画像を確かめるため、名前を後で比べる
+      const fileName = await download.then(
+        (d) => d.suggestedFilename(),
+        (error: Error) => `届かない：${error.message.split("\n")[0]}`,
       );
+      expect.soft(fileName).toBe("kynt-ai-payroll-2026-11.csv");
 
       await openTab(page, "勤務形態");
       await page.getByRole("button", { name: "W02を変える" }).click();

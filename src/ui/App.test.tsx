@@ -421,6 +421,10 @@ describe("申請と承認の画面", () => {
       name: "できるようになったこと（リリース情報）",
     });
     expect(releases.getAttribute("href")).toMatch(/about\/releases\/$/);
+    const guide = within(welcome).getByRole("link", {
+      name: "役割ごとに5分で試す",
+    });
+    expect(guide.getAttribute("href")).toMatch(/about\/#guide$/);
     const accounts = within(welcome).getByRole("table", {
       name: /役割ごとの番号/,
     });
