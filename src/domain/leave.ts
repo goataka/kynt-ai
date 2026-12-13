@@ -17,7 +17,7 @@ import { addDays } from "./calendar";
  *   https://www.startup-roudou.mhlw.go.jp/qa/zigyonushi/yukyu/q11.html
  * - 比例付与（週30時間未満かつ週4日以下の人の付与日数の表）：第39条第3項。厚生労働省の表
  *   https://work-holiday.mhlw.go.jp/kyuuka-sokushin/jigyousya.html
- * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-11、L-12、L-14、L-22
+ * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-11、L-12、L-14、L-15、L-22
  */
 
 export const annualLeaveTypeId = "annual";
@@ -147,6 +147,36 @@ export function annualLeaveGrants(
 
 export type GrantBalance = AnnualLeaveGrant & Readonly<{ remaining: number }>;
 
+/** その日に使える付与か。付与の日から、期限の前日まで */
+const usableOn = (date: string) => (grant: AnnualLeaveGrant) =>
+  grant.grantDate <= date && date < grant.expiresOn;
+
+/**
+ * until までの年次有給休暇の取得を、日の順に、その日に使える付与のうち古いものから引く
+ * 使える付与が足りない取得は、引けなかった分として返す
+ */
+function consumeAnnualLeave(
+  grants: readonly AnnualLeaveGrant[],
+  taken: readonly TakenLeave[],
+  until: string,
+) {
+  const balances = grants.map((g) => ({ ...g, remaining: g.days }));
+  let shortage = 0;
+  [...taken]
+    .filter((t) => t.typeId === annualLeaveTypeId && t.date <= until)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .forEach((leave) => {
+      let need = leaveDaysOf(leave.unit);
+      balances.filter(usableOn(leave.date)).forEach((b) => {
+        const used = Math.min(b.remaining, need);
+        b.remaining -= used;
+        need -= used;
+      });
+      shortage += need;
+    });
+  return { balances, shortage };
+}
+
 /**
  * その日の残日数。取得は日の順に、使える付与のうち古いものから引く
  * 使える付与が足りない取得は、引けなかった分として返す
@@ -156,28 +186,53 @@ export function annualLeaveBalance(
   taken: readonly TakenLeave[],
   date: string,
 ) {
-  const balances = grants.map((g) => ({ ...g, remaining: g.days }));
-  let shortage = 0;
-  [...taken]
-    .filter((t) => t.typeId === annualLeaveTypeId && t.date <= date)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .forEach((leave) => {
-      let need = leaveDaysOf(leave.unit);
-      balances
-        .filter((b) => b.grantDate <= leave.date && leave.date < b.expiresOn)
-        .forEach((b) => {
-          const used = Math.min(b.remaining, need);
-          b.remaining -= used;
-          need -= used;
-        });
-      shortage += need;
-    });
-  const usable = balances.filter(
-    (b) => b.grantDate <= date && date < b.expiresOn,
-  );
+  const { balances, shortage } = consumeAnnualLeave(grants, taken, date);
+  const usable = balances.filter(usableOn(date));
   return {
     grants: usable as readonly GrantBalance[],
     remaining: usable.reduce((sum, b) => sum + b.remaining, 0),
+    shortage,
+  };
+}
+
+/** 取得した年次有給休暇のうち、最後の日。無ければ from */
+export const lastAnnualLeaveDate = (
+  taken: readonly TakenLeave[],
+  from: string,
+) =>
+  taken
+    .filter((t) => t.typeId === annualLeaveTypeId)
+    .reduce((last, t) => (t.date > last ? t.date : last), from);
+
+/**
+ * 承認済みの予定を引いた残日数。AC-E28
+ * 今日より後の取得も、今の消化の順（日の順に、その日に使える付与のうち古いもの）で引く
+ * - 付与の期限を過ぎた日の予定は、その付与から引かず、その日に使えるほかの付与から引く
+ * - 付与の日より後の予定は、その日に残っている古い付与から先に引き、足りない分だけ新しい付与から引く
+ * 返す残りは、今日の時点で使える付与の分。今日より後に付与される分から引く日数は fromFutureGrants に出す
+ * grants には、予定の最後の日までの付与を渡す
+ */
+export function plannedAnnualLeaveBalance(
+  grants: readonly AnnualLeaveGrant[],
+  taken: readonly TakenLeave[],
+  today: string,
+) {
+  const until = lastAnnualLeaveDate(taken, today);
+  const { balances, shortage } = consumeAnnualLeave(grants, taken, until);
+  const usable = balances.filter(usableOn(today));
+  const plannedDays = taken
+    .filter((t) => t.typeId === annualLeaveTypeId && t.date > today)
+    .reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
+  const fromFutureGrants = balances
+    .filter((b) => b.grantDate > today)
+    .reduce((sum, b) => sum + b.days - b.remaining, 0);
+  return {
+    grants: usable as readonly GrantBalance[],
+    remaining: usable.reduce((sum, b) => sum + b.remaining, 0),
+    /** 今日より後の承認済みの年次有給休暇の日数。半日は0.5日 */
+    plannedDays,
+    /** 予定のうち、今日より後に付与される分から引く日数 */
+    fromFutureGrants,
     shortage,
   };
 }
