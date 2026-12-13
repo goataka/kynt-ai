@@ -16,6 +16,7 @@ GitHub Pages は静的な配信だけなので、複数人でデータを共有�
 
 - **当面**：外部のサービスは使わず、ブラウザの **LocalStorage** に保存する。オーナーの指示による。根拠は[0034](../records/decisions/0034-localstorage-first.md)
 - **この比較の使い道**：将来、外部のDBに切り替える時の候補として残す
+- **自社で動かす案**：社内のサーバーやVPSに置く案は[保存先の差し替えと自社で動かす案](self-hosting-storage.md)で比べる
 - **以前の提案**：Supabase を提案したが、[0034](../records/decisions/0034-localstorage-first.md)で置き換えた
 
 ## 比べる観点
