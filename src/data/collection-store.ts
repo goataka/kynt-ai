@@ -2,6 +2,7 @@ export const CollectionName = {
   employees: "employees",
   punches: "punches",
   auditLogs: "auditLogs",
+  requests: "requests",
 } as const;
 
 export type CollectionName =

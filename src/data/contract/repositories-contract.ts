@@ -7,6 +7,7 @@ const employee: Employee = {
   name: "試し 太郎",
   department: "開発部",
   managerId: undefined,
+  delegateId: undefined,
   roles: ["employee"],
   hireDate: "2024-04-01",
 };
@@ -63,12 +64,39 @@ export function describeRepositoriesContract(
       expect(auditLogs.list().map(({ id }) => id)).toEqual(["a1", "a2"]);
     });
 
+    it("申請を保存し、同じIDは順番を変えずに上書きする", () => {
+      const { requests } = createRepositories();
+      const request = {
+        id: "r1",
+        applicantId: "e1",
+        kind: "overtime",
+        targetDate: "2026-12-14",
+        reason: "",
+        correctedPunch: undefined,
+        status: "pending",
+        requestedAt: "2026-12-14T09:00:00+09:00",
+        deciderId: undefined,
+        decidedAt: undefined,
+        decisionComment: "",
+      } as const;
+
+      requests.save(request);
+      requests.save({ ...request, id: "r2" });
+      requests.save({ ...request, status: "approved" });
+
+      expect(requests.list().map(({ id, status }) => [id, status])).toEqual([
+        ["r1", "approved"],
+        ["r2", "pending"],
+      ]);
+    });
+
     it("何も保存していない時は空を返す", () => {
       const repositories = createRepositories();
 
       expect(repositories.employees.list()).toEqual([]);
       expect(repositories.punches.listByEmployee("e1")).toEqual([]);
       expect(repositories.auditLogs.list()).toEqual([]);
+      expect(repositories.requests.list()).toEqual([]);
     });
   });
 }

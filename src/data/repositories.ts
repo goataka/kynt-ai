@@ -1,6 +1,7 @@
 import type { AuditLog } from "../domain/audit-log";
 import type { Employee, EmployeeId } from "../domain/employee";
 import type { Punch } from "../domain/punch";
+import type { AttendanceRequest } from "../domain/request";
 
 export type EmployeeRepository = Readonly<{
   list: () => readonly Employee[];
@@ -19,8 +20,15 @@ export type AuditLogRepository = Readonly<{
   list: () => readonly AuditLog[];
 }>;
 
+/** 申請は状態が変わるため上書きで保存する。変更の経過は監査ログに残す */
+export type RequestRepository = Readonly<{
+  save: (request: AttendanceRequest) => void;
+  list: () => readonly AttendanceRequest[];
+}>;
+
 export type Repositories = Readonly<{
   employees: EmployeeRepository;
   punches: PunchRepository;
   auditLogs: AuditLogRepository;
+  requests: RequestRepository;
 }>;

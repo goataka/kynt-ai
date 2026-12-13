@@ -43,3 +43,35 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "データ管理" })).toBeTruthy();
   });
 });
+
+describe("申請と承認の画面", () => {
+  const switchUser = (id: string) =>
+    fireEvent.change(screen.getByLabelText("使う人"), {
+      target: { value: id },
+    });
+
+  it("従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", () => {
+    renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "締め" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    switchUser("demo-manager");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認する" }));
+
+    expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
+    switchUser("demo-employee");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const mine = screen.getByRole("list", { name: "自分の申請" });
+    expect(within(mine).getByText(/残業：承認済み/)).toBeTruthy();
+  });
+
+  it("上長のいない従業員には承認のタブが出ない", () => {
+    renderWithDemoData();
+
+    expect(screen.queryByRole("button", { name: /^承認/ })).toBeNull();
+  });
+});

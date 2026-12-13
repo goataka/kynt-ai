@@ -1,4 +1,4 @@
-import { PunchNotAllowedError, recordPunch } from "./punch";
+import { ClockWentBackError, PunchNotAllowedError, recordPunch } from "./punch";
 import { createTestDependencies } from "./test-dependencies";
 
 const clockIn = {
@@ -30,5 +30,17 @@ describe("recordPunch", () => {
     ).toThrow(PunchNotAllowedError);
     expect(dependencies.repositories.punches.listByEmployee("e1")).toEqual([]);
     expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+  });
+
+  it("前の打刻より早い時刻では打刻できない", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2026-12-14T09:00:00Z",
+    );
+    recordPunch(dependencies, clockIn);
+    setNow("2026-12-14T08:59:00Z");
+
+    expect(() =>
+      recordPunch(dependencies, { ...clockIn, kind: "clockOut" }),
+    ).toThrow(ClockWentBackError);
   });
 });

@@ -1,3 +1,4 @@
+import { toBusinessDate } from "../domain/business-date";
 import type { EmployeeId } from "../domain/employee";
 import {
   punchKindLabels,
@@ -6,6 +7,7 @@ import {
   type WorkLocation,
 } from "../domain/punch";
 import { allowedNextKinds } from "../domain/punch-sequence";
+import { effectivePunchesOf } from "./attendance";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 
@@ -22,18 +24,34 @@ export class PunchNotAllowedError extends Error {
   }
 }
 
+export class ClockWentBackError extends Error {
+  constructor() {
+    super(
+      "前の打刻より早い時刻では打刻できません。ブラウザの時計を確かめてください。",
+    );
+    this.name = "ClockWentBackError";
+  }
+}
+
+function assertNotBefore(previous: readonly Punch[], now: Date) {
+  const last = previous.at(-1);
+  if (last && new Date(last.punchedAt) > now) throw new ClockWentBackError();
+}
+
 export function recordPunch(dependencies: Dependencies, input: PunchInput) {
-  const { punches } = dependencies.repositories;
-  const history = punches.listByEmployee(input.employeeId);
-  if (!allowedNextKinds(history).includes(input.kind)) {
+  const history = effectivePunchesOf(dependencies, input.employeeId);
+  const now = dependencies.now();
+  assertNotBefore(history, now);
+  const today = toBusinessDate(now);
+  if (!allowedNextKinds(history, today).includes(input.kind)) {
     throw new PunchNotAllowedError(input.kind);
   }
   const punch: Punch = {
     ...input,
     id: dependencies.createId(),
-    punchedAt: dependencies.now().toISOString(),
+    punchedAt: now.toISOString(),
   };
-  punches.append(punch);
+  dependencies.repositories.punches.append(punch);
   recordAudit(dependencies, {
     actorId: input.employeeId,
     action: "punch",

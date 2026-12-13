@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { canDecide } from "../domain/approval";
+import { toBusinessTime } from "../domain/business-date";
+import type { Employee } from "../domain/employee";
+import { punchKindLabels } from "../domain/punch";
+import { requestKindLabels, type AttendanceRequest } from "../domain/request";
+import { decideRequest, type Decision } from "../usecases/requests";
+import type { AppState } from "./useAppState";
+
+type Props = Readonly<{
+  state: AppState;
+  user: Employee;
+  onError: (message: string | undefined) => void;
+}>;
+
+/** その人が承認できる、承認待ちの申請 */
+export function pendingApprovals(state: AppState, user: Employee) {
+  const { employees, requests } = state.dependencies.repositories;
+  const everyone = employees.list();
+  return requests
+    .list()
+    .filter((r) => r.status === "pending" && canDecide(r, user.id, everyone));
+}
+
+function describe(request: AttendanceRequest) {
+  const corrected = request.correctedPunch;
+  const correction = corrected
+    ? ` ${punchKindLabels[corrected.kind]} ${toBusinessTime(corrected.punchedAt)}`
+    : "";
+  return `${request.targetDate} ${requestKindLabels[request.kind]}${correction}`;
+}
+
+export function ApprovalPanel({ state, user, onError }: Props) {
+  const [comments, setComments] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
+  const employees = state.dependencies.repositories.employees.list();
+  const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
+  const pending = pendingApprovals(state, user);
+
+  const decide = (requestId: string, decision: Decision) =>
+    onError(
+      state.run(() =>
+        decideRequest(state.dependencies, {
+          requestId,
+          deciderId: user.id,
+          decision,
+          comment: comments[requestId] ?? "",
+        }),
+      ),
+    );
+
+  return (
+    <section aria-labelledby="approval-heading">
+      <h2 id="approval-heading">承認</h2>
+      {pending.length === 0 && <p>承認待ちの申請はありません。</p>}
+      <ul aria-label="承認待ちの申請">
+        {pending.map((r) => (
+          <li key={r.id}>
+            <p>
+              {nameOf(r.applicantId)}：{describe(r)}
+              {r.reason && `（理由：${r.reason}）`}
+            </p>
+            <label>
+              コメント（差し戻す時は必須）
+              <input
+                value={comments[r.id] ?? ""}
+                onChange={(e) =>
+                  setComments({ ...comments, [r.id]: e.target.value })
+                }
+              />
+            </label>
+            <button type="button" onClick={() => decide(r.id, "approved")}>
+              承認する
+            </button>
+            <button type="button" onClick={() => decide(r.id, "returned")}>
+              差し戻す
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

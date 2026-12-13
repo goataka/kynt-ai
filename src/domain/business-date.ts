@@ -22,3 +22,10 @@ export function toBusinessDate(instant: string | Date) {
 export function toBusinessTime(instant: string) {
   return timeFormat.format(new Date(instant));
 }
+
+const businessOffset = "+09:00";
+
+/** 画面で入力した日本の日時「YYYY-MM-DDTHH:mm」を ISO 8601 にする */
+export function fromBusinessDateTime(localDateTime: string) {
+  return new Date(`${localDateTime}:00${businessOffset}`).toISOString();
+}

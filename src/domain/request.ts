@@ -1,0 +1,57 @@
+import type { EmployeeId } from "./employee";
+import type { Punch } from "./punch";
+
+export const RequestKind = {
+  overtime: "overtime",
+  holidayWork: "holidayWork",
+  punchCorrection: "punchCorrection",
+  leave: "leave",
+  remote: "remote",
+  direct: "direct",
+} as const;
+
+export type RequestKind = (typeof RequestKind)[keyof typeof RequestKind];
+
+export const requestKindLabels: Readonly<Record<RequestKind, string>> = {
+  overtime: "残業",
+  holidayWork: "休日出勤",
+  punchCorrection: "打刻修正",
+  leave: "休暇",
+  remote: "テレワーク",
+  direct: "直行直帰",
+};
+
+export const RequestStatus = {
+  pending: "pending",
+  approved: "approved",
+  returned: "returned",
+  withdrawn: "withdrawn",
+} as const;
+
+export type RequestStatus = (typeof RequestStatus)[keyof typeof RequestStatus];
+
+export const requestStatusLabels: Readonly<Record<RequestStatus, string>> = {
+  pending: "承認待ち",
+  approved: "承認済み",
+  returned: "差し戻し",
+  withdrawn: "取り消し",
+};
+
+/** 打刻修正で足す打刻。元の打刻は消さず、承認された修正を重ねて使う */
+export type CorrectedPunch = Pick<Punch, "kind" | "location" | "punchedAt"> &
+  Readonly<{ replacesPunchId: string | undefined }>;
+
+export type AttendanceRequest = Readonly<{
+  id: string;
+  applicantId: EmployeeId;
+  kind: RequestKind;
+  /** 対象の日。YYYY-MM-DD */
+  targetDate: string;
+  reason: string;
+  correctedPunch: CorrectedPunch | undefined;
+  status: RequestStatus;
+  requestedAt: string;
+  deciderId: EmployeeId | undefined;
+  decidedAt: string | undefined;
+  decisionComment: string;
+}>;

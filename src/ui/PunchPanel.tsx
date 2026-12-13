@@ -8,6 +8,7 @@ import {
   workLocationLabels,
 } from "../domain/punch";
 import { allowedNextKinds } from "../domain/punch-sequence";
+import { effectivePunchesOf } from "../usecases/attendance";
 import { recordPunch } from "../usecases/punch";
 import type { AppState } from "./useAppState";
 
@@ -19,11 +20,9 @@ type Props = Readonly<{
 
 export function PunchPanel({ state, user, onError }: Props) {
   const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
-  const punches = state.dependencies.repositories.punches.listByEmployee(
-    user.id,
-  );
-  const allowed = allowedNextKinds(punches);
+  const punches = effectivePunchesOf(state.dependencies, user.id);
   const today = toBusinessDate(state.dependencies.now());
+  const allowed = allowedNextKinds(punches, today);
   const todays = punches.filter((p) => toBusinessDate(p.punchedAt) === today);
 
   const punch = (kind: PunchKind) =>

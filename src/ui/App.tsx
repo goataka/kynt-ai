@@ -2,25 +2,41 @@ import { useState } from "react";
 import { loadDemoEmployees } from "../demo/demo-data";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
+import { approverIdsFor } from "../domain/approval";
+import type { Employee } from "../domain/employee";
+import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
 import { DataPanel } from "./DataPanel";
+import { RequestPanel } from "./RequestPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
 import { useAppState } from "./useAppState";
 
-const Tab = { punch: "punch", timesheet: "timesheet", data: "data" } as const;
+const Tab = {
+  punch: "punch",
+  timesheet: "timesheet",
+  request: "request",
+  approval: "approval",
+  data: "data",
+} as const;
 type Tab = (typeof Tab)[keyof typeof Tab];
 
 const tabLabels: Readonly<Record<Tab, string>> = {
   punch: "打刻",
   timesheet: "勤務表",
+  request: "申請",
+  approval: "承認",
   data: "データ管理",
 };
 
-const tabRoles: Readonly<Record<Tab, Role>> = {
-  punch: "employee",
-  timesheet: "employee",
-  data: "admin",
-};
+function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
+  if (tab === Tab.approval) {
+    return employees.some((e) =>
+      approverIdsFor(e.id, employees).includes(user.id),
+    );
+  }
+  const requiredRole: Role = tab === Tab.data ? "admin" : "employee";
+  return user.roles.includes(requiredRole);
+}
 
 export function App({ store }: Readonly<{ store: CollectionStore }>) {
   const state = useAppState(store);
@@ -29,9 +45,14 @@ export function App({ store }: Readonly<{ store: CollectionStore }>) {
   const [error, setError] = useState<string>();
   const employees = state.dependencies.repositories.employees.list();
   const user = employees.find(({ id }) => id === userId) ?? employees[0];
-  const tabs = Object.values(Tab).filter((t) =>
-    user?.roles.includes(tabRoles[t]),
+  const tabs = Object.values(Tab).filter(
+    (t) => user !== undefined && canOpen(t, user, employees),
   );
+  const approvalCount = user ? pendingApprovals(state, user).length : 0;
+  const labelOf = (t: Tab) =>
+    t === Tab.approval && approvalCount > 0
+      ? `${tabLabels[t]}（${approvalCount}件）`
+      : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
 
   return (
@@ -71,7 +92,7 @@ export function App({ store }: Readonly<{ store: CollectionStore }>) {
                 aria-pressed={t === shownTab}
                 onClick={() => setTab(t)}
               >
-                {tabLabels[t]}
+                {labelOf(t)}
               </button>
             ))}
           </nav>
@@ -80,6 +101,12 @@ export function App({ store }: Readonly<{ store: CollectionStore }>) {
           )}
           {shownTab === Tab.timesheet && (
             <TimesheetPanel state={state} user={user} />
+          )}
+          {shownTab === Tab.request && (
+            <RequestPanel state={state} user={user} onError={setError} />
+          )}
+          {shownTab === Tab.approval && (
+            <ApprovalPanel state={state} user={user} onError={setError} />
           )}
           {shownTab === Tab.data && (
             <DataPanel state={state} onError={setError} />
