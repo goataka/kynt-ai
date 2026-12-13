@@ -8,12 +8,16 @@ import { addDays } from "./calendar";
  * - 時効は発生日から2年：第115条。厚生労働省の資料 https://www.mhlw.go.jp/content/11201250/000551619.pdf
  * - 繰越分から先に使う：定めが無ければ繰越分からと推定する。厚生労働省のQ&A
  *   https://www.startup-roudou.mhlw.go.jp/qa/zigyonushi/yukyu/q6.html
- * - 管理簿は3年保存：厚生労働省の資料 https://www.mhlw.go.jp/content/000350327.pdf
+ * - 管理簿は、時季、日数、基準日を人ごとに書き、年休を与えた期間中と、その期間の満了後5年（当分の間3年）保存する：
+ *   労働基準法施行規則第24条の7、第71条 https://www.mhlw.go.jp/web/t_doc?dataId=73023000
+ *   期間は基準日から1年：平成30年9月7日 基発0907第1号 https://www.mhlw.go.jp/content/000465064.pdf
  * - 時間単位の取得は年5日から引けない：兵庫労働局の資料
  *   https://jsite.mhlw.go.jp/hyogo-roudoukyoku/content/contents/002887204.pdf
  * - 半日の取得は1回0.5日として年5日から引ける：厚生労働省のQ&A
  *   https://www.startup-roudou.mhlw.go.jp/qa/zigyonushi/yukyu/q11.html
- * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-11、L-12、L-22
+ * - 比例付与（週30時間未満かつ週4日以下の人の付与日数の表）：第39条第3項。厚生労働省の表
+ *   https://work-holiday.mhlw.go.jp/kyuuka-sokushin/jigyousya.html
+ * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-11、L-12、L-14、L-22
  */
 
 export const annualLeaveTypeId = "annual";
@@ -48,6 +52,8 @@ export type TakenLeave = Readonly<{
 export type AnnualLeaveGrant = Readonly<{
   grantDate: string;
   days: number;
+  /** 比例付与の表で付与した。第39条第3項 */
+  proportional?: boolean;
   /** この日から使えない。付与の日から2年 */
   expiresOn: string;
 }>;
@@ -65,6 +71,42 @@ const maximumDays = 20;
 const maximumFromMonths = 78;
 const monthsPerYear = 12;
 
+/** 週の所定労働日数と所定労働時間の分。基準日の勤務形態から作る */
+export type WeeklySchedule = Readonly<{ days: number; minutes: number }>;
+
+/**
+ * 比例付与の表。週の所定労働日数ごとに、継続勤務6か月、1年6か月、…、6年6か月以上の付与日数
+ * 第39条第3項。厚生労働省の表で 2026-12-13 に確かめた
+ */
+const proportionalTable: Readonly<Record<number, readonly number[]>> = {
+  4: [7, 8, 9, 10, 12, 13, 15],
+  3: [5, 6, 6, 8, 9, 10, 11],
+  2: [3, 4, 4, 5, 6, 6, 7],
+  1: [1, 2, 2, 2, 3, 3, 3],
+};
+const proportionalMaximumWeeklyDays = 4;
+const proportionalBelowWeeklyMinutes = 30 * 60;
+
+/**
+ * 比例付与の対象か。週の所定労働時間が30時間未満で、週の所定労働日数が4日以下
+ * 暫定：年の所定労働日数で決める人（年216日以下）は扱わない。週の日数で決める
+ */
+export const isProportional = (schedule: WeeklySchedule) =>
+  schedule.minutes < proportionalBelowWeeklyMinutes &&
+  schedule.days <= proportionalMaximumWeeklyDays;
+
+/** 何回目の付与か（0から）と、基準日の週の所定から、付与日数を決める */
+function grantDaysOf(index: number, schedule: WeeklySchedule | undefined) {
+  if (schedule && isProportional(schedule)) {
+    const row = proportionalTable[schedule.days] ?? [];
+    return {
+      days: row[Math.min(index, row.length - 1)] ?? 0,
+      proportional: true,
+    };
+  }
+  return { days: grantTable[index]?.days ?? maximumDays, proportional: false };
+}
+
 /** 月を足す。足した先の月にその日が無い時は、その月の末日にする。暫定 */
 export function addMonths(date: string, months: number) {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
@@ -78,11 +120,13 @@ export function addMonths(date: string, months: number) {
 
 /**
  * 入社日から、その日までに付与される年次有給休暇
+ * 付与日数は、基準日の週の所定（scheduleOn）で決める。週の所定が無い時は通常の付与
  * 暫定：出勤率8割以上を満たすものとして数える。出勤率の計算は後で作る
  */
 export function annualLeaveGrants(
   hireDate: string,
   until: string,
+  scheduleOn?: (date: string) => WeeklySchedule | undefined,
 ): AnnualLeaveGrant[] {
   const grants: AnnualLeaveGrant[] = [];
   for (let index = 0; ; index += 1) {
@@ -91,9 +135,11 @@ export function annualLeaveGrants(
       maximumFromMonths + (index - grantTable.length) * monthsPerYear;
     const grantDate = addMonths(hireDate, months);
     if (grantDate > until) return grants;
+    const { days, proportional } = grantDaysOf(index, scheduleOn?.(grantDate));
     grants.push({
       grantDate,
-      days: grantTable[index]?.days ?? maximumDays,
+      days,
+      ...(proportional ? { proportional } : {}),
       expiresOn: addMonths(grantDate, 2 * monthsPerYear),
     });
   }
@@ -203,13 +249,58 @@ export function expiredDaysOf(
   );
 }
 
-/** 管理簿に載せる付与。保存期間の3年（当分の間）に合わせ、3年より前の付与は載せない。暫定 */
-export function ledgerGrantsOf(
+/** 管理簿を残す、年休を与えた期間の満了後の年数。施行規則第24条の7は5年、第71条で当分の間3年 */
+export const ledgerRetentionYears = 3;
+
+/** 年次有給休暇の管理簿の1行。基準日ごとに、その期間の時季（取得日）と日数を書く。施行規則第24条の7 */
+export type LeaveLedgerRow = Readonly<{
+  grant: AnnualLeaveGrant;
+  /** この日の前日までが、年休を与えた期間。基準日から1年 */
+  periodEndsOn: string;
+  /** 期間に取った年次有給休暇。日の順 */
+  taken: readonly TakenLeave[];
+  /** 期間に取った日数。半日は0.5日 */
+  takenDays: number;
+  /** 時効で消えた日数。まだ期限が来ていなければ undefined */
+  expiredDays: number | undefined;
+}>;
+
+/**
+ * 管理簿。年休を与えた期間（基準日から1年）の満了後3年までの付与を載せる。AC-E05、AC-E27
+ * 期間の満了後3年を過ぎた付与は、保存の義務が無いので載せない
+ */
+export function leaveLedgerOf(
   grants: readonly AnnualLeaveGrant[],
+  taken: readonly TakenLeave[],
   today: string,
-) {
-  const from = addMonths(today, -36);
-  return grants.filter((g) => g.grantDate >= from);
+): LeaveLedgerRow[] {
+  return grants
+    .filter((grant) => grant.grantDate <= today)
+    .map((grant) => ({
+      grant,
+      periodEndsOn: addMonths(grant.grantDate, monthsPerYear),
+    }))
+    .filter(
+      ({ periodEndsOn }) =>
+        today < addMonths(periodEndsOn, ledgerRetentionYears * monthsPerYear),
+    )
+    .map(({ grant, periodEndsOn }) => {
+      const inPeriod = taken
+        .filter(
+          (t) =>
+            t.typeId === annualLeaveTypeId &&
+            grant.grantDate <= t.date &&
+            t.date < periodEndsOn,
+        )
+        .toSorted((a, b) => a.date.localeCompare(b.date));
+      return {
+        grant,
+        periodEndsOn,
+        taken: inPeriod,
+        takenDays: inPeriod.reduce((sum, t) => sum + leaveDaysOf(t.unit), 0),
+        expiredDays: expiredDaysOf(grant, grants, taken, today),
+      };
+    });
 }
 
 /** 期限の前日。画面に出す時に使う */

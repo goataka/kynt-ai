@@ -1,9 +1,12 @@
-import { closingPeriodOf } from "../domain/closing";
+import { DayType } from "../domain/calendar";
+import { closingPeriodOf, daysOf, isWithin } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   addMonthsTo,
   agreementMonthsUntil,
   excessForHealthOf,
+  forecastAlertOf,
+  monthEndForecastOf,
   overtimeStatusOf,
   type MonthlyOvertime,
 } from "../domain/overtime-agreement";
@@ -34,19 +37,60 @@ export function monthlyOvertimeOf(
     legalOvertimeMinutes: result.legalOvertimeMinutes,
     legalHolidayMinutes: result.legalHolidayMinutes,
     workingMinutes: result.workingMinutes,
+    actualMinutes: result.actualMinutes,
   };
 }
 
 const averageMonths = 6;
+const legalWeeklyMinutes = 40 * 60;
+
+/**
+ * 月末の法定外の見込み。今日がその月の期間の中にある時だけ出す。要件 F-07
+ * 出勤日は会社のカレンダーの出勤日。暫定：シフトの人も会社のカレンダーで数える
+ */
+export function monthEndForecastFor(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+  today: string,
+) {
+  const { result, period, style } = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    month,
+  );
+  if (!isWithin(today, period)) return undefined;
+  const days = result.days.filter((d) => isWithin(d.date, period));
+  const past = days.filter((d) => d.date < today);
+  const isWorkday = (d: (typeof days)[number]) => d.dayType === DayType.workday;
+  const sum = (pick: (d: (typeof days)[number]) => number) =>
+    past.reduce((total, d) => total + pick(d), 0);
+  return monthEndForecastOf({
+    totalWorkdays: days.filter(isWorkday).length,
+    elapsedWorkdays: past.filter(isWorkday).length,
+    overtimeMinutes: sum((d) => d.legalOvertimeMinutes),
+    flex:
+      style.kind === WorkStyleKind.flex
+        ? {
+            workingMinutes: sum(
+              (d) => d.workingMinutes - d.legalHolidayMinutes,
+            ),
+            frameMinutes: Math.floor((legalWeeklyMinutes * daysOf(period)) / 7),
+          }
+        : undefined,
+  });
+}
 
 /**
  * その月の36協定の状況と、週40時間を超えた時間
  * 管理監督者は36協定の対象外なので status を返さない。AC-F13
+ * today を渡すと、その月の期間の中なら月末の見込みと、見込みの予告を足す。AC-F15
  */
 export function overtimeReportOf(
   dependencies: Dependencies,
   employee: Employee,
   month: string,
+  today?: string,
 ) {
   const { overtimeAgreement } = dependencies.repositories.settings.get();
   const months = [
@@ -68,12 +112,30 @@ export function overtimeReportOf(
       employee,
       closingPeriodOf(month, closingDay).first,
     ).kind === WorkStyleKind.manager;
+  const status = isManager
+    ? undefined
+    : overtimeStatusOf(overtimeAgreement, month, history);
+  const forecastMinutes =
+    status && today !== undefined
+      ? monthEndForecastFor(dependencies, employee, month, today)
+      : undefined;
+  const forecastAlert = status
+    ? forecastAlertOf(
+        overtimeAgreement,
+        month,
+        status.monthlyMinutes,
+        forecastMinutes,
+      )
+    : undefined;
   return {
     employee,
     month,
-    status: isManager
-      ? undefined
-      : overtimeStatusOf(overtimeAgreement, month, history),
+    status: status && {
+      ...status,
+      alerts: forecastAlert ? [...status.alerts, forecastAlert] : status.alerts,
+    },
+    /** 月末の法定外の見込み。今日がその月の期間の中にある時だけ */
+    forecastMinutes,
     healthExcessMinutes: excessForHealthOf(current, closingDay),
   };
 }

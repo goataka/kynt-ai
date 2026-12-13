@@ -1,40 +1,63 @@
 import { CollectionName, type CollectionStore } from "../collection-store";
 import { migrate, schemaVersion } from "../migrations";
+import { createUndoLog } from "../undo-log";
 
 const prefixOf = (version: number) => `kynt-ai:v${version}:`;
 const keyPrefix = prefixOf(schemaVersion);
 
+/** 容量を超えた時の知らせ。要件 K-09、受け入れ基準 AC-K03 */
 export class StorageFullError extends Error {
   constructor() {
     super(
-      "ブラウザの保存容量が足りません。JSONで書き出してから古いデータを消してください。",
+      "ブラウザの保存容量が足りないため、保存できませんでした。この操作の変更は元に戻しました。データ管理からJSONで書き出し、古いデータを消してください。",
     );
     this.name = "StorageFullError";
   }
 }
 
+/** ブラウザによって名前と番号が違う。22 と QuotaExceededError は多くのブラウザ、1014 と NS_ERROR_DOM_QUOTA_REACHED は Firefox */
 function isQuotaExceeded(error: unknown) {
-  return error instanceof DOMException && error.name === "QuotaExceededError";
+  return (
+    error instanceof DOMException &&
+    (error.name === "QuotaExceededError" ||
+      error.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+      error.code === 22 ||
+      error.code === 1014)
+  );
 }
 
 export function storageKey(name: CollectionName) {
   return `${keyPrefix}${name}`;
 }
 
+/**
+ * LocalStorage に置く。1つの操作で書く複数のキーは transaction でまとめ、途中で失敗したら書く前に戻す
+ * 書く前の値は文字のまま覚え、無かったキーは消して戻す
+ */
 export function createLocalStorageStore(storage: Storage): CollectionStore {
+  const undoLog = createUndoLog<string, string | null>(
+    (key) => storage.getItem(key),
+    (key, json) => {
+      if (json === null) storage.removeItem(key);
+      else storage.setItem(key, json);
+    },
+  );
   return {
     read: <T>(name: CollectionName) => {
       const json = storage.getItem(storageKey(name));
       return json === null ? [] : (JSON.parse(json) as readonly T[]);
     },
     write: (name, items) => {
+      const key = storageKey(name);
+      undoLog.beforeWrite(key);
       try {
-        storage.setItem(storageKey(name), JSON.stringify(items));
+        storage.setItem(key, JSON.stringify(items));
       } catch (error) {
         if (isQuotaExceeded(error)) throw new StorageFullError();
         throw error;
       }
     },
+    transaction: undoLog.run,
   };
 }
 
@@ -68,7 +91,10 @@ export function migrateStorage(storage: Storage): number | undefined {
   );
   const migrated = migrate(collections, older);
   const store = createLocalStorageStore(storage);
-  names.forEach((name) => store.write(name, migrated[name] ?? []));
+  // 途中で容量を超えたら、今の版のキーを書く前に戻し、前の版のデータを残す。一部だけ移った状態で始めないため
+  store.transaction(() =>
+    names.forEach((name) => store.write(name, migrated[name] ?? [])),
+  );
   names.forEach((name) => storage.removeItem(`${prefixOf(older)}${name}`));
   return older;
 }

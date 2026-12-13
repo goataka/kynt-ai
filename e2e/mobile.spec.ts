@@ -45,6 +45,17 @@ test("紹介ページは、スマートフォンの幅で横に動かさずに�
   await expectNoSideScroll(page);
 });
 
+test("リリース情報とログインの前の画面は、スマートフォンの幅で横に動かさずに読める", async ({
+  page,
+}) => {
+  await page.goto("./about/releases/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expectNoSideScroll(page);
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  await expectNoSideScroll(page);
+});
+
 test("紹介ページに載せる、スマートフォンでの打刻の画像を撮る", async ({
   page,
 }) => {

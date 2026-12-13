@@ -2,6 +2,7 @@ import { auditActionLabelOf, type AuditLog } from "../domain/audit-log";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { roleLabels } from "../domain/role";
+import { actorOf } from "./actor";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 
@@ -21,9 +22,10 @@ export type AuditQuery = Readonly<{
 /** 監査ログを期間と人で探す。新しい順で、同じ時刻は後に残したものが先。要件 I-03、受け入れ基準 AC-I02 */
 export function searchAuditLogs(
   dependencies: Dependencies,
-  viewer: Employee,
+  given: Employee,
   query: AuditQuery,
 ): AuditLog[] {
+  const viewer = actorOf(dependencies, given.id, "監査ログを検索");
   if (!canSeeAuditLogs(viewer)) {
     throw new AuditViewRuleError(
       "監査ログを見られるのは、監査とシステム管理者です。",

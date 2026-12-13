@@ -1,4 +1,9 @@
-import { createLocalStorageStore, migrateStorage } from "./local-storage-store";
+import {
+  createLocalStorageStore,
+  migrateStorage,
+  StorageFullError,
+  storageKey,
+} from "./local-storage-store";
 
 beforeEach(() => localStorage.clear());
 
@@ -45,6 +50,35 @@ describe("前の版の保存データの移行", () => {
     expect(createLocalStorageStore(localStorage).read("employees")).toEqual([
       { id: "new" },
     ]);
+  });
+
+  it("L-21 AC-K05 AC-K03 移す途中で容量を超えたら、一部だけ移した状態にせず、前の版のデータを残す", () => {
+    localStorage.setItem(
+      "kynt-ai:v1:employees",
+      JSON.stringify([{ id: "e1" }]),
+    );
+    localStorage.setItem("kynt-ai:v1:punches", JSON.stringify([{ id: "p1" }]));
+    const full = {
+      get length() {
+        return localStorage.length;
+      },
+      key: (index: number) => localStorage.key(index),
+      getItem: (key: string) => localStorage.getItem(key),
+      removeItem: (key: string) => localStorage.removeItem(key),
+      clear: () => localStorage.clear(),
+      setItem: (key: string, value: string) => {
+        if (key === storageKey("punches")) {
+          throw new DOMException("full", "QuotaExceededError");
+        }
+        localStorage.setItem(key, value);
+      },
+    } as Storage;
+
+    expect(() => migrateStorage(full)).toThrow(StorageFullError);
+
+    expect(localStorage.getItem(storageKey("employees"))).toBeNull();
+    expect(localStorage.getItem("kynt-ai:v1:employees")).not.toBeNull();
+    expect(localStorage.getItem("kynt-ai:v1:punches")).not.toBeNull();
   });
 
   it("保存データが無ければ何もしない", () => {

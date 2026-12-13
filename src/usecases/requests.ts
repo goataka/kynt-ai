@@ -12,12 +12,12 @@ import {
 } from "../domain/request";
 import {
   annualLeaveBalance,
-  annualLeaveGrants,
   annualLeaveTypeId,
   type LeaveDetail,
 } from "../domain/leave";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
-import { takenLeaveOf, takenLeavesOf } from "./leave";
+import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
 import { assertNotClosed } from "./monthly-close";
@@ -60,7 +60,7 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     .flatMap(takenLeaveOf);
   const requested = { date: input.targetDate, ...leave };
   const { shortage } = annualLeaveBalance(
-    annualLeaveGrants(employee.hireDate, input.targetDate),
+    annualLeaveGrantsOf(dependencies, employee, input.targetDate),
     [...takenLeavesOf(dependencies, employee.id), ...pending, requested],
     input.targetDate,
   );
@@ -219,6 +219,7 @@ export function withdrawRequest(
   requestId: string,
   actorId: EmployeeId,
 ) {
+  actorOf(dependencies, actorId, "申請を取り消し");
   const request = findPending(dependencies, requestId);
   if (request.applicantId !== actorId) {
     throw new RequestRuleError("取り消せるのは申請した本人だけです。");
@@ -249,6 +250,8 @@ export type DecideInput = Readonly<{
 
 export function decideRequest(dependencies: Dependencies, input: DecideInput) {
   const { repositories } = dependencies;
+  // 退職した上長や、見つからない人は承認も差し戻しもできない。要件 J-01、H-01
+  actorOf(dependencies, input.deciderId, "承認や差し戻しを");
   const request = findPending(dependencies, input.requestId);
   const today = toBusinessDate(dependencies.now());
   if (

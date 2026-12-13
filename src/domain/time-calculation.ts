@@ -55,7 +55,7 @@ export type DailyResult = Readonly<{
   /** 労働時間として数える時間。裁量労働の出勤日はみなし時間 */
   workingMinutes: number;
   breakMinutes: number;
-  /** 所定を超え、法定の8時間までの時間 */
+  /** 所定を超え、法定の8時間までの時間。週40時間を超えて法定外にした分は入れない（AC-C25） */
   scheduledExcessMinutes: number;
   /** 1日8時間と週40時間を超えた時間 */
   legalOvertimeMinutes: number;
@@ -182,8 +182,26 @@ export function calculateDay(input: DayInput): DailyResult {
   };
 }
 
+/**
+ * 週40時間を掛ける勤務形態。裁量労働も、みなし時間は第32条の労働時間として数えるので掛ける
+ * 労働日はみなし時間、所定休日は実際に働いた時間で週に足す（workingMinutes）。第38条の3、労働基準法施行規則第24条の2の2
+ * 法令と機能の対応表の L-09。受け入れ基準 AC-C26
+ */
 const usesWeeklyLimit = (style: WorkStyle) =>
-  style.kind === WorkStyleKind.fixed || style.kind === WorkStyleKind.shift;
+  style.kind === WorkStyleKind.fixed ||
+  style.kind === WorkStyleKind.shift ||
+  style.kind === WorkStyleKind.discretionary;
+
+/**
+ * 週の法定外にした分を、その日の所定外から引く。所定外は法定内の時間なので、同じ分を両方に数えない
+ * 週の法定外は、その日の最後に働いた分。所定外も、その日の法定の8時間までの最後の分なので、重なるのは小さい方
+ * 受け入れ基準 AC-C25。給与で、同じ分に所定外の賃金と法定外の割増賃金を二重に払わないため
+ */
+const withoutWeeklyOverlap = (day: DailyResult, weekly: number) => ({
+  scheduledExcessMinutes:
+    day.scheduledExcessMinutes - Math.min(day.scheduledExcessMinutes, weekly),
+  legalOvertimeMinutes: day.legalOvertimeMinutes + weekly,
+});
 
 /** 週40時間を超えた分を、超えた日の法定外に足す。日ごとの法定外は数えない */
 function applyWeeklyLimit(days: readonly DailyResult[]) {
@@ -195,7 +213,7 @@ function applyWeeklyLimit(days: readonly DailyResult[]) {
     const after = before + counted - day.legalOvertimeMinutes;
     totals.set(week, after);
     const weekly = Math.max(0, after - Math.max(before, legalWeeklyMinutes));
-    return { ...day, legalOvertimeMinutes: day.legalOvertimeMinutes + weekly };
+    return { ...day, ...withoutWeeklyOverlap(day, weekly) };
   });
 }
 

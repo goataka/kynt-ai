@@ -3,6 +3,8 @@ import {
   agreementProblemsOf,
   defaultOvertimeAgreement,
   excessForHealthOf,
+  forecastAlertOf,
+  monthEndForecastOf,
   OvertimeAlertKind,
   overtimeStatusOf,
   type MonthlyOvertime,
@@ -331,5 +333,84 @@ describe("L-41 AC-F07 月80時間を超えた時間", () => {
     expect(excessForHealthOf(month("2027-03", 0, 0, 250))).toBe(
       250 * h - Math.floor((40 * h * 31) / 7),
     );
+  });
+
+  it("L-41 AC-F18 実際に働いた時間があれば、みなし時間ではなくそれで数える。無い時（移行した月）は労働時間で数える", () => {
+    // 20日締めの2027年3月分の枠は160時間。みなし時間では180時間で20時間、実際は250時間で90時間
+    const discretionary = {
+      ...month("2027-03", 0, 0, 180),
+      actualMinutes: 250 * h,
+    };
+    expect(excessForHealthOf(discretionary, 20)).toBe(90 * h);
+    expect(excessForHealthOf(month("2027-03", 0, 0, 180), 20)).toBe(20 * h);
+  });
+});
+
+describe("L-04 月末の法定外の見込み（F-07）", () => {
+  it("L-04 AC-F15 出勤日20日の月で10日が過ぎ、法定外24時間なら見込みは48時間", () => {
+    expect(
+      monthEndForecastOf({
+        totalWorkdays: 20,
+        elapsedWorkdays: 10,
+        overtimeMinutes: 24 * h,
+      }),
+    ).toBe(48 * h);
+  });
+
+  it("AC-F15 過ぎた出勤日が0の時は見込みを出さない", () => {
+    expect(
+      monthEndForecastOf({
+        totalWorkdays: 20,
+        elapsedWorkdays: 0,
+        overtimeMinutes: 0,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("フレックスは総労働を伸ばし、総枠を超える分を見込みにする", () => {
+    expect(
+      monthEndForecastOf({
+        totalWorkdays: 20,
+        elapsedWorkdays: 10,
+        overtimeMinutes: 0,
+        flex: { workingMinutes: 95 * h, frameMinutes: 177 * h + 8 },
+      }),
+    ).toBe(190 * h - (177 * h + 8));
+  });
+
+  it("L-04 AC-F15 見込みが月45時間を超えると予告する", () => {
+    expect(
+      forecastAlertOf(defaultOvertimeAgreement, "2026-12", 24 * h, 48 * h),
+    ).toMatchObject({
+      kind: OvertimeAlertKind.monthlyForecast,
+      level: "warning",
+      message:
+        "2026-12の時間外は、今のペースだと月末に48時間になる見込みで、月45時間の上限を超えそうです。",
+    });
+  });
+
+  it("AC-F15 見込みが上限の8割から上限までなら、8割に届くと予告する", () => {
+    expect(
+      forecastAlertOf(defaultOvertimeAgreement, "2026-12", 20 * h, 40 * h)
+        ?.message,
+    ).toContain("上限の8割に届きます");
+  });
+
+  it("AC-F16 見込みが月の上限の8割に届かないと知らせない", () => {
+    expect(
+      forecastAlertOf(defaultOvertimeAgreement, "2026-12", 10 * h, 35 * h + 59),
+    ).toBeUndefined();
+  });
+
+  it("今の時間で上限を超えている時は、見込みの予告を出さない", () => {
+    expect(
+      forecastAlertOf(defaultOvertimeAgreement, "2026-12", 46 * h, 60 * h),
+    ).toBeUndefined();
+  });
+
+  it("今の時間で8割に届き、見込みが上限の内なら、見込みの予告を重ねない", () => {
+    expect(
+      forecastAlertOf(defaultOvertimeAgreement, "2026-12", 37 * h, 44 * h),
+    ).toBeUndefined();
   });
 });
