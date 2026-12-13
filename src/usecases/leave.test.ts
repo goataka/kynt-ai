@@ -3,7 +3,7 @@ import { expiredDaysOf, LeaveUnit } from "../domain/leave";
 import { leaveSummaryOf } from "./leave";
 import { noticesFor } from "./notices";
 import { monthlyTimesheetOf } from "./timesheet";
-import { RequestRuleError, submitRequest } from "./requests";
+import { decideRequest, RequestRuleError, submitRequest } from "./requests";
 import type { Dependencies } from "./dependencies";
 import { createTestDependencies } from "./test-dependencies";
 
@@ -139,6 +139,72 @@ describe("L-11 年次有給休暇の使い方", () => {
       "2027-01-15",
     ].forEach(apply);
     expect(() => apply("2027-01-18")).toThrow(RequestRuleError);
+  });
+
+  describe("L-15 AC-E28 承認済みの予定を引いた残り", () => {
+    const apply = (
+      dependencies: Dependencies,
+      targetDate: string,
+      unit: LeaveUnit = LeaveUnit.full,
+    ) =>
+      submitRequest(dependencies, {
+        applicantId: "E007",
+        kind: "leave",
+        targetDate,
+        reason: "私用",
+        correctedPunch: undefined,
+        leave: { typeId: "annual", unit },
+      });
+    const approve = (dependencies: Dependencies, requestId: string) =>
+      decideRequest(dependencies, {
+        requestId,
+        deciderId: "E003",
+        decision: "approved",
+        comment: "",
+      });
+
+    it("AC-E28 先の日の承認済みの休暇は予定を引いた残りから引き、年5日の数とそろう。承認待ちはどちらにも入れない", async () => {
+      const { dependencies } = await setup("2026-12-20T00:00:00Z");
+      approve(
+        dependencies,
+        apply(dependencies, "2026-12-25", LeaveUnit.afternoon).id,
+      );
+      apply(dependencies, "2027-01-04");
+
+      const summary = leaveSummaryOf(dependencies, find(dependencies, "E007"));
+      expect(summary.balance.remaining).toBe(9);
+      expect(summary.planned.remaining).toBe(8.5);
+      expect(summary.planned.plannedDays).toBe(0.5);
+      expect(summary.pendingDays).toBe(1);
+      expect(summary.fiveDays[0]?.takenDays).toBe(1.5);
+      expect(summary.grants[0]!.days - summary.fiveDays[0]!.takenDays).toBe(
+        summary.planned.remaining,
+      );
+    });
+
+    it("AC-E28 次の付与の日をまたぐ承認済みの予定は、今の付与から先に引き、足りない分を次の付与から引く", async () => {
+      const { dependencies } = await setup("2026-12-20T00:00:00Z");
+      const ids = [
+        "2027-01-04",
+        "2027-01-05",
+        "2027-01-06",
+        "2027-01-07",
+        "2027-01-08",
+        "2027-01-12",
+        "2027-01-13",
+        "2027-01-14",
+        "2027-10-04",
+        "2027-10-05",
+      ].map((date) => apply(dependencies, date).id);
+      ids.forEach((id) => approve(dependencies, id));
+
+      const summary = leaveSummaryOf(dependencies, find(dependencies, "E007"));
+      expect(summary.balance.remaining).toBe(9);
+      expect(summary.planned.remaining).toBe(0);
+      expect(summary.planned.plannedDays).toBe(10);
+      expect(summary.planned.fromFutureGrants).toBe(1);
+      expect(summary.pendingDays).toBe(0);
+    });
   });
 
   it("無い休暇の種類では申請できない", async () => {
