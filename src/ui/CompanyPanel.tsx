@@ -2,7 +2,12 @@ import { useState } from "react";
 import type { CompanyCalendar, Weekday } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
-import { saveCalendar, saveLeaveTypes } from "../usecases/settings";
+import { restIntervalOf } from "../domain/rest-interval";
+import {
+  saveCalendar,
+  saveLeaveTypes,
+  saveRestInterval,
+} from "../usecases/settings";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -31,6 +36,7 @@ export function CompanyPanel({ state, user, onError }: Props) {
       <h2 id="company-heading">休日と休暇の種類</h2>
       <CalendarForm state={state} user={user} onError={onError} />
       <LeaveTypesForm state={state} user={user} onError={onError} />
+      <RestIntervalForm state={state} user={user} onError={onError} />
     </section>
   );
 }
@@ -201,6 +207,52 @@ function LeaveTypesForm({ state, user, onError }: Props) {
           有給
         </label>
         <button type="submit">休暇の種類を足す</button>
+      </form>
+    </>
+  );
+}
+
+/**
+ * 休息の時間（勤務間インターバル）。前の勤務の退勤から次の出勤まで。足りない日に勤務表で印を付ける
+ * 要件 C-07、受け入れ基準 AC-C21、AC-C22、対応表の L-50
+ */
+function RestIntervalForm({ state, user, onError }: Props) {
+  const current = restIntervalOf(
+    state.dependencies.repositories.settings.get(),
+  );
+  const [hours, setHours] = useState(String(current / 60));
+  return (
+    <>
+      <h3>勤務間インターバル</h3>
+      <p>
+        前の勤務の退勤から次の出勤までの休息が、この時間に足りない日に、勤務表で「休息不足」の印を付けます。0にすると使いません。法律に時間数の決まりは無く、厚生労働省の手引きは9時間と11時間を例に挙げています。
+      </p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onError(
+            state.run(() =>
+              saveRestInterval(
+                state.dependencies,
+                user,
+                Math.round(Number(hours) * 60),
+              ),
+            ),
+          );
+        }}
+      >
+        <label>
+          休息の時間（時間）
+          <input
+            type="number"
+            min={0}
+            max={24}
+            step={0.5}
+            value={hours}
+            onChange={(event) => setHours(event.target.value)}
+          />
+        </label>
+        <button type="submit">休息の時間を決める</button>
       </form>
     </>
   );

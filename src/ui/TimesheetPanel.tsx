@@ -10,6 +10,7 @@ import {
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { flagsOf } from "../domain/attendance-flags";
+import { restIntervalOf, restShortagesOf } from "../domain/rest-interval";
 import { patternLabelOf } from "../domain/shift";
 import { WorkStyleKind, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
@@ -85,6 +86,15 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         (leave) =>
           `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitLabels[leave.unit]}）`,
       );
+  // 休息不足の印。前の勤務の退勤から、その日の最初の出勤まで。要件 C-07、受け入れ基準 AC-C20
+  const restShortages = restShortagesOf(
+    punchesByDate,
+    restIntervalOf(state.dependencies.repositories.settings.get()),
+  );
+  const restLabelsOf = (date: string) => {
+    const rest = restShortages.get(date);
+    return rest === undefined ? [] : [`休息不足（${formatMinutes(rest)}）`];
+  };
   const annualLeaveDays = leaves
     .filter((leave) => leave.typeId === annualLeaveTypeId)
     .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0);
@@ -179,6 +189,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                   {[
                     ...leaveLabelsOf(day.date),
                     ...flagsOf(day, styleOn(day.date), requests, today),
+                    ...restLabelsOf(day.date),
                   ].join("、")}
                 </td>
               </tr>

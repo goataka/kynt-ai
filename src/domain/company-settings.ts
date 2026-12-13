@@ -19,6 +19,8 @@ export type CompanySettings = Readonly<{
   startedOn?: string | undefined;
   /** 締め日。1日から28日。無い時は月末締め。要件 G-04 */
   closingDay?: number | undefined;
+  /** 休息の時間（勤務間インターバル）。分。0は使わない。無い時は11時間。要件 C-07 */
+  restIntervalMinutes?: number | undefined;
 }>;
 
 export const companySettingsId = "company";
