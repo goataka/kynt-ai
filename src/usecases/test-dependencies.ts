@@ -6,13 +6,14 @@ import type { Dependencies } from "./dependencies";
 export function createTestDependencies(start: string) {
   let current = new Date(start);
   let sequence = 0;
+  const store = createMemoryStore();
   const dependencies: Dependencies = {
-    repositories: createCollectionRepositories(createMemoryStore()),
+    repositories: createCollectionRepositories(store),
     now: () => current,
     createId: () => `id-${++sequence}`,
   };
   const setNow = (instant: string) => {
     current = new Date(instant);
   };
-  return { dependencies, setNow };
+  return { dependencies, setNow, store };
 }
