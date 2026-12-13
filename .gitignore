@@ -1,3 +1,7 @@
 node_modules
 dist
 *.local
+
+# 画面の自動確認の結果
+playwright-report/
+test-results/

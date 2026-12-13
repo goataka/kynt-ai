@@ -8,3 +8,5 @@ docs/records/decisions/
 
 # scripts/generate-test-data.mjs で作るファイル
 src/demo/test-data.json
+playwright-report
+test-results
