@@ -7,14 +7,20 @@ export const testPassword = "kynt-demo";
 export async function openWithTestData(page: Page) {
   await page.goto("./");
   await page.getByRole("button", { name: "試しのデータを読み込む" }).click();
-  await expect(page.getByLabel("番号", { exact: true })).toBeVisible();
+  // ログインの欄は読み込みの前から出ているので、「はじめに」が消えるのを待つ
+  await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
 }
 
 export async function login(page: Page, id: string, password = testPassword) {
   await page.getByLabel("番号", { exact: true }).fill(id);
   await page.getByLabel("パスワード", { exact: true }).fill(password);
   await page.getByRole("button", { name: "ログイン" }).click();
-  await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
+  const loggedIn = page.getByRole("button", { name: "ログアウト" });
+  const failed = page.getByRole("alert");
+  await expect(loggedIn.or(failed)).toBeVisible();
+  // 失敗した時は、画面に出た理由をそのまま示す
+  expect(await failed.allTextContents()).toEqual([]);
+  await expect(loggedIn).toBeVisible();
 }
 
 export async function switchUser(page: Page, id: string) {

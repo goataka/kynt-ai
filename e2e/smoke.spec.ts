@@ -24,6 +24,7 @@ test.describe("公開した画面の基本の流れ", () => {
     await page.getByLabel("管理者の氏名", { exact: true }).fill("試験 管理者");
     await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
     await page.getByRole("button", { name: "空で始める" }).click();
+    await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
     await login(page, "A001", "e2e-admin-pass");
     await expect(page.getByText("試験 管理者（")).toBeVisible();
   });
@@ -106,6 +107,7 @@ test.describe("公開した画面の基本の流れ", () => {
     await fresh.getByLabel("管理者の氏名", { exact: true }).fill("試験 管理者");
     await fresh.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
     await fresh.getByRole("button", { name: "空で始める" }).click();
+    await expect(fresh.getByRole("heading", { name: "はじめに" })).toBeHidden();
     await login(fresh, "A001", "e2e-admin-pass");
     await openTab(fresh, "データ管理");
     await fresh.getByLabel(/JSONを読み込む/).setInputFiles(path);
