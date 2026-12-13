@@ -1,6 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { createCollectionRepositories } from "../data/collection-repositories";
-import { createLocalStorageStore } from "../data/local-storage/local-storage-store";
+import {
+  createLocalStorageStore,
+  migrateStorage,
+} from "../data/local-storage/local-storage-store";
 import type { CollectionStore } from "../data/collection-store";
 import type { Dependencies } from "../usecases/dependencies";
 
@@ -20,6 +23,7 @@ function toMessage(error: unknown) {
 }
 
 export function createBrowserStore(): CollectionStore {
+  migrateStorage(window.localStorage);
   return createLocalStorageStore(window.localStorage);
 }
 

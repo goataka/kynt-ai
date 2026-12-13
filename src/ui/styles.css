@@ -91,3 +91,58 @@ td {
   color: #b00020;
   font-weight: bold;
 }
+
+/*
+ * スマートフォンの幅。要件 K-05、受け入れ基準 AC-K06
+ * 打刻、勤務表、申請、承認を指で押しやすく、横に切れないようにする
+ */
+@media (max-width: 600px) {
+  main {
+    padding: 0.5rem;
+  }
+
+  h1 {
+    font-size: 1.4rem;
+  }
+
+  button {
+    min-height: 2.75rem;
+  }
+
+  nav button {
+    flex: 1 1 auto;
+  }
+
+  input,
+  select,
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: auto;
+    min-height: auto;
+  }
+
+  .signed-in {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  .table-scroll table {
+    display: table;
+  }
+
+  .totals {
+    grid-template-columns: 1fr;
+  }
+}

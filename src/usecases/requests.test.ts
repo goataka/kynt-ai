@@ -36,7 +36,7 @@ const decide = (
 });
 
 describe("申請と承認", () => {
-  it("申請すると承認待ちになり、監査ログが残る", () => {
+  it("AC-D01 AC-D06 申請すると承認待ちになり、監査ログが残る", () => {
     const dependencies = setup();
 
     const request = submitRequest(dependencies, overtime);
@@ -47,16 +47,19 @@ describe("申請と承認", () => {
     ]);
   });
 
-  it.each(["E008", "E003"])("上長と代理承認者 %s は承認できる", (deciderId) => {
-    const dependencies = setup();
-    const { id } = submitRequest(dependencies, overtime);
+  it.each(["E008", "E003"])(
+    "AC-D02 上長と代理承認者 %s は承認できる",
+    (deciderId) => {
+      const dependencies = setup();
+      const { id } = submitRequest(dependencies, overtime);
 
-    decideRequest(dependencies, decide(id, deciderId, "approved"));
+      decideRequest(dependencies, decide(id, deciderId, "approved"));
 
-    expect(dependencies.repositories.requests.list()).toMatchObject([
-      { id, status: "approved", deciderId },
-    ]);
-  });
+      expect(dependencies.repositories.requests.list()).toMatchObject([
+        { id, status: "approved", deciderId },
+      ]);
+    },
+  );
 
   it.each(["E009", "E001"])(
     "本人と関係のない人 %s は承認できない",
@@ -70,7 +73,7 @@ describe("申請と承認", () => {
     },
   );
 
-  it("差し戻しには理由が要る", () => {
+  it("AC-D03 差し戻しには理由が要る", () => {
     const dependencies = setup();
     const { id } = submitRequest(dependencies, overtime);
 
@@ -83,6 +86,31 @@ describe("申請と承認", () => {
     );
     expect(dependencies.repositories.requests.list()[0]?.status).toBe(
       "returned",
+    );
+  });
+
+  it("AC-D06 承認、差し戻し、取り消しはどれも監査ログに残る", () => {
+    const dependencies = setup();
+    const approved = submitRequest(dependencies, overtime);
+    const returned = submitRequest(dependencies, overtime);
+    const withdrawn = submitRequest(dependencies, overtime);
+
+    decideRequest(dependencies, decide(approved.id, "E008", "approved"));
+    decideRequest(
+      dependencies,
+      decide(returned.id, "E008", "returned", "時間を見直して"),
+    );
+    withdrawRequest(dependencies, withdrawn.id, "E009");
+
+    const actions = dependencies.repositories.auditLogs
+      .list()
+      .map(({ action, targetId }) => [action, targetId]);
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        ["request.approved", approved.id],
+        ["request.returned", returned.id],
+        ["request.withdraw", withdrawn.id],
+      ]),
     );
   });
 
