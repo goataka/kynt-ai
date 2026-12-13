@@ -22,7 +22,7 @@
 
 ### 意思決定の記録
 
-- ひな形：[TEMPLATE.md](decisions/TEMPLATE.md)
+- ひな形：[decision.md](templates/decision.md)
 - ファイル名：`連番4桁-内容.md`
   - 例：`0001-roles.md`
   - 番号の取り方：PRを作る直前に main の最新を取り込み、空いている次の番号を使う。複数の作業が同時に進むと番号が重なるため
