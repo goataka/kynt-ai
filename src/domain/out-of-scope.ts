@@ -19,8 +19,8 @@ export const outOfScopeItems: readonly OutOfScopeItem[] = [
   },
   {
     id: "L-14",
-    law: "労働基準法第39条第3項、第4項",
-    text: "週の所定労働日数が少ない人への比例付与と、時間単位の年次有給休暇は、実証版の範囲の外です。",
+    law: "労働基準法第39条第4項",
+    text: "時間単位の年次有給休暇は、実証版の範囲の外です。",
   },
   {
     id: "L-24",

@@ -1,0 +1,135 @@
+import { CloseStage, closeStageLabels } from "./monthly-close";
+
+/**
+ * 状況の一覧で数える項目。要件 M-01、受け入れ基準 AC-M01
+ * 承認待ちは件数、ほかは当てはまる人の数で数える
+ */
+export const StatusItemKind = {
+  pendingRequests: "pendingRequests",
+  missingClockOut: "missingClockOut",
+  overtimeWarning: "overtimeWarning",
+  overtimeExceeded: "overtimeExceeded",
+  fiveDaysShort: "fiveDaysShort",
+  healthOver80: "healthOver80",
+} as const;
+export type StatusItemKind =
+  (typeof StatusItemKind)[keyof typeof StatusItemKind];
+
+export const statusItemLabels: Readonly<Record<StatusItemKind, string>> = {
+  pendingRequests: "承認待ちの申請",
+  missingClockOut: "打刻漏れ",
+  overtimeWarning: "36協定の予告",
+  overtimeExceeded: "36協定の上限超過",
+  fiveDaysShort: "年5日の不足",
+  healthOver80: "月80時間超（週40時間を超えた時間）",
+};
+
+/** 1人の状況。集計の元になる */
+export type PersonStatus = Readonly<{
+  employeeId: string;
+  name: string;
+  department: string;
+  /** 承認待ちの申請の件数 */
+  pendingRequests: number;
+  /** その月の打刻漏れの日数 */
+  missingClockOutDays: number;
+  overtimeWarning: boolean;
+  overtimeExceeded: boolean;
+  /** 年5日の予告の時期に入ったか、期限を過ぎて5日に足りない */
+  fiveDaysShort: boolean;
+  healthOver80: boolean;
+  closeStage: CloseStage;
+  workingMinutes: number;
+  legalOvertimeMinutes: number;
+}>;
+
+export type PersonRef = Readonly<{ employeeId: string; name: string }>;
+
+export type StatusItem = Readonly<{
+  kind: StatusItemKind;
+  label: string;
+  count: number;
+  people: readonly PersonRef[];
+}>;
+
+export type StageCount = Readonly<{
+  stage: CloseStage;
+  label: string;
+  people: readonly PersonRef[];
+}>;
+
+export type DepartmentHours = Readonly<{
+  department: string;
+  people: number;
+  workingMinutes: number;
+  legalOvertimeMinutes: number;
+  /** 1人あたり。1分未満は切り捨てる */
+  averageWorkingMinutes: number;
+  averageLegalOvertimeMinutes: number;
+}>;
+
+export type StatusSummary = Readonly<{
+  items: readonly StatusItem[];
+  stages: readonly StageCount[];
+  departments: readonly DepartmentHours[];
+}>;
+
+const refOf = (p: PersonStatus): PersonRef => ({
+  employeeId: p.employeeId,
+  name: p.name,
+});
+
+const matches: Readonly<Record<StatusItemKind, (p: PersonStatus) => boolean>> =
+  {
+    pendingRequests: (p) => p.pendingRequests > 0,
+    missingClockOut: (p) => p.missingClockOutDays > 0,
+    overtimeWarning: (p) => p.overtimeWarning,
+    overtimeExceeded: (p) => p.overtimeExceeded,
+    fiveDaysShort: (p) => p.fiveDaysShort,
+    healthOver80: (p) => p.healthOver80,
+  };
+
+/** 人ごとの状況を、項目ごとの件数、締めの段階ごとの人、所属ごとの時間にまとめる。AC-M01、AC-M03 */
+export function summarizeStatus(
+  people: readonly PersonStatus[],
+): StatusSummary {
+  const items = Object.values(StatusItemKind).map((kind): StatusItem => {
+    const hit = people.filter(matches[kind]);
+    return {
+      kind,
+      label: statusItemLabels[kind],
+      count:
+        kind === StatusItemKind.pendingRequests
+          ? hit.reduce((sum, p) => sum + p.pendingRequests, 0)
+          : hit.length,
+      people: hit.map(refOf),
+    };
+  });
+  const stages = Object.values(CloseStage).map((stage): StageCount => ({
+    stage,
+    label: closeStageLabels[stage],
+    people: people.filter((p) => p.closeStage === stage).map(refOf),
+  }));
+  const departmentNames = [...new Set(people.map((p) => p.department))].sort(
+    (a, b) => a.localeCompare(b, "ja"),
+  );
+  const departments = departmentNames.map((department): DepartmentHours => {
+    const members = people.filter((p) => p.department === department);
+    const workingMinutes = members.reduce((s, p) => s + p.workingMinutes, 0);
+    const legalOvertimeMinutes = members.reduce(
+      (s, p) => s + p.legalOvertimeMinutes,
+      0,
+    );
+    return {
+      department,
+      people: members.length,
+      workingMinutes,
+      legalOvertimeMinutes,
+      averageWorkingMinutes: Math.floor(workingMinutes / members.length),
+      averageLegalOvertimeMinutes: Math.floor(
+        legalOvertimeMinutes / members.length,
+      ),
+    };
+  });
+  return { items, stages, departments };
+}

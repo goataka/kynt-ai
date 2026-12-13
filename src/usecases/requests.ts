@@ -1,4 +1,5 @@
 import { canDecide } from "../domain/approval";
+import { toBusinessDate } from "../domain/business-date";
 import type { EmployeeId } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import {
@@ -11,12 +12,12 @@ import {
 } from "../domain/request";
 import {
   annualLeaveBalance,
-  annualLeaveGrants,
   annualLeaveTypeId,
   type LeaveDetail,
 } from "../domain/leave";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
-import { takenLeaveOf, takenLeavesOf } from "./leave";
+import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
 import { assertNotClosed } from "./monthly-close";
@@ -59,7 +60,7 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     .flatMap(takenLeaveOf);
   const requested = { date: input.targetDate, ...leave };
   const { shortage } = annualLeaveBalance(
-    annualLeaveGrants(employee.hireDate, input.targetDate),
+    annualLeaveGrantsOf(dependencies, employee, input.targetDate),
     [...takenLeavesOf(dependencies, employee.id), ...pending, requested],
     input.targetDate,
   );
@@ -92,6 +93,56 @@ function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
   if (!input.correctedPunch) {
     throw new RequestRuleError(
       "打刻修正には、正しい打刻の種類と時刻が必要です。",
+    );
+  }
+  validateCorrectedPunch(dependencies, input, input.correctedPunch);
+}
+
+/**
+ * 打刻修正の時刻と、置き換える打刻が、対象の日のものか。まだ来ていない時刻に直していないか
+ * 対象の日だけで締めを確かめるため、ほかの日の打刻を直せないようにする。要件 D-02、G-02、受け入れ基準 AC-D17
+ * 先の時刻の打刻は、働いた記録にならず、今日の打刻を止める。要件 A-02、受け入れ基準 AC-D16
+ */
+function validateCorrectedPunch(
+  dependencies: Dependencies,
+  input: SubmitInput,
+  corrected: CorrectedPunch,
+) {
+  const punchedAt = new Date(corrected.punchedAt);
+  if (Number.isNaN(punchedAt.getTime())) {
+    throw new RequestRuleError("打刻修正の時刻が正しくありません。");
+  }
+  const punchedOn = toBusinessDate(punchedAt);
+  if (punchedOn !== input.targetDate) {
+    throw new RequestRuleError(
+      `直す時刻の日（${punchedOn}）が、対象の日（${input.targetDate}）と違います。日をまたぐ勤務の退勤は、その時刻の日を対象の日にしてください。`,
+    );
+  }
+  assertNotFuture(dependencies, corrected);
+  const replacesId = corrected.replacesPunchId;
+  if (replacesId === undefined) return;
+  const replaced = dependencies.repositories.punches
+    .listByEmployee(input.applicantId)
+    .find(({ id }) => id === replacesId);
+  if (!replaced) {
+    throw new RequestRuleError("置き換える打刻が見つかりません。");
+  }
+  const replacedOn = toBusinessDate(replaced.punchedAt);
+  if (replacedOn !== input.targetDate) {
+    throw new RequestRuleError(
+      `置き換える打刻の日（${replacedOn}）が、対象の日（${input.targetDate}）と違います。`,
+    );
+  }
+}
+
+/** まだ来ていない時刻への打刻修正を断る。受け入れ基準 AC-D16 */
+function assertNotFuture(
+  dependencies: Dependencies,
+  corrected: CorrectedPunch,
+) {
+  if (new Date(corrected.punchedAt) > dependencies.now()) {
+    throw new RequestRuleError(
+      "まだ来ていない時刻には、打刻を直せません。その時刻が過ぎてから申請してください。",
     );
   }
 }
@@ -168,6 +219,7 @@ export function withdrawRequest(
   requestId: string,
   actorId: EmployeeId,
 ) {
+  actorOf(dependencies, actorId, "申請を取り消し");
   const request = findPending(dependencies, requestId);
   if (request.applicantId !== actorId) {
     throw new RequestRuleError("取り消せるのは申請した本人だけです。");
@@ -198,8 +250,13 @@ export type DecideInput = Readonly<{
 
 export function decideRequest(dependencies: Dependencies, input: DecideInput) {
   const { repositories } = dependencies;
+  // 退職した上長や、見つからない人は承認も差し戻しもできない。要件 J-01、H-01
+  actorOf(dependencies, input.deciderId, "承認や差し戻しを");
   const request = findPending(dependencies, input.requestId);
-  if (!canDecide(request, input.deciderId, repositories.employees.list())) {
+  const today = toBusinessDate(dependencies.now());
+  if (
+    !canDecide(request, input.deciderId, repositories.employees.list(), today)
+  ) {
     throw new RequestRuleError(
       "この申請を承認できるのは、直属の上長か代理承認者です。",
     );
@@ -212,6 +269,9 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
   }
   if (input.decision === RequestStatus.approved) {
     assertNotClosed(dependencies, request.applicantId, request.targetDate);
+    if (request.correctedPunch) {
+      assertNotFuture(dependencies, request.correctedPunch);
+    }
   }
   repositories.requests.save({
     ...request,

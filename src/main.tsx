@@ -10,11 +10,26 @@ if (!rootElement) {
   throw new Error("root の要素が見つかりません");
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <App
-      store={createBrowserStore()}
-      session={createStorageSession(window.sessionStorage)}
-    />
-  </StrictMode>,
-);
+/** 保存の形の移行が容量不足などで失敗した時は、前の版のデータを残したまま、理由を出して止める。受け入れ基準 AC-K03、AC-K05 */
+function startApp() {
+  try {
+    return (
+      <App
+        store={createBrowserStore()}
+        session={createStorageSession(window.sessionStorage)}
+      />
+    );
+  } catch (error) {
+    return (
+      <main>
+        <h1>kynt-ai 勤怠管理</h1>
+        <p role="alert">
+          保存したデータを今の版の形に移せなかったため、開けませんでした。前の版のデータはそのまま残しています。
+          {error instanceof Error ? error.message : String(error)}
+        </p>
+      </main>
+    );
+  }
+}
+
+createRoot(rootElement).render(<StrictMode>{startApp()}</StrictMode>);

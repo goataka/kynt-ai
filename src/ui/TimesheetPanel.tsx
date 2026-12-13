@@ -18,7 +18,11 @@ import {
   closeStageLabels,
   CloseStage,
 } from "../domain/monthly-close";
-import { changeCloseStage, closeStageOf } from "../usecases/monthly-close";
+import {
+  changeCloseStage,
+  closeStageOf,
+  currentMonthOf,
+} from "../usecases/monthly-close";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
@@ -30,20 +34,18 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
 }>;
 
-const monthLength = "YYYY-MM".length;
-
 /** 0分は空にして、働いた日の数字を見つけやすくする */
 const minutesOrBlank = (minutes: number) =>
   minutes === 0 ? "" : formatMinutes(minutes);
 
 export function TimesheetPanel({ state, user, onError }: Props) {
   const today = toBusinessDate(state.dependencies.now());
-  const thisMonth = today.slice(0, monthLength);
-  const [month, setMonth] = useState(thisMonth);
+  const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   const targets = visibleEmployeesOf(
     user,
     state.dependencies.repositories.employees.list(),
     timesheetWideRoles,
+    today,
   );
   const [targetId, setTargetId] = useState(user.id);
   const target = targets.find(({ id }) => id === targetId) ?? user;

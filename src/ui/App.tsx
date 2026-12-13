@@ -19,6 +19,9 @@ import { LoginPanel } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { StartPanel } from "./StartPanel";
+import { StatusPanel } from "./StatusPanel";
+import { canSeeStatusSummary } from "../usecases/status-summary";
+import { WelcomePanel } from "./WelcomePanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
 import { canSeeCompany, CompanyPanel } from "./CompanyPanel";
@@ -38,6 +41,7 @@ const Tab = {
   leave: "leave",
   overtime: "overtime",
   approval: "approval",
+  status: "status",
   shifts: "shifts",
   closing: "closing",
   audit: "audit",
@@ -56,6 +60,7 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   leave: "休暇",
   overtime: "36協定",
   approval: "承認",
+  status: "状況",
   shifts: "シフト",
   closing: "締めと出力",
   audit: "監査ログ",
@@ -66,16 +71,22 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   password: "パスワード",
 };
 
-function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
+function canOpen(
+  tab: Tab,
+  user: Employee,
+  employees: readonly Employee[],
+  today: string,
+) {
   if (tab === Tab.approval) {
     return (
       employees.some((e) =>
-        approverIdsFor(e.id, employees).includes(user.id),
-      ) || canApproveAnyClose(user, employees)
+        approverIdsFor(e.id, employees, today).includes(user.id),
+      ) || canApproveAnyClose(user, employees, today)
     );
   }
   if (tab === Tab.password) return true;
-  if (tab === Tab.shifts) return canSeeShifts(user, employees);
+  if (tab === Tab.status) return canSeeStatusSummary(user, employees, today);
+  if (tab === Tab.shifts) return canSeeShifts(user, employees, today);
   if (tab === Tab.overtime) return canSeeOvertime(user);
   if (tab === Tab.closing) return canSeeClosing(user);
   if (tab === Tab.audit) return canSeeAuditLogs(user);
@@ -134,7 +145,9 @@ export function App({ store, session: givenSession }: AppProps) {
     setUserId(undefined);
   };
   const tabs = Object.values(Tab).filter(
-    (t) => user !== undefined && canOpen(t, user, employees),
+    (t) =>
+      user !== undefined &&
+      canOpen(t, user, employees, toBusinessDate(state.dependencies.now())),
   );
   const approvalCount = user
     ? pendingApprovals(state, user).length +
@@ -152,9 +165,15 @@ export function App({ store, session: givenSession }: AppProps) {
       <p className="notice">
         実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
       </p>
-      <p className="about-link">
-        <a href={`${import.meta.env.BASE_URL}about/`}>kynt-ai の紹介と試し方</a>
-      </p>
+      {user ? (
+        <p className="about-link">
+          <a href={`${import.meta.env.BASE_URL}about/`}>
+            kynt-ai の紹介と試し方
+          </a>
+        </p>
+      ) : (
+        <WelcomePanel />
+      )}
       {error && (
         <p role="alert" ref={alertRef} tabIndex={-1}>
           {error}
@@ -203,6 +222,9 @@ export function App({ store, session: givenSession }: AppProps) {
             )}
             {shownTab === Tab.approval && (
               <ApprovalPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.status && (
+              <StatusPanel state={state} user={user} />
             )}
             {shownTab === Tab.shifts && (
               <ShiftPanel state={state} user={user} onError={setError} />

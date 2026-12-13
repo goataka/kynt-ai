@@ -1,6 +1,7 @@
 import { loadTestData } from "../demo/test-data";
 import { CloseAction, CloseStage } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
+import { RetiredEmployeeError } from "./employment";
 import {
   changeCloseStage,
   closeStageOf,
@@ -155,6 +156,50 @@ describe("月の締め 要件 G-01、G-02", () => {
     expect(() =>
       step(dependencies, "E002", CloseAction.approve, "E004"),
     ).toThrow(CloseRuleError);
+  });
+
+  it("L-20 AC-G01 AC-D18 上長が退職した人の月は、上長がいない人と同じく人事・労務が承認し、退職した上長には出さない", async () => {
+    // 日本時間の2026-12-25 12:00。E004 の上長 E003 は代理承認者がいない
+    const { dependencies } = await setup();
+    dependencies.repositories.employees.save({
+      ...find(dependencies, "E003"),
+      retireDate: "2026-12-24",
+    });
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+
+    expect(
+      closesAwaitingApproval(dependencies, find(dependencies, "E003")).map(
+        (c) => c.employeeId,
+      ),
+    ).not.toContain("E004");
+    expect(() =>
+      step(dependencies, "E003", CloseAction.approve, "E004"),
+    ).toThrow(RetiredEmployeeError);
+    expect(
+      closesAwaitingApproval(dependencies, find(dependencies, "E002")).map(
+        (c) => [c.employeeId, c.month],
+      ),
+    ).toContainEqual(["E004", "2026-12"]);
+
+    step(dependencies, "E002", CloseAction.approve, "E004");
+
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(
+      CloseStage.approved,
+    );
+  });
+
+  it("L-20 AC-G01 AC-D18 上長が退職日の当日なら、まだ上長が承認する", async () => {
+    const { dependencies } = await setup();
+    dependencies.repositories.employees.save({
+      ...find(dependencies, "E003"),
+      retireDate: "2026-12-25",
+    });
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+
+    expect(() =>
+      step(dependencies, "E002", CloseAction.approve, "E004"),
+    ).toThrow(CloseRuleError);
+    step(dependencies, "E003", CloseAction.approve, "E004");
   });
 
   it("上長には、部下の確定した月が承認待ちに出る。試しのデータの E005 の11月", async () => {

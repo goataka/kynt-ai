@@ -1,8 +1,11 @@
 import { closingPeriodOf } from "../domain/closing";
 import { isEmployedDuring, type Employee } from "../domain/employee";
 import { annualLeaveTypeId, leaveDaysOf } from "../domain/leave";
+import { actorOf } from "./actor";
+import { CloseStage } from "../domain/monthly-close";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
+import { closeStageOf } from "./monthly-close";
 import { monthlyTimesheetOf } from "./timesheet";
 
 export class PayrollRuleError extends Error {}
@@ -50,9 +53,10 @@ export const canExportPayroll = (user: Employee) =>
  */
 export function payrollRowsOf(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   month: string,
 ): PayrollRow[] {
+  const actor = actorOf(dependencies, given.id, "給与向けの集計を出すことが");
   if (!canExportPayroll(actor)) {
     throw new PayrollRuleError(
       "給与向けの集計を出せるのは、人事・労務とシステム管理者です。",
@@ -87,6 +91,61 @@ export function payrollRowsOf(
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
       };
     });
+}
+
+/**
+ * その月の分の、給与向けの集計の確かさ
+ * - beforeStart：期間の全部が、このシステムを使い始めた日より前。打刻が無く、集計は0になる。AC-G09
+ * - partlyBeforeStart：期間の一部が、使い始めた日より前。その日より前の分は集計に入らない
+ * - openEmployeeIds：締めていない人。その人の数は、締めるまでに変わることがある（未確定）。AC-G08
+ */
+export function payrollMonthStateOf(
+  dependencies: Dependencies,
+  month: string,
+  rows: readonly PayrollRow[],
+) {
+  const { closingDay, startedOn } = dependencies.repositories.settings.get();
+  const period = closingPeriodOf(month, closingDay);
+  return {
+    period,
+    startedOn,
+    beforeStart: startedOn !== undefined && period.last < startedOn,
+    partlyBeforeStart:
+      startedOn !== undefined &&
+      period.first < startedOn &&
+      startedOn <= period.last,
+    openEmployeeIds: rows
+      .filter(
+        (row) =>
+          closeStageOf(dependencies, row.employeeId, month) !==
+          CloseStage.closed,
+      )
+      .map((row) => row.employeeId),
+  };
+}
+
+/**
+ * 給与向けのCSVのファイル名と中身
+ * 使い始める前の月は、打刻が無く0になるため出さない。AC-G09
+ * 締めていない人がいる月は、ファイル名に「未確定」を付ける。AC-G08
+ */
+export function payrollCsvFileOf(
+  dependencies: Dependencies,
+  actor: Employee,
+  month: string,
+) {
+  const rows = payrollRowsOf(dependencies, actor, month);
+  const state = payrollMonthStateOf(dependencies, month, rows);
+  if (state.beforeStart) {
+    throw new PayrollRuleError(
+      `${month}分は、このシステムを使い始めた日（${state.startedOn}）より前の月です。打刻の記録が無いため、給与向けのCSVは出せません。前の仕組みの集計を使ってください。`,
+    );
+  }
+  const unconfirmed = state.openEmployeeIds.length > 0 ? "-未確定" : "";
+  return {
+    fileName: `kynt-ai-payroll-${month}${unconfirmed}.csv`,
+    content: toPayrollCsv(rows),
+  };
 }
 
 /** 給与向けのCSV。暫定：給与計算ソフトの形式（要件 G-05）は後に回す */

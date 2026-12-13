@@ -1,12 +1,17 @@
 import { approverIdsFor } from "../domain/approval";
-import { addDays } from "../domain/calendar";
-import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import { hasRetiredBy, type Employee } from "../domain/employee";
 import { lastDayBefore } from "../domain/leave";
-import { healthCheckThresholdMinutes } from "../domain/overtime-agreement";
+import { CloseStage } from "../domain/monthly-close";
+import {
+  addMonthsTo,
+  agreementMonthsUntil,
+  healthCheckThresholdMinutes,
+  OvertimeAlertKind,
+} from "../domain/overtime-agreement";
 import { toBusinessDate } from "../domain/business-date";
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
+import { closeStageOf, currentMonthOf } from "./monthly-close";
 import { overtimeReportOf } from "./overtime";
 import { monthlyTimesheetOf } from "./timesheet";
 
@@ -69,12 +74,8 @@ function missingClockOutNotices(
   dependencies: Dependencies,
   employee: Employee,
 ): AddressedNotice[] {
-  const { closingDay } = dependencies.repositories.settings.get();
-  const current = monthOfDate(toBusinessDate(dependencies.now()), closingDay);
-  const previous = monthOfDate(
-    addDays(closingPeriodOf(current, closingDay).first, -1),
-    closingDay,
-  );
+  const current = currentMonthOf(dependencies);
+  const previous = addMonthsTo(current, -1);
   const who = `${employee.name}（${employee.id}）`;
   return [previous, current]
     .flatMap(
@@ -94,25 +95,76 @@ const hoursOf = (minutes: number) => {
   return `${Math.floor(minutes / 60)}時間${m === 0 ? "" : `${m}分`}`;
 };
 
+/** 対象期間の累計で数える予告と上限超過。同じ対象期間なら、後の月の数が前の月の数を含む */
+const cumulativeAlertKinds: ReadonlySet<OvertimeAlertKind> = new Set([
+  OvertimeAlertKind.yearlyNear,
+  OvertimeAlertKind.yearlyOver,
+  OvertimeAlertKind.specialYearlyNear,
+  OvertimeAlertKind.specialYearlyOver,
+  OvertimeAlertKind.specialMonthsOver,
+]);
+
 /**
  * 36協定の予告と上限超過は、本人、上長、人事・労務に。上限超過は経営者にも。AC-F01〜AC-F06
+ * 月末の見込みの予告も、本人、上長、人事・労務に。AC-F15
  * 月80時間を超えた時間は、本人と人事・労務に。AC-F07
+ * 今日が入る月の分（締め日に合わせる）と、まだ締めていない前の月の分を出す。AC-F17、AC-G07
  */
 function overtimeNotices(
   dependencies: Dependencies,
   employee: Employee,
 ): AddressedNotice[] {
-  const month = toBusinessDate(dependencies.now()).slice(0, "YYYY-MM".length);
-  const report = overtimeReportOf(dependencies, employee, month);
+  const current = currentMonthOf(dependencies);
+  const previous = addMonthsTo(current, -1);
+  const { overtimeAgreement } = dependencies.repositories.settings.get();
+  const sameAgreementYear = agreementMonthsUntil(
+    current,
+    overtimeAgreement.startMonth,
+  ).includes(previous);
+  const previousOpen =
+    closeStageOf(dependencies, employee.id, previous) !== CloseStage.closed;
+  return [
+    ...(previousOpen
+      ? overtimeNoticesOf(dependencies, employee, previous, {
+          skipCumulative: sameAgreementYear,
+          labelMonth: true,
+        })
+      : []),
+    ...overtimeNoticesOf(dependencies, employee, current, {
+      skipCumulative: false,
+      labelMonth: false,
+    }),
+  ];
+}
+
+function overtimeNoticesOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+  options: Readonly<{
+    /** 対象期間の累計の知らせを出さない。同じ対象期間の後の月の知らせが含むため */
+    skipCumulative: boolean;
+    /** 月の入っていない文の前に、どの月の分かを書く */
+    labelMonth: boolean;
+  }>,
+): AddressedNotice[] {
+  const today = toBusinessDate(dependencies.now());
+  const report = overtimeReportOf(dependencies, employee, month, today);
   const who = `${employee.name}（${employee.id}）`;
-  const agreementNotices = (report.status?.alerts ?? []).map(
-    (alert): AddressedNotice => ({
+  const agreementNotices = (report.status?.alerts ?? [])
+    .filter(
+      (alert) =>
+        !(options.skipCumulative && cumulativeAlertKinds.has(alert.kind)),
+    )
+    .map((alert): AddressedNotice => ({
       employeeId: employee.id,
       level: alert.level === "exceeded" ? "violation" : "warning",
       audience: { manager: true, executive: alert.level === "exceeded" },
-      message: `${who}：${alert.message}`,
-    }),
-  );
+      message:
+        options.labelMonth && !alert.message.startsWith(month)
+          ? `${who}：${month}分の${alert.message}`
+          : `${who}：${alert.message}`,
+    }));
   const healthNotices: AddressedNotice[] =
     report.healthExcessMinutes > healthCheckThresholdMinutes
       ? [
@@ -132,12 +184,14 @@ function canSee(
   about: Employee,
   audience: Audience,
   employees: readonly Employee[],
+  today: string,
 ): boolean {
   if (viewer.id === about.id) return true;
   if (viewer.roles.includes("hr")) return true;
   if (audience.executive && viewer.roles.includes("executive")) return true;
   return (
-    audience.manager && approverIdsFor(about.id, employees).includes(viewer.id)
+    audience.manager &&
+    approverIdsFor(about.id, employees, today).includes(viewer.id)
   );
 }
 
@@ -147,13 +201,16 @@ export function noticesFor(
   user: Employee,
 ): Notice[] {
   const employees = dependencies.repositories.employees.list();
+  const today = toBusinessDate(dependencies.now());
   return employees.flatMap((employee) =>
     [
       ...missingClockOutNotices(dependencies, employee),
       ...leaveNotices(dependencies, employee),
       ...overtimeNotices(dependencies, employee),
     ]
-      .filter((notice) => canSee(user, employee, notice.audience, employees))
+      .filter((notice) =>
+        canSee(user, employee, notice.audience, employees, today),
+      )
       .map(({ employeeId, level, message }) => ({
         employeeId,
         level,
