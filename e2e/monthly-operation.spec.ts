@@ -76,7 +76,11 @@ test("基本の運用 登録から打刻、申請と承認、休暇、締め、�
     ).toBeVisible();
 
     await openTab(page, "パスワード");
-    await page.getByLabel("従業員", { exact: true }).selectOption(newcomer.id);
+    // ラベルの文字に選択肢の文字が混ざるので、見出しのあるフォームから選ぶ
+    const resetForm = page
+      .locator("form")
+      .filter({ hasText: "パスワードの発行と再設定" });
+    await resetForm.getByRole("combobox").selectOption(newcomer.id);
     await page.getByLabel("発行するパスワード").fill(firstPassword);
     await page.getByRole("button", { name: "発行する" }).click();
     await expect(page.getByRole("status")).toHaveText(
