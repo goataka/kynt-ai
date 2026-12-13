@@ -1,8 +1,10 @@
 import { loadTestData, testPassword } from "../demo/test-data";
 import {
   changePassword,
+  loggableLoginId,
   login,
   LoginFailedError,
+  maxLoggedLoginIdLength,
   PasswordRuleError,
   resetPassword,
 } from "./auth";
@@ -111,5 +113,61 @@ describe("login", () => {
     await expect(login(dependencies, "new-person", "")).rejects.toThrow(
       LoginFailedError,
     );
+  });
+});
+
+describe("ログインの失敗の守り", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("AC-J04 無い番号でも、ある番号と同じようにハッシュを1回計算してから断る", async () => {
+    const dependencies = await setup();
+    const deriveBits = vi.spyOn(crypto.subtle, "deriveBits");
+
+    await expect(login(dependencies, "E009", "wrong-pass")).rejects.toThrow(
+      LoginFailedError,
+    );
+    const withId = deriveBits.mock.calls.length;
+    await expect(login(dependencies, "nobody", "wrong-pass")).rejects.toThrow(
+      LoginFailedError,
+    );
+
+    expect(withId).toBe(1);
+    expect(deriveBits.mock.calls.length - withId).toBe(1);
+  });
+
+  it("AC-J04 ログインの失敗で入れられた番号は、32文字までにし、英数字とハイフンのほかは ? にして残す", async () => {
+    const dependencies = await setup();
+    const typed = `=HYPERLINK("x")${"A".repeat(40)}`;
+
+    await expect(login(dependencies, typed, "x")).rejects.toThrow(
+      LoginFailedError,
+    );
+
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.actorId).toHaveLength(maxLoggedLoginIdLength);
+    expect(log?.actorId).toMatch(/^\?HYPERLINK\?\?x\?\?A+$/);
+    expect(log?.targetId).toBe(log?.actorId);
+  });
+
+  it("AC-J04 ある番号でパスワードが違う時は、その番号のまま残す", async () => {
+    const dependencies = await setup();
+
+    await expect(login(dependencies, "E009", "x")).rejects.toThrow(
+      LoginFailedError,
+    );
+
+    expect(dependencies.repositories.auditLogs.list()).toMatchObject([
+      { action: "loginFailed", actorId: "E009", targetId: "E009" },
+    ]);
+  });
+
+  it.each([
+    ["英数字とハイフンはそのまま", "E-009", "E-009"],
+    ["空は ? にする", "", "?"],
+    ["ほかの文字は ? にする", "試@1", "??1"],
+  ])("%s", (_, typed, expected) => {
+    expect(loggableLoginId(typed)).toBe(expected);
   });
 });

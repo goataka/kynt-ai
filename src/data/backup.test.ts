@@ -65,4 +65,99 @@ describe("バックアップ", () => {
 
     expect(() => importBackup(store, JSON.stringify(backup))).toThrow();
   });
+
+  const log = (id: string) => ({
+    id,
+    actorId: "E001",
+    action: "punch",
+    targetId: "E001",
+    occurredAt: "2026-12-01T00:00:00.000Z",
+    detail: "",
+  });
+
+  it("AC-I03 L-21 読み込んでも今の監査ログを残し、JSONにあって今に無いものだけを後ろに足す", () => {
+    const source = createMemoryStore();
+    source.write("employees", [{ id: "e1" }]);
+    source.write("auditLogs", [log("a"), log("b"), log("c")]);
+    const json = JSON.stringify(
+      exportBackup(source, new Date("2026-12-14T00:00:00Z")),
+    );
+    const target = createMemoryStore();
+    target.write("employees", [{ id: "other" }]);
+    target.write("auditLogs", [log("b"), log("x")]);
+
+    const result = importBackup(target, json);
+
+    expect(target.read("employees")).toEqual([{ id: "e1" }]);
+    expect(
+      target.read<{ id: string }>("auditLogs").map(({ id }) => id),
+    ).toEqual(["b", "x", "a", "c"]);
+    expect(result).toEqual({
+      exportedAt: "2026-12-14T00:00:00.000Z",
+      addedAuditLogs: 2,
+    });
+  });
+
+  it("AC-I03 同じJSONを2回読み込んでも、監査ログは重ならない", () => {
+    const source = createMemoryStore();
+    source.write("auditLogs", [log("a")]);
+    const json = JSON.stringify(
+      exportBackup(source, new Date("2026-12-14T00:00:00Z")),
+    );
+    const target = createMemoryStore();
+
+    importBackup(target, json);
+    const second = importBackup(target, json);
+
+    expect(target.read("auditLogs")).toEqual([log("a")]);
+    expect(second.addedAuditLogs).toBe(0);
+  });
+
+  it("AC-I03 JSONの中の id の無い監査ログは足さない", () => {
+    const source = createMemoryStore();
+    const backup = exportBackup(source, new Date("2026-12-14T00:00:00Z"));
+    const target = createMemoryStore();
+    target.write("auditLogs", [log("x")]);
+
+    importBackup(
+      target,
+      JSON.stringify({
+        ...backup,
+        collections: {
+          ...backup.collections,
+          auditLogs: [null, "text", { action: "punch" }, log("a")],
+        },
+      }),
+    );
+
+    expect(target.read("auditLogs")).toEqual([log("x"), log("a")]);
+  });
+
+  it("AC-K02 空の保存先に読み込むと、監査ログも含めて同じデータになる", () => {
+    const source = createMemoryStore();
+    source.write("employees", [{ id: "e1" }]);
+    source.write("auditLogs", [log("a"), log("b")]);
+    const json = JSON.stringify(
+      exportBackup(source, new Date("2026-12-14T00:00:00Z")),
+    );
+    const target = createMemoryStore();
+
+    importBackup(target, json);
+
+    expect(
+      exportBackup(target, new Date("2026-12-14T00:00:00Z")).collections,
+    ).toEqual(
+      exportBackup(source, new Date("2026-12-14T00:00:00Z")).collections,
+    );
+  });
+
+  it("AC-I03 読み込めないJSONの時は、今の監査ログも変えない", () => {
+    const target = createMemoryStore();
+    target.write("auditLogs", [log("x")]);
+
+    expect(() =>
+      importBackup(target, JSON.stringify({ format: "other" })),
+    ).toThrow();
+    expect(target.read("auditLogs")).toEqual([log("x")]);
+  });
 });

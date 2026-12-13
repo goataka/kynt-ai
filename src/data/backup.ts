@@ -46,11 +46,46 @@ function isStoredBackup(value: unknown): value is StoredBackup {
   );
 }
 
+const idOf = (log: unknown) =>
+  typeof log === "object" && log !== null
+    ? (log as Readonly<{ id?: unknown }>).id
+    : undefined;
+
+/**
+ * 今の監査ログの後ろに、読み込んだ監査ログのうち今の監査ログに無いものだけを足す
+ * 同じ id のものと、id の無いものは足さない
+ * 監査ログは追記のみで、読み込みでも消したり置き換えたりしない。要件 I-02、AC-I03
+ */
+function mergeAuditLogs(
+  current: readonly unknown[],
+  imported: readonly unknown[],
+) {
+  const known = new Set(current.map(idOf));
+  const added = imported.filter((log) => {
+    const id = idOf(log);
+    if (typeof id !== "string" || known.has(id)) return false;
+    known.add(id);
+    return true;
+  });
+  return { merged: [...current, ...added], addedCount: added.length };
+}
+
+export type ImportResult = Readonly<{
+  /** 読み込んだJSONを書き出した日時。JSONに無い時は空 */
+  exportedAt: string;
+  /** 読み込んだJSONから足した監査ログの件数 */
+  addedAuditLogs: number;
+}>;
+
 /**
  * 書き出したJSONを読み込み、今のデータを置き換える
+ * 監査ログだけは置き換えず、今の監査ログを残したまま、無いものを後ろに足す（AC-I03）
  * 前の版のJSONは、今の版の形に移行してから読み込む（AC-K05）
  */
-export function importBackup(store: CollectionStore, json: string) {
+export function importBackup(
+  store: CollectionStore,
+  json: string,
+): ImportResult {
   const parsed: unknown = JSON.parse(json);
   if (!isStoredBackup(parsed)) {
     throw new Error("kynt-ai で書き出したJSONではありません。");
@@ -59,5 +94,19 @@ export function importBackup(store: CollectionStore, json: string) {
   if (!isComplete(collections)) {
     throw new Error("JSONに足りないデータがあります。");
   }
-  collectionNames.forEach((name) => store.write(name, collections[name]));
+  const { merged, addedCount } = mergeAuditLogs(
+    store.read(CollectionName.auditLogs),
+    collections.auditLogs,
+  );
+  collectionNames.forEach((name) =>
+    store.write(
+      name,
+      name === CollectionName.auditLogs ? merged : collections[name],
+    ),
+  );
+  const exportedAt = (parsed as Readonly<{ exportedAt?: unknown }>).exportedAt;
+  return {
+    exportedAt: typeof exportedAt === "string" ? exportedAt : "",
+    addedAuditLogs: addedCount,
+  };
 }

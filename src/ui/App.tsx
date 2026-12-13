@@ -196,7 +196,7 @@ export function App({ store, session: givenSession }: AppProps) {
             <EmployeesPanel state={state} user={user} onError={setError} />
           )}
           {shownTab === Tab.data && (
-            <DataPanel state={state} onError={setError} />
+            <DataPanel state={state} user={user} onError={setError} />
           )}
           {shownTab === Tab.leave && <LeavePanel state={state} user={user} />}
           {shownTab === Tab.overtime && (
