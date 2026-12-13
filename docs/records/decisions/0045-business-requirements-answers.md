@@ -11,7 +11,7 @@
 - 承認：要
 - 承認者：goataka
 - 承認日時：PRのApproveを参照
-- 承認PR：このPR
+- 承認PR：[#41](https://github.com/goataka/kynt-ai/pull/41)
 - 参考資料：[0045](../../references/0045-business-requirements-answers.md)
 
 ## 決定内容
