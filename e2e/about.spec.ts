@@ -155,7 +155,11 @@ test("ログインの前の画面から、紹介ページとリリース情報�
   page,
 }) => {
   await page.goto("./");
-  await expect(page.getByText("全員共通のパスワード")).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "AIが運用し、自社に合わせて変えてくれる勤怠管理です",
+    }),
+  ).toBeVisible();
   await page
     .getByRole("link", { name: "できるようになったこと（リリース情報）" })
     .click();
@@ -163,14 +167,27 @@ test("ログインの前の画面から、紹介ページとリリース情報�
     "できるようになったこと",
   );
   await page.goBack();
-  await page.getByRole("link", { name: "kynt-ai の紹介と試し方" }).click();
+  await page.getByRole("link", { name: "kynt-ai のくわしい紹介" }).click();
   await expect(page).toHaveTitle(/kynt-ai（キンタイ）の紹介/);
+});
+
+test("ログインの前の画面の「ログインする」で、ログインの欄へ移れる", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page.getByRole("link", { name: "ログインする" }).click();
+  await expect(page.getByText(/^実証版です。/)).toBeInViewport();
+  await expect(
+    page.getByRole("textbox", { name: "従業員番号" }),
+  ).toBeInViewport();
 });
 
 test("ログインの前の画面とリリース情報から、役割ごとに5分で試す手順へ移れる", async ({
   page,
 }) => {
   await page.goto("./");
+  await page.getByText("試しのデータで試す").click();
+  await expect(page.getByText("全員共通のパスワード")).toBeVisible();
   await page.getByRole("link", { name: "役割ごとに5分で試す" }).click();
   const guide = page.getByRole("heading", { name: "役割ごとに5分で試す" });
   await expect(guide).toBeInViewport();
