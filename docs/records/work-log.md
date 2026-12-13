@@ -79,3 +79,6 @@
 - 18:20 AI、運用：リモートのブランチ一覧で、docs/audit-records、docs/product-name-tokiroku、docs/apply-public-and-name が消えたことを確かめた。wip/scaffold は残っている。出どころ：オーナーの指示（2026-12-12 23:14 のブランチ削除の依頼）
 - 18:20 オーナー、内部監査：PRを示すときはURLをリンクするよう指示。発言は「PR提示時はURLをリンクしておいて下さい。」
 - 18:22 AI、プロダクトマネージャー：このルールを[0043](decisions/0043-link-pr-urls.md)に記録し、Agent.md に加えた。出どころ：オーナーの指示 18:20
+- 18:21 オーナー、経営者：[PR #15](https://github.com/goataka/kynt-ai/pull/15) をApproveした。承認日時は 2026-12-13 18:21:33。対象は[0026](decisions/0026-public-for-operation-demo.md)と[0033](decisions/0033-product-name-kynt-ai.md)
+- 18:22 AI、プロダクトマネージャー：Approve された内容のまま PR #15 をマージした。出どころ：オーナーの承認 18:21
+- 18:25 AI、プロダクトマネージャー：承認された決定を反映した。LICENSE（MIT、goataka）を追加し、README の見出しと製品名、ライセンスの節、アーキテクチャとリリース計画の製品名を kynt-ai に直した。出どころ：オーナーの承認 18:21、ルールは[0035](decisions/0035-approval-pr-records-only.md)
