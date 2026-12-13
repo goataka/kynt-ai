@@ -1,0 +1,34 @@
+import { PunchNotAllowedError, recordPunch } from "./punch";
+import { createTestDependencies } from "./test-dependencies";
+
+const clockIn = {
+  employeeId: "e1",
+  kind: "clockIn",
+  location: "office",
+} as const;
+
+describe("recordPunch", () => {
+  it("打刻を追記し、監査ログを残す", () => {
+    const { dependencies } = createTestDependencies("2026-12-14T00:00:00Z");
+
+    const punch = recordPunch(dependencies, clockIn);
+
+    expect(punch.punchedAt).toBe("2026-12-14T00:00:00.000Z");
+    expect(dependencies.repositories.punches.listByEmployee("e1")).toEqual([
+      punch,
+    ]);
+    expect(dependencies.repositories.auditLogs.list()).toMatchObject([
+      { actorId: "e1", action: "punch", targetId: punch.id },
+    ]);
+  });
+
+  it("順番に合わない打刻は断り、何も残さない", () => {
+    const { dependencies } = createTestDependencies("2026-12-14T00:00:00Z");
+
+    expect(() =>
+      recordPunch(dependencies, { ...clockIn, kind: "clockOut" }),
+    ).toThrow(PunchNotAllowedError);
+    expect(dependencies.repositories.punches.listByEmployee("e1")).toEqual([]);
+    expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+  });
+});

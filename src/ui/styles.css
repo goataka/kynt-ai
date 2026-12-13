@@ -1,0 +1,55 @@
+:root {
+  font-family: system-ui, sans-serif;
+  line-height: 1.6;
+  color-scheme: light dark;
+}
+
+main {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.notice {
+  padding: 0.5rem;
+  border: 1px solid currentColor;
+}
+
+[role="alert"] {
+  color: #b3261e;
+}
+
+nav,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+button {
+  padding: 0.5rem 1rem;
+  font-size: 1rem;
+}
+
+button[aria-pressed="true"] {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+label {
+  display: block;
+  margin: 0.5rem 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.25rem;
+  border-bottom: 1px solid #8888;
+  text-align: left;
+}
