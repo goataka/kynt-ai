@@ -1,4 +1,5 @@
-import { DayType, daysInMonth, weekStartOf, addDays } from "./calendar";
+import { closingPeriodOf, daysOf, type Period } from "./closing";
+import { DayType, weekStartOf, addDays } from "./calendar";
 import { nightWindowsAround } from "./night";
 import { PunchKind, type Punch } from "./punch";
 import { WorkStyleKind, type WorkStyle } from "./work-style";
@@ -187,6 +188,8 @@ function applyWeeklyLimit(days: readonly DailyResult[]) {
 
 export type MonthInput = Readonly<{
   month: string;
+  /** その月の分の集計期間。無い時は月の1日から末日。要件 G-04 */
+  period?: Period | undefined;
   style: WorkStyle;
   dayTypeOf: (date: string) => DayType;
   punchesOf: (date: string) => readonly Punch[];
@@ -219,16 +222,18 @@ const sum = (days: readonly DailyResult[], pick: (d: DailyResult) => number) =>
 function flexExcessOf(input: MonthInput, days: readonly DailyResult[]) {
   if (input.style.kind !== WorkStyleKind.flex) return 0;
   const limit = Math.floor(
-    (legalWeeklyMinutes * daysInMonth(input.month)) / daysPerWeek,
+    (legalWeeklyMinutes * daysOf(periodOf(input))) / daysPerWeek,
   );
   const worked = sum(days, (d) => d.workingMinutes - d.legalHolidayMinutes);
   return Math.max(0, worked - limit);
 }
 
-/** 月の勤務を計算する。週40時間のため、月初を含む週の日曜から計算する */
+const periodOf = (input: MonthInput) =>
+  input.period ?? closingPeriodOf(input.month, undefined);
+
+/** 月の勤務を計算する。週40時間のため、期間の初日を含む週の日曜から計算する */
 export function calculateMonth(input: MonthInput): MonthlyResult {
-  const first = `${input.month}-01`;
-  const last = `${input.month}-${String(daysInMonth(input.month)).padStart(2, "0")}`;
+  const { first, last } = periodOf(input);
   const computed = datesBetween(weekStartOf(first), last).map((date) =>
     calculateDay({
       date,

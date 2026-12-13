@@ -1,0 +1,127 @@
+import { loadTestData } from "../demo/test-data";
+import type { Dependencies } from "./dependencies";
+import { PayrollRuleError, payrollRowsOf, toPayrollCsv } from "./payroll";
+import { saveClosingDay, SettingsRuleError } from "./settings";
+import { createTestDependencies } from "./test-dependencies";
+import { monthlyTimesheetOf } from "./timesheet";
+
+async function setup(now = "2026-12-25T03:00:00Z") {
+  const { dependencies, store } = createTestDependencies(now);
+  await loadTestData(store, new Date(now));
+  return dependencies;
+}
+const find = (dependencies: Dependencies, id: string) =>
+  dependencies.repositories.employees.list().find((e) => e.id === id)!;
+
+describe("L-20 給与向けのCSV 要件 G-03", () => {
+  it("AC-G04 列は決めた12列で、時間は分の整数", async () => {
+    const dependencies = await setup();
+    const csv = toPayrollCsv(
+      payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
+    );
+    const [header, ...lines] = csv.replace("﻿", "").split("\r\n");
+
+    expect(csv.startsWith("﻿")).toBe(true);
+    expect(header).toBe(
+      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数",
+    );
+    const e004 = lines.find((line) => line.startsWith("E004,"))!;
+    const { result } = monthlyTimesheetOf(
+      dependencies,
+      find(dependencies, "E004"),
+      "2026-12",
+    );
+    expect(e004.split(",").slice(2, 11)).toEqual(
+      [
+        "2026-12",
+        result.workDays,
+        result.actualMinutes,
+        result.scheduledExcessMinutes,
+        result.legalOvertimeMinutes,
+        result.overSixtyHoursMinutes,
+        result.nightMinutes,
+        result.legalHolidayMinutes,
+        result.scheduledHolidayMinutes,
+      ].map(String),
+    );
+    expect(
+      lines
+        .filter((line) => line !== "")
+        .every((line) =>
+          line
+            .split(",")
+            .slice(3, 11)
+            .every((cell) => /^\d+$/.test(cell)),
+        ),
+    ).toBe(true);
+  });
+
+  it("有休取得日数は、半休を0.5日として数える", async () => {
+    const dependencies = await setup();
+    const rows = payrollRowsOf(
+      dependencies,
+      find(dependencies, "E002"),
+      "2026-12",
+    );
+    expect(rows.find((r) => r.employeeId === "E007")?.annualLeaveDays).toBe(1);
+  });
+
+  it("従業員は給与向けの集計を出せない", async () => {
+    const dependencies = await setup();
+    expect(() =>
+      payrollRowsOf(dependencies, find(dependencies, "E004"), "2026-12"),
+    ).toThrow(PayrollRuleError);
+  });
+
+  it("引用符やカンマを含む値は引用符で囲む", () => {
+    const csv = toPayrollCsv([
+      {
+        employeeId: "X1",
+        name: '試し, "太郎"',
+        month: "2026-12",
+        workDays: 0,
+        actualMinutes: 0,
+        scheduledExcessMinutes: 0,
+        legalOvertimeMinutes: 0,
+        overSixtyHoursMinutes: 0,
+        nightMinutes: 0,
+        legalHolidayMinutes: 0,
+        scheduledHolidayMinutes: 0,
+        annualLeaveDays: 0,
+      },
+    ]);
+    expect(csv).toContain('X1,"試し, ""太郎""",2026-12');
+  });
+});
+
+describe("締め日 要件 G-04", () => {
+  it("AC-G05 20日締めにすると、11月21日から12月20日を12月分として集計し、監査ログに残る", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    saveClosingDay(dependencies, e002, 20);
+
+    const { period, result } = monthlyTimesheetOf(
+      dependencies,
+      find(dependencies, "E004"),
+      "2026-12",
+    );
+    expect(period).toEqual({ first: "2026-11-21", last: "2026-12-20" });
+    expect(result.days[0]?.date).toBe("2026-11-21");
+    expect(result.days.at(-1)?.date).toBe("2026-12-20");
+    expect(dependencies.repositories.auditLogs.list().at(-1)).toMatchObject({
+      actorId: "E002",
+      action: "closingDayChanged",
+      detail: "20日",
+    });
+  });
+
+  it("従業員は締め日を決められず、29日も決められない", async () => {
+    const dependencies = await setup();
+    expect(() =>
+      saveClosingDay(dependencies, find(dependencies, "E004"), 20),
+    ).toThrow(SettingsRuleError);
+    expect(() =>
+      saveClosingDay(dependencies, find(dependencies, "E002"), 29),
+    ).toThrow(SettingsRuleError);
+  });
+});

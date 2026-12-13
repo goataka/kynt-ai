@@ -1,5 +1,6 @@
 import type { EmployeeId } from "../domain/employee";
 import { toBusinessDate } from "../domain/business-date";
+import { isWithin, type Period } from "../domain/closing";
 import { effectivePunches, punchHistory } from "../domain/effective-punches";
 import type { Dependencies } from "./dependencies";
 
@@ -16,16 +17,16 @@ export function effectivePunchesOf(
   );
 }
 
-/** その月の打刻の履歴。元の打刻と打刻修正の申請を、日本の日付で月に絞る */
+/** 期間の打刻の履歴。元の打刻と打刻修正の申請を、日本の日付で期間に絞る */
 export function punchHistoryOf(
   dependencies: Dependencies,
   employeeId: EmployeeId,
-  month: string,
+  period: Period,
 ) {
   const { punches, requests } = dependencies.repositories;
   return punchHistory(
     employeeId,
     punches.listByEmployee(employeeId),
     requests.list(),
-  ).filter((entry) => toBusinessDate(entry.punchedAt).startsWith(month));
+  ).filter((entry) => isWithin(toBusinessDate(entry.punchedAt), period));
 }

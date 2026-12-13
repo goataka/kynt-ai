@@ -1,3 +1,4 @@
+import { closingDayProblemOf } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   agreementProblemsOf,
@@ -28,5 +29,28 @@ export function saveOvertimeAgreement(
     action: "overtimeAgreementChanged",
     targetId: "company",
     detail: JSON.stringify(agreement),
+  });
+}
+
+/** 締め日を決める。無い時は月末締め。人事・労務とシステム管理者だけができる。要件 G-04 */
+export function saveClosingDay(
+  dependencies: Dependencies,
+  actor: Employee,
+  closingDay: number | undefined,
+) {
+  if (!actor.roles.includes("hr") && !actor.roles.includes("admin")) {
+    throw new SettingsRuleError(
+      "締め日を決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const problem = closingDayProblemOf(closingDay);
+  if (problem) throw new SettingsRuleError(problem);
+  const { settings } = dependencies.repositories;
+  settings.save({ ...settings.get(), closingDay });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "closingDayChanged",
+    targetId: "company",
+    detail: closingDay === undefined ? "月末" : `${closingDay}日`,
   });
 }
