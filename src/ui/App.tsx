@@ -4,7 +4,10 @@ import type { CollectionStore } from "../data/collection-store";
 import { approverIdsFor } from "../domain/approval";
 import type { Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
-import { closesAwaitingApproval } from "../usecases/monthly-close";
+import {
+  canApproveAnyClose,
+  closesAwaitingApproval,
+} from "../usecases/monthly-close";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
 import { AuditPanel } from "./AuditPanel";
 import { canSeeAuditLogs } from "../usecases/audit-view";
@@ -64,8 +67,10 @@ const tabLabels: Readonly<Record<Tab, string>> = {
 
 function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
   if (tab === Tab.approval) {
-    return employees.some((e) =>
-      approverIdsFor(e.id, employees).includes(user.id),
+    return (
+      employees.some((e) =>
+        approverIdsFor(e.id, employees).includes(user.id),
+      ) || canApproveAnyClose(user, employees)
     );
   }
   if (tab === Tab.password) return true;

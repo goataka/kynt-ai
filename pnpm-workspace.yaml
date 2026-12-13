@@ -1,2 +1,7 @@
 # 公開から7日経過したバージョンだけを使う。単位は分
 minimumReleaseAge: 10080
+
+# 脆弱性への対処。markdownlint-cli の依存の micromark-extension-math が katex 0.16 を求めるが、
+# GHSA-238p-pmpm-9mq7 の修正は 0.18.2 から。markdownlint は数式を表示しないため、版を上げても動きは変わらない
+overrides:
+  katex: ^0.18.2

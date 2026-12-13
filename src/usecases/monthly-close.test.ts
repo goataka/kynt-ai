@@ -109,6 +109,54 @@ describe("月の締め 要件 G-01、G-02", () => {
     step(dependencies, "E004", CloseAction.confirm, "E004");
   });
 
+  it("L-20 AC-G01 上長がいない E001 の月は、人事・労務の E002 が承認でき、締めまで進み、締めの監査ログが残る", async () => {
+    const { dependencies } = await setup();
+    expect(find(dependencies, "E001").managerId).toBeUndefined();
+    step(dependencies, "E001", CloseAction.confirm, "E001");
+
+    expect(
+      closesAwaitingApproval(dependencies, find(dependencies, "E002")).map(
+        (c) => [c.employeeId, c.month],
+      ),
+    ).toContainEqual(["E001", "2026-12"]);
+    // 本人はシステム管理者でも自分を承認できない。manager の権限だけの人も承認できない
+    expect(
+      closesAwaitingApproval(dependencies, find(dependencies, "E001")).map(
+        (c) => c.employeeId,
+      ),
+    ).not.toContain("E001");
+    expect(() =>
+      step(dependencies, "E001", CloseAction.approve, "E001"),
+    ).toThrow(CloseRuleError);
+    expect(() =>
+      step(dependencies, "E003", CloseAction.approve, "E001"),
+    ).toThrow(CloseRuleError);
+
+    step(dependencies, "E002", CloseAction.approve, "E001");
+    step(dependencies, "E002", CloseAction.close, "E001");
+
+    expect(closeStageOf(dependencies, "E001", "2026-12")).toBe(
+      CloseStage.closed,
+    );
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .map((log) => [log.actorId, log.action, log.targetId, log.after]),
+    ).toEqual([
+      ["E001", "monthlyClose.confirm", "E001-2026-12", "本人が確定"],
+      ["E002", "monthlyClose.approve", "E001-2026-12", "上長が承認"],
+      ["E002", "monthlyClose.close", "E001-2026-12", "締め済み"],
+    ]);
+  });
+
+  it("L-20 AC-G01 上長がいる人の月は、人事・労務でも上長の代わりに承認できない", async () => {
+    const { dependencies } = await setup();
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    expect(() =>
+      step(dependencies, "E002", CloseAction.approve, "E004"),
+    ).toThrow(CloseRuleError);
+  });
+
   it("上長には、部下の確定した月が承認待ちに出る。試しのデータの E005 の11月", async () => {
     const { dependencies } = await setup();
     expect(
@@ -166,6 +214,13 @@ describe("締めた月は変えられない 要件 G-02", () => {
 
   it("20日締めなら、12月21日は1月分なので12月を締めても申請できる", async () => {
     const { dependencies } = await setup();
+    // 締めた月があると締め日は変えられないので、試しのデータの E004 の11月の締めを先に解除する
+    changeCloseStage(dependencies, find(dependencies, "E002"), {
+      action: CloseAction.reopen,
+      employeeId: "E004",
+      month: "2026-11",
+      reason: "締め日を変えるため",
+    });
     saveClosingDay(dependencies, find(dependencies, "E002"), 20);
     step(dependencies, "E004", CloseAction.confirm, "E004");
     step(dependencies, "E003", CloseAction.approve, "E004");
@@ -202,5 +257,37 @@ describe("締めた月は変えられない 要件 G-02", () => {
     expect(() =>
       submitRequest(dependencies, correction("2026-11-30")),
     ).not.toThrow();
+  });
+});
+
+describe("締めた月がある時の締め日 要件 G-02、G-04", () => {
+  it("L-21 AC-G05 AC-G02 締めた月（試しのデータの E004 の11月）があると、締め日は変えられず、理由を出す。締めた日は締めたまま", async () => {
+    const { dependencies } = await setup();
+    const e002 = find(dependencies, "E002");
+    const logs = dependencies.repositories.auditLogs.list().length;
+
+    expect(() => saveClosingDay(dependencies, e002, 20)).toThrow(
+      /締めた月が1件あるので、締め日は変えられません/,
+    );
+    expect(dependencies.repositories.settings.get().closingDay).toBeUndefined();
+    expect(dependencies.repositories.auditLogs.list()).toHaveLength(logs);
+    // 20日締めになっていれば、11月21日から30日は12月分になり、締めていない扱いになっていた
+    expect(() => submitRequest(dependencies, correction("2026-11-25"))).toThrow(
+      CloseRuleError,
+    );
+  });
+
+  it("L-21 AC-G05 締めを解除すれば、締め日を変えられる", async () => {
+    const { dependencies } = await setup();
+    const e002 = find(dependencies, "E002");
+    changeCloseStage(dependencies, e002, {
+      action: CloseAction.reopen,
+      employeeId: "E004",
+      month: "2026-11",
+      reason: "締め日を変えるため",
+    });
+
+    saveClosingDay(dependencies, e002, 20);
+    expect(dependencies.repositories.settings.get().closingDay).toBe(20);
   });
 });
