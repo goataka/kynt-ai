@@ -26,6 +26,7 @@ import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
 import { canSeeCompany, CompanyPanel } from "./CompanyPanel";
 import { DataPanel } from "./DataPanel";
+import { errorMessageId, ShownErrorContext } from "./field-error";
 import { canSeeEmployees, EmployeesPanel } from "./EmployeesPanel";
 import { RequestPanel } from "./RequestPanel";
 import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
@@ -159,7 +160,7 @@ export function App({ store, session: givenSession }: AppProps) {
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
 
-  return (
+  const page = (
     <main>
       <h1>kynt-ai 勤怠管理</h1>
       <p className="notice">
@@ -175,7 +176,7 @@ export function App({ store, session: givenSession }: AppProps) {
         <WelcomePanel />
       )}
       {error && (
-        <p role="alert" ref={alertRef} tabIndex={-1}>
+        <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
           {error}
         </p>
       )}
@@ -257,5 +258,11 @@ export function App({ store, session: givenSession }: AppProps) {
         </>
       )}
     </main>
+  );
+  // 誤りのある欄の印を、今出ている誤りの文と合わせるため、文を画面の中に渡す
+  return (
+    <ShownErrorContext.Provider value={error}>
+      {page}
+    </ShownErrorContext.Provider>
   );
 }
