@@ -111,7 +111,10 @@ test.describe("公開した画面の基本の流れ", () => {
     await login(fresh, "A001", "e2e-admin-pass");
     await openTab(fresh, "データ管理");
     await fresh.getByLabel(/JSONを読み込む/).setInputFiles(path);
-    await fresh.getByRole("button", { name: "ログアウト" }).click();
+    // 読み込んだデータに A001 はいないので、ログインの画面に戻る
+    await expect(
+      fresh.getByRole("heading", { name: "ログイン" }),
+    ).toBeVisible();
     await login(fresh, "E004");
     await expect(fresh.getByText(/試験 三郎（/)).toBeVisible();
     await other.close();
