@@ -24,7 +24,7 @@ const problems = [
     role: "人事・労務",
     problem: "月末の集計が手作業で、自社のルールが設定で表せない",
     answer:
-      "1分単位で計算して3段階で締めます。表せないルールは、伝えればAIが製品を変えます",
+      "1分単位で計算して3段階で締めます。表せないルールは、要望として伝えればAIが製品を変えます",
   },
   {
     role: "監査",
@@ -48,7 +48,7 @@ export function WelcomePanel() {
         AIが運用し、自社に合わせて変えてくれる勤怠管理です
       </h2>
       <p>
-        打刻、申請と承認、36協定の見張り、年次有給休暇、月の締め、給与向けのCSVまでを1つにまとめています。法改正への対応や、設定では表せない自社のルールは、伝えればAIが引き受けて製品を変えます。
+        打刻、申請と承認、36協定の見張り、年次有給休暇、月の締め、給与向けのCSVまでを1つにまとめています。法改正への対応や、設定では表せないルール、使っていて困ったことは、伝えればAIが引き受けて製品を変えます。
       </p>
       <p className="entry-links">
         <a className="entry-link entry-link-main" href="#sign-in">
@@ -77,7 +77,7 @@ export function WelcomePanel() {
       <ol className="flow">
         <li>
           <strong>伝える：</strong>
-          困りごとや自社のルールを、
+          困りごとや要望を、
           <a href={discussions}>Discussions</a>
           に書きます
         </li>
@@ -94,6 +94,9 @@ export function WelcomePanel() {
           と変更の記録で見られます
         </li>
       </ol>
+      <p className="hint">
+        今は、みなさんの声で1つの製品を変えています。自社のルールを設定にすること、会社ごとに分けて変えること、サーバーで動かすことは、これから足す形です。
+      </p>
 
       <h3>始め方</h3>
       <ol className="flow">
