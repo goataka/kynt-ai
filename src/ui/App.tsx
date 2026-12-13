@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { loadDemoEmployees } from "../demo/demo-data";
+import { loadDemoData } from "../demo/demo-data";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { approverIdsFor } from "../domain/approval";
 import type { Employee } from "../domain/employee";
+import { logout } from "../usecases/auth";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
+import { LoginPanel } from "./LoginPanel";
+import { PasswordPanel } from "./PasswordPanel";
+import { createMemorySession, type Session } from "./session";
 import { DataPanel } from "./DataPanel";
 import { RequestPanel } from "./RequestPanel";
 import { PunchPanel } from "./PunchPanel";
@@ -17,6 +21,7 @@ const Tab = {
   request: "request",
   approval: "approval",
   data: "data",
+  password: "password",
 } as const;
 type Tab = (typeof Tab)[keyof typeof Tab];
 
@@ -26,6 +31,7 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   request: "申請",
   approval: "承認",
   data: "データ管理",
+  password: "パスワード",
 };
 
 function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
@@ -34,17 +40,31 @@ function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
       approverIdsFor(e.id, employees).includes(user.id),
     );
   }
+  if (tab === Tab.password) return true;
   const requiredRole: Role = tab === Tab.data ? "admin" : "employee";
   return user.roles.includes(requiredRole);
 }
 
-export function App({ store }: Readonly<{ store: CollectionStore }>) {
+type AppProps = Readonly<{ store: CollectionStore; session?: Session }>;
+
+export function App({ store, session: givenSession }: AppProps) {
   const state = useAppState(store);
-  const [userId, setUserId] = useState<string>();
+  const [session] = useState(() => givenSession ?? createMemorySession());
+  const [userId, setUserId] = useState(session.get);
   const [tab, setTab] = useState<Tab>(Tab.punch);
   const [error, setError] = useState<string>();
   const employees = state.dependencies.repositories.employees.list();
-  const user = employees.find(({ id }) => id === userId) ?? employees[0];
+  const user = employees.find(({ id }) => id === userId);
+  const signIn = (employeeId: string) => {
+    session.set(employeeId);
+    setUserId(employeeId);
+    setTab(Tab.punch);
+  };
+  const signOut = (employee: Employee) => {
+    setError(state.run(() => logout(state.dependencies, employee.id)));
+    session.clear();
+    setUserId(undefined);
+  };
   const tabs = Object.values(Tab).filter(
     (t) => user !== undefined && canOpen(t, user, employees),
   );
@@ -63,27 +83,35 @@ export function App({ store }: Readonly<{ store: CollectionStore }>) {
       </p>
       {error && <p role="alert">{error}</p>}
       {!user ? (
-        <button
-          type="button"
-          onClick={() =>
-            setError(state.run(() => loadDemoEmployees(state.dependencies)))
-          }
-        >
-          試しのデータを読み込む
-        </button>
+        <>
+          {employees.length === 0 && (
+            <section aria-labelledby="start-heading">
+              <h2 id="start-heading">はじめに</h2>
+              <p>
+                まだ従業員がいません。試しのデータを読み込むと、すぐに使えます。
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  void state
+                    .runAsync(() => loadDemoData(state.dependencies))
+                    .then(setError)
+                }
+              >
+                試しのデータを読み込む
+              </button>
+            </section>
+          )}
+          <LoginPanel state={state} onLogin={signIn} onError={setError} />
+        </>
       ) : (
         <>
-          <label>
-            使う人
-            <select value={user.id} onChange={(e) => setUserId(e.target.value)}>
-              {employees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.name}（
-                  {employee.roles.map((r) => roleLabels[r]).join("、")}）
-                </option>
-              ))}
-            </select>
-          </label>
+          <p className="signed-in">
+            {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
+            <button type="button" onClick={() => signOut(user)}>
+              ログアウト
+            </button>
+          </p>
           <nav>
             {tabs.map((t) => (
               <button
@@ -110,6 +138,9 @@ export function App({ store }: Readonly<{ store: CollectionStore }>) {
           )}
           {shownTab === Tab.data && (
             <DataPanel state={state} onError={setError} />
+          )}
+          {shownTab === Tab.password && (
+            <PasswordPanel state={state} user={user} onError={setError} />
           )}
         </>
       )}

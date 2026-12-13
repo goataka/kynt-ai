@@ -1,5 +1,6 @@
 import type { Employee } from "../domain/employee";
 import type { WorkStyle } from "../domain/work-style";
+import { createCredential } from "../usecases/auth";
 import type { Dependencies } from "../usecases/dependencies";
 
 /** 試しのデータ。実在の人ではない */
@@ -102,11 +103,20 @@ export const demoWorkStyles: readonly WorkStyle[] = [
   },
 ];
 
-export function loadDemoEmployees(dependencies: Dependencies) {
-  demoWorkStyles.forEach((style) =>
-    dependencies.repositories.workStyles.save(style),
+/** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
+export const demoPassword = "kynt-demo";
+
+export async function loadDemoData(dependencies: Dependencies) {
+  const { repositories, now } = dependencies;
+  demoWorkStyles.forEach((style) => repositories.workStyles.save(style));
+  demoEmployees.forEach((employee) => repositories.employees.save(employee));
+  const changedAt = now().toISOString();
+  const credentials = await Promise.all(
+    demoEmployees.map(({ id }) =>
+      createCredential(id, demoPassword, changedAt),
+    ),
   );
-  demoEmployees.forEach((employee) =>
-    dependencies.repositories.employees.save(employee),
+  credentials.forEach((credential) =>
+    repositories.credentials.save(credential),
   );
 }

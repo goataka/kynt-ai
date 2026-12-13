@@ -1,0 +1,179 @@
+import type { Credential } from "../domain/credential";
+import type { Employee, EmployeeId } from "../domain/employee";
+import { recordAudit } from "./audit";
+import type { Dependencies } from "./dependencies";
+
+export class LoginFailedError extends Error {
+  constructor() {
+    super("番号かパスワードが違います。");
+  }
+}
+
+export class PasswordRuleError extends Error {}
+
+/** 暫定：パスワードの長さの下限 */
+export const minimumPasswordLength = 8;
+const iterations = 100_000;
+const saltBytes = 16;
+
+const toHex = (bytes: Uint8Array) =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+const fromHex = (hex: string) =>
+  Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+
+async function hashPassword(password: string, salt: string, rounds: number) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      salt: fromHex(salt),
+      iterations: rounds,
+    },
+    key,
+    256,
+  );
+  return toHex(new Uint8Array(bits));
+}
+
+/** パスワードが発行されていない人は、ログインできない */
+async function matches(credential: Credential | undefined, password: string) {
+  if (!credential) return false;
+  const hash = await hashPassword(
+    password,
+    credential.salt,
+    credential.iterations,
+  );
+  return hash === credential.hash;
+}
+
+/** 番号とパスワードを確かめ、ログインした従業員を返す。成功も失敗も監査ログに残す */
+export async function login(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  password: string,
+): Promise<Employee> {
+  const { employees, credentials } = dependencies.repositories;
+  const employee = employees.list().find(({ id }) => id === employeeId);
+  const ok =
+    employee !== undefined &&
+    (await matches(credentials.find(employeeId), password));
+  recordAudit(dependencies, {
+    actorId: employeeId,
+    action: ok ? "login" : "loginFailed",
+    targetId: employeeId,
+    detail: "",
+  });
+  if (!ok || !employee) throw new LoginFailedError();
+  return employee;
+}
+
+export function logout(dependencies: Dependencies, employeeId: EmployeeId) {
+  recordAudit(dependencies, {
+    actorId: employeeId,
+    action: "logout",
+    targetId: employeeId,
+    detail: "",
+  });
+}
+
+function checkLength(password: string) {
+  if (password.length < minimumPasswordLength) {
+    throw new PasswordRuleError(
+      `新しいパスワードは${minimumPasswordLength}文字以上にしてください。`,
+    );
+  }
+}
+
+/** パスワードのハッシュを作る。平文は返さず、保存もしない */
+export async function createCredential(
+  employeeId: EmployeeId,
+  password: string,
+  changedAt: string,
+): Promise<Credential> {
+  const salt = toHex(crypto.getRandomValues(new Uint8Array(saltBytes)));
+  return {
+    id: employeeId,
+    salt,
+    hash: await hashPassword(password, salt, iterations),
+    iterations,
+    changedAt,
+  };
+}
+
+async function savePassword(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+  employeeId: EmployeeId,
+  password: string,
+  action: string,
+) {
+  dependencies.repositories.credentials.save(
+    await createCredential(
+      employeeId,
+      password,
+      dependencies.now().toISOString(),
+    ),
+  );
+  recordAudit(dependencies, {
+    actorId,
+    action,
+    targetId: employeeId,
+    detail: "",
+  });
+}
+
+/** 本人が、今のパスワードを確かめてから新しいパスワードに変える */
+export async function changePassword(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  current: string,
+  next: string,
+) {
+  const { credentials } = dependencies.repositories;
+  if (!(await matches(credentials.find(employeeId), current))) {
+    throw new PasswordRuleError("今のパスワードが違います。");
+  }
+  checkLength(next);
+  await savePassword(
+    dependencies,
+    employeeId,
+    employeeId,
+    next,
+    "passwordChanged",
+  );
+}
+
+/** システム管理者が、従業員のパスワードを発行または再設定する */
+export async function resetPassword(
+  dependencies: Dependencies,
+  adminId: EmployeeId,
+  employeeId: EmployeeId,
+  password: string,
+) {
+  const employees = dependencies.repositories.employees.list();
+  const admin = employees.find(({ id }) => id === adminId);
+  if (!admin?.roles.includes("admin")) {
+    throw new PasswordRuleError(
+      "パスワードの再設定はシステム管理者だけができます。",
+    );
+  }
+  if (!employees.some(({ id }) => id === employeeId)) {
+    throw new PasswordRuleError("その番号の従業員はいません。");
+  }
+  checkLength(password);
+  await savePassword(
+    dependencies,
+    adminId,
+    employeeId,
+    password,
+    "passwordReset",
+  );
+}
