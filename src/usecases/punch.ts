@@ -36,16 +36,28 @@ export class ClockWentBackError extends Error {
   }
 }
 
-function assertNotBefore(previous: readonly Punch[], now: Date) {
-  const last = previous.at(-1);
-  if (last && new Date(last.punchedAt) > now) throw new ClockWentBackError();
+/** 実際に打刻した記録に、今より後の時刻のものがあれば、時計が戻っている。受け入れ基準 AC-K04 */
+function assertNotBefore(recorded: readonly Punch[], now: Date) {
+  if (recorded.some((p) => new Date(p.punchedAt) > now)) {
+    throw new ClockWentBackError();
+  }
 }
 
+/**
+ * 打刻する。時計の戻りは、実際に打刻した記録で確かめる
+ * 次に押せる打刻は、承認された打刻修正を重ねた打刻のうち、今までのもので決める
+ * 先の時刻に直す打刻修正は申請も承認もできないが、前の版で承認されたものが残っていても、今日の打刻を止めない。受け入れ基準 AC-D16
+ */
 export function recordPunch(dependencies: Dependencies, input: PunchInput) {
   assertNotRetired(dependencies, input.employeeId, "打刻");
-  const history = effectivePunchesOf(dependencies, input.employeeId);
   const now = dependencies.now();
-  assertNotBefore(history, now);
+  assertNotBefore(
+    dependencies.repositories.punches.listByEmployee(input.employeeId),
+    now,
+  );
+  const history = effectivePunchesOf(dependencies, input.employeeId).filter(
+    (p) => new Date(p.punchedAt) <= now,
+  );
   const today = toBusinessDate(now);
   assertNotClosed(dependencies, input.employeeId, today);
   if (!allowedNextKinds(history, today).includes(input.kind)) {

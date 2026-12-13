@@ -6,6 +6,7 @@ const visibleTo = (id: string) =>
     testEmployees.find((e) => e.id === id)!,
     testEmployees,
     timesheetWideRoles,
+    "2026-12-14",
   ).map((e) => e.id);
 
 describe("visibleEmployeesOf 要件 J-02", () => {
