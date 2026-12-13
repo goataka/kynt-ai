@@ -18,7 +18,7 @@ export type AuditQuery = Readonly<{
   actorId?: EmployeeId | undefined;
 }>;
 
-/** 監査ログを期間と人で探す。新しい順。要件 I-03、受け入れ基準 AC-I02 */
+/** 監査ログを期間と人で探す。新しい順で、同じ時刻は後に残したものが先。要件 I-03、受け入れ基準 AC-I02 */
 export function searchAuditLogs(
   dependencies: Dependencies,
   viewer: Employee,
@@ -41,6 +41,7 @@ export function searchAuditLogs(
           log.actorId === query.actorId)
       );
     })
+    .toReversed()
     .toSorted((a, b) => b.occurredAt.localeCompare(a.occurredAt));
 }
 
