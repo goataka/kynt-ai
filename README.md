@@ -44,7 +44,7 @@
 
 ## 関連ドキュメント
 
-- 使い方：[機能リファレンス](docs/manual/feature-reference.md)、[リリースノート](docs/release-notes.md)
+- 使い方：[運用の手引き](docs/manual/operations-guide.md)、[機能リファレンス](docs/manual/feature-reference.md)、[リリースノート](docs/release-notes.md)
 - 紹介ページ：<https://goataka.github.io/kynt-ai/about/>。実証版は <https://goataka.github.io/kynt-ai/>
 - AI向けの開発ルール：[Agent.md](Agent.md)
 - 意思決定と作業の記録：[docs/records](docs/records/README.md)
@@ -52,7 +52,7 @@
 - 設計：[アーキテクチャ](docs/design/architecture.md)、[サービスの比較](docs/design/backend-comparison.md)、[費用見積もり](docs/design/cost-estimate.md)
 - 計画：[リリース計画](docs/plan/release-plan.md)、[バックログ](docs/plan/backlog.md)
 - 検証：[検証の手引き](docs/verification.md)、[検証のシナリオ](docs/verification-scenarios.md)、[検証の依頼文](docs/verification-request.md)
-- 開発：[開発の手引き](docs/development.md)
+- 開発：[開発の手引き](docs/development.md)、[システム部門の設定手順](docs/system-setup.md)
 - 要件定義書 第2版：claude.ai上の非公開の成果物
 
 ## ライセンス

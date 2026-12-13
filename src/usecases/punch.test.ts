@@ -43,6 +43,24 @@ describe("recordPunch", () => {
       recordPunch(dependencies, { ...clockIn, kind: "clockOut" }),
     ).toThrow(ClockWentBackError);
   });
+
+  it("AC-K04 A-03 前の打刻より早い時刻の打刻は、理由を出して受け付けず、打刻も監査ログも足さない", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2026-12-14T09:00:00Z",
+    );
+    recordPunch(dependencies, clockIn);
+    const punches = dependencies.repositories.punches.listByEmployee("e1");
+    const logs = dependencies.repositories.auditLogs.list();
+    setNow("2026-12-14T08:59:00Z");
+
+    expect(() =>
+      recordPunch(dependencies, { ...clockIn, kind: "clockOut" }),
+    ).toThrow("前の打刻より早い時刻では打刻できません。");
+    expect(dependencies.repositories.punches.listByEmployee("e1")).toEqual(
+      punches,
+    );
+    expect(dependencies.repositories.auditLogs.list()).toEqual(logs);
+  });
 });
 
 describe("先の時刻の打刻修正が残っている時の打刻 要件 A-01、D-02", () => {

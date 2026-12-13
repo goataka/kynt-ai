@@ -6,6 +6,7 @@ import {
   weeklyWorkDaysOf,
   WorkStyleKind,
   workStyleKindLabels,
+  usesPatterns,
   type ShiftPattern,
   type WorkStyle,
 } from "../domain/work-style";
@@ -21,7 +22,7 @@ type Props = Readonly<{
 
 /** 一覧に出す始業と終業、勤務パターン、コアタイム */
 function timesOf(style: WorkStyle) {
-  if (style.kind === WorkStyleKind.shift && style.patterns?.length) {
+  if (usesPatterns(style.kind) && style.patterns?.length) {
     return `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
   }
   if (style.kind === WorkStyleKind.flex) {
@@ -169,17 +170,23 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
       <fieldset>
         <legend>{isNew ? "新しい勤務形態" : `${initial.id}を変える`}</legend>
         <label>
-          勤務形態の番号
+          勤務形態の番号（必須）
           <input
             value={style.id}
             disabled={!isNew}
+            aria-required="true"
+            aria-describedby="work-style-id-hint"
             onChange={(event) => update({ id: event.target.value })}
           />
         </label>
+        <p className="hint" id="work-style-id-hint">
+          英数字とハイフンで20文字まで。例：W90。後から変えられません。
+        </p>
         <label>
-          勤務形態の名前
+          勤務形態の名前（必須）
           <input
             value={style.name}
+            aria-required="true"
             onChange={(event) => update({ name: event.target.value })}
           />
         </label>
@@ -205,11 +212,15 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             min={1}
             max={480}
             value={style.scheduledMinutes}
+            aria-describedby="minutes-hint"
             onChange={(event) =>
               update({ scheduledMinutes: toNumber(event.target.value) })
             }
           />
         </label>
+        <p className="hint" id="minutes-hint">
+          時間は分で入れます。例：8時間は480、7時間30分は450。
+        </p>
         <label>
           週の所定労働日数
           <input
@@ -233,13 +244,14 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
               type="number"
               min={1}
               value={style.deemedMinutes}
+              aria-describedby="minutes-hint"
               onChange={(event) =>
                 update({ deemedMinutes: toNumber(event.target.value) })
               }
             />
           </label>
         )}
-        {style.kind === WorkStyleKind.shift && (
+        {usesPatterns(style.kind) && (
           <PatternsEditor
             patterns={style.patterns ?? []}
             onChange={(patterns) => update({ patterns })}
@@ -296,6 +308,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             type="number"
             min={0}
             value={style.breakMinutes ?? 0}
+            aria-describedby="minutes-hint"
             onChange={(event) =>
               update({ breakMinutes: toNumber(event.target.value) })
             }

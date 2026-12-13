@@ -86,7 +86,7 @@ function missingClockOutNotices(
       employeeId: employee.id,
       level: "warning",
       audience: toManagerAndHr,
-      message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。`,
+      message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。本人が、申請のタブの打刻修正で退勤を足します。`,
     }));
 }
 
@@ -202,19 +202,23 @@ export function noticesFor(
 ): Notice[] {
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
-  return employees.flatMap((employee) =>
-    [
-      ...missingClockOutNotices(dependencies, employee),
-      ...leaveNotices(dependencies, employee),
-      ...overtimeNotices(dependencies, employee),
-    ]
-      .filter((notice) =>
-        canSee(user, employee, notice.audience, employees, today),
-      )
-      .map(({ employeeId, level, message }) => ({
-        employeeId,
-        level,
-        message,
-      })),
-  );
+  // 見られる知らせが1つも無い人は、知らせを求めない。全員の分を毎回求めると、人数が多い時に画面が遅くなる。docs/references/data-volume.md
+  const widest: Audience = { manager: true, executive: true };
+  return employees
+    .filter((employee) => canSee(user, employee, widest, employees, today))
+    .flatMap((employee) =>
+      [
+        ...missingClockOutNotices(dependencies, employee),
+        ...leaveNotices(dependencies, employee),
+        ...overtimeNotices(dependencies, employee),
+      ]
+        .filter((notice) =>
+          canSee(user, employee, notice.audience, employees, today),
+        )
+        .map(({ employeeId, level, message }) => ({
+          employeeId,
+          level,
+          message,
+        })),
+    );
 }

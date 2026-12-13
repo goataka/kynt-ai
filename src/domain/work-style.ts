@@ -4,6 +4,7 @@ export const WorkStyleKind = {
   flex: "flex",
   discretionary: "discretionary",
   manager: "manager",
+  variableMonthly: "variableMonthly",
 } as const;
 
 export type WorkStyleKind = (typeof WorkStyleKind)[keyof typeof WorkStyleKind];
@@ -14,7 +15,18 @@ export const workStyleKindLabels: Readonly<Record<WorkStyleKind, string>> = {
   flex: "フレックス",
   discretionary: "裁量労働",
   manager: "管理監督者",
+  variableMonthly: "1か月単位の変形",
 };
+
+/** 勤務パターンを日ごとに割り当てる種類。シフトと1か月単位の変形。要件 B-02、B-07 */
+export const usesPatterns = (kind: WorkStyleKind) =>
+  kind === WorkStyleKind.shift || kind === WorkStyleKind.variableMonthly;
+
+/**
+ * 1か月単位の変形の勤務パターンの所定の上限。16時間
+ * 法令に1日の上限の数値は無い。入力の誤りを防ぐため、長時間の印に合わせた製品の決め。要件 B-07
+ */
+export const variablePatternMaxMinutes = 16 * 60;
 
 export type WorkStyle = Readonly<{
   id: string;
@@ -91,7 +103,7 @@ export function minimumBreakMinutesFor(workMinutes: number) {
 
 /**
  * 勤務形態を登録する前に確かめる。要件 B-01 から B-06
- * 所定労働時間は1日8時間まで（第32条、L-01）。変形労働時間制は年末の範囲の外
+ * 所定労働時間は1日8時間まで（第32条、L-01）。1か月単位の変形は、日ごとの勤務パターンで8時間を超える所定を決める（B-07）
  * 裁量労働のみなし時間は24時間まで。8時間を超える分は時間外として数える
  */
 export function workStyleProblemsOf(style: WorkStyle): string[] {
@@ -151,9 +163,15 @@ export function workStyleProblemsOf(style: WorkStyle): string[] {
 function patternProblemsOf(style: WorkStyle): string[] {
   const patterns = style.patterns ?? [];
   if (patterns.length === 0) return [];
-  if (style.kind !== "shift") {
-    return ["勤務パターンは、シフトの勤務形態だけで使えます。"];
+  if (!usesPatterns(style.kind)) {
+    return [
+      "勤務パターンは、シフトと1か月単位の変形の勤務形態だけで使えます。",
+    ];
   }
+  const maxMinutes =
+    style.kind === WorkStyleKind.variableMonthly
+      ? variablePatternMaxMinutes
+      : legalDailyMinutes;
   const problems: string[] = [];
   const names = patterns.map(({ name }) => name.trim());
   const ids = patterns.map(({ id }) => id);
@@ -182,9 +200,11 @@ function patternProblemsOf(style: WorkStyle): string[] {
       return;
     }
     const work = patternScheduledMinutesOf(pattern);
-    if (work <= 0 || work > legalDailyMinutes) {
+    if (work <= 0 || work > maxMinutes) {
       problems.push(
-        `勤務パターン「${label}」の労働時間（${work}分）は、1分から8時間までにしてください（労働基準法第32条）。`,
+        style.kind === WorkStyleKind.variableMonthly
+          ? `勤務パターン「${label}」の労働時間（${work}分）は、1分から16時間までにしてください。`
+          : `勤務パターン「${label}」の労働時間（${work}分）は、1分から8時間までにしてください（労働基準法第32条）。`,
       );
     }
     if (pattern.breakMinutes < minimumBreakMinutesFor(work)) {

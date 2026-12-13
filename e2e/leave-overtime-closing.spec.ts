@@ -64,7 +64,7 @@ function pendingClose(page: Page, name: string) {
     .filter({ hasText: name });
 }
 
-test("休暇 半日の年休を申請して上長が承認すると、残りと年5日の数に0.5日ずつ入り、期限の3か月前から本人、上長、人事に知らせが出て、管理簿に取得日と取得日数が出る（AC-E03 AC-E04 AC-E05 AC-E12 AC-E27 L-12 L-22）", async ({
+test("休暇 半日の年休を申請して上長が承認すると、予定を引いた残りと年5日の数に0.5日ずつ入り、期限の3か月前から本人、上長、人事に知らせが出て、管理簿に取得日と取得日数が出る（AC-E03 AC-E04 AC-E05 AC-E12 AC-E27 AC-E28 L-12 L-15 L-22）", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -76,7 +76,12 @@ test("休暇 半日の年休を申請して上長が承認すると、残りと�
   await test.step("午前半休と午後半休を1回ずつ取った人は、10日の付与から1日減って9日残る（AC-E03 AC-E12）", async () => {
     await login(page, "E007");
     await openTab(page, /^休暇$/);
-    await expect(page.getByText("年次有給休暇の残り：9日")).toBeVisible();
+    await expect(
+      page.getByText("年次有給休暇の今日の時点の残り：9日"),
+    ).toBeVisible();
+    await expect(
+      page.getByText("年次有給休暇の承認済みの予定を引いた残り：9日"),
+    ).toBeVisible();
     await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
       "2026-10-01の付与：2027-09-30までに1日取得（5日に足りない）",
     );
@@ -91,6 +96,12 @@ test("休暇 半日の年休を申請して上長が承認すると、残りと�
     await page.getByLabel(/^理由/).fill("私用");
     await page.getByRole("button", { name: "申請する" }).click();
     await expect(page.getByText("申請しました。")).toBeVisible();
+    // 承認待ちは、どちらの残りにも入れない（AC-E28）
+    await expect(
+      page.getByText(
+        "承認待ちの年次有給休暇0.5日は、どちらの残りにも入れていません。",
+      ),
+    ).toBeVisible();
 
     await switchUser(page, "E003");
     await openTab(page, /^承認/);
@@ -100,7 +111,7 @@ test("休暇 半日の年休を申請して上長が承認すると、残りと�
     await expect(pendingRequest(page, "試験 桜")).toHaveCount(0);
   });
 
-  await test.step("本人の休暇の画面で、年5日の数に1.5日入り、休んだ日からは残りが8.5日になる（AC-E03 AC-E12）", async () => {
+  await test.step("本人の休暇の画面で、年5日の数に1.5日入り、予定を引いた残りがすぐに8.5日になる。今日の時点の残りは休んだ日から8.5日になる（AC-E03 AC-E12 AC-E28）", async () => {
     await switchUser(page, "E007");
     await openTab(page, /^休暇$/);
     await expect(
@@ -111,11 +122,24 @@ test("休暇 半日の年休を申請して上長が承認すると、残りと�
     await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
       "2026-10-01の付与：2027-09-30までに1.5日取得（5日に足りない）",
     );
-    // 残りは、その日までに取った分で数える
+    // 今日の時点の残りは、その日までに取った分で数える。予定を引いた残りは、先の日の承認済みの分も引く
+    await expect(
+      page.getByText("年次有給休暇の今日の時点の残り：9日"),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "年次有給休暇の承認済みの予定を引いた残り：8.5日（今日より後の承認済みの休暇0.5日を引いた数）",
+      ),
+    ).toBeVisible();
     await at(page, "2026-12-25T09:00");
     await switchUser(page, "E007");
     await openTab(page, /^休暇$/);
-    await expect(page.getByText("年次有給休暇の残り：8.5日")).toBeVisible();
+    await expect(
+      page.getByText("年次有給休暇の今日の時点の残り：8.5日"),
+    ).toBeVisible();
+    await expect(
+      page.getByText("年次有給休暇の承認済みの予定を引いた残り：8.5日"),
+    ).toBeVisible();
   });
 
   await test.step("期限の3か月前の前の日は、年5日の知らせが出ない（AC-E04）", async () => {
@@ -179,6 +203,40 @@ test("休暇 半日の年休を申請して上長が承認すると、残りと�
     ).toHaveCount(1);
     await expect(ledgerRow()).toHaveCount(0);
   });
+});
+
+test("月80時間 週40時間を超えた時間が80時間を超えた人の時間は、36協定の画面で人事に出て、上長には出ない（AC-F07 L-41）", async ({
+  page,
+}) => {
+  // 試しのデータの E004 の2026年3月は、週40時間を超えた時間が90時間。上長は E003
+  await at(page, "2026-12-25T09:00");
+  await openWithTestData(page);
+  const march = (viewer: string) =>
+    test.step(`${viewer} が36協定の画面で2026年3月を開く`, async () => {
+      await openTab(page, "36協定");
+      await page.getByLabel("月", { exact: true }).fill("2026-03");
+    });
+  const table = () =>
+    page.getByRole("table", { name: "2026-03の時間外と休日労働" });
+
+  await login(page, "E002");
+  await march("人事の E002");
+  await expect(
+    table().getByRole("columnheader", { name: "週40時間を超えた時間" }),
+  ).toBeVisible();
+  await expect(tableRow(table(), "E004")).toContainText(
+    "月80時間を超えています",
+  );
+
+  await switchUser(page, "E003");
+  await march("上長の E003");
+  await expect(tableRow(table(), "E004")).toBeVisible();
+  await expect(
+    table().getByRole("columnheader", { name: "週40時間を超えた時間" }),
+  ).toHaveCount(0);
+  await expect(tableRow(table(), "E004")).not.toContainText(
+    "月80時間を超えています",
+  );
 });
 
 test("36協定 時間外が月45時間に近づいた人の予告が、本人、上長、代理承認者、人事に出て、ほかの人には出ない。月が変わっても、その人の前の月を締めるまで出る（AC-F01 AC-F17 L-04）", async ({
@@ -457,7 +515,7 @@ test("退職した上長 上長は退職日の当日まで部下の申請を承�
     await page.getByLabel("パスワード", { exact: true }).fill(testPassword);
     await page.getByRole("button", { name: "ログイン" }).click();
     await expect(page.getByRole("alert")).toHaveText(
-      "番号かパスワードが違います。",
+      "従業員番号かパスワードが違います。",
     );
   });
 

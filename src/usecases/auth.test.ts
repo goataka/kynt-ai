@@ -38,7 +38,7 @@ describe("login", () => {
       LoginFailedError,
     );
     await expect(login(dependencies, "nobody", testPassword)).rejects.toThrow(
-      "番号かパスワードが違います。",
+      "従業員番号かパスワードが違います。",
     );
     expect(actions(dependencies)).toEqual(["loginFailed", "loginFailed"]);
   });

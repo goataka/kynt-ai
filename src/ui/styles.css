@@ -8,6 +8,18 @@ main {
   max-width: 48rem;
   margin: 0 auto;
   padding: 1rem;
+  /* 長い英数字（番号やファイル名）も画面の幅で折り返し、横にはみ出さない。AC-K06 */
+  overflow-wrap: break-word;
+}
+
+/* 欄の囲みは、中身の最も長い行より狭くならないのが標準で、スマートフォンの幅からはみ出す。AC-K06 */
+fieldset {
+  min-inline-size: 0;
+}
+
+/* 誤りのある欄。色だけに頼らないよう、太い枠にする。誤りの文は aria-describedby で結び付ける */
+[aria-invalid="true"] {
+  border: 2px solid #b3261e;
 }
 
 .notice {
@@ -31,6 +43,16 @@ nav,
 button {
   padding: 0.5rem 1rem;
   font-size: 1rem;
+}
+
+/*
+ * キーボードで移った先を、明るい配色でも暗い配色でも太い枠で見せる。WCAG 2.4.7
+ * ブラウザ任せの枠は細く、弱視の人や画面を拡大して使う人が見失いやすい
+ * 色は文字と同じ色（currentColor）にし、背景とのコントラストを文字と同じだけ保つ
+ */
+:focus-visible {
+  outline: 3px solid;
+  outline-offset: 2px;
 }
 
 button[aria-pressed="true"] {
@@ -117,6 +139,10 @@ td {
 
   [role="alert"] {
     color: #ff8a80;
+  }
+
+  [aria-invalid="true"] {
+    border-color: #ff8a80;
   }
 
   .hint {

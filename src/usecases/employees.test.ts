@@ -272,3 +272,22 @@ describe("CSVを読む", () => {
     ]);
   });
 });
+
+describe("従業員のCSVの書き出しと読み込み（受け入れ確認2の補強）", () => {
+  it.each(["E002", "E001"])(
+    "AC-H06 H-02 %s が全員を書き出し、そのまま読み込むと同じ従業員になる。退職日と勤務形態の変更の履歴も変わらない",
+    (actorId) => {
+      const { dependencies } = setup();
+      dependencies.repositories.employees.save({
+        ...byId("E004"),
+        retireDate: "2027-03-31",
+        workStyleChanges: [{ from: "2027-01-01", workStyleId: "W03" }],
+      });
+      const before = dependencies.repositories.employees.list();
+
+      importEmployees(dependencies, byId(actorId), toEmployeeCsv(before));
+
+      expect(dependencies.repositories.employees.list()).toEqual(before);
+    },
+  );
+});

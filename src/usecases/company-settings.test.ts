@@ -135,6 +135,24 @@ describe("休日の決まり", () => {
     ).toThrow("締めた月");
   });
 
+  it("AC-H11 H-03 G-02 締めた月に入る日の休日は外せず、理由を出し、何も変えない", () => {
+    const dependencies = setup();
+    const { calendar } = dependencies.repositories.settings.get();
+    const closedHoliday = calendar.holidays.find((date) =>
+      date.startsWith("2026-11-"),
+    );
+    if (!closedHoliday) throw new Error("2026年11月の休日がありません");
+
+    expect(() =>
+      saveCalendar(dependencies, byId("E002"), {
+        ...calendar,
+        holidays: calendar.holidays.filter((date) => date !== closedHoliday),
+      }),
+    ).toThrow("締めた月");
+    expect(dependencies.repositories.settings.get().calendar).toEqual(calendar);
+    expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+  });
+
   it("H-03 年-月-日でない休日は足せない", () => {
     const dependencies = setup();
     const { calendar } = dependencies.repositories.settings.get();

@@ -11,7 +11,7 @@ import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { flagsOf } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
-import { WorkStyleKind, workStyleKindLabels } from "../domain/work-style";
+import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
 import {
   CloseAction,
@@ -61,13 +61,12 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     requests,
     history,
   } = monthlyTimesheetOf(state.dependencies, target, month);
-  const isShift = style.kind === WorkStyleKind.shift;
+  const isShift = usesPatterns(style.kind);
   const shiftLabelOf = (date: string) => {
     const pattern = patternOn(date);
     return pattern ? patternLabelOf(pattern) : "";
   };
-  const remainingLeaveDays = leaveSummaryOf(state.dependencies, target, today)
-    .balance.remaining;
+  const leaveSummary = leaveSummaryOf(state.dependencies, target, today);
   const stage = closeStageOf(state.dependencies, target.id, month);
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
@@ -207,8 +206,10 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
         <dt>有休取得日数</dt>
         <dd>{annualLeaveDays}日</dd>
-        <dt>年休の残日数（今日）</dt>
-        <dd>{remainingLeaveDays}日</dd>
+        <dt>年休の今日の時点の残り</dt>
+        <dd>{leaveSummary.balance.remaining}日</dd>
+        <dt>年休の承認済みの予定を引いた残り</dt>
+        <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
       <details>
         <summary>打刻の履歴</summary>
