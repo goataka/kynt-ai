@@ -13,6 +13,7 @@
 - [業務フロー](business-flow.md)
 - [業務要件の一覧](requirements-list.md)
 - [年末リリースの範囲](release-scope.md)
+- [機能の評価方法と優先順位](feature-priority.md)
 - [画面と操作の流れ](screens.md)
 - [受け入れ基準とテスト観点](acceptance-criteria.md)
 - [試しのデータ](test-data.md)
