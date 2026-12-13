@@ -27,6 +27,7 @@ import { compensatorySourcesOf } from "../domain/substitute-holiday";
 import { leaveSummaryOf } from "../usecases/leave";
 import { submitRequest, withdrawRequest } from "../usecases/requests";
 import type { AppState } from "./useAppState";
+import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 
 type Props = Readonly<{
   state: AppState;
@@ -86,7 +87,7 @@ export function RequestPanel({ state, user, onError }: Props) {
   const { leaveTypes } = dependencies.repositories.settings.get();
   const leaveNameOf = (typeId: string) =>
     leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId;
-  const remaining = leaveSummaryOf(dependencies, user).balance.remaining;
+  const leaveSummary = leaveSummaryOf(dependencies, user);
   const originals = dependencies.repositories.punches
     .listByEmployee(user.id)
     .filter((p) => toBusinessDate(p.punchedAt) === targetDate);
@@ -329,7 +330,7 @@ export function RequestPanel({ state, user, onError }: Props) {
                 ))}
               </select>
             </label>
-            <p>年次有給休暇の残り：{remaining}日</p>
+            <AnnualLeaveRemaining summary={leaveSummary} />
           </fieldset>
         )}
         <label>

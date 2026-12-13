@@ -4,6 +4,7 @@ import { toBusinessDate } from "../domain/business-date";
 import { leaveSummaryOf } from "../usecases/leave";
 import type { AppState } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
+import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 
 type Props = Readonly<{ state: AppState; user: Employee }>;
 
@@ -17,14 +18,15 @@ export function LeavePanel({ state, user }: Props) {
   return (
     <section aria-labelledby="leave-heading">
       <h2 id="leave-heading">休暇</h2>
-      <p>年次有給休暇の残り：{summary.balance.remaining}日</p>
+      <AnnualLeaveRemaining summary={summary} />
       <table>
         <caption>年次有給休暇の付与</caption>
         <thead>
           <tr>
             <th>付与の日</th>
             <th>日数</th>
-            <th>残り</th>
+            <th>今日の時点の残り</th>
+            <th>承認済みの予定を引いた残り</th>
             <th>使える最後の日</th>
           </tr>
         </thead>
@@ -36,6 +38,12 @@ export function LeavePanel({ state, user }: Props) {
                 {grant.days}日{grant.proportional ? "（比例付与）" : ""}
               </td>
               <td>{grant.remaining}日</td>
+              <td>
+                {summary.planned.grants.find(
+                  (g) => g.grantDate === grant.grantDate,
+                )?.remaining ?? grant.remaining}
+                日
+              </td>
               <td>{lastDayBefore(grant.expiresOn)}</td>
             </tr>
           ))}

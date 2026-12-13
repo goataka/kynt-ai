@@ -76,8 +76,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     const pattern = patternOn(date);
     return pattern ? patternLabelOf(pattern) : "";
   };
-  const remainingLeaveDays = leaveSummaryOf(state.dependencies, target, today)
-    .balance.remaining;
+  const leaveSummary = leaveSummaryOf(state.dependencies, target, today);
   const stage = closeStageOf(state.dependencies, target.id, month);
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
@@ -217,8 +216,10 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
         <dt>有休取得日数</dt>
         <dd>{annualLeaveDays}日</dd>
-        <dt>年休の残日数（今日）</dt>
-        <dd>{remainingLeaveDays}日</dd>
+        <dt>年休の今日の時点の残り</dt>
+        <dd>{leaveSummary.balance.remaining}日</dd>
+        <dt>年休の承認済みの予定を引いた残り</dt>
+        <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
       <details>
         <summary>打刻の履歴</summary>
