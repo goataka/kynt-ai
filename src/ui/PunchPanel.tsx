@@ -65,7 +65,7 @@ export function PunchPanel({ state, user, onError }: Props) {
         ))}
       </div>
       <h3>今日の打刻</h3>
-      <ul aria-label="今日の打刻">
+      <ul aria-label="今日の打刻" aria-live="polite">
         {todays.map((p) => (
           <li key={p.id}>
             {toBusinessTime(p.punchedAt)} {punchKindLabels[p.kind]}（
