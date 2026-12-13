@@ -1,0 +1,367 @@
+import { DayType, type CompanyCalendar, dayTypeOf } from "./calendar";
+import type { Punch, PunchKind } from "./punch";
+import {
+  calculateDay,
+  calculateMonth,
+  type DayInput,
+} from "./time-calculation";
+import type { WorkStyle } from "./work-style";
+
+const style = (kind: WorkStyle["kind"], scheduledHours = 8): WorkStyle => ({
+  id: kind,
+  name: kind,
+  kind,
+  scheduledMinutes: scheduledHours * 60,
+  deemedMinutes: 9 * 60,
+});
+
+const at = (dateTime: string) => new Date(`${dateTime}:00+09:00`).toISOString();
+
+const punch = (kind: PunchKind, dateTime: string): Punch => ({
+  id: `${kind}-${dateTime}`,
+  employeeId: "e1",
+  kind,
+  location: "office",
+  punchedAt: at(dateTime),
+});
+
+/** 出勤、休憩、退勤の打刻を作る。時刻は日本の時刻 */
+function shiftOf(
+  date: string,
+  start: string,
+  end: string,
+  rest?: readonly [string, string],
+) {
+  const endDate = end < start ? nextDay(date) : date;
+  const restPunches = rest
+    ? [
+        punch(
+          "breakStart",
+          `${rest[0] < start ? nextDay(date) : date}T${rest[0]}`,
+        ),
+        punch(
+          "breakEnd",
+          `${rest[1] < start ? nextDay(date) : date}T${rest[1]}`,
+        ),
+      ]
+    : [];
+  return [
+    punch("clockIn", `${date}T${start}`),
+    ...restPunches,
+    punch("clockOut", `${endDate}T${end}`),
+  ];
+}
+
+function nextDay(date: string) {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
+
+const day = ({
+  dayType = DayType.workday,
+  ...overrides
+}: Partial<DayInput> &
+  Pick<DayInput, "punches"> & { dayType?: DayType }): DayInput => ({
+  date: "2026-12-01",
+  dayTypeOf: () => dayType,
+  style: style("fixed"),
+  isPast: true,
+  ...overrides,
+});
+
+const calendar: CompanyCalendar = {
+  legalHolidayWeekday: 0,
+  scheduledHolidayWeekdays: [6],
+  holidays: [],
+};
+
+describe("calculateDay 受け入れ基準の計算", () => {
+  it("AC-C01 9:00から20:00、休憩60分は、実労働10時間、法定外2時間", () => {
+    const result = calculateDay(
+      day({
+        punches: shiftOf("2026-12-01", "09:00", "20:00", ["12:00", "13:00"]),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      actualMinutes: 600,
+      legalOvertimeMinutes: 120,
+      scheduledExcessMinutes: 0,
+    });
+  });
+
+  it("AC-C02 所定6時間の人が8時間働くと、所定外2時間、法定外0", () => {
+    const result = calculateDay(
+      day({
+        style: style("fixed", 6),
+        punches: shiftOf("2026-12-01", "09:00", "18:00", ["12:00", "13:00"]),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      actualMinutes: 480,
+      scheduledExcessMinutes: 120,
+      legalOvertimeMinutes: 0,
+    });
+  });
+
+  it("AC-C03 13:00から24:00、休憩60分は、法定外2時間、深夜2時間", () => {
+    const result = calculateDay(
+      day({
+        punches: shiftOf("2026-12-02", "13:00", "00:00", ["17:00", "18:00"]),
+        date: "2026-12-02",
+      }),
+    );
+
+    expect(result).toMatchObject({
+      actualMinutes: 600,
+      legalOvertimeMinutes: 120,
+      nightMinutes: 120,
+    });
+  });
+
+  it("AC-C04 22:00から翌7:00、休憩5:00から60分は、深夜7時間、法定外0", () => {
+    const result = calculateDay(
+      day({
+        date: "2026-12-02",
+        style: style("shift"),
+        punches: shiftOf("2026-12-02", "22:00", "07:00", ["05:00", "06:00"]),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      actualMinutes: 480,
+      nightMinutes: 420,
+      legalOvertimeMinutes: 0,
+    });
+  });
+
+  it("AC-C06 法定休日の勤務は法定休日の時間とし、法定外に入れない", () => {
+    const result = calculateDay(
+      day({
+        date: "2026-12-13",
+        dayType: DayType.legalHoliday,
+        punches: shiftOf("2026-12-13", "10:00", "15:00", ["12:00", "13:00"]),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      legalHolidayMinutes: 240,
+      legalOvertimeMinutes: 0,
+    });
+  });
+
+  it("AC-C16 土曜の夜から日曜の朝の勤務は、日曜0時からの6時間を法定休日とし、土曜の勤務とする", () => {
+    const result = calculateDay(
+      day({
+        date: "2026-12-19",
+        dayTypeOf: (date) => dayTypeOf(date, calendar),
+        punches: shiftOf("2026-12-19", "22:00", "07:00", ["05:00", "06:00"]),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      date: "2026-12-19",
+      dayType: DayType.scheduledHoliday,
+      actualMinutes: 480,
+      nightMinutes: 420,
+      legalHolidayMinutes: 360,
+      scheduledHolidayMinutes: 120,
+      legalOvertimeMinutes: 0,
+    });
+  });
+
+  it("AC-C17 日曜の夜から月曜の朝の勤務は、日曜の2時間だけを法定休日とする", () => {
+    const result = calculateDay(
+      day({
+        date: "2026-12-20",
+        dayTypeOf: (date) => dayTypeOf(date, calendar),
+        punches: shiftOf("2026-12-20", "22:00", "07:00", ["05:00", "06:00"]),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      dayType: DayType.legalHoliday,
+      legalHolidayMinutes: 120,
+      nightMinutes: 420,
+      legalOvertimeMinutes: 0,
+    });
+  });
+
+  it.each([
+    ["AC-C08 7時間で休憩30分は休憩不足", "16:30", ["12:00", "12:30"], true],
+    ["AC-C09 6時間ちょうどで休憩なしは不足でない", "15:00", undefined, false],
+    ["AC-C10 8時間45分で休憩45分は休憩不足", "18:30", ["12:00", "12:45"], true],
+    ["8時間ちょうどで休憩45分は不足でない", "17:45", ["12:00", "12:45"], false],
+  ] as const)("%s", (_, end, rest, expected) => {
+    const result = calculateDay(
+      day({ punches: shiftOf("2026-12-14", "09:00", end, rest) }),
+    );
+
+    expect(result.insufficientBreak).toBe(expected);
+  });
+
+  it("AC-C11 管理監督者は法定外を計算せず、深夜は計算する", () => {
+    const result = calculateDay(
+      day({
+        date: "2026-12-16",
+        style: style("manager"),
+        punches: shiftOf("2026-12-16", "09:00", "23:00", ["12:00", "13:00"]),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      actualMinutes: 780,
+      legalOvertimeMinutes: 0,
+      nightMinutes: 60,
+      insufficientBreak: false,
+    });
+  });
+
+  it("AC-C12 裁量労働は、みなし9時間で法定外1時間とし、実労働も残す", () => {
+    const result = calculateDay(
+      day({
+        style: style("discretionary"),
+        punches: shiftOf("2026-12-16", "09:00", "21:00", ["12:00", "13:00"]),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      actualMinutes: 660,
+      workingMinutes: 540,
+      legalOvertimeMinutes: 60,
+    });
+  });
+
+  it("AC-C14 前の日に出勤だけの打刻は、打刻漏れの印が付く", () => {
+    const punches = [punch("clockIn", "2026-12-15T09:00")];
+
+    expect(calculateDay(day({ punches })).missingClockOut).toBe(true);
+    expect(calculateDay(day({ punches, isPast: false })).missingClockOut).toBe(
+      false,
+    );
+  });
+});
+
+describe("calculateMonth", () => {
+  it("AC-C05 平日に8時間ずつ働いた週の土曜の4時間は、週40時間を超えた法定外", () => {
+    const punchesByDate = new Map<string, Punch[]>(
+      ["07", "08", "09", "10", "11"].map((d) => [
+        `2026-12-${d}`,
+        shiftOf(`2026-12-${d}`, "09:00", "18:00", ["12:00", "13:00"]),
+      ]),
+    );
+    punchesByDate.set("2026-12-12", shiftOf("2026-12-12", "09:00", "13:00"));
+
+    const result = calculateMonth({
+      month: "2026-12",
+      style: style("fixed"),
+      dayTypeOf: (date) => dayTypeOf(date, calendar),
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      today: "2026-12-31",
+    });
+
+    const saturday = result.days.find((d) => d.date === "2026-12-12");
+    expect(saturday).toMatchObject({
+      scheduledHolidayMinutes: 240,
+      legalOvertimeMinutes: 240,
+    });
+    expect(result).toMatchObject({ workDays: 6, legalOvertimeMinutes: 240 });
+  });
+
+  it("AC-C07 月の法定外が65時間なら、60時間を超えた分は5時間", () => {
+    const weekdays = [
+      "01",
+      "02",
+      "03",
+      "04",
+      "07",
+      "08",
+      "09",
+      "10",
+      "11",
+      "14",
+      "15",
+      "16",
+      "17",
+    ];
+    const longDays = new Map<string, Punch[]>(
+      weekdays.map((d) => [
+        `2026-12-${d}`,
+        shiftOf(`2026-12-${d}`, "08:00", "22:00", ["12:00", "13:00"]),
+      ]),
+    );
+
+    const result = calculateMonth({
+      month: "2026-12",
+      style: style("fixed"),
+      dayTypeOf: (date) => dayTypeOf(date, calendar),
+      punchesOf: (date) => longDays.get(date) ?? [],
+      today: "2026-12-31",
+    });
+
+    expect(result.legalOvertimeMinutes).toBe(65 * 60);
+    expect(result.overSixtyHoursMinutes).toBe(5 * 60);
+  });
+
+  it("AC-C13 フレックスの2月は、総労働165時間のうち総枠160時間を超えた5時間が法定外", () => {
+    const workdays = Array.from(
+      { length: 20 },
+      (_, i) => `2027-02-${String(i + 1).padStart(2, "0")}`,
+    );
+    const punchesByDate = new Map<string, Punch[]>(
+      workdays.map((date, i) => [
+        date,
+        shiftOf(date, "09:00", i < 5 ? "19:00" : "18:00", ["12:00", "13:00"]),
+      ]),
+    );
+
+    const result = calculateMonth({
+      month: "2027-02",
+      style: style("flex"),
+      dayTypeOf: () => DayType.workday,
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      today: "2027-03-01",
+    });
+
+    expect(result.workingMinutes).toBe(165 * 60);
+    expect(result.legalOvertimeMinutes).toBe(5 * 60);
+  });
+
+  it("AC-C18 フレックスの31日の月は、総枠177時間8分を超えた分が法定外", () => {
+    const workdays = Array.from(
+      { length: 23 },
+      (_, i) => `2027-03-${String(i + 1).padStart(2, "0")}`,
+    );
+    const punchesByDate = new Map<string, Punch[]>(
+      workdays.map((date) => [
+        date,
+        shiftOf(date, "09:00", "17:00", ["12:00", "12:30"]),
+      ]),
+    );
+
+    const result = calculateMonth({
+      month: "2027-03",
+      style: style("flex"),
+      dayTypeOf: () => DayType.workday,
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      today: "2027-04-01",
+    });
+
+    // 23日 × 7時間30分 = 172時間30分。総枠以下なので法定外は0
+    expect(result.legalOvertimeMinutes).toBe(0);
+    const longer = calculateMonth({
+      month: "2027-03",
+      style: style("flex"),
+      dayTypeOf: () => DayType.workday,
+      punchesOf: (date) =>
+        punchesByDate.has(date)
+          ? shiftOf(date, "09:00", "17:15", ["12:00", "12:30"])
+          : [],
+      today: "2027-04-01",
+    });
+    // 23日 × 7時間45分 = 178時間15分。177時間8分を超えた67分
+    expect(longer.legalOvertimeMinutes).toBe(67);
+  });
+});

@@ -1,0 +1,249 @@
+import { DayType, daysInMonth, weekStartOf, addDays } from "./calendar";
+import { nightWindowsAround } from "./night";
+import { PunchKind, type Punch } from "./punch";
+import { WorkStyleKind, type WorkStyle } from "./work-style";
+import {
+  intersect,
+  minutesOf,
+  splitIntervals,
+  type Interval,
+} from "./work-intervals";
+
+const legalDailyMinutes = 8 * 60;
+const legalWeeklyMinutes = 40 * 60;
+const monthlyPremiumThresholdMinutes = 60 * 60;
+const daysPerWeek = 7;
+
+/** 労働時間が6時間を超えると45分、8時間を超えると60分の休憩が要る */
+const breakRules = [
+  { overMinutes: 8 * 60, requiredMinutes: 60 },
+  { overMinutes: 6 * 60, requiredMinutes: 45 },
+] as const;
+
+export type DayInput = Readonly<{
+  /** 勤務の日。出勤した日 */
+  date: string;
+  /** 暦日の区分。日をまたぐ勤務は、翌日の区分も使う */
+  dayTypeOf: (date: string) => DayType;
+  style: WorkStyle;
+  /** その勤務の日の打刻。時刻の順 */
+  punches: readonly Punch[];
+  /** 今日より前の日か。打刻漏れの印に使う */
+  isPast: boolean;
+}>;
+
+export type DailyResult = Readonly<{
+  date: string;
+  dayType: DayType;
+  /** 実際に働いた時間 */
+  actualMinutes: number;
+  /** 労働時間として数える時間。裁量労働の出勤日はみなし時間 */
+  workingMinutes: number;
+  breakMinutes: number;
+  /** 所定を超え、法定の8時間までの時間 */
+  scheduledExcessMinutes: number;
+  /** 1日8時間と週40時間を超えた時間 */
+  legalOvertimeMinutes: number;
+  nightMinutes: number;
+  legalHolidayMinutes: number;
+  scheduledHolidayMinutes: number;
+  missingClockOut: boolean;
+  insufficientBreak: boolean;
+}>;
+
+const isManager = (style: WorkStyle) => style.kind === WorkStyleKind.manager;
+
+const businessOffset = "+09:00";
+
+/** 暦日の0時から24時。日本の時刻 */
+function calendarDayOf(date: string): Interval {
+  const startOf = (d: string) =>
+    new Date(`${d}T00:00:00${businessOffset}`).getTime();
+  return { start: startOf(date), end: startOf(addDays(date, 1)) };
+}
+
+/**
+ * 働いた時間のうち、その区分の暦日に入る分。休日は暦日の0時から24時で数える
+ * 根拠：昭23.4.5 基発535号、平6.5.31 基発331号。AC-C16、AC-C17
+ */
+function minutesOnDayType(
+  input: DayInput,
+  work: readonly Interval[],
+  dayType: DayType,
+) {
+  const days = [input.date, addDays(input.date, 1)]
+    .filter((date) => input.dayTypeOf(date) === dayType)
+    .map(calendarDayOf);
+  return minutesOf(intersect(work, days));
+}
+
+function workingMinutesOf(
+  input: DayInput,
+  dayType: DayType,
+  actualMinutes: number,
+) {
+  const usesDeemed =
+    input.style.kind === WorkStyleKind.discretionary &&
+    dayType === DayType.workday &&
+    actualMinutes > 0;
+  return usesDeemed ? input.style.deemedMinutes : actualMinutes;
+}
+
+/** 法定休日の分を除いた労働時間。法定外は、この時間で数える */
+function dailyOvertimeOf(input: DayInput, countedMinutes: number) {
+  const exempt =
+    isManager(input.style) || input.style.kind === WorkStyleKind.flex;
+  return exempt ? 0 : Math.max(0, countedMinutes - legalDailyMinutes);
+}
+
+function scheduledExcessOf(
+  input: DayInput,
+  dayType: DayType,
+  countedMinutes: number,
+) {
+  const usesSchedule =
+    dayType === DayType.workday &&
+    (input.style.kind === WorkStyleKind.fixed ||
+      input.style.kind === WorkStyleKind.shift);
+  if (!usesSchedule) return 0;
+  const withinLegal = Math.min(countedMinutes, legalDailyMinutes);
+  return Math.max(0, withinLegal - input.style.scheduledMinutes);
+}
+
+function requiredBreakMinutes(actualMinutes: number) {
+  return (
+    breakRules.find((rule) => actualMinutes > rule.overMinutes)
+      ?.requiredMinutes ?? 0
+  );
+}
+
+/**
+ * 1日の時間を1分単位で計算する。週40時間の分は calculateMonth で足す
+ * 暫定：計算の基準は受け入れ基準 AC-C01〜AC-C18 による
+ */
+export function calculateDay(input: DayInput): DailyResult {
+  const { work, rest } = splitIntervals(input.punches);
+  const dayType = input.dayTypeOf(input.date);
+  const actualMinutes = minutesOf(work);
+  const breakMinutes = minutesOf(rest);
+  const workingMinutes = workingMinutesOf(input, dayType, actualMinutes);
+  const legalHolidayWork = minutesOnDayType(input, work, DayType.legalHoliday);
+  const countedMinutes = Math.max(0, workingMinutes - legalHolidayWork);
+  const managed = !isManager(input.style);
+  const hasClockIn = input.punches.some((p) => p.kind === PunchKind.clockIn);
+  return {
+    date: input.date,
+    dayType,
+    actualMinutes,
+    workingMinutes,
+    breakMinutes,
+    scheduledExcessMinutes: scheduledExcessOf(input, dayType, countedMinutes),
+    legalOvertimeMinutes: dailyOvertimeOf(input, countedMinutes),
+    nightMinutes: minutesOf(intersect(work, nightWindowsAround(input.date))),
+    legalHolidayMinutes: managed ? legalHolidayWork : 0,
+    scheduledHolidayMinutes: managed
+      ? minutesOnDayType(input, work, DayType.scheduledHoliday)
+      : 0,
+    missingClockOut:
+      input.isPast &&
+      hasClockIn &&
+      input.punches.at(-1)?.kind !== PunchKind.clockOut,
+    insufficientBreak:
+      !isManager(input.style) &&
+      breakMinutes < requiredBreakMinutes(actualMinutes),
+  };
+}
+
+const usesWeeklyLimit = (style: WorkStyle) =>
+  style.kind === WorkStyleKind.fixed || style.kind === WorkStyleKind.shift;
+
+/** 週40時間を超えた分を、超えた日の法定外に足す。日ごとの法定外は数えない */
+function applyWeeklyLimit(days: readonly DailyResult[]) {
+  const totals = new Map<string, number>();
+  return days.map((day) => {
+    const week = weekStartOf(day.date);
+    const before = totals.get(week) ?? 0;
+    const counted = day.workingMinutes - day.legalHolidayMinutes;
+    const after = before + counted - day.legalOvertimeMinutes;
+    totals.set(week, after);
+    const weekly = Math.max(0, after - Math.max(before, legalWeeklyMinutes));
+    return { ...day, legalOvertimeMinutes: day.legalOvertimeMinutes + weekly };
+  });
+}
+
+export type MonthInput = Readonly<{
+  month: string;
+  style: WorkStyle;
+  dayTypeOf: (date: string) => DayType;
+  punchesOf: (date: string) => readonly Punch[];
+  today: string;
+}>;
+
+export type MonthlyResult = Readonly<{
+  month: string;
+  days: readonly DailyResult[];
+  workDays: number;
+  actualMinutes: number;
+  workingMinutes: number;
+  scheduledExcessMinutes: number;
+  legalOvertimeMinutes: number;
+  /** 法定外のうち、月60時間を超えた時間 */
+  overSixtyHoursMinutes: number;
+  nightMinutes: number;
+  legalHolidayMinutes: number;
+  scheduledHolidayMinutes: number;
+}>;
+
+function datesBetween(first: string, last: string): string[] {
+  return first > last ? [] : [first, ...datesBetween(addDays(first, 1), last)];
+}
+
+const sum = (days: readonly DailyResult[], pick: (d: DailyResult) => number) =>
+  days.reduce((total, day) => total + pick(day), 0);
+
+/** フレックスは、月の総労働が法定の総枠を超えた分を法定外とする */
+function flexExcessOf(input: MonthInput, days: readonly DailyResult[]) {
+  if (input.style.kind !== WorkStyleKind.flex) return 0;
+  const limit = Math.floor(
+    (legalWeeklyMinutes * daysInMonth(input.month)) / daysPerWeek,
+  );
+  const worked = sum(days, (d) => d.workingMinutes - d.legalHolidayMinutes);
+  return Math.max(0, worked - limit);
+}
+
+/** 月の勤務を計算する。週40時間のため、月初を含む週の日曜から計算する */
+export function calculateMonth(input: MonthInput): MonthlyResult {
+  const first = `${input.month}-01`;
+  const last = `${input.month}-${String(daysInMonth(input.month)).padStart(2, "0")}`;
+  const computed = datesBetween(weekStartOf(first), last).map((date) =>
+    calculateDay({
+      date,
+      dayTypeOf: input.dayTypeOf,
+      style: input.style,
+      punches: input.punchesOf(date),
+      isPast: date < input.today,
+    }),
+  );
+  const weekly = usesWeeklyLimit(input.style)
+    ? applyWeeklyLimit(computed)
+    : computed;
+  const days = weekly.filter((d) => d.date >= first);
+  const legalOvertimeMinutes =
+    sum(days, (d) => d.legalOvertimeMinutes) + flexExcessOf(input, days);
+  return {
+    month: input.month,
+    days,
+    workDays: days.filter((d) => d.actualMinutes > 0).length,
+    actualMinutes: sum(days, (d) => d.actualMinutes),
+    workingMinutes: sum(days, (d) => d.workingMinutes),
+    scheduledExcessMinutes: sum(days, (d) => d.scheduledExcessMinutes),
+    legalOvertimeMinutes,
+    overSixtyHoursMinutes: Math.max(
+      0,
+      legalOvertimeMinutes - monthlyPremiumThresholdMinutes,
+    ),
+    nightMinutes: sum(days, (d) => d.nightMinutes),
+    legalHolidayMinutes: sum(days, (d) => d.legalHolidayMinutes),
+    scheduledHolidayMinutes: sum(days, (d) => d.scheduledHolidayMinutes),
+  };
+}

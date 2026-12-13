@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import { dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
-import { groupByWorkDate, summarizeDay } from "../domain/work-time";
-import { effectivePunchesOf } from "../usecases/attendance";
+import { PunchKind } from "../domain/punch";
+import type { DailyResult } from "../domain/time-calculation";
+import { workStyleKindLabels } from "../domain/work-style";
+import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 
@@ -10,23 +13,42 @@ type Props = Readonly<{ state: AppState; user: Employee }>;
 
 const monthLength = "YYYY-MM".length;
 
+function flagsOf(day: DailyResult) {
+  return [
+    day.missingClockOut ? "打刻漏れ" : undefined,
+    day.insufficientBreak ? "休憩不足" : undefined,
+  ].filter((flag) => flag !== undefined);
+}
+
+/** 0分は空にして、働いた日の数字を見つけやすくする */
+const minutesOrBlank = (minutes: number) =>
+  minutes === 0 ? "" : formatMinutes(minutes);
+
 export function TimesheetPanel({ state, user }: Props) {
   const thisMonth = toBusinessDate(state.dependencies.now()).slice(
     0,
     monthLength,
   );
   const [month, setMonth] = useState(thisMonth);
-  const punches = effectivePunchesOf(state.dependencies, user.id);
-  const days = [...groupByWorkDate(punches)]
-    .filter(([date]) => date.startsWith(month))
-    .map(([date, dayPunches]) => summarizeDay(date, dayPunches));
-  const totalMinutes = days.reduce((sum, day) => sum + day.workMinutes, 0);
-  const timeOrBlank = (instant: string | undefined) =>
-    instant === undefined ? "" : toBusinessTime(instant);
+  const { style, result, punchesByDate } = monthlyTimesheetOf(
+    state.dependencies,
+    user,
+    month,
+  );
+  const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
+    const matched = (punchesByDate.get(date) ?? []).filter(
+      (punch) => punch.kind === kind,
+    );
+    const punch = pick === "first" ? matched[0] : matched.at(-1);
+    return punch === undefined ? "" : toBusinessTime(punch.punchedAt);
+  };
 
   return (
     <section aria-labelledby="timesheet-heading">
       <h2 id="timesheet-heading">勤務表</h2>
+      <p>
+        勤務形態：{style.name}（{workStyleKindLabels[style.kind]}）
+      </p>
       <label>
         月
         <input
@@ -35,29 +57,64 @@ export function TimesheetPanel({ state, user }: Props) {
           onChange={(event) => setMonth(event.target.value)}
         />
       </label>
-      <table>
-        <thead>
-          <tr>
-            <th>日付</th>
-            <th>出勤</th>
-            <th>退勤</th>
-            <th>休憩</th>
-            <th>労働時間</th>
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((day) => (
-            <tr key={day.date}>
-              <td>{day.date}</td>
-              <td>{timeOrBlank(day.firstClockIn)}</td>
-              <td>{timeOrBlank(day.lastClockOut)}</td>
-              <td>{formatMinutes(day.breakMinutes)}</td>
-              <td>{formatMinutes(day.workMinutes)}</td>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>日付</th>
+              <th>区分</th>
+              <th>出勤</th>
+              <th>退勤</th>
+              <th>休憩</th>
+              <th>実労働</th>
+              <th>所定外</th>
+              <th>法定外</th>
+              <th>深夜</th>
+              <th>法定休日</th>
+              <th>所定休日</th>
+              <th>状態</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <p>月の労働時間：{formatMinutes(totalMinutes)}</p>
+          </thead>
+          <tbody>
+            {result.days.map((day) => (
+              <tr key={day.date}>
+                <td>{day.date}</td>
+                <td>{dayTypeLabels[day.dayType]}</td>
+                <td>{timeOf(day.date, PunchKind.clockIn, "first")}</td>
+                <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>
+                <td>{minutesOrBlank(day.breakMinutes)}</td>
+                <td>{minutesOrBlank(day.actualMinutes)}</td>
+                <td>{minutesOrBlank(day.scheduledExcessMinutes)}</td>
+                <td>{minutesOrBlank(day.legalOvertimeMinutes)}</td>
+                <td>{minutesOrBlank(day.nightMinutes)}</td>
+                <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
+                <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
+                <td>{flagsOf(day).join("、")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <dl className="totals">
+        <dt>出勤日数</dt>
+        <dd>{result.workDays}日</dd>
+        <dt>実労働</dt>
+        <dd>{formatMinutes(result.actualMinutes)}</dd>
+        <dt>労働時間</dt>
+        <dd>{formatMinutes(result.workingMinutes)}</dd>
+        <dt>所定外</dt>
+        <dd>{formatMinutes(result.scheduledExcessMinutes)}</dd>
+        <dt>法定外</dt>
+        <dd>{formatMinutes(result.legalOvertimeMinutes)}</dd>
+        <dt>うち60時間超</dt>
+        <dd>{formatMinutes(result.overSixtyHoursMinutes)}</dd>
+        <dt>深夜</dt>
+        <dd>{formatMinutes(result.nightMinutes)}</dd>
+        <dt>法定休日</dt>
+        <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
+        <dt>所定休日</dt>
+        <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
+      </dl>
     </section>
   );
 }

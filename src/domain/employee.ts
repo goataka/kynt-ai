@@ -11,4 +11,5 @@ export type Employee = Readonly<{
   delegateId: EmployeeId | undefined;
   roles: readonly Role[];
   hireDate: string;
+  workStyleId: string;
 }>;
