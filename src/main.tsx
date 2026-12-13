@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./ui/App";
+import { createStorageSession } from "./ui/session";
 import { createBrowserStore } from "./ui/useAppState";
 import "./ui/styles.css";
 
@@ -11,6 +12,9 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App store={createBrowserStore()} />
+    <App
+      store={createBrowserStore()}
+      session={createStorageSession(window.sessionStorage)}
+    />
   </StrictMode>,
 );
