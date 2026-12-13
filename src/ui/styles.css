@@ -94,6 +94,28 @@ td {
 }
 
 /*
+ * 暗い配色のブラウザでも、文字と背景のコントラストを4.5:1以上にする
+ * 明るい配色の色は、暗い背景（#121212）では2.5から3.2:1しかない
+ */
+@media (prefers-color-scheme: dark) {
+  [role="alert"] {
+    color: #ff8a80;
+  }
+
+  .hint {
+    color: #bdbdbd;
+  }
+
+  .notices .warning {
+    color: #ffcc66;
+  }
+
+  .notices .violation {
+    color: #ff8a80;
+  }
+}
+
+/*
  * スマートフォンの幅。要件 K-05、受け入れ基準 AC-K06
  * 打刻、勤務表、申請、承認を指で押しやすく、横に切れないようにする
  */

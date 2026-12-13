@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { approverIdsFor } from "../domain/approval";
@@ -94,6 +94,23 @@ export function App({ store, session: givenSession }: AppProps) {
   const [userId, setUserId] = useState(session.get);
   const [tab, setTab] = useState<Tab>(Tab.punch);
   const [error, setError] = useState<string>();
+  // タブを押した時だけ、中の画面の見出しへ移る。最初の表示やログインでは移らない
+  const [tabChosen, setTabChosen] = useState(0);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // 誤りは画面の上に出るので、下の欄で操作した時も見えるところまで動く
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!error) return;
+    alertRef.current?.scrollIntoView?.({ block: "center" });
+    alertRef.current?.focus();
+  }, [error]);
+  useEffect(() => {
+    if (tabChosen === 0) return;
+    const heading = panelRef.current?.querySelector<HTMLElement>("h2");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus();
+  }, [tabChosen]);
   const employees = state.dependencies.repositories.employees.list();
   const today = toBusinessDate(state.dependencies.now());
   // 退職日を過ぎた人は、ログインの状態を戻さない。AC-H03
@@ -138,7 +155,11 @@ export function App({ store, session: givenSession }: AppProps) {
       <p className="about-link">
         <a href={`${import.meta.env.BASE_URL}about/`}>kynt-ai の紹介と試し方</a>
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" ref={alertRef} tabIndex={-1}>
+          {error}
+        </p>
+      )}
       {!user ? (
         <>
           {employees.length === 0 && (
@@ -161,50 +182,55 @@ export function App({ store, session: givenSession }: AppProps) {
                 key={t}
                 type="button"
                 aria-pressed={t === shownTab}
-                onClick={() => setTab(t)}
+                onClick={() => {
+                  setTab(t);
+                  setTabChosen((n) => n + 1);
+                }}
               >
                 {labelOf(t)}
               </button>
             ))}
           </nav>
-          {shownTab === Tab.punch && (
-            <PunchPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.timesheet && (
-            <TimesheetPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.request && (
-            <RequestPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.approval && (
-            <ApprovalPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.shifts && (
-            <ShiftPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.closing && (
-            <ClosingPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.audit && <AuditPanel state={state} user={user} />}
-          {shownTab === Tab.workStyles && (
-            <WorkStylesPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.company && (
-            <CompanyPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.employees && (
-            <EmployeesPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.data && (
-            <DataPanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.leave && <LeavePanel state={state} user={user} />}
-          {shownTab === Tab.overtime && (
-            <OvertimePanel state={state} user={user} onError={setError} />
-          )}
-          {shownTab === Tab.password && (
-            <PasswordPanel state={state} user={user} onError={setError} />
-          )}
+          <div ref={panelRef}>
+            {shownTab === Tab.punch && (
+              <PunchPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.timesheet && (
+              <TimesheetPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.request && (
+              <RequestPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.approval && (
+              <ApprovalPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.shifts && (
+              <ShiftPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.closing && (
+              <ClosingPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.audit && <AuditPanel state={state} user={user} />}
+            {shownTab === Tab.workStyles && (
+              <WorkStylesPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.company && (
+              <CompanyPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.employees && (
+              <EmployeesPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.data && (
+              <DataPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.leave && <LeavePanel state={state} user={user} />}
+            {shownTab === Tab.overtime && (
+              <OvertimePanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.password && (
+              <PasswordPanel state={state} user={user} onError={setError} />
+            )}
+          </div>
           <OutOfScopeList />
         </>
       )}
