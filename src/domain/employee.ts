@@ -11,5 +11,15 @@ export type Employee = Readonly<{
   delegateId: EmployeeId | undefined;
   roles: readonly Role[];
   hireDate: string;
+  /** 退職日。この日の翌日からログインできない。要件 H-01 */
+  retireDate?: string | undefined;
   workStyleId: string;
 }>;
+
+/** その日に在籍しているか。入社日から退職日まで */
+export function isEmployedOn(employee: Employee, date: string) {
+  return (
+    employee.hireDate <= date &&
+    (employee.retireDate === undefined || date <= employee.retireDate)
+  );
+}

@@ -1,0 +1,329 @@
+import { useState, type FormEvent } from "react";
+import { toBusinessDate } from "../domain/business-date";
+import type { Employee } from "../domain/employee";
+import { Role, roleLabels } from "../domain/role";
+import { workStyleKindLabels } from "../domain/work-style";
+import {
+  canManageEmployees,
+  importEmployees,
+  saveEmployee,
+  toEmployeeCsv,
+} from "../usecases/employees";
+import { downloadCsv } from "./download";
+import type { AppState } from "./useAppState";
+
+type Props = Readonly<{
+  state: AppState;
+  user: Employee;
+  onError: (message: string | undefined) => void;
+}>;
+
+/** 従業員の管理を見られる人。要件 H-01、H-02、画面 S-13 */
+export const canSeeEmployees = canManageEmployees;
+
+const none = "";
+
+function blankEmployee(today: string, workStyleId: string): Employee {
+  return {
+    id: "",
+    name: "",
+    department: "",
+    managerId: undefined,
+    delegateId: undefined,
+    roles: ["employee"],
+    hireDate: today,
+    workStyleId,
+  };
+}
+
+export function EmployeesPanel({ state, user, onError }: Props) {
+  const { employees, workStyles } = state.dependencies.repositories;
+  const everyone = employees.list();
+  const styles = workStyles.list();
+  const [editing, setEditing] = useState<{
+    employee: Employee;
+    isNew: boolean;
+  }>();
+  const [status, setStatus] = useState<string>();
+  const styleName = (id: string) =>
+    styles.find((style) => style.id === id)?.name ?? "未設定";
+
+  const startNew = () => {
+    setStatus(undefined);
+    const today = toBusinessDate(state.dependencies.now());
+    setEditing({
+      employee: blankEmployee(today, styles[0]?.id ?? ""),
+      isNew: true,
+    });
+  };
+
+  const importCsv = async (file: File | undefined) => {
+    if (!file) return;
+    setStatus(undefined);
+    const csv = await file.text();
+    let result = { created: 0, updated: 0 };
+    const message = state.run(() => {
+      result = importEmployees(state.dependencies, user, csv);
+    });
+    onError(message);
+    if (message === undefined) {
+      setStatus(
+        `CSVから${result.created}人を登録し、${result.updated}人を変えました。`,
+      );
+    }
+  };
+
+  return (
+    <section aria-labelledby="employees-heading">
+      <h2 id="employees-heading">従業員の管理</h2>
+      <div className="buttons">
+        <button type="button" onClick={startNew}>
+          新しい従業員を登録する
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            downloadCsv("kynt-ai-employees.csv", toEmployeeCsv(everyone))
+          }
+        >
+          従業員をCSVで書き出す
+        </button>
+      </div>
+      <label>
+        従業員のCSVを読み込む
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          onChange={(event) => void importCsv(event.target.files?.[0])}
+        />
+      </label>
+      <p className="hint">
+        書き出したCSVをひな形に使えます。権限は「;」で区切ります。パスワードはCSVに入れず、システム管理者がパスワードの画面で発行します。
+      </p>
+      {status && <p role="status">{status}</p>}
+      {editing && (
+        <EmployeeForm
+          key={editing.employee.id || "new"}
+          initial={editing.employee}
+          isNew={editing.isNew}
+          everyone={everyone}
+          styles={styles.map((style) => ({
+            id: style.id,
+            label: `${style.name}（${workStyleKindLabels[style.kind]}）`,
+          }))}
+          onCancel={() => setEditing(undefined)}
+          onSave={(employee) => {
+            const message = state.run(() =>
+              saveEmployee(state.dependencies, user, employee),
+            );
+            onError(message);
+            if (message === undefined) {
+              setEditing(undefined);
+              setStatus(
+                editing.isNew
+                  ? `${employee.id}を登録しました。パスワードはシステム管理者が発行します。`
+                  : `${employee.id}を変えました。`,
+              );
+            }
+          }}
+        />
+      )}
+      <div className="table-scroll">
+        <table>
+          <caption>従業員の一覧</caption>
+          <thead>
+            <tr>
+              <th>番号</th>
+              <th>氏名</th>
+              <th>所属</th>
+              <th>上長</th>
+              <th>代理承認者</th>
+              <th>権限</th>
+              <th>勤務形態</th>
+              <th>入社日</th>
+              <th>退職日</th>
+              <th>変更</th>
+            </tr>
+          </thead>
+          <tbody>
+            {everyone.map((employee) => (
+              <tr key={employee.id}>
+                <td>{employee.id}</td>
+                <td>{employee.name}</td>
+                <td>{employee.department}</td>
+                <td>{employee.managerId ?? ""}</td>
+                <td>{employee.delegateId ?? ""}</td>
+                <td>
+                  {employee.roles.map((role) => roleLabels[role]).join("、")}
+                </td>
+                <td>{styleName(employee.workStyleId)}</td>
+                <td>{employee.hireDate}</td>
+                <td>{employee.retireDate ?? ""}</td>
+                <td>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus(undefined);
+                      setEditing({ employee, isNew: false });
+                    }}
+                  >
+                    {employee.id}を変える
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+type FormProps = Readonly<{
+  initial: Employee;
+  isNew: boolean;
+  everyone: readonly Employee[];
+  styles: readonly { id: string; label: string }[];
+  onCancel: () => void;
+  onSave: (employee: Employee) => void;
+}>;
+
+function EmployeeForm({
+  initial,
+  isNew,
+  everyone,
+  styles,
+  onCancel,
+  onSave,
+}: FormProps) {
+  const [employee, setEmployee] = useState(initial);
+  const others = everyone.filter(({ id }) => id !== initial.id);
+  const update = (change: Partial<Employee>) =>
+    setEmployee((current) => ({ ...current, ...change }));
+  const optional = (value: string) => (value === none ? undefined : value);
+  const toggleRole = (role: Role, on: boolean) =>
+    update({
+      roles: on
+        ? [...employee.roles, role]
+        : employee.roles.filter((current) => current !== role),
+    });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSave({ ...employee, id: employee.id.trim() });
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <fieldset>
+        <legend>
+          {isNew ? "新しい従業員" : `${initial.id} ${initial.name}を変える`}
+        </legend>
+        <label>
+          従業員の番号
+          <input
+            value={employee.id}
+            disabled={!isNew}
+            onChange={(event) => update({ id: event.target.value })}
+          />
+        </label>
+        <label>
+          従業員の氏名
+          <input
+            value={employee.name}
+            onChange={(event) => update({ name: event.target.value })}
+          />
+        </label>
+        <label>
+          所属
+          <input
+            value={employee.department}
+            onChange={(event) => update({ department: event.target.value })}
+          />
+        </label>
+        <label>
+          直属の上長
+          <select
+            value={employee.managerId ?? none}
+            onChange={(event) =>
+              update({ managerId: optional(event.target.value) })
+            }
+          >
+            <option value={none}>なし</option>
+            {others.map((other) => (
+              <option key={other.id} value={other.id}>
+                {other.id} {other.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          代理承認者（この人が上長の時に代わりに承認する人）
+          <select
+            value={employee.delegateId ?? none}
+            onChange={(event) =>
+              update({ delegateId: optional(event.target.value) })
+            }
+          >
+            <option value={none}>なし</option>
+            {others.map((other) => (
+              <option key={other.id} value={other.id}>
+                {other.id} {other.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset>
+          <legend>権限</legend>
+          {Object.values(Role).map((role) => (
+            <label key={role}>
+              <input
+                type="checkbox"
+                checked={employee.roles.includes(role)}
+                onChange={(event) => toggleRole(role, event.target.checked)}
+              />
+              {roleLabels[role]}
+            </label>
+          ))}
+        </fieldset>
+        <label>
+          勤務形態
+          <select
+            value={employee.workStyleId}
+            onChange={(event) => update({ workStyleId: event.target.value })}
+          >
+            {styles.map((style) => (
+              <option key={style.id} value={style.id}>
+                {style.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          入社日
+          <input
+            type="date"
+            value={employee.hireDate}
+            onChange={(event) => update({ hireDate: event.target.value })}
+          />
+        </label>
+        <label>
+          退職日（無ければ空）
+          <input
+            type="date"
+            value={employee.retireDate ?? ""}
+            onChange={(event) =>
+              update({ retireDate: optional(event.target.value) })
+            }
+          />
+        </label>
+        <div className="buttons">
+          <button type="submit">保存する</button>
+          <button type="button" onClick={onCancel}>
+            やめる
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  );
+}

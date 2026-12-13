@@ -65,6 +65,20 @@ describe("App", () => {
     await loginAs("A001", "kanri-2026");
 
     expect(screen.getByRole("button", { name: "データ管理" })).toBeTruthy();
+
+    // 空で始めても、よく使う勤務形態が入っていて、すぐ従業員を登録できる
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい従業員を登録する" }),
+    );
+    fireEvent.change(screen.getByLabelText("従業員の番号"), {
+      target: { value: "A002" },
+    });
+    fireEvent.change(screen.getByLabelText("従業員の氏名"), {
+      target: { value: "試し 社員" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await screen.findByText(/A002を登録しました/);
   });
 
   it("AC-K01 データが無い時は、試しのデータか空で始めるかを選べる", () => {
@@ -336,5 +350,51 @@ describe("申請と承認の画面", () => {
       fireEvent.click(button);
       expect(screen.getByText(notice)).toBeTruthy();
     }
+  });
+
+  it("H-01 人事が従業員を登録し、システム管理者がパスワードを発行すると、その人がログインできる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい従業員を登録する" }),
+    );
+    fireEvent.change(screen.getByLabelText("従業員の番号"), {
+      target: { value: "E012" },
+    });
+    fireEvent.change(screen.getByLabelText("従業員の氏名"), {
+      target: { value: "試験 新人" },
+    });
+    fireEvent.change(screen.getByLabelText("直属の上長"), {
+      target: { value: "E003" },
+    });
+    fireEvent.change(screen.getByLabelText("入社日"), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+
+    await screen.findByText(/E012を登録しました/);
+    const list = screen.getByRole("table", { name: "従業員の一覧" });
+    expect(within(list).getByText("試験 新人")).toBeTruthy();
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "パスワード" }));
+    fireEvent.change(screen.getByLabelText("従業員", { selector: "select" }), {
+      target: { value: "E012" },
+    });
+    fireEvent.change(screen.getByLabelText("発行するパスワード"), {
+      target: { value: "shinjin-2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "発行する" }));
+    await screen.findByText("E012 のパスワードを発行しました。");
+
+    logoutNow();
+    await loginAs("E012", "shinjin-2026");
+    expect(screen.getByText(/試験 新人/)).toBeTruthy();
+  });
+
+  it("H-01 従業員には従業員の管理のタブが出ない", async () => {
+    await renderWithDemoData("E004");
+
+    expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ import { StartPanel } from "./StartPanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
 import { DataPanel } from "./DataPanel";
+import { canSeeEmployees, EmployeesPanel } from "./EmployeesPanel";
 import { RequestPanel } from "./RequestPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
@@ -31,6 +32,7 @@ const Tab = {
   approval: "approval",
   closing: "closing",
   audit: "audit",
+  employees: "employees",
   data: "data",
   password: "password",
 } as const;
@@ -45,6 +47,7 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   approval: "承認",
   closing: "締めと出力",
   audit: "監査ログ",
+  employees: "従業員",
   data: "データ管理",
   password: "パスワード",
 };
@@ -59,6 +62,7 @@ function canOpen(tab: Tab, user: Employee, employees: readonly Employee[]) {
   if (tab === Tab.overtime) return canSeeOvertime(user);
   if (tab === Tab.closing) return canSeeClosing(user);
   if (tab === Tab.audit) return canSeeAuditLogs(user);
+  if (tab === Tab.employees) return canSeeEmployees(user);
   const requiredRole: Role = tab === Tab.data ? "admin" : "employee";
   return user.roles.includes(requiredRole);
 }
@@ -147,6 +151,9 @@ export function App({ store, session: givenSession }: AppProps) {
             <ClosingPanel state={state} user={user} onError={setError} />
           )}
           {shownTab === Tab.audit && <AuditPanel state={state} user={user} />}
+          {shownTab === Tab.employees && (
+            <EmployeesPanel state={state} user={user} onError={setError} />
+          )}
           {shownTab === Tab.data && (
             <DataPanel state={state} onError={setError} />
           )}
