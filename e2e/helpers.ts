@@ -35,3 +35,11 @@ export async function switchUser(
 export async function openTab(page: Page, name: string | RegExp) {
   await page.getByRole("navigation").getByRole("button", { name }).click();
 }
+
+/** 一時的：CI のログから画像を取り出すために出す。取り出したら消す */
+export function printForExtraction(name: string, image: Buffer) {
+  const text = image.toString("base64");
+  for (let i = 0; i < text.length; i += 8000) {
+    console.log(`ABOUTIMG ${name} ${i} ${text.slice(i, i + 8000)}`);
+  }
+}

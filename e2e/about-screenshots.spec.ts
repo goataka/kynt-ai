@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, openTab, openWithTestData } from "./helpers";
+import {
+  login,
+  openTab,
+  openWithTestData,
+  printForExtraction,
+} from "./helpers";
 
 /**
  * 紹介ページに載せる画面の画像を、試しのデータ（架空の会社と人）で撮る
@@ -21,14 +26,6 @@ async function shoot(page: Page, name: string) {
     path: `${outputDirectory}/${name}.png`,
   });
   printForExtraction(name, image);
-}
-
-/** 一時的：CI のログから画像を取り出すために出す。取り出したら消す */
-export function printForExtraction(name: string, image: Buffer) {
-  const text = image.toString("base64");
-  for (let i = 0; i < text.length; i += 8000) {
-    console.log(`ABOUTIMG ${name} ${i} ${text.slice(i, i + 8000)}`);
-  }
 }
 
 test.describe("紹介ページの画面の画像", () => {

@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { printForExtraction } from "./about-screenshots.spec";
-import { login, openTab, openWithTestData, switchUser } from "./helpers";
+import {
+  login,
+  openTab,
+  openWithTestData,
+  printForExtraction,
+  switchUser,
+} from "./helpers";
 
 /** ページ全体が横に広がらず、横に動かさずに使える */
 async function expectNoSideScroll(page: Page) {
