@@ -1,23 +1,17 @@
-import { expect, test, type Page } from "@playwright/test";
-import { login, openTab, openWithTestData, switchUser } from "./helpers";
+import { expect, test } from "@playwright/test";
+import {
+  at,
+  login,
+  openTab,
+  openWithTestData,
+  punch,
+  switchUser,
+} from "./helpers";
 
 /**
  * 2026-12-13 に足した3件（比例付与、36協定の月末の見込み、状況の一覧）を、実際の画面で通して確かめる
  * 時計を日本時間の決まった日時に合わせ、役割ごとにログインして操作する
  */
-
-/** 画面の時計を日本時間の日時に合わせる（例 "2026-12-01T09:00"） */
-async function at(page: Page, dateTime: string) {
-  await page.clock.setFixedTime(new Date(`${dateTime}:00+09:00`));
-}
-
-async function punch(page: Page, dateTime: string, kind: string) {
-  await at(page, dateTime);
-  await page.getByRole("button", { name: kind, exact: true }).click();
-  await expect(
-    page.getByRole("list", { name: "今日の打刻" }).getByText(kind),
-  ).toBeVisible();
-}
 
 test("比例付与 人事が週3日の勤務形態を作り、半年前に入った人を登録すると、管理簿に比例付与の5日が出る（AC-E18 AC-E19）", async ({
   page,
