@@ -70,6 +70,7 @@ export function RequestPanel({ state, user, onError }: Props) {
     unit: LeaveUnit.full,
   });
   const [plannedMinutes, setPlannedMinutes] = useState("60");
+  const [status, setStatus] = useState<string | undefined>(undefined);
   const isCorrection = kind === RequestKind.punchCorrection;
   const isWork =
     kind === RequestKind.overtime || kind === RequestKind.holidayWork;
@@ -102,6 +103,7 @@ export function RequestPanel({ state, user, onError }: Props) {
       }),
     );
     onError(error);
+    setStatus(error === undefined ? "申請しました。" : undefined);
     if (!error) setReason("");
   };
 
@@ -233,10 +235,15 @@ export function RequestPanel({ state, user, onError }: Props) {
         )}
         <label>
           理由{isCorrection && "（必須）"}
-          <input value={reason} onChange={(e) => setReason(e.target.value)} />
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            required={isCorrection}
+          />
         </label>
         <button type="submit">申請する</button>
       </form>
+      {status && <p role="status">{status}</p>}
       <h3>自分の申請</h3>
       <ul aria-label="自分の申請">
         {mine.map((r) => (
