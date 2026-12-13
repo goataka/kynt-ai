@@ -185,6 +185,8 @@ for (const count of screenCounts) {
       await page
         .getByRole("button", { name: "給与向けのCSVを書き出す" })
         .click();
+      // 11月はまだ締めていないので、未確定であることを確かめてから書き出す（AC-G08）
+      await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
       await download;
     });
     // ログインした分の監査ログが1件増える

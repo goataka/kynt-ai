@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
-import { approverIdsFor } from "../domain/approval";
+import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { hasRetiredBy, type Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
@@ -81,7 +81,7 @@ function canOpen(
   if (tab === Tab.approval) {
     return (
       employees.some((e) =>
-        approverIdsFor(e.id, employees, today).includes(user.id),
+        deciderIdsFor(e.id, employees, today).includes(user.id),
       ) || canApproveAnyClose(user, employees, today)
     );
   }

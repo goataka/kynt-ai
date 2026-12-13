@@ -97,7 +97,9 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
         ),
       );
       const payroll = timed(() =>
-        payrollCsvFileOf(dependencies, admin, volumeMonth),
+        payrollCsvFileOf(dependencies, admin, volumeMonth, {
+          unconfirmedAccepted: true,
+        }),
       );
       const audit = timed(() => {
         const logs = searchAuditLogs(dependencies, admin, {
