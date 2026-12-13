@@ -47,8 +47,9 @@ export function OvertimePanel({ state, user, onError }: Props) {
     user,
     dependencies.repositories.employees.list(),
   );
+  const today = toBusinessDate(dependencies.now());
   const reports = employees.map((e) =>
-    overtimeReportOf(dependencies, e, month),
+    overtimeReportOf(dependencies, e, month, today),
   );
   const canEdit = user.roles.includes("hr") || user.roles.includes("admin");
 
@@ -71,6 +72,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
               <th>番号</th>
               <th>氏名</th>
               <th>月の法定外</th>
+              <th>月末の見込み</th>
               <th>対象期間の法定外</th>
               <th>法定外と法定休日</th>
               <th>2から6か月の平均（最大）</th>
@@ -80,41 +82,51 @@ export function OvertimePanel({ state, user, onError }: Props) {
             </tr>
           </thead>
           <tbody>
-            {reports.map(({ employee, status, healthExcessMinutes }) => (
-              <tr key={employee.id}>
-                <td>{employee.id}</td>
-                <td>{employee.name}</td>
-                {status ? (
-                  <>
-                    <td>{formatMinutes(status.monthlyMinutes)}</td>
-                    <td>{formatMinutes(status.yearlyMinutes)}</td>
-                    <td>{formatMinutes(status.withHolidayMinutes)}</td>
-                    <td>{formatMinutes(status.maxAverageMinutes)}</td>
-                    <td>{status.monthsOverLimit}回</td>
-                  </>
-                ) : (
-                  <td colSpan={5}>管理監督者のため36協定の対象外</td>
-                )}
-                <td>{formatMinutes(healthExcessMinutes)}</td>
-                <td>
-                  {[
-                    ...(status?.alerts ?? []).map((alert) =>
-                      alert.level === "exceeded"
-                        ? `上限超過：${alert.message}`
-                        : `予告：${alert.message}`,
-                    ),
-                    ...(healthExcessMinutes > healthCheckThresholdMinutes
-                      ? [
-                          "月80時間を超えています。本人に超えた時間を知らせています。",
-                        ]
-                      : []),
-                  ].join(" ")}
-                </td>
-              </tr>
-            ))}
+            {reports.map(
+              ({ employee, status, forecastMinutes, healthExcessMinutes }) => (
+                <tr key={employee.id}>
+                  <td>{employee.id}</td>
+                  <td>{employee.name}</td>
+                  {status ? (
+                    <>
+                      <td>{formatMinutes(status.monthlyMinutes)}</td>
+                      <td>
+                        {forecastMinutes === undefined
+                          ? "なし"
+                          : formatMinutes(forecastMinutes)}
+                      </td>
+                      <td>{formatMinutes(status.yearlyMinutes)}</td>
+                      <td>{formatMinutes(status.withHolidayMinutes)}</td>
+                      <td>{formatMinutes(status.maxAverageMinutes)}</td>
+                      <td>{status.monthsOverLimit}回</td>
+                    </>
+                  ) : (
+                    <td colSpan={6}>管理監督者のため36協定の対象外</td>
+                  )}
+                  <td>{formatMinutes(healthExcessMinutes)}</td>
+                  <td>
+                    {[
+                      ...(status?.alerts ?? []).map((alert) =>
+                        alert.level === "exceeded"
+                          ? `上限超過：${alert.message}`
+                          : `予告：${alert.message}`,
+                      ),
+                      ...(healthExcessMinutes > healthCheckThresholdMinutes
+                        ? [
+                            "月80時間を超えています。本人に超えた時間を知らせています。",
+                          ]
+                        : []),
+                    ].join(" ")}
+                  </td>
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </div>
+      <p className="hint">
+        月末の見込みは、今日より前の出勤日の法定外を出勤日の数で割り、その月の出勤日の数を掛けた目安です。フレックスの人は総労働を同じように伸ばし、総枠を超える分を見込みにします。見込みが月の上限の8割に届く人は、本人、上長、人事・労務に予告します。
+      </p>
       <AgreementForm
         key={state.revision}
         state={state}

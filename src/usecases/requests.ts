@@ -12,12 +12,11 @@ import {
 } from "../domain/request";
 import {
   annualLeaveBalance,
-  annualLeaveGrants,
   annualLeaveTypeId,
   type LeaveDetail,
 } from "../domain/leave";
 import { recordAudit } from "./audit";
-import { takenLeaveOf, takenLeavesOf } from "./leave";
+import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
 import { assertNotClosed } from "./monthly-close";
@@ -60,7 +59,7 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     .flatMap(takenLeaveOf);
   const requested = { date: input.targetDate, ...leave };
   const { shortage } = annualLeaveBalance(
-    annualLeaveGrants(employee.hireDate, input.targetDate),
+    annualLeaveGrantsOf(dependencies, employee, input.targetDate),
     [...takenLeavesOf(dependencies, employee.id), ...pending, requested],
     input.targetDate,
   );

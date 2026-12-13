@@ -1,8 +1,13 @@
 import {
   hasRetiredBy,
+  workStyleIdOn,
   type Employee,
   type EmployeeId,
 } from "../domain/employee";
+import {
+  weeklyScheduledMinutesOf,
+  weeklyWorkDaysOf,
+} from "../domain/work-style";
 import { toBusinessDate } from "../domain/business-date";
 import {
   annualLeaveBalance,
@@ -48,6 +53,28 @@ export function takenLeavesOf(
 }
 
 /**
+ * その日までの年次有給休暇の付与。付与日数は基準日の勤務形態の週の所定で決める
+ * 週30時間未満かつ週4日以下なら比例付与。要件 E-01、E-07
+ */
+export function annualLeaveGrantsOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  until: string,
+) {
+  const styles = dependencies.repositories.workStyles.list();
+  return annualLeaveGrants(employee.hireDate, until, (date) => {
+    const id = workStyleIdOn(employee, date);
+    const style = styles.find((s) => s.id === id);
+    return style
+      ? {
+          days: weeklyWorkDaysOf(style),
+          minutes: weeklyScheduledMinutesOf(style),
+        }
+      : undefined;
+  });
+}
+
+/**
  * その日の年次有給休暇の付与、残日数、年5日の状況
  * 退職日より後の付与は無い。要件 H-01、E-01
  */
@@ -60,7 +87,7 @@ export function leaveSummaryOf(
     employee.retireDate !== undefined && hasRetiredBy(employee, today)
       ? employee.retireDate
       : today;
-  const grants = annualLeaveGrants(employee.hireDate, grantsUntil);
+  const grants = annualLeaveGrantsOf(dependencies, employee, grantsUntil);
   const taken = takenLeavesOf(dependencies, employee.id);
   return {
     employee,

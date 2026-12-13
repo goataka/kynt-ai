@@ -248,6 +248,42 @@ describe("申請と承認の画面", () => {
     ).toBeNull();
   });
 
+  it("L-04 L-12 AC-M01 人事は状況の一覧で、全員の承認待ちの件数と当てはまる人を見る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "状況" }));
+
+    const table = screen.getByRole("table", { name: /全員の気をつけること/ });
+    const row = within(table).getByRole("row", { name: /承認待ちの申請/ });
+    expect(within(row).getByText("1件")).toBeTruthy();
+    expect(within(row).getByText(/試験 三郎（E004）/)).toBeTruthy();
+    expect(screen.getByRole("table", { name: /締めの段階/ })).toBeTruthy();
+    expect(
+      within(screen.getByRole("table", { name: /所属ごとの時間/ })).getByRole(
+        "row",
+        { name: /人事/ },
+      ),
+    ).toBeTruthy();
+  });
+
+  it("J-02 AC-M02 AC-M03 上長の状況の一覧には、自分が承認する部下の所属だけが出る", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "状況" }));
+
+    expect(
+      screen.getByRole("table", { name: /あなたが承認する人の気をつけること/ }),
+    ).toBeTruthy();
+    const hours = screen.getByRole("table", { name: /所属ごとの時間/ });
+    expect(within(hours).getByRole("row", { name: /店舗 2人/ })).toBeTruthy();
+    expect(within(hours).queryByRole("row", { name: /開発/ })).toBeNull();
+  });
+
+  it("J-02 AC-M02 承認する部下がいない従業員と監査には、状況のタブが出ない", async () => {
+    await renderWithDemoData("E010");
+    expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
+    await switchUser("E004");
+    expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
+  });
+
   it("従業員には36協定のタブが出ない", async () => {
     await renderWithDemoData();
 
@@ -638,7 +674,7 @@ describe("実証版の範囲の外の表示", () => {
     ).getAllByRole("listitem");
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
       "労働基準法第32条の2、第32条の4",
-      "労働基準法第39条第3項、第4項",
+      "労働基準法第39条第4項",
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
     ]);

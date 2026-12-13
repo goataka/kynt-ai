@@ -3,6 +3,8 @@ import {
   defaultWorkStyles,
   minimumBreakMinutesFor,
   patternScheduledMinutesOf,
+  weeklyScheduledMinutesOf,
+  weeklyWorkDaysOf,
   workStyleProblemsOf,
   type WorkStyle,
 } from "./work-style";
@@ -17,6 +19,28 @@ const fixed: WorkStyle = {
   endTime: "16:30",
   breakMinutes: 60,
 };
+
+describe("L-14 週の所定労働日数", () => {
+  it("AC-E18 週の所定労働日数の無い前の版の勤務形態は週5日として読む", () => {
+    expect(weeklyWorkDaysOf(fixed)).toBe(5);
+    expect(weeklyScheduledMinutesOf(fixed)).toBe(450 * 5);
+  });
+
+  it.each([0, 8, 2.5])(
+    "AC-E18 勤務形態の週の日数が%sなら登録しない",
+    (weeklyWorkDays) => {
+      expect(workStyleProblemsOf({ ...fixed, weeklyWorkDays })).toContain(
+        "週の所定労働日数は1日から7日までにしてください。",
+      );
+    },
+  );
+
+  it("週3日なら週の所定労働時間は1日の所定の3倍", () => {
+    const style = { ...fixed, weeklyWorkDays: 3 };
+    expect(workStyleProblemsOf(style)).toEqual([]);
+    expect(weeklyScheduledMinutesOf(style)).toBe(450 * 3);
+  });
+});
 
 describe("勤務形態の確かめ", () => {
   it("AC-B01 B-01 よく使う勤務形態は、どれも確かめを通る", () => {

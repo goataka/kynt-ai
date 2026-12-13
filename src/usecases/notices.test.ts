@@ -2,6 +2,8 @@ import { loadTestData } from "../demo/test-data";
 import { approverIdsFor } from "../domain/approval";
 import type { Dependencies } from "./dependencies";
 import { noticesFor } from "./notices";
+import { overtimeReportOf } from "./overtime";
+import { recordPunch } from "./punch";
 import { createTestDependencies } from "./test-dependencies";
 
 /** 試しのデータを読み込んだ状態。now は UTC */
@@ -119,5 +121,64 @@ describe("L-04 L-12 AC-F01 AC-F02 AC-E04 知らせを受ける上長は、承認
 
     expect(health("E003")).toHaveLength(1);
     expect(health("E001")).toEqual([]);
+  });
+});
+
+describe("L-04 AC-F15 月末の法定外の見込みの知らせ", () => {
+  /** E010 が12月1日から9日の出勤日（7日）に、9時から22時まで休憩1時間で働く。1日4時間の法定外 */
+  async function longDays() {
+    const { dependencies, setNow } = await setup("2026-12-01T00:00:00Z");
+    const days = ["01", "02", "03", "04", "07", "08", "09"];
+    const punches = [
+      ["T00:00:00Z", "clockIn"],
+      ["T03:00:00Z", "breakStart"],
+      ["T04:00:00Z", "breakEnd"],
+      ["T13:00:00Z", "clockOut"],
+    ] as const;
+    days.forEach((day) =>
+      punches.forEach(([time, kind]) => {
+        setNow(`2026-12-${day}${time}`);
+        recordPunch(dependencies, {
+          employeeId: "E010",
+          kind,
+          location: "office",
+        });
+      }),
+    );
+    setNow("2026-12-10T03:00:00Z");
+    return dependencies;
+  }
+
+  it("L-04 AC-F15 法定外28時間で7日が過ぎると、月末の見込みが月45時間を超え、本人、承認者、人事に予告する", async () => {
+    const dependencies = await longDays();
+    const report = overtimeReportOf(
+      dependencies,
+      find(dependencies, "E010"),
+      "2026-12",
+      "2026-12-10",
+    );
+    expect(report.status?.monthlyMinutes).toBe(28 * 60);
+    expect(report.forecastMinutes).toBeGreaterThan(45 * 60);
+    const forecast = (viewerId: string) =>
+      messagesAbout(dependencies, viewerId, "E010").filter((m) =>
+        m.includes("月末に"),
+      );
+    expect(forecast("E010")).toHaveLength(1);
+    expect(forecast("E010")[0]).toContain("月45時間の上限を超えそうです。");
+    expect(forecast("E001")).toHaveLength(1);
+    expect(forecast("E002")).toHaveLength(1);
+    expect(forecast("E003")).toEqual([]);
+  });
+
+  it("AC-F15 月が終わった月には見込みを出さない", async () => {
+    const dependencies = await longDays();
+    expect(
+      overtimeReportOf(
+        dependencies,
+        find(dependencies, "E010"),
+        "2026-11",
+        "2026-12-10",
+      ).forecastMinutes,
+    ).toBeUndefined();
   });
 });
