@@ -13,7 +13,9 @@ import { App } from "./App";
 import { createMemorySession } from "./session";
 
 async function loginAs(id: string, password = testPassword) {
-  fireEvent.change(screen.getByLabelText("番号"), { target: { value: id } });
+  fireEvent.change(screen.getByLabelText("従業員番号"), {
+    target: { value: id },
+  });
   fireEvent.change(screen.getByLabelText("パスワード"), {
     target: { value: password },
   });
@@ -98,7 +100,7 @@ describe("App", () => {
   it("パスワードが違うとログインできず、理由を出す", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
-    fireEvent.change(screen.getByLabelText("番号"), {
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
       target: { value: "E010" },
     });
     fireEvent.change(screen.getByLabelText("パスワード"), {
@@ -775,7 +777,7 @@ describe("キーボードと読み上げの位置", () => {
   it("AC-K10 誤りになると、誤りの文へ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
-    fireEvent.change(screen.getByLabelText("番号"), {
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
       target: { value: "E004" },
     });
     fireEvent.change(screen.getByLabelText("パスワード"), {
