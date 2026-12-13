@@ -1,0 +1,74 @@
+import type { Employee } from "../../domain/employee";
+import type { Punch } from "../../domain/punch";
+import type { Repositories } from "../repositories";
+
+const employee: Employee = {
+  id: "e1",
+  name: "試し 太郎",
+  department: "開発部",
+  managerId: undefined,
+  roles: ["employee"],
+  hireDate: "2024-04-01",
+};
+
+const punch = (id: string, employeeId: string): Punch => ({
+  id,
+  employeeId,
+  kind: "clockIn",
+  location: "office",
+  punchedAt: "2026-12-14T09:00:00+09:00",
+});
+
+/** どの保存先のリポジトリにも同じ振る舞いを求める契約テスト */
+export function describeRepositoriesContract(
+  adapterName: string,
+  createRepositories: () => Repositories,
+) {
+  describe(`${adapterName} のリポジトリの契約`, () => {
+    it("従業員を保存し、同じIDは上書きする", () => {
+      const { employees } = createRepositories();
+
+      employees.save(employee);
+      employees.save({ ...employee, name: "試し 次郎" });
+
+      expect(employees.list()).toEqual([{ ...employee, name: "試し 次郎" }]);
+    });
+
+    it("打刻を追記し、従業員ごとに順に返す", () => {
+      const { punches } = createRepositories();
+
+      punches.append(punch("p1", "e1"));
+      punches.append(punch("p2", "e2"));
+      punches.append(punch("p3", "e1"));
+
+      expect(punches.listByEmployee("e1").map(({ id }) => id)).toEqual([
+        "p1",
+        "p3",
+      ]);
+    });
+
+    it("監査ログを追記した順に返す", () => {
+      const { auditLogs } = createRepositories();
+      const log = {
+        actorId: "e1",
+        action: "punch",
+        targetId: "p1",
+        occurredAt: "2026-12-14T09:00:00+09:00",
+        detail: "",
+      };
+
+      auditLogs.append({ ...log, id: "a1" });
+      auditLogs.append({ ...log, id: "a2" });
+
+      expect(auditLogs.list().map(({ id }) => id)).toEqual(["a1", "a2"]);
+    });
+
+    it("何も保存していない時は空を返す", () => {
+      const repositories = createRepositories();
+
+      expect(repositories.employees.list()).toEqual([]);
+      expect(repositories.punches.listByEmployee("e1")).toEqual([]);
+      expect(repositories.auditLogs.list()).toEqual([]);
+    });
+  });
+}
