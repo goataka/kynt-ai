@@ -110,6 +110,7 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
         statusSummaryOf(dependencies, admin, volumeMonth),
       );
       const notices = timed(() => noticesFor(dependencies, admin));
+      const ownNotices = timed(() => noticesFor(dependencies, someone));
       const punch = timed(() =>
         store.transaction(() =>
           recordPunch(
@@ -126,9 +127,16 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
         count,
       );
       // 緩い上限。人数の2乗で遅くなった時（直す前は1000人で数分）だけ落ちる
-      [timesheet, overtime, payroll, audit, status, notices, punch].forEach(
-        ({ ms }) => expect(ms).toBeLessThan(60_000),
-      );
+      [
+        timesheet,
+        overtime,
+        payroll,
+        audit,
+        status,
+        notices,
+        ownNotices,
+        punch,
+      ].forEach(({ ms }) => expect(ms).toBeLessThan(60_000));
       results.push(
         [
           `${count}人`,
@@ -143,7 +151,8 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
           `給与CSV${payroll.ms}ms`,
           `監査ログの検索とCSV${audit.ms}ms`,
           `状況${status.ms}ms`,
-          `知らせ${notices.ms}ms`,
+          `知らせ（管理者）${notices.ms}ms`,
+          `知らせ（従業員）${ownNotices.ms}ms`,
           `打刻1回${punch.ms}ms`,
         ].join(" "),
       );

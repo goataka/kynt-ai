@@ -259,11 +259,11 @@ function requestsOf(
 
 /**
  * 人数分の、1か月分のデータ。保存の形（LocalStorage の集まりごとの配列）で返す
- * credential は1人分を渡し、全員に同じ長さの値を置く（容量を同じにするため）。ログインできるのは渡した人だけ
+ * credential は1人分を渡す。全員に同じハッシュを置く
  */
 export function createVolumeData(
   count: number,
-  adminCredential: Credential,
+  credential: Credential,
 ): VolumeCollections {
   const createId = idFactory();
   const employees = employeesOf(count);
@@ -274,17 +274,11 @@ export function createVolumeData(
   });
   // 監査ログは時刻の順に追記されるので、時刻で並べる
   out.auditLogs.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
-  const credentials: Credential[] = employees.map(({ id }) =>
-    id === adminCredential.id
-      ? adminCredential
-      : {
-          ...adminCredential,
-          id,
-          // 本物のハッシュではない。長さだけを同じにする
-          salt: "0".repeat(adminCredential.salt.length),
-          hash: "0".repeat(adminCredential.hash.length),
-        },
-  );
+  // 全員に同じパスワードのハッシュを置く。量を測るための架空のデータなので、誰でも同じパスワードでログインできる
+  const credentials: Credential[] = employees.map(({ id }) => ({
+    ...credential,
+    id,
+  }));
   // 前の月（10月）は全員が締め済みで、移行した月の合計がある
   const monthlyCloses: MonthlyClose[] = employees.map(({ id }) => ({
     id: `${id}-2026-10`,

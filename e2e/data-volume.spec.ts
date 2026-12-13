@@ -205,9 +205,27 @@ for (const count of screenCounts) {
         .click();
       await download;
     });
-    await measure("打刻する（打刻と監査ログを書き直す）", async () => {
+    await measure("打刻の画面に戻る", async () => {
       await openTab(page, "打刻");
-      await at(page, "2026-12-01T09:00");
+      await expect(
+        page.getByRole("button", { name: "出勤", exact: true }),
+      ).toBeVisible(limit);
+    });
+    await at(page, "2026-12-01T09:00");
+    await measure("管理者が打刻する（打刻と監査ログを書き直す）", async () => {
+      await page.getByRole("button", { name: "出勤", exact: true }).click();
+      await expect(
+        page.getByRole("list", { name: "今日の打刻" }).getByText("出勤"),
+      ).toBeVisible(limit);
+    });
+    // ほかの従業員が同じ時間帯に打刻する（K-01）。上長でない人
+    const member = `V${String(count - 1).padStart(4, "0")}`;
+    await page.getByRole("button", { name: "ログアウト" }).click();
+    await measure("従業員がログインする", () =>
+      login(page, member, volumePassword),
+    );
+    await at(page, "2026-12-01T09:01");
+    await measure("従業員が打刻する", async () => {
       await page.getByRole("button", { name: "出勤", exact: true }).click();
       await expect(
         page.getByRole("list", { name: "今日の打刻" }).getByText("出勤"),
