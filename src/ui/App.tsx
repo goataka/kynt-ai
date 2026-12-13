@@ -19,6 +19,8 @@ import { LoginPanel } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { StartPanel } from "./StartPanel";
+import { StatusPanel } from "./StatusPanel";
+import { canSeeStatusSummary } from "../usecases/status-summary";
 import { WelcomePanel } from "./WelcomePanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
@@ -39,6 +41,7 @@ const Tab = {
   leave: "leave",
   overtime: "overtime",
   approval: "approval",
+  status: "status",
   shifts: "shifts",
   closing: "closing",
   audit: "audit",
@@ -57,6 +60,7 @@ const tabLabels: Readonly<Record<Tab, string>> = {
   leave: "休暇",
   overtime: "36協定",
   approval: "承認",
+  status: "状況",
   shifts: "シフト",
   closing: "締めと出力",
   audit: "監査ログ",
@@ -81,6 +85,7 @@ function canOpen(
     );
   }
   if (tab === Tab.password) return true;
+  if (tab === Tab.status) return canSeeStatusSummary(user, employees, today);
   if (tab === Tab.shifts) return canSeeShifts(user, employees, today);
   if (tab === Tab.overtime) return canSeeOvertime(user);
   if (tab === Tab.closing) return canSeeClosing(user);
@@ -217,6 +222,9 @@ export function App({ store, session: givenSession }: AppProps) {
             )}
             {shownTab === Tab.approval && (
               <ApprovalPanel state={state} user={user} onError={setError} />
+            )}
+            {shownTab === Tab.status && (
+              <StatusPanel state={state} user={user} />
             )}
             {shownTab === Tab.shifts && (
               <ShiftPanel state={state} user={user} onError={setError} />
