@@ -1,3 +1,4 @@
+import { addDays } from "./calendar";
 import {
   addMonths,
   annualLeaveBalance,
@@ -5,6 +6,7 @@ import {
   fiveDayStatuses,
   isProportional,
   leaveLedgerOf,
+  plannedAnnualLeaveBalance,
   type TakenLeave,
   type WeeklySchedule,
 } from "./leave";
@@ -179,6 +181,103 @@ describe("L-11 annualLeaveBalance", () => {
       "2026-12-31",
     );
     expect(result.remaining).toBe(23);
+  });
+});
+
+describe("L-15 AC-E28 plannedAnnualLeaveBalance 承認済みの予定を引いた残り", () => {
+  const fullDays = (from: string, count: number) =>
+    Array.from({ length: count }, (_, i) => annual(addDays(from, i)));
+
+  it("AC-E28 今日より後の承認済みの休暇は、今日の時点の残りから引かず、予定を引いた残りから引く。半日は0.5日", () => {
+    const grants = annualLeaveGrants("2026-04-01", "2026-12-31");
+    const taken = [
+      annual("2026-12-17", "morning"),
+      annual("2026-12-18", "afternoon"),
+      annual("2026-12-25", "afternoon"),
+    ];
+
+    expect(annualLeaveBalance(grants, taken, "2026-12-21").remaining).toBe(9);
+    const planned = plannedAnnualLeaveBalance(grants, taken, "2026-12-21");
+    expect(planned.remaining).toBe(8.5);
+    expect(planned.plannedDays).toBe(0.5);
+    expect(planned.fromFutureGrants).toBe(0);
+  });
+
+  it("AC-E28 今日の休暇は今日の時点の残りに入り、先の予定が無ければ2つの残りは同じ", () => {
+    const grants = annualLeaveGrants("2026-04-01", "2026-12-31");
+    const taken = [annual("2026-12-25")];
+
+    expect(annualLeaveBalance(grants, taken, "2026-12-25").remaining).toBe(9);
+    expect(
+      plannedAnnualLeaveBalance(grants, taken, "2026-12-25"),
+    ).toMatchObject({
+      remaining: 9,
+      plannedDays: 0,
+    });
+  });
+
+  it("AC-E28 期限をまたぐ予定は、期限の前の日なら古い付与から、期限の後の日なら使える次の付与から引く", () => {
+    // 2024-10-01の10日は2026-10-01に時効。今日は2026-09-01
+    const grants = annualLeaveGrants("2024-04-01", "2026-10-05");
+    const taken = [
+      ...fullDays("2025-11-03", 4),
+      annual("2026-09-15"),
+      annual("2026-10-05", "morning"),
+    ];
+
+    const today = annualLeaveBalance(grants, taken, "2026-09-01");
+    expect(today.grants.map((g) => [g.grantDate, g.remaining])).toEqual([
+      ["2024-10-01", 6],
+      ["2025-10-01", 11],
+    ]);
+    const planned = plannedAnnualLeaveBalance(grants, taken, "2026-09-01");
+    expect(planned.grants.map((g) => [g.grantDate, g.remaining])).toEqual([
+      ["2024-10-01", 5],
+      ["2025-10-01", 10.5],
+    ]);
+    expect(planned.remaining).toBe(15.5);
+    expect(planned.fromFutureGrants).toBe(0);
+    expect(today.remaining - planned.remaining).toBe(planned.plannedDays);
+  });
+
+  it("AC-E28 付与の日をまたぐ予定は、残っている古い付与から先に引き、足りない分だけその日に付与される分から引く", () => {
+    // 今日は2026-09-01。2026-10-01に11日付与される
+    const grants = annualLeaveGrants("2025-04-01", "2026-10-06");
+    const taken = [
+      ...fullDays("2025-11-03", 9),
+      annual("2026-10-05"),
+      annual("2026-10-06", "afternoon"),
+    ];
+
+    expect(annualLeaveBalance(grants, taken, "2026-09-01").remaining).toBe(1);
+    const planned = plannedAnnualLeaveBalance(grants, taken, "2026-09-01");
+    expect(planned.grants.map((g) => [g.grantDate, g.remaining])).toEqual([
+      ["2025-10-01", 0],
+    ]);
+    expect(planned.remaining).toBe(0);
+    expect(planned.plannedDays).toBe(1.5);
+    expect(planned.fromFutureGrants).toBe(0.5);
+    expect(planned.shortage).toBe(0);
+    // 予定を最後の日まで引いた時の、2026-10-01の付与の残りと同じ
+    expect(
+      annualLeaveBalance(grants, taken, "2026-10-06").grants.map((g) => [
+        g.grantDate,
+        g.remaining,
+      ]),
+    ).toEqual([
+      ["2025-10-01", 0],
+      ["2026-10-01", 10.5],
+    ]);
+  });
+
+  it("年次有給休暇でない休暇は、予定でも引かない", () => {
+    const grants = annualLeaveGrants("2026-04-01", "2026-12-31");
+    const planned = plannedAnnualLeaveBalance(
+      grants,
+      [{ date: "2026-12-25", typeId: "special", unit: "full" }],
+      "2026-12-21",
+    );
+    expect(planned).toMatchObject({ remaining: 10, plannedDays: 0 });
   });
 });
 
