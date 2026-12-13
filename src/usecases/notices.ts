@@ -9,6 +9,8 @@ import {
   OvertimeAlertKind,
 } from "../domain/overtime-agreement";
 import { toBusinessDate } from "../domain/business-date";
+import { addDays } from "../domain/calendar";
+import { closingPeriodOf } from "../domain/closing";
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
@@ -90,6 +92,9 @@ function missingClockOutNotices(
     }));
 }
 
+/** 期間が終わった後に、前の期間の月80時間の知らせを出し続ける日数。L-41 */
+const healthNoticeDays = 14;
+
 const hoursOf = (minutes: number) => {
   const m = minutes % 60;
   return `${Math.floor(minutes / 60)}時間${m === 0 ? "" : `${m}分`}`;
@@ -108,7 +113,9 @@ const cumulativeAlertKinds: ReadonlySet<OvertimeAlertKind> = new Set([
  * 36協定の予告と上限超過は、本人、上長、人事・労務に。上限超過は経営者にも。AC-F01〜AC-F06
  * 月末の見込みの予告も、本人、上長、人事・労務に。AC-F15
  * 月80時間を超えた時間は、本人と人事・労務に。AC-F07
- * 今日が入る月の分（締め日に合わせる）と、まだ締めていない前の月の分を出す。AC-F17、AC-G07
+ * 今日が入る月の分（締め日に合わせる）と、前の月の分を出す。AC-F17、AC-G07
+ * 前の月の36協定の予告と上限超過は、その人の前の月を締めるまで出す
+ * 前の月の月80時間の知らせは、締めたかどうかによらず、その期間が終わってから2週間（healthNoticeDays）出し続ける。安衛則第52条の2第3項の「おおむね2週間以内」に合わせる。製品企画の答え（2026-12-14）
  */
 function overtimeNotices(
   dependencies: Dependencies,
@@ -116,21 +123,28 @@ function overtimeNotices(
 ): AddressedNotice[] {
   const current = currentMonthOf(dependencies);
   const previous = addMonthsTo(current, -1);
-  const { overtimeAgreement } = dependencies.repositories.settings.get();
+  const { overtimeAgreement, closingDay } =
+    dependencies.repositories.settings.get();
+  const today = toBusinessDate(dependencies.now());
   const sameAgreementYear = agreementMonthsUntil(
     current,
     overtimeAgreement.startMonth,
   ).includes(previous);
   const previousOpen =
     closeStageOf(dependencies, employee.id, previous) !== CloseStage.closed;
+  const previousHealthShown =
+    today <=
+    addDays(closingPeriodOf(previous, closingDay).last, healthNoticeDays);
   return [
-    ...(previousOpen
-      ? overtimeNoticesOf(dependencies, employee, previous, {
-          skipCumulative: sameAgreementYear,
-          labelMonth: true,
-        })
-      : []),
+    ...overtimeNoticesOf(dependencies, employee, previous, {
+      agreement: previousOpen,
+      health: previousHealthShown,
+      skipCumulative: sameAgreementYear,
+      labelMonth: true,
+    }),
     ...overtimeNoticesOf(dependencies, employee, current, {
+      agreement: true,
+      health: true,
       skipCumulative: false,
       labelMonth: false,
     }),
@@ -142,16 +156,23 @@ function overtimeNoticesOf(
   employee: Employee,
   month: string,
   options: Readonly<{
+    /** 36協定の予告と上限超過を出す */
+    agreement: boolean;
+    /** 月80時間を超えた時間の知らせを出す */
+    health: boolean;
     /** 対象期間の累計の知らせを出さない。同じ対象期間の後の月の知らせが含むため */
     skipCumulative: boolean;
     /** 月の入っていない文の前に、どの月の分かを書く */
     labelMonth: boolean;
   }>,
 ): AddressedNotice[] {
+  if (!options.agreement && !options.health) return [];
   const today = toBusinessDate(dependencies.now());
   const report = overtimeReportOf(dependencies, employee, month, today);
   const who = `${employee.name}（${employee.id}）`;
-  const agreementNotices = (report.status?.alerts ?? [])
+  const agreementNotices = (
+    options.agreement ? (report.status?.alerts ?? []) : []
+  )
     .filter(
       (alert) =>
         !(options.skipCumulative && cumulativeAlertKinds.has(alert.kind)),
@@ -166,7 +187,7 @@ function overtimeNoticesOf(
           : `${who}：${alert.message}`,
     }));
   const healthNotices: AddressedNotice[] =
-    report.healthExcessMinutes > healthCheckThresholdMinutes
+    options.health && report.healthExcessMinutes > healthCheckThresholdMinutes
       ? [
           {
             employeeId: employee.id,

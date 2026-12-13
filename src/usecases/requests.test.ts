@@ -437,4 +437,42 @@ describe("退職した上長 要件 D-04、H-01", () => {
       { id, status: "approved", deciderId: "E003" },
     ]);
   });
+
+  it("L-04 AC-D18 上長も代理承認者も退職日を過ぎた人の申請は、人事・労務かシステム管理者が承認する。本人は承認できない", () => {
+    const dependencies = setup();
+    const retire = (id: string) =>
+      dependencies.repositories.employees.save({
+        ...testEmployees.find((e) => e.id === id)!,
+        retireDate: "2026-12-13",
+      });
+    retire("E008");
+    retire("E003");
+    const { id } = submitRequest(dependencies, overtime);
+
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E005", "approved")),
+    ).toThrow("人事・労務かシステム管理者が承認します");
+    decideRequest(dependencies, decide(id, "E002", "approved"));
+
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "approved", deciderId: "E002" },
+    ]);
+  });
+
+  it("L-04 AC-D18 上長のいない E001 の申請は、人事・労務の E002 が承認でき、本人の E001 は承認できない", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, {
+      ...overtime,
+      applicantId: "E001",
+    });
+
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E001", "approved")),
+    ).toThrow(RequestRuleError);
+    decideRequest(dependencies, decide(id, "E002", "approved"));
+
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "approved", deciderId: "E002" },
+    ]);
+  });
 });

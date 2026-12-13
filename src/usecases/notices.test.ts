@@ -195,6 +195,65 @@ describe("L-04 L-05 L-41 AC-F17 締めていない前の月の36協定の知ら�
   });
 });
 
+describe("L-41 AC-F17 前の期間の月80時間の知らせは、期間が終わってから2週間出す", () => {
+  /** 管理監督者の E003 の10月は、週40時間を超えた時間が90時間。10月の期間は10月31日に終わる */
+  const healthOf = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E003").filter((m) =>
+      m.includes("2026-10の、週40時間を超えて働いた時間が90時間"),
+    );
+
+  it("L-41 AC-F17 締めても、期間が終わってから2週間の11月14日までは本人と人事に出し、11月15日からは出さない", async () => {
+    const { dependencies, setNow } = await setup("2026-11-14T03:00:00Z");
+    const close = (actorId: string, action: CloseAction) =>
+      changeCloseStage(dependencies, find(dependencies, actorId), {
+        action,
+        employeeId: "E003",
+        month: "2026-10",
+      });
+    close("E003", CloseAction.confirm);
+    close("E001", CloseAction.approve);
+    close("E002", CloseAction.close);
+
+    expect(healthOf(dependencies, "E003")).toHaveLength(1);
+    expect(healthOf(dependencies, "E002")).toHaveLength(1);
+    // 日本時間の11月14日23時59分
+    setNow("2026-11-14T14:59:00Z");
+    expect(healthOf(dependencies, "E003")).toHaveLength(1);
+    // 日本時間の11月15日0時
+    setNow("2026-11-14T15:00:00Z");
+    expect(healthOf(dependencies, "E003")).toEqual([]);
+    expect(healthOf(dependencies, "E002")).toEqual([]);
+  });
+
+  it("L-41 AC-F17 締めていなくても、2週間を過ぎた11月15日からは出さない", async () => {
+    const { dependencies } = await setup("2026-11-15T03:00:00Z");
+
+    expect(healthOf(dependencies, "E003")).toEqual([]);
+  });
+
+  it("L-41 AC-F17 AC-G07 20日締めでは、10月分（9月21日から10月20日）の知らせを11月3日まで出す", async () => {
+    const { dependencies, setNow } = await setup("2026-10-25T03:00:00Z");
+    const e002 = find(dependencies, "E002");
+    changeCloseStage(dependencies, e002, {
+      action: CloseAction.reopen,
+      employeeId: "E004",
+      month: "2026-11",
+      reason: "締め日を変えるため",
+    });
+    saveClosingDay(dependencies, e002, 20);
+    const anyHealth = () =>
+      messagesAbout(dependencies, "E003", "E003").filter((m) =>
+        m.includes("2026-10の、週40時間を超えて働いた時間"),
+      );
+    expect(anyHealth()).toHaveLength(1);
+
+    setNow("2026-11-03T03:00:00Z");
+    expect(anyHealth()).toHaveLength(1);
+    setNow("2026-11-04T03:00:00Z");
+    expect(anyHealth()).toEqual([]);
+  });
+});
+
 describe("L-20 L-41 AC-G07 今の月は、締め日に合わせた期間で決める", () => {
   async function withClosingDay20(now: string) {
     const { dependencies, setNow } = await setup(now);
