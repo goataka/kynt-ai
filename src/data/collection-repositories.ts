@@ -7,6 +7,7 @@ import {
   type CompanySettings,
 } from "../domain/company-settings";
 import type { WorkStyle } from "../domain/work-style";
+import type { Credential } from "../domain/credential";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -62,6 +63,14 @@ export function createCollectionRepositories(
       get: () =>
         store.read<CompanySettings>(CollectionName.settings)[0] ??
         defaultCompanySettings,
+    },
+    credentials: {
+      save: (credential) =>
+        upsert(store, CollectionName.credentials, credential),
+      find: (employeeId) =>
+        store
+          .read<Credential>(CollectionName.credentials)
+          .find(({ id }) => id === employeeId),
     },
   };
 }

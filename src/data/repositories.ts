@@ -2,6 +2,7 @@ import type { AuditLog } from "../domain/audit-log";
 import type { Employee, EmployeeId } from "../domain/employee";
 import type { Punch } from "../domain/punch";
 import type { AttendanceRequest } from "../domain/request";
+import type { Credential } from "../domain/credential";
 import type { CompanySettings } from "../domain/company-settings";
 import type { WorkStyle } from "../domain/work-style";
 
@@ -39,6 +40,11 @@ export type SettingsRepository = Readonly<{
   get: () => CompanySettings;
 }>;
 
+export type CredentialRepository = Readonly<{
+  save: (credential: Credential) => void;
+  find: (employeeId: EmployeeId) => Credential | undefined;
+}>;
+
 export type Repositories = Readonly<{
   employees: EmployeeRepository;
   punches: PunchRepository;
@@ -46,4 +52,5 @@ export type Repositories = Readonly<{
   requests: RequestRepository;
   workStyles: WorkStyleRepository;
   settings: SettingsRepository;
+  credentials: CredentialRepository;
 }>;
