@@ -652,6 +652,44 @@ describe("権限と監査ログの画面（受け入れ基準の補強）", () =
   });
 });
 
+describe("JSONの読み込みの前の確かめ", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const chooseFile = () => {
+    const input = screen.getByLabelText(/JSONを読み込む/);
+    const file = new File(["{"], "backup.json", { type: "application/json" });
+    fireEvent.change(input, { target: { files: [file] } });
+  };
+
+  it("AC-K02 確かめで取り消すと、読み込まない", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+
+    chooseFile();
+
+    await waitFor(() =>
+      expect(confirm).toHaveBeenCalledWith(
+        expect.stringContaining("「backup.json」で今のデータを置き換えます"),
+      ),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("AC-K02 確かめで進めると、読み込む", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+
+    chooseFile();
+
+    // 中身が壊れたJSONなので、読み込んだ結果の誤りが出る
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
 describe("ホームの知らせと、退職した人のログインの状態", () => {
   const dayMs = 24 * 60 * 60 * 1000;
   const noticesText = () =>
