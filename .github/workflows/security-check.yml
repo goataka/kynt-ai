@@ -117,7 +117,7 @@ jobs:
         run: node scripts/check-security.mjs codeowners
 
       - id: sec06_ruleset
-        name: SEC-06 main のルールセットが有効
+        name: SEC-06 main のルールセットが有効で、CIの成功を求める
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,6 +125,10 @@ jobs:
         run: |
           active=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name == "main-protection" and .enforcement == "active")] | length')
           test "$active" = "1"
+          checks=$(gh api "repos/$REPO/rules/branches/main" --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
+          for name in check gitleaks e2e; do
+            grep -qx "$name" <<< "$checks"
+          done
 
       - id: sec07
         name: SEC-07 ビルドした画面が規定どおり
