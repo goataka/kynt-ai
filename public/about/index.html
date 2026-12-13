@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
+    <!-- 外部の読み込みと送信を止める。根拠：docs/security/README.md -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
     <meta
       name="description"
       content="kynt-ai（キンタイ）は、中小企業向けの勤怠管理の実証版です。登録なし、費用なしで、ブラウザだけですぐに試せます。"

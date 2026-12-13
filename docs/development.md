@@ -45,6 +45,7 @@
 - **公開先**：<https://goataka.github.io/kynt-ai/>
 - **紹介ページ**：`public/about/` の静的なページ。ビルドで `dist/about/` にそのまま入り、<https://goataka.github.io/kynt-ai/about/> に出る。外部のフォント、画像、解析のタグは使わない
 - **検索エンジン**：画面と紹介ページに noindex を付け、検索結果に出ないようにする
+- **CSP**：画面と紹介ページに Content Security Policy と referrer の meta を付け、外部への送信と外部の読み込みをブラウザに止めさせる。画面はビルドの時だけ付け（開発用の起動はスクリプトを差し込むため）、設定は [vite.config.ts](../vite.config.ts) にある
 
 ## 依存の更新
 
