@@ -1,4 +1,4 @@
-import { testEmployees } from "../demo/test-data";
+import { testEmployees, testMonthlyCloses } from "../demo/test-data";
 import {
   decideRequest,
   RequestRuleError,
@@ -173,5 +173,170 @@ describe("申請と承認", () => {
     );
     expect(dependencies.repositories.requests.list()).toEqual([]);
     expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+  });
+});
+
+/** E004 の打刻修正。時刻は日本の時刻 */
+const correctionOf = (
+  targetDate: string,
+  localDateTime: string,
+  replacesPunchId?: string,
+): SubmitInput => ({
+  applicantId: "E004",
+  kind: "punchCorrection",
+  targetDate,
+  reason: "押し忘れ",
+  correctedPunch: {
+    kind: "clockIn",
+    location: "office",
+    punchedAt: new Date(`${localDateTime}:00+09:00`).toISOString(),
+    replacesPunchId,
+  },
+});
+
+describe("打刻修正の時刻 要件 D-02、G-02", () => {
+  // 日本時間の2026-12-14 9:00
+  it.each([
+    ["今日の後の時刻", "2026-12-14", "2026-12-14T09:01"],
+    ["先の日", "2026-12-20", "2026-12-20T09:00"],
+  ])(
+    "L-31 AC-D16 まだ来ていない時刻（%s）には直せず、何も残さない",
+    (_, targetDate, localDateTime) => {
+      const dependencies = setup();
+
+      expect(() =>
+        submitRequest(dependencies, correctionOf(targetDate, localDateTime)),
+      ).toThrow("まだ来ていない時刻");
+      expect(dependencies.repositories.requests.list()).toEqual([]);
+      expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+    },
+  );
+
+  it("L-31 AC-D16 今の時刻ちょうどまでなら直せる", () => {
+    const dependencies = setup();
+
+    expect(
+      submitRequest(
+        dependencies,
+        correctionOf("2026-12-14", "2026-12-14T09:00"),
+      ).status,
+    ).toBe("pending");
+  });
+
+  it("L-31 AC-D16 前の版で申請された、先の時刻の打刻修正は承認できない", () => {
+    const dependencies = setup();
+    const legacy = correctionOf("2026-12-20", "2026-12-20T09:00");
+    dependencies.repositories.requests.save({
+      ...legacy,
+      id: "legacy",
+      status: "pending",
+      requestedAt: "2026-12-13T00:00:00.000Z",
+      deciderId: undefined,
+      decidedAt: undefined,
+      decisionComment: "",
+    });
+
+    expect(() =>
+      decideRequest(dependencies, decide("legacy", "E003", "approved")),
+    ).toThrow("まだ来ていない時刻");
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id: "legacy", status: "pending" },
+    ]);
+  });
+
+  it("L-32 AC-D17 直す時刻の日が対象の日と違えば、申請できない", () => {
+    const dependencies = setup();
+
+    expect(() =>
+      submitRequest(
+        dependencies,
+        correctionOf("2026-12-10", "2026-12-11T09:00"),
+      ),
+    ).toThrow("対象の日（2026-12-10）と違います");
+  });
+
+  it("L-32 AC-D17 AC-G02 対象の日を締めていない日にしても、締めた月の時刻には直せない", () => {
+    const dependencies = setup();
+    testMonthlyCloses.forEach((c) =>
+      dependencies.repositories.monthlyCloses.save(c),
+    );
+
+    // 試しのデータで、E004 の2026年11月は締めてある
+    expect(() =>
+      submitRequest(
+        dependencies,
+        correctionOf("2026-12-01", "2026-11-30T18:00"),
+      ),
+    ).toThrow(RequestRuleError);
+    expect(dependencies.repositories.requests.list()).toEqual([]);
+  });
+
+  it("L-32 AC-D17 日をまたぐ勤務の退勤は、その時刻の日を対象の日にすれば直せる", () => {
+    const dependencies = setup();
+
+    expect(
+      submitRequest(
+        dependencies,
+        correctionOf("2026-12-13", "2026-12-13T01:30"),
+      ).targetDate,
+    ).toBe("2026-12-13");
+  });
+
+  it("L-32 AC-D17 置き換える打刻が対象の日のものでなければ、申請できない", () => {
+    const dependencies = setup();
+    dependencies.repositories.punches.append({
+      id: "p-1211",
+      employeeId: "E004",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-11T00:00:00.000Z",
+    });
+    dependencies.repositories.punches.append({
+      id: "p-other",
+      employeeId: "E005",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-10T00:00:00.000Z",
+    });
+
+    expect(() =>
+      submitRequest(
+        dependencies,
+        correctionOf("2026-12-10", "2026-12-10T09:00", "p-1211"),
+      ),
+    ).toThrow("置き換える打刻の日（2026-12-11）");
+    expect(() =>
+      submitRequest(
+        dependencies,
+        correctionOf("2026-12-10", "2026-12-10T09:00", "p-other"),
+      ),
+    ).toThrow("置き換える打刻が見つかりません");
+    expect(
+      submitRequest(
+        dependencies,
+        correctionOf("2026-12-11", "2026-12-11T08:55", "p-1211"),
+      ).status,
+    ).toBe("pending");
+  });
+});
+
+describe("退職した上長 要件 D-04、H-01", () => {
+  it("AC-D18 上長が退職日を過ぎると、上長は承認できず、代理承認者が承認する", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, overtime);
+    const manager = testEmployees.find((e) => e.id === "E008")!;
+    dependencies.repositories.employees.save({
+      ...manager,
+      retireDate: "2026-12-13",
+    });
+
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E008", "approved")),
+    ).toThrow(RequestRuleError);
+    decideRequest(dependencies, decide(id, "E003", "approved"));
+
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "approved", deciderId: "E003" },
+    ]);
   });
 });

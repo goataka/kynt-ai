@@ -182,12 +182,14 @@ function canSee(
   about: Employee,
   audience: Audience,
   employees: readonly Employee[],
+  today: string,
 ): boolean {
   if (viewer.id === about.id) return true;
   if (viewer.roles.includes("hr")) return true;
   if (audience.executive && viewer.roles.includes("executive")) return true;
   return (
-    audience.manager && approverIdsFor(about.id, employees).includes(viewer.id)
+    audience.manager &&
+    approverIdsFor(about.id, employees, today).includes(viewer.id)
   );
 }
 
@@ -197,13 +199,16 @@ export function noticesFor(
   user: Employee,
 ): Notice[] {
   const employees = dependencies.repositories.employees.list();
+  const today = toBusinessDate(dependencies.now());
   return employees.flatMap((employee) =>
     [
       ...missingClockOutNotices(dependencies, employee),
       ...leaveNotices(dependencies, employee),
       ...overtimeNotices(dependencies, employee),
     ]
-      .filter((notice) => canSee(user, employee, notice.audience, employees))
+      .filter((notice) =>
+        canSee(user, employee, notice.audience, employees, today),
+      )
       .map(({ employeeId, level, message }) => ({
         employeeId,
         level,

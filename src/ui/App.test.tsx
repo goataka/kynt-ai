@@ -756,3 +756,33 @@ describe("ホームの知らせと、退職した人のログインの状態", (
     expect(session.get()).toBe("E010");
   });
 });
+
+describe("キーボードと読み上げの位置", () => {
+  it("AC-K09 ログインした直後は移らず、タブを押すとその画面の見出しへ移る", async () => {
+    await renderWithDemoData("E004");
+    expect(document.activeElement?.tagName).not.toBe("H2");
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 2, name: "勤務表" }),
+      ),
+    );
+  });
+
+  it("AC-K10 誤りになると、誤りの文へ移る", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    fireEvent.change(screen.getByLabelText("番号"), {
+      target: { value: "E004" },
+    });
+    fireEvent.change(screen.getByLabelText("パスワード"), {
+      target: { value: "wrong-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+
+    const alert = await screen.findByRole("alert");
+    await waitFor(() => expect(document.activeElement).toBe(alert));
+  });
+});

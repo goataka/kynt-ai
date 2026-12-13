@@ -71,7 +71,11 @@ describe("L-04 L-12 AC-F01 AC-F02 AC-E04 知らせを受ける上長は、承認
   it("L-12 AC-E04 E001 は、上長の権限が無くても E003 の承認者として年5日の知らせを受ける", async () => {
     const { dependencies } = await setup("2027-07-01T00:00:00Z");
     expect(
-      approverIdsFor("E003", dependencies.repositories.employees.list()),
+      approverIdsFor(
+        "E003",
+        dependencies.repositories.employees.list(),
+        "2027-07-01",
+      ),
     ).toContain("E001");
 
     expect(messagesAbout(dependencies, "E001", "E003")).toEqual([
@@ -82,12 +86,31 @@ describe("L-04 L-12 AC-F01 AC-F02 AC-E04 知らせを受ける上長は、承認
   it("L-04 AC-F01 代理承認者の E003 も、E011 の36協定の予告を受ける", async () => {
     const { dependencies } = await setup();
     expect(
-      approverIdsFor("E011", dependencies.repositories.employees.list()),
+      approverIdsFor(
+        "E011",
+        dependencies.repositories.employees.list(),
+        "2026-12-25",
+      ),
     ).toEqual(["E008", "E003"]);
 
     expect(messagesAbout(dependencies, "E003", "E011")).toHaveLength(1);
     expect(messagesAbout(dependencies, "E008", "E011")).toHaveLength(1);
     expect(messagesAbout(dependencies, "E004", "E011")).toEqual([]);
+  });
+
+  it("L-04 AC-F01 AC-D18 退職日を過ぎた代理承認者の E003 には、E011 の36協定の予告を出さない", async () => {
+    // 日本時間の2026-12-25 12:00
+    const { dependencies } = await setup();
+    const delegate = dependencies.repositories.employees
+      .list()
+      .find((e) => e.id === "E003")!;
+    dependencies.repositories.employees.save({
+      ...delegate,
+      retireDate: "2026-12-24",
+    });
+
+    expect(messagesAbout(dependencies, "E003", "E011")).toEqual([]);
+    expect(messagesAbout(dependencies, "E008", "E011")).toHaveLength(1);
   });
 
   it("L-04 AC-F07 月80時間を超えた時間は、承認者にも出さない", async () => {
