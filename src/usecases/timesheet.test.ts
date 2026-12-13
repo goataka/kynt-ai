@@ -1,16 +1,16 @@
-import { demoEmployees, demoWorkStyles } from "../demo/demo-data";
+import { testEmployees, testWorkStyles } from "../demo/test-data";
 import { recordPunch } from "./punch";
 import { createTestDependencies } from "./test-dependencies";
 import { fallbackWorkStyle, monthlyTimesheetOf } from "./timesheet";
 
-const employee = demoEmployees[0]!;
+const employee = testEmployees.find(({ id }) => id === "E004")!;
 
 describe("monthlyTimesheetOf", () => {
   it("従業員の勤務形態と会社の暦で、打刻から月の時間を計算する", () => {
     const { dependencies, setNow } = createTestDependencies(
       "2026-12-01T00:00:00Z",
     );
-    demoWorkStyles.forEach((style) =>
+    testWorkStyles.forEach((style) =>
       dependencies.repositories.workStyles.save(style),
     );
     const punch = (kind: "clockIn" | "clockOut", instant: string) => {

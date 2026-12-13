@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { loadDemoData } from "../demo/demo-data";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { approverIdsFor } from "../domain/approval";
@@ -7,6 +6,7 @@ import type { Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
 import { LoginPanel } from "./LoginPanel";
+import { StartPanel } from "./StartPanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
 import { DataPanel } from "./DataPanel";
@@ -85,22 +85,7 @@ export function App({ store, session: givenSession }: AppProps) {
       {!user ? (
         <>
           {employees.length === 0 && (
-            <section aria-labelledby="start-heading">
-              <h2 id="start-heading">はじめに</h2>
-              <p>
-                まだ従業員がいません。試しのデータを読み込むと、すぐに使えます。
-              </p>
-              <button
-                type="button"
-                onClick={() =>
-                  void state
-                    .runAsync(() => loadDemoData(state.dependencies))
-                    .then(setError)
-                }
-              >
-                試しのデータを読み込む
-              </button>
-            </section>
+            <StartPanel state={state} onError={setError} />
           )}
           <LoginPanel state={state} onLogin={signIn} onError={setError} />
         </>

@@ -177,3 +177,49 @@ export async function resetPassword(
     "passwordReset",
   );
 }
+
+export type FirstAdmin = Readonly<{
+  id: EmployeeId;
+  name: string;
+  password: string;
+}>;
+
+/**
+ * 空で始める時に、最初のシステム管理者を作る。従業員が1人もいない時だけ使える
+ * 暫定：所属は空、勤務形態は未設定（仮の固定時間で計算する）
+ */
+export async function createFirstAdmin(
+  dependencies: Dependencies,
+  admin: FirstAdmin,
+) {
+  const { employees, credentials } = dependencies.repositories;
+  if (employees.list().length > 0) {
+    throw new PasswordRuleError("従業員がいる時は、最初の管理者は作れません。");
+  }
+  const id = admin.id.trim();
+  const name = admin.name.trim();
+  if (id === "" || name === "") {
+    throw new PasswordRuleError("番号と氏名を入れてください。");
+  }
+  checkLength(admin.password);
+  const now = dependencies.now();
+  employees.save({
+    id,
+    name,
+    department: "",
+    managerId: undefined,
+    delegateId: undefined,
+    roles: ["employee", "admin"],
+    hireDate: now.toISOString().slice(0, "YYYY-MM-DD".length),
+    workStyleId: "",
+  });
+  credentials.save(
+    await createCredential(id, admin.password, now.toISOString()),
+  );
+  recordAudit(dependencies, {
+    actorId: id,
+    action: "firstAdminCreated",
+    targetId: id,
+    detail: "",
+  });
+}
