@@ -103,15 +103,39 @@ describe("L-04、L-41 知らせる相手", () => {
     expect(about(dependencies, "E003", "E004")).toContain("violation");
   });
 
-  it("AC-F07 月80時間を超えた時間は、本人と人事に出し、上長には出さない", async () => {
-    const dependencies = await setup("2026-10-31T03:00:00Z");
+  it("L-41 AC-F07 月80時間を超えた時間は、本人と人事に出し、上長には出さない。E004 の3月は90時間で、上長は manager の権限を持つ E003", async () => {
+    const dependencies = await setup("2026-03-31T03:00:00Z");
     const health = (viewerId: string) =>
       noticesFor(dependencies, find(dependencies, viewerId)).filter(
-        (n) => n.employeeId === "E003" && n.message.includes("90時間"),
+        (n) =>
+          n.employeeId === "E004" && n.message.includes("週40時間を超えて"),
       );
-    expect(health("E003")).toHaveLength(1);
+    expect(find(dependencies, "E003").roles).toContain("manager");
+    expect(find(dependencies, "E004").managerId).toBe("E003");
+    // 上長の E003 には、36協定の予告は出るが、月80時間の知らせは出ない
+    expect(
+      noticesFor(dependencies, find(dependencies, "E003")).some(
+        (n) => n.employeeId === "E004",
+      ),
+    ).toBe(true);
+    expect(health("E004")).toHaveLength(1);
+    expect(health("E004")[0]?.message).toContain("90時間");
     expect(health("E002")).toHaveLength(1);
-    expect(health("E001")).toHaveLength(0);
+    expect(health("E003")).toHaveLength(0);
+  });
+
+  it("L-41 AC-F07 20日締めなら、E004 の3月分（2月21日から3月20日の28日）の枠は160時間で、超えた時間は107時間8分", async () => {
+    const dependencies = await setup();
+    const { settings } = dependencies.repositories;
+    // 締めた月があると締め日は画面から変えられないので、設定を直に置く
+    settings.save({ ...settings.get(), closingDay: 20 });
+    const report = overtimeReportOf(
+      dependencies,
+      find(dependencies, "E004"),
+      "2026-03",
+    );
+    // 移行した月の合計の労働時間は267時間8分。暦月の31日の枠だと90時間になる
+    expect(report.healthExcessMinutes).toBe(267 * 60 + 8 - 160 * 60);
   });
 });
 

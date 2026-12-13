@@ -54,6 +54,32 @@ export function assertNotClosed(
 const isHr = (actor: Employee) =>
   actor.roles.includes("hr") || actor.roles.includes("admin");
 
+/**
+ * 月の確定を承認できる人。上長と、上長の代理承認者
+ * 上長がいない人（E001 のように上長の無い人）は、人事・労務かシステム管理者が承認する。本人は除く。要件 G-01、受け入れ基準 AC-G01
+ * 暫定：記録を守る側として、上長がいない人の締めが止まらないようにする。申請の承認（D-04）は変えない
+ */
+export function closeApproverIdsFor(
+  employeeId: EmployeeId,
+  employees: readonly Employee[],
+): readonly EmployeeId[] {
+  const approvers = approverIdsFor(employeeId, employees);
+  if (approvers.length > 0) return approvers;
+  return employees
+    .filter((e) => e.id !== employeeId && isHr(e))
+    .map(({ id }) => id);
+}
+
+/** その人が、誰かの月の確定を承認できるか。承認のタブを出すかに使う */
+export function canApproveAnyClose(
+  actor: Employee,
+  employees: readonly Employee[],
+) {
+  return employees.some(({ id }) =>
+    canDoCloseAction(CloseAction.approve, actor, id, employees),
+  );
+}
+
 /** その操作をしてよい人か */
 export function canDoCloseAction(
   action: CloseAction,
@@ -68,7 +94,7 @@ export function canDoCloseAction(
     case CloseAction.sendBack:
       return (
         actor.id !== employeeId &&
-        approverIdsFor(employeeId, employees).includes(actor.id)
+        closeApproverIdsFor(employeeId, employees).includes(actor.id)
       );
     case CloseAction.close:
     case CloseAction.reopen:
@@ -141,7 +167,7 @@ export function changeCloseStage(
   });
 }
 
-/** 上長が承認を待っている、部下の確定した月。月の順 */
+/** 承認する人（上長、代理承認者、上長がいない人の時は人事・労務かシステム管理者）が待っている、確定した月。月の順 */
 export function closesAwaitingApproval(
   dependencies: Dependencies,
   approver: Employee,

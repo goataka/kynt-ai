@@ -9,6 +9,8 @@
  * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-04、L-05
  */
 
+import { closingPeriodOf, daysOf } from "./closing";
+
 const hour = 60;
 
 /** 法令の上限。協定はこれより小さくできるが、大きくはできない */
@@ -300,16 +302,21 @@ export function overtimeStatusOf(
 /*
  * 長時間労働の知らせの根拠。2026-12-13 に確かめた
  * - 時間外と休日労働が月80時間を超えた人に、超えた時間を速やかに知らせる：労働安全衛生規則第52条の2第3項
- * - 超えた時間は、1か月の総労働時間から、その月の暦日数を7で割って40時間を掛けた時間を引く：同条第1項と
+ * - 超えた時間は、1か月の総労働時間から、その1か月の総暦日数を7で割って40時間を掛けた時間を引く：同条第1項と
  *   平成30年12月28日 基発1228第16号 https://www.mhlw.go.jp/content/000465070.pdf
  * - 管理監督者と裁量労働の人も、労働時間の状況を把握する：労働安全衛生法第66条の8の3
  * 法令と機能の対応表の L-40、L-41
  */
 export const healthCheckThresholdMinutes = 80 * hour;
 
-/** 安衛則の計算による、週40時間を超えた時間 */
-export function excessForHealthOf(m: MonthlyOvertime) {
-  const [year, value] = m.month.split("-").map(Number) as [number, number];
-  const days = new Date(Date.UTC(year, value, 0)).getUTCDate();
+/**
+ * 安衛則の計算による、週40時間を超えた時間
+ * 働いた時間は締めの期間で数えるので、枠も締めの期間の日数で出す。締め日が無い時（月末締め）は暦月の日数。受け入れ基準 AC-F07
+ */
+export function excessForHealthOf(
+  m: MonthlyOvertime,
+  closingDay?: number | undefined,
+) {
+  const days = daysOf(closingPeriodOf(m.month, closingDay));
   return Math.max(0, m.workingMinutes - Math.floor((40 * hour * days) / 7));
 }
