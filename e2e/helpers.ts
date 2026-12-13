@@ -35,3 +35,17 @@ export async function switchUser(
 export async function openTab(page: Page, name: string | RegExp) {
   await page.getByRole("navigation").getByRole("button", { name }).click();
 }
+
+/** 画面の時計を日本時間の日時に合わせる（例 "2026-12-01T09:00"） */
+export async function at(page: Page, dateTime: string) {
+  await page.clock.setFixedTime(new Date(`${dateTime}:00+09:00`));
+}
+
+/** 時計を合わせて打刻し、今日の打刻に出るのを待つ */
+export async function punch(page: Page, dateTime: string, kind: string) {
+  await at(page, dateTime);
+  await page.getByRole("button", { name: kind, exact: true }).click();
+  await expect(
+    page.getByRole("list", { name: "今日の打刻" }).getByText(kind),
+  ).toBeVisible();
+}

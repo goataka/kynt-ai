@@ -194,6 +194,29 @@ describe("App", () => {
     ).toMatchObject({ action: "loginFailed", actorId: "E010" });
   });
 
+  it("AC-J04 ログインに失敗した知らせは、次のログインを始めた時に消え、成功した後の画面に残らない", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
+      target: { value: "E010" },
+    });
+    fireEvent.change(screen.getByLabelText("パスワード"), {
+      target: { value: "wrong-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+    await screen.findByText("番号かパスワードが違います。");
+
+    fireEvent.change(screen.getByLabelText("パスワード"), {
+      target: { value: testPassword },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+
+    // パスワードを確かめている間も、前の失敗の知らせは出さない
+    expect(screen.queryByRole("alert")).toBeNull();
+    await screen.findByRole("button", { name: "ログアウト" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("AC-J06 J-03 ログインの状態はタブの保存先から戻す。同じタブの読み直しでは保たれ、開き直したタブではログインし直す", async () => {
     /** タブごとの保存先（sessionStorage）の代わり */
     const tabStorage = () => {
@@ -539,6 +562,10 @@ describe("申請と承認の画面", () => {
       name: "できるようになったこと（リリース情報）",
     });
     expect(releases.getAttribute("href")).toMatch(/about\/releases\/$/);
+    const guide = within(welcome).getByRole("link", {
+      name: "役割ごとに5分で試す",
+    });
+    expect(guide.getAttribute("href")).toMatch(/about\/#guide$/);
     const accounts = within(welcome).getByRole("table", {
       name: /役割ごとの番号/,
     });
@@ -578,7 +605,8 @@ describe("申請と承認の画面", () => {
       fireEvent.click(button);
       expect(screen.getByText(notice)).toBeTruthy();
     }
-  });
+    // すべてのタブを描くので、CI の遅い runner では5秒を超えることがある
+  }, 20_000);
 
   it("AC-H01 H-01 人事が従業員を登録し、システム管理者がパスワードを発行すると、その人がログインできる", async () => {
     await renderWithDemoData("E002");
@@ -785,7 +813,7 @@ describe("シフトとフレックスと管理監督者の画面", () => {
 });
 
 describe("実証版の範囲の外の表示", () => {
-  it("L-13 L-14 L-24 L-42 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
+  it("L-13 L-14 L-16 L-24 L-42 L-50 L-51 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
     await renderWithDemoData("E004");
     const items = within(
       screen.getByRole("list", { name: "実証版の範囲の外の法令の項目" }),
@@ -793,8 +821,11 @@ describe("実証版の範囲の外の表示", () => {
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
       "労働基準法第32条の2、第32条の4",
       "労働基準法第39条第4項",
+      "労働基準法第35条",
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
+      "労働時間等設定改善法第2条",
+      "育児・介護休業法",
     ]);
   });
 

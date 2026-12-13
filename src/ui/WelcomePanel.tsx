@@ -52,6 +52,9 @@ export function WelcomePanel() {
         <a className="entry-link" href={`${base}about/releases/`}>
           できるようになったこと（リリース情報）
         </a>
+        <a className="entry-link" href={`${base}about/#guide`}>
+          役割ごとに5分で試す
+        </a>
       </p>
       <details className="try-accounts" open>
         <summary>試しのアカウント</summary>

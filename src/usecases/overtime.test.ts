@@ -22,6 +22,38 @@ const kindsOf = (dependencies: Dependencies, id: string, month: string) =>
     month,
   ).status?.alerts.map((a) => a.kind);
 
+/** 2027年1月の平日20日に、その人の出勤、休憩、退勤の打刻を足す */
+function addJanuaryWorkdays(
+  dependencies: Dependencies,
+  employeeId: string,
+  clockOut: string,
+) {
+  const workdays = [
+    ...["04", "05", "06", "07", "08", "11", "12", "13", "14", "15"],
+    ...["18", "19", "20", "21", "22", "25", "26", "27", "28", "29"],
+  ];
+  const instant = (date: string, time: string) =>
+    new Date(`2027-01-${date}T${time}:00+09:00`).toISOString();
+  workdays.forEach((date) =>
+    (
+      [
+        ["clockIn", "09:00"],
+        ["breakStart", "12:00"],
+        ["breakEnd", "13:00"],
+        ["clockOut", clockOut],
+      ] as const
+    ).forEach(([kind, time]) =>
+      dependencies.repositories.punches.append({
+        id: `${employeeId}-${date}-${kind}`,
+        employeeId,
+        kind,
+        location: "office",
+        punchedAt: instant(date, time),
+      }),
+    ),
+  );
+}
+
 describe("L-04、L-05 試しのデータの36協定", () => {
   it("移行した月の合計を、打刻からの計算より先に使う", async () => {
     const dependencies = await setup();
@@ -139,33 +171,29 @@ describe("L-04、L-41 知らせる相手", () => {
   });
 });
 
+describe("L-41 労働時間の状況の把握", () => {
+  it("L-41 AC-F18 裁量労働の E006 は、みなし時間ではなく実際に働いた時間で、週40時間を超えた時間を数える", async () => {
+    const dependencies = await setup("2027-02-01T03:00:00Z");
+    // 実際は1日13時間で20日の260時間。労働時間は、みなし9時間の19日と、祝日（成人の日）の1月11日の実際の13時間で184時間
+    addJanuaryWorkdays(dependencies, "E006", "23:00");
+    const report = overtimeReportOf(
+      dependencies,
+      find(dependencies, "E006"),
+      "2027-01",
+    );
+
+    // 31日の月の枠は177時間8分。労働時間で数えると6時間52分になり、80時間を超えたことを知らせ損なう
+    expect(
+      monthlyOvertimeOf(dependencies, find(dependencies, "E006"), "2027-01"),
+    ).toMatchObject({ workingMinutes: 184 * 60, actualMinutes: 260 * 60 });
+    expect(report.healthExcessMinutes).toBe(260 * 60 - (177 * 60 + 8));
+  });
+});
+
 describe("L-04 36協定の登録", () => {
   it("L-04 AC-F14 フレックスの E005 は、清算期間の総枠を超えた時間で月45時間を数える", async () => {
     const dependencies = await setup("2027-02-01T03:00:00Z");
-    const workdays = [
-      ...["04", "05", "06", "07", "08", "11", "12", "13", "14", "15"],
-      ...["18", "19", "20", "21", "22", "25", "26", "27", "28", "29"],
-    ];
-    const instant = (date: string, time: string) =>
-      new Date(`2027-01-${date}T${time}:00+09:00`).toISOString();
-    workdays.forEach((date) =>
-      (
-        [
-          ["clockIn", "09:00"],
-          ["breakStart", "12:00"],
-          ["breakEnd", "13:00"],
-          ["clockOut", "21:00"],
-        ] as const
-      ).forEach(([kind, time]) =>
-        dependencies.repositories.punches.append({
-          id: `F14-${date}-${kind}`,
-          employeeId: "E005",
-          kind,
-          location: "office",
-          punchedAt: instant(date, time),
-        }),
-      ),
-    );
+    addJanuaryWorkdays(dependencies, "E005", "21:00");
 
     // 31日の月の総枠は177時間8分。実労働220時間との差の42時間52分が法定外
     expect(
