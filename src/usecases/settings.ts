@@ -1,4 +1,7 @@
+import { isDateText } from "../domain/business-date";
+import type { CompanyCalendar } from "../domain/calendar";
 import { closingDayProblemOf } from "../domain/closing";
+import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import type { Employee } from "../domain/employee";
 import {
   agreementProblemsOf,
@@ -6,6 +9,7 @@ import {
 } from "../domain/overtime-agreement";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
+import { isClosedOn } from "./monthly-close";
 
 export class SettingsRuleError extends Error {}
 
@@ -60,5 +64,129 @@ export function saveClosingDay(
     detail: labelOf(closingDay),
     before: labelOf(before),
     after: labelOf(closingDay),
+  });
+}
+
+const canEditCompany = (actor: Employee) =>
+  actor.roles.includes("hr") || actor.roles.includes("admin");
+
+const weekdayNames = ["日", "月", "火", "水", "木", "金", "土"];
+
+function describeCalendar(calendar: CompanyCalendar) {
+  const scheduled = [...calendar.scheduledHolidayWeekdays]
+    .sort()
+    .map((day) => weekdayNames[day])
+    .join("");
+  return `法定休日 ${weekdayNames[calendar.legalHolidayWeekday]}、所定休日 ${scheduled || "なし"}、休日 ${calendar.holidays.length}日`;
+}
+
+/**
+ * 休日の決まりと、祝日と会社の休日を登録する。要件 H-03、画面 S-15
+ * 法定休日の曜日は必ず1つ置く（労働基準法第35条の週1日の休日）。所定休日の曜日は法定休日と重ねない
+ * 暫定：締めた月に入る日の休日は足せず、外せない。曜日の決まりの変更は、締めた月の計算にも及ぶ
+ */
+export function saveCalendar(
+  dependencies: Dependencies,
+  actor: Employee,
+  calendar: CompanyCalendar,
+) {
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "休日を登録できるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const { settings, employees } = dependencies.repositories;
+  const before = settings.get().calendar;
+  const holidays = [...new Set(calendar.holidays)].sort();
+  const badDate = holidays.find((date) => !isDateText(date));
+  if (badDate !== undefined) {
+    throw new SettingsRuleError(`休日 ${badDate} は年-月-日で入れてください。`);
+  }
+  const changed = [
+    ...holidays.filter((date) => !before.holidays.includes(date)),
+    ...before.holidays.filter((date) => !holidays.includes(date)),
+  ];
+  const closedDate = changed.find((date) =>
+    employees.list().some(({ id }) => isClosedOn(dependencies, id, date)),
+  );
+  if (closedDate !== undefined) {
+    throw new SettingsRuleError(
+      `${closedDate} は締めた月に入るので、休日を変えられません。先に締めを解除してください。`,
+    );
+  }
+  const next: CompanyCalendar = {
+    legalHolidayWeekday: calendar.legalHolidayWeekday,
+    scheduledHolidayWeekdays: [...new Set(calendar.scheduledHolidayWeekdays)]
+      .filter((day) => day !== calendar.legalHolidayWeekday)
+      .sort(),
+    holidays,
+  };
+  settings.save({ ...settings.get(), calendar: next });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "calendarChanged",
+    targetId: "company",
+    detail: changed.join("、"),
+    before: describeCalendar(before),
+    after: describeCalendar(next),
+  });
+}
+
+/**
+ * 休暇の種類を登録する。要件 E-05、画面 S-15
+ * 年次有給休暇は外せず、有給のまま。名前は空にできず、重ねられない
+ * 申請で使った種類は外せない（勤務表の表示と監査のため）
+ */
+export function saveLeaveTypes(
+  dependencies: Dependencies,
+  actor: Employee,
+  leaveTypes: readonly LeaveType[],
+) {
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "休暇の種類を登録できるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const trimmed = leaveTypes.map((type) => ({
+    ...type,
+    name: type.name.trim(),
+  }));
+  const annual = trimmed.find(({ id }) => id === annualLeaveTypeId);
+  if (!annual?.paid) {
+    throw new SettingsRuleError("年次有給休暇は外せず、有給のままです。");
+  }
+  if (trimmed.some(({ name }) => name === "")) {
+    throw new SettingsRuleError("休暇の種類の名前を入れてください。");
+  }
+  const names = trimmed.map(({ name }) => name);
+  const twice = names.find((name, index) => names.indexOf(name) !== index);
+  if (twice !== undefined) {
+    throw new SettingsRuleError(`休暇の種類「${twice}」が2つあります。`);
+  }
+  const { settings, requests } = dependencies.repositories;
+  const before = settings.get().leaveTypes;
+  const removed = before.filter(
+    ({ id }) => !trimmed.some((type) => type.id === id),
+  );
+  const used = removed.find(({ id }) =>
+    requests.list().some((request) => request.leave?.typeId === id),
+  );
+  if (used) {
+    throw new SettingsRuleError(
+      `「${used.name}」は申請で使われているので、外せません。`,
+    );
+  }
+  const describe = (types: readonly LeaveType[]) =>
+    types
+      .map(({ name, paid }) => `${name}（${paid ? "有給" : "無給"}）`)
+      .join("、");
+  settings.save({ ...settings.get(), leaveTypes: trimmed });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "leaveTypesChanged",
+    targetId: "company",
+    detail: "",
+    before: describe(before),
+    after: describe(trimmed),
   });
 }

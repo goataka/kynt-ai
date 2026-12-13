@@ -1,3 +1,4 @@
+import { isDateText } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { Role, roleLabels } from "../domain/role";
 import type { WorkStyle } from "../domain/work-style";
@@ -14,16 +15,6 @@ export class EmployeeRuleError extends Error {}
 
 export function canManageEmployees(actor: Employee) {
   return actor.roles.includes("hr") || actor.roles.includes("admin");
-}
-
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-
-function isDate(value: string) {
-  if (!datePattern.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return (
-    !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value)
-  );
 }
 
 /** 番号は英数字とハイフンだけ。CSVと画面で扱いやすくするため。暫定 */
@@ -61,11 +52,11 @@ export function employeeProblemsOf(
   if (employee.name.trim() === "") problems.push("氏名を入れてください。");
   if (employee.roles.length === 0)
     problems.push("権限を1つ以上選んでください。");
-  if (!isDate(employee.hireDate)) {
+  if (!isDateText(employee.hireDate)) {
     problems.push("入社日は年-月-日で入れてください。");
   }
   if (employee.retireDate !== undefined) {
-    if (!isDate(employee.retireDate)) {
+    if (!isDateText(employee.retireDate)) {
       problems.push("退職日は年-月-日で入れてください。");
     } else if (employee.retireDate < employee.hireDate) {
       problems.push("退職日は入社日より後にしてください。");

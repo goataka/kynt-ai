@@ -397,4 +397,31 @@ describe("申請と承認の画面", () => {
 
     expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
   });
+
+  it("H-03 E-05 人事が会社の休日と休暇の種類を足せる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+
+    fireEvent.change(screen.getByLabelText("足す休日"), {
+      target: { value: "2026-12-28" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休日を足す" }));
+    expect(
+      within(screen.getByRole("list", { name: "2026年の休日" })).getByRole(
+        "button",
+        { name: "2026-12-28を外す" },
+      ),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("足す休暇の名前"), {
+      target: { value: "リフレッシュ休暇" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休暇の種類を足す" }));
+    expect(
+      within(screen.getByRole("list", { name: "休暇の種類" })).getByRole(
+        "button",
+        { name: "リフレッシュ休暇を外す" },
+      ),
+    ).toBeTruthy();
+  });
 });
