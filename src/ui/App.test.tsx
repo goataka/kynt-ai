@@ -638,7 +638,7 @@ describe("実証版の範囲の外の表示", () => {
     ).getAllByRole("listitem");
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
       "労働基準法第32条の2、第32条の4",
-      "労働基準法第39条第3項、第4項",
+      "労働基準法第39条第4項",
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
     ]);
