@@ -15,6 +15,7 @@ import {
   annualLeaveTypeId,
   type LeaveDetail,
 } from "../domain/leave";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
@@ -218,6 +219,7 @@ export function withdrawRequest(
   requestId: string,
   actorId: EmployeeId,
 ) {
+  actorOf(dependencies, actorId, "申請を取り消し");
   const request = findPending(dependencies, requestId);
   if (request.applicantId !== actorId) {
     throw new RequestRuleError("取り消せるのは申請した本人だけです。");
@@ -248,6 +250,8 @@ export type DecideInput = Readonly<{
 
 export function decideRequest(dependencies: Dependencies, input: DecideInput) {
   const { repositories } = dependencies;
+  // 退職した上長や、見つからない人は承認も差し戻しもできない。要件 J-01、H-01
+  actorOf(dependencies, input.deciderId, "承認や差し戻しを");
   const request = findPending(dependencies, input.requestId);
   const today = toBusinessDate(dependencies.now());
   if (

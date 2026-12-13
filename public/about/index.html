@@ -14,6 +14,33 @@
       name="description"
       content="kynt-ai（キンタイ）は、中小企業向けの勤怠管理の実証版です。登録なし、費用なしで、ブラウザだけですぐに試せます。"
     />
+    <!-- SNSなどで共有した時の表示。画像は試しのデータ（架空の会社と人）で撮った画面から作る -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="kynt-ai（キンタイ）" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta
+      property="og:title"
+      content="kynt-ai（キンタイ）の紹介 | 勤怠管理 実証版"
+    />
+    <meta
+      property="og:description"
+      content="kynt-ai（キンタイ）は、中小企業向けの勤怠管理の実証版です。登録なし、費用なしで、ブラウザだけですぐに試せます。"
+    />
+    <meta
+      property="og:url"
+      content="https://goataka.github.io/kynt-ai/about/"
+    />
+    <meta
+      property="og:image"
+      content="https://goataka.github.io/kynt-ai/about/images/og.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="kynt-ai の紹介の画像。「打刻から締めまで、法令の決まりを見ながら回す勤怠管理」の文と、勤務表の画面の例"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>kynt-ai（キンタイ）の紹介 | 勤怠管理 実証版</title>
     <link rel="stylesheet" href="about.css" />
   </head>
@@ -29,7 +56,7 @@
       </div>
     </header>
 
-    <main id="main">
+    <main id="main" tabindex="-1">
       <section class="hero" aria-labelledby="hero-heading">
         <div class="wrap">
           <p class="eyebrow">従業員1000名以下の会社のための勤怠管理</p>
@@ -45,12 +72,17 @@
             <a class="button button-ghost" href="#try">試し方を見る</a>
           </div>
           <ul class="quick-facts" aria-label="試す前に知っておくこと">
-            <li><strong>登録なし、無料</strong>ブラウザで開くだけ</li>
             <li>
-              <strong>架空の11人分</strong>12月の勤怠が入ったデータで試せる
+              <strong>登録なし、無料<span class="sr-only">：</span></strong
+              >ブラウザで開くだけ
             </li>
             <li>
-              <strong>法令との対応表つき</strong>条項ごとに出典と確認日を公開
+              <strong>架空の11人分<span class="sr-only">：</span></strong
+              >12月の勤怠が入ったデータで試せる
+            </li>
+            <li>
+              <strong>法令との対応表つき<span class="sr-only">：</span></strong
+              >条項ごとに出典と確認日を公開
             </li>
           </ul>
           <div
@@ -336,7 +368,12 @@
           <p class="small">
             試しのデータは2026年12月の勤怠です。勤務表は今月を開くので、ほかの月に試すときは月を2026年12月に替えてください。
           </p>
-          <div class="table-wrap">
+          <div
+            class="table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="役割ごとの試しのアカウントの表"
+          >
             <table>
               <caption>
                 役割ごとの試しのアカウント（人と会社はすべて架空です）

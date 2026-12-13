@@ -1,3 +1,4 @@
+import { RecordedFailure } from "../data/collection-store";
 import { toBusinessDate } from "../domain/business-date";
 import type { Credential } from "../domain/credential";
 import {
@@ -6,10 +7,12 @@ import {
   type EmployeeId,
 } from "../domain/employee";
 import { defaultWorkStyles } from "../domain/work-style";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 
-export class LoginFailedError extends Error {
+/** ログインの失敗。失敗したことは監査ログに残すので、書き込みを戻さない失敗にする。受け入れ基準 AC-J04 */
+export class LoginFailedError extends RecordedFailure {
   constructor() {
     super("番号かパスワードが違います。");
   }
@@ -198,8 +201,8 @@ export async function resetPassword(
   password: string,
 ) {
   const employees = dependencies.repositories.employees.list();
-  const admin = employees.find(({ id }) => id === adminId);
-  if (!admin?.roles.includes("admin")) {
+  const admin = actorOf(dependencies, adminId, "パスワードを再設定");
+  if (!admin.roles.includes("admin")) {
     throw new PasswordRuleError(
       "パスワードの再設定はシステム管理者だけができます。",
     );

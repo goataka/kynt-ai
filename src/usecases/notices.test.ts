@@ -1,9 +1,12 @@
 import { loadTestData } from "../demo/test-data";
 import { approverIdsFor } from "../domain/approval";
+import { CloseAction } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
+import { changeCloseStage, currentMonthOf } from "./monthly-close";
 import { noticesFor } from "./notices";
 import { overtimeReportOf } from "./overtime";
 import { recordPunch } from "./punch";
+import { saveClosingDay } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
 /** 試しのデータを読み込んだ状態。now は UTC */
@@ -121,6 +124,110 @@ describe("L-04 L-12 AC-F01 AC-F02 AC-E04 知らせを受ける上長は、承認
 
     expect(health("E003")).toHaveLength(1);
     expect(health("E001")).toEqual([]);
+  });
+});
+
+/** 移行した月の合計を入れる。法定外だけを決め、ほかは0 */
+function saveOvertime(
+  dependencies: Dependencies,
+  employeeId: string,
+  month: string,
+  hours: number,
+) {
+  dependencies.repositories.monthlyRecords.save({
+    id: `${employeeId}-${month}`,
+    employeeId,
+    month,
+    legalOvertimeMinutes: hours * 60,
+    legalHolidayMinutes: 0,
+    workingMinutes: 0,
+  });
+}
+
+describe("L-04 L-05 L-41 AC-F17 締めていない前の月の36協定の知らせ", () => {
+  const overtimeOf = (dependencies: Dependencies, aboutId: string) =>
+    messagesAbout(dependencies, "E002", aboutId).filter((m) =>
+      m.includes("時間外"),
+    );
+
+  it("L-04 AC-F17 月が変わっても、締めていない前の月の予告を出し、締めたら出さない", async () => {
+    const { dependencies, setNow } = await setup();
+    setNow("2027-01-02T03:00:00Z");
+    expect(overtimeOf(dependencies, "E011")).toEqual([
+      expect.stringContaining("2026-12の時間外が36時間"),
+    ]);
+
+    const close = (actorId: string, action: CloseAction) =>
+      changeCloseStage(dependencies, find(dependencies, actorId), {
+        action,
+        employeeId: "E011",
+        month: "2026-12",
+      });
+    close("E011", CloseAction.confirm);
+    close("E008", CloseAction.approve);
+    close("E002", CloseAction.close);
+    expect(overtimeOf(dependencies, "E011")).toEqual([]);
+  });
+
+  it("L-04 AC-F17 同じ対象期間なら、年の累計の予告は今の月の分だけを出す", async () => {
+    const { dependencies } = await setup("2027-01-02T03:00:00Z");
+    saveOvertime(dependencies, "E010", "2026-04", 60);
+    ["05", "06", "07", "08", "09", "10", "11", "12"].forEach((m) =>
+      saveOvertime(dependencies, "E010", `2026-${m}`, 35),
+    );
+
+    const yearly = overtimeOf(dependencies, "E010").filter((m) =>
+      m.includes("対象期間"),
+    );
+    expect(yearly).toEqual([expect.stringContaining("340時間")]);
+  });
+
+  it("L-04 AC-F17 起算日をまたいだ時は、前の対象期間の累計の予告も、どの月の分かを付けて出す", async () => {
+    const { dependencies } = await setup("2027-04-02T03:00:00Z");
+    saveOvertime(dependencies, "E010", "2026-04", 60);
+    ["05", "06", "07", "08", "09", "10", "11", "12"].forEach((m) =>
+      saveOvertime(dependencies, "E010", `2026-${m}`, 35),
+    );
+
+    expect(overtimeOf(dependencies, "E010")).toEqual([
+      expect.stringContaining("2027-03分の対象期間の時間外が340時間"),
+    ]);
+  });
+});
+
+describe("L-20 L-41 AC-G07 今の月は、締め日に合わせた期間で決める", () => {
+  async function withClosingDay20(now: string) {
+    const { dependencies, setNow } = await setup(now);
+    const e002 = find(dependencies, "E002");
+    changeCloseStage(dependencies, e002, {
+      action: CloseAction.reopen,
+      employeeId: "E004",
+      month: "2026-11",
+      reason: "締め日を変えるため",
+    });
+    saveClosingDay(dependencies, e002, 20);
+    return { dependencies, setNow };
+  }
+
+  it("L-20 AC-G07 20日締めでは、12月20日までは12月分、12月21日からは1月分", async () => {
+    const { dependencies, setNow } = await withClosingDay20(
+      "2026-12-20T03:00:00Z",
+    );
+    expect(currentMonthOf(dependencies)).toBe("2026-12");
+    // 日本時間の12月21日0時
+    setNow("2026-12-20T15:00:00Z");
+    expect(currentMonthOf(dependencies)).toBe("2027-01");
+  });
+
+  it("L-04 AC-G07 20日締めの12月25日は、1月分の36協定の予告を出す", async () => {
+    const { dependencies } = await withClosingDay20("2026-12-25T03:00:00Z");
+    saveOvertime(dependencies, "E010", "2027-01", 40);
+
+    expect(
+      messagesAbout(dependencies, "E010", "E010").filter((m) =>
+        m.includes("時間外"),
+      ),
+    ).toEqual([expect.stringContaining("2027-01の時間外が40時間")]);
   });
 });
 

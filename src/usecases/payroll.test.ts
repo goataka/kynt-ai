@@ -2,7 +2,13 @@ import { loadTestData } from "../demo/test-data";
 import { CloseAction } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage } from "./monthly-close";
-import { PayrollRuleError, payrollRowsOf, toPayrollCsv } from "./payroll";
+import {
+  PayrollRuleError,
+  payrollCsvFileOf,
+  payrollMonthStateOf,
+  payrollRowsOf,
+  toPayrollCsv,
+} from "./payroll";
 import { saveClosingDay, SettingsRuleError } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
@@ -93,6 +99,90 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
       },
     ]);
     expect(csv).toContain('X1,"試し, ""太郎""",2026-12');
+  });
+});
+
+describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
+  const closeAll = (dependencies: Dependencies, month: string) => {
+    const e002 = find(dependencies, "E002");
+    payrollRowsOf(dependencies, e002, month).forEach(({ employeeId }) => {
+      const run = (actorId: string, action: CloseAction) =>
+        changeCloseStage(dependencies, find(dependencies, actorId), {
+          action,
+          employeeId,
+          month,
+        });
+      const managerOf = find(dependencies, employeeId).managerId;
+      run(employeeId, CloseAction.confirm);
+      run(
+        managerOf !== undefined && managerOf !== employeeId
+          ? managerOf
+          : "E002",
+        CloseAction.approve,
+      );
+      run("E002", CloseAction.close);
+    });
+  };
+
+  it("L-20 AC-G08 締めていない人がいる月は、その人を示し、ファイル名に未確定を付ける", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    const rows = payrollRowsOf(dependencies, e002, "2026-12");
+
+    expect(
+      payrollMonthStateOf(dependencies, "2026-12", rows).openEmployeeIds,
+    ).toHaveLength(rows.length);
+    expect(payrollCsvFileOf(dependencies, e002, "2026-12").fileName).toBe(
+      "kynt-ai-payroll-2026-12-未確定.csv",
+    );
+  });
+
+  it("L-20 AC-G08 全員を締めた月は、未確定を付けない", async () => {
+    const dependencies = await setup("2027-01-05T03:00:00Z");
+    closeAll(dependencies, "2026-12");
+    const file = payrollCsvFileOf(
+      dependencies,
+      find(dependencies, "E002"),
+      "2026-12",
+    );
+    expect(file.fileName).toBe("kynt-ai-payroll-2026-12.csv");
+    expect(file.content).toContain("E004");
+  });
+
+  it("L-20 AC-G09 使い始める前の月は、打刻が無いのでCSVを出さず、理由を出す", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    // E011 の11月は移行した月の合計で、36協定では30時間の時間外として数える
+    expect(
+      payrollMonthStateOf(
+        dependencies,
+        "2026-11",
+        payrollRowsOf(dependencies, e002, "2026-11"),
+      ).beforeStart,
+    ).toBe(true);
+    expect(() => payrollCsvFileOf(dependencies, e002, "2026-11")).toThrow(
+      /使い始めた日（2026-12-01）より前の月/,
+    );
+    expect(() => payrollCsvFileOf(dependencies, e002, "2026-12")).not.toThrow();
+  });
+
+  it("L-20 AC-G09 使い始めた日が集計期間の途中にある月は、その日より前が入っていないことを示す", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    changeCloseStage(dependencies, e002, {
+      action: CloseAction.reopen,
+      employeeId: "E004",
+      month: "2026-11",
+      reason: "締め日を変えるため",
+    });
+    saveClosingDay(dependencies, e002, 20);
+    const state = payrollMonthStateOf(
+      dependencies,
+      "2026-12",
+      payrollRowsOf(dependencies, e002, "2026-12"),
+    );
+    expect(state.beforeStart).toBe(false);
+    expect(state.partlyBeforeStart).toBe(true);
   });
 });
 

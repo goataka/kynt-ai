@@ -14,6 +14,33 @@
       name="description"
       content="kynt-ai（キンタイ）でできるようになったことを、誰のどんな困りごとが楽になるかと一緒にまとめたリリース情報です。"
     />
+    <!-- SNSなどで共有した時の表示。画像は試しのデータ（架空の会社と人）で撮った画面から作る -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="kynt-ai（キンタイ）" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta
+      property="og:title"
+      content="リリース情報 | kynt-ai（キンタイ） 勤怠管理 実証版"
+    />
+    <meta
+      property="og:description"
+      content="kynt-ai（キンタイ）でできるようになったことを、誰のどんな困りごとが楽になるかと一緒にまとめたリリース情報です。"
+    />
+    <meta
+      property="og:url"
+      content="https://goataka.github.io/kynt-ai/about/releases/"
+    />
+    <meta
+      property="og:image"
+      content="https://goataka.github.io/kynt-ai/about/images/og.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="kynt-ai の紹介の画像。「打刻から締めまで、法令の決まりを見ながら回す勤怠管理」の文と、勤務表の画面の例"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>リリース情報 | kynt-ai（キンタイ） 勤怠管理 実証版</title>
     <link rel="stylesheet" href="../about.css" />
   </head>
@@ -31,7 +58,7 @@
       </div>
     </header>
 
-    <main id="main">
+    <main id="main" tabindex="-1">
       <section class="hero" aria-labelledby="hero-heading">
         <div class="wrap">
           <p class="eyebrow">リリース情報</p>
@@ -98,77 +125,90 @@
               <h4>はじめに</h4>
               <p class="release-who">初めて試す人</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >準備なしで中身を見たいのに、データを作るのが手間。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >ボタン1つで、架空の会社の11人分と12月の勤怠を読み込めます。空から始めて、自分の会社の形で試すこともできます。
               </p>
               <p class="release-try">
                 試すなら：実証版を開いて最初の画面
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（はじめに）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="ログイン">
               <h4>ログイン</h4>
               <p class="release-who">全員</p>
-              <p><strong>困りごと</strong>誰が操作したのかを分けたい。</p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
+                >誰が操作したのかを分けたい。
+              </p>
+              <p>
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >従業員番号とパスワードで入り、役割ごとに見える画面が変わります。パスワードはシステム管理者が発行します。
               </p>
               <p class="release-try">
                 試すなら：E001 の「パスワード」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（ログイン）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="打刻">
               <h4>打刻</h4>
               <p class="release-who">従業員</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >出勤、休憩、退勤を手早く残したい。テレワークや直行直帰の日もある。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >スマートフォンでも押せて、働く場所も選べます。元の打刻は消えず、直しは追記になるので、後で食い違いを確かめられます。
               </p>
               <p class="release-try">
                 試すなら：E004 の「打刻」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（打刻）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="勤務表">
               <h4>勤務表</h4>
               <p class="release-who">従業員、人事・労務</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >残業や深夜、休日の時間を手で数えるのが大変。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >日ごとの時間を1分単位で、法定外、深夜、休日に自動で分けます。月60時間を超えた法定外も出ます。
               </p>
               <p class="release-try">
                 試すなら：E004 の「勤務表」のタブ（2026年12月）
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（勤務表）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="印">
               <h4>印</h4>
               <p class="release-who">従業員、上長、人事・労務</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >打刻漏れや休憩不足に、月末になってから気づいて直しが増える。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >勤務表の日ごとに印が付くので、その日のうちに気づけます。申請と実績の違いにも印が付きます。
               </p>
               <p class="release-try">
                 試すなら：E004 の「勤務表」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（印）</span></a
+                >
               </p>
             </li>
           </ul>
@@ -178,80 +218,92 @@
               <h4>勤務形態</h4>
               <p class="release-who">人事・労務</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >フレックス、裁量労働、短時間の人が混ざり、計算の仕方がばらばら。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >人ごとに勤務形態を登録し、適用日を付けて切り替えられます。勤務表はその形で計算します。週の所定労働日数も登録できます。
               </p>
               <p class="release-try">
                 試すなら：E002 の「勤務形態」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（勤務形態）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="シフト">
               <h4>シフト</h4>
               <p class="release-who">人事・労務、上長</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >夜勤を含む交替の予定を、表計算で別に管理している。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >勤務パターンを作り、日ごとに人へ割り当てられます。
               </p>
               <p class="release-try">
                 試すなら：E002 の「シフト」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（シフト）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="申請と承認">
               <h4>申請と承認</h4>
               <p class="release-who">従業員、上長</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >残業や打刻の直しの申請が、紙やチャットに散らばる。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >画面から申請し、上長が承認か差し戻しをします。上長が不在の時は代理承認者も承認できます。
               </p>
               <p class="release-try">
                 試すなら：E004 の「申請」から出し、E003 の「承認」で承認する
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（申請と承認）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="年次有給休暇">
               <h4>年次有給休暇</h4>
               <p class="release-who">従業員、人事・労務</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >付与の日数、2年の時効、年5日の取得を、手で数えている。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >入社日から付与し、残りの日数と年5日の取得の状況を出します。週に働く日が少ないパートタイムの人には、法令の比例付与の表の日数を付与します。人事・労務は管理簿も見られます。
               </p>
               <p class="release-try">
                 試すなら：E004 と E002 の「休暇」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（年次有給休暇）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="休暇の種類と休日">
               <h4>休暇の種類と休日</h4>
               <p class="release-who">人事・労務</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >会社ごとの休暇と休日の決まりを、勤怠の計算に合わせたい。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >休暇の種類、法定休日と所定休日の曜日、祝日と会社の休日を登録できます。
               </p>
               <p class="release-try">
                 試すなら：E002 の「休日と休暇」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only"
+                    >（休暇の種類と休日）</span
+                  ></a
+                >
               </p>
             </li>
           </ul>
@@ -261,62 +313,72 @@
               <h4>36協定</h4>
               <p class="release-who">人事・労務、上長、経営者</p>
               <p>
-                <strong>困りごと</strong>時間外労働の上限を、超えてから知る。
+                <strong>困りごと<span class="sr-only">：</span></strong
+                >時間外労働の上限を、超えてから知る。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >月45時間や月100時間未満などの上限を見張り、近づくと予告し、超えると知らせます。月の途中でも、このペースだと月末に上限を超えそうな人を早めに知らせます。
               </p>
               <p class="release-try">
                 試すなら：E002 か E003 の「36協定」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（36協定）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="状況の一覧">
               <h4>状況の一覧</h4>
               <p class="release-who">経営者、人事・労務、上長</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >誰の承認が止まっていて、誰が上限に近いのかを、報告を待たないと知れない。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >承認待ち、打刻漏れ、36協定の予告と上限超過、年5日の不足、月80時間超、締めの進みを、件数と当てはまる人で1つの画面に出します。所属ごとの時間と1人あたりも分かります。上長には部下の分だけが出ます。
               </p>
               <p class="release-try">
                 試すなら：E002 か E008 の「状況」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（状況の一覧）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="月の締め">
               <h4>月の締め</h4>
               <p class="release-who">人事・労務、上長</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >締めた後に勤怠が書き換わり、給与と合わなくなる。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >本人の確定、上長の承認、人事の締めの3段階で進め、締めた月は変えられなくなります。
               </p>
               <p class="release-try">
                 試すなら：E002 の「締めと出力」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（月の締め）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="給与向けのCSV">
               <h4>給与向けのCSV</h4>
               <p class="release-who">人事・労務</p>
               <p>
-                <strong>困りごと</strong>月の集計を給与計算へ手で写している。
+                <strong>困りごと<span class="sr-only">：</span></strong
+                >月の集計を給与計算へ手で写している。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >従業員ごとの月の集計を、時間を分の数でCSVに書き出せます。
               </p>
               <p class="release-try">
                 試すなら：E002 の「締めと出力」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（給与向けのCSV）</span></a
+                >
               </p>
             </li>
           </ul>
@@ -326,45 +388,56 @@
               <h4>従業員の管理</h4>
               <p class="release-who">人事・労務</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >入社や退職のたびに、名簿と勤怠の両方を直している。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >画面かCSVで登録し、退職は退職日で扱うので、過去の記録が残ります。
               </p>
               <p class="release-try">
                 試すなら：E002 の「従業員」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（従業員の管理）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="監査ログ">
               <h4>監査ログ</h4>
               <p class="release-who">監査</p>
-              <p><strong>困りごと</strong>誰がいつ何を変えたのかを追えない。</p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
+                >誰がいつ何を変えたのかを追えない。
+              </p>
+              <p>
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >打刻、承認、締め、設定の変更、ログインを、変更前と後と理由つきで残し、検索してCSVに出せます。
               </p>
               <p class="release-try">
                 試すなら：E010 の「監査ログ」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（監査ログ）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="データの書き出しと読み込み">
               <h4>データの書き出しと読み込み</h4>
               <p class="release-who">システム管理者</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >別のブラウザでも、試した続きを使いたい。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >データをJSONで書き出し、別のブラウザで読み込めます。試しのデータに戻すこともできます。
               </p>
               <p class="release-try">
                 試すなら：E001 の「データ管理」のタブ
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only"
+                    >（データの書き出しと読み込み）</span
+                  ></a
+                >
               </p>
             </li>
           </ul>
@@ -374,48 +447,56 @@
               <h4>画面</h4>
               <p class="release-who">全員</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >スマートフォンや読み上げ、暗い配色で使いにくい。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >スマートフォンの幅でも打刻、勤務表、申請、承認ができます。キーボードと読み上げ、暗い配色でも使えるようにしています。
               </p>
               <p class="release-try">
                 試すなら：スマートフォンで実証版を開く
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（画面）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="CSVの安全">
               <h4>CSVの安全</h4>
               <p class="release-who">人事・労務、システム管理者</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >書き出したCSVを表計算ソフトで開くと、値が数式として動くおそれがある。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >数式として読まれる文字で始まる値には、先頭にアポストロフィを付けて防ぎます。
               </p>
               <p class="release-try">
                 試すなら：E002 の「締めと出力」でCSVを書き出す
-                <a href="../../">実証版で試す</a>
+                <a href="../../"
+                  >実証版で試す<span class="sr-only">（CSVの安全）</span></a
+                >
               </p>
             </li>
             <li class="release" data-feature="紹介ページ">
               <h4>紹介ページ</h4>
               <p class="release-who">初めて知った人</p>
               <p>
-                <strong>困りごと</strong
+                <strong>困りごと<span class="sr-only">：</span></strong
                 >何ができて、どう試せばよいのかが分からない。
               </p>
               <p>
-                <strong>こう楽になる</strong
+                <strong>こう楽になる<span class="sr-only">：</span></strong
                 >役割ごとの困りごと、画面の例、試し方、よくある質問を1ページにまとめています。
               </p>
               <p class="release-try">
                 試すなら：紹介ページを開く
-                <a href="../">紹介ページを開く</a>
+                <a href="../"
+                  >紹介ページを開く<span class="sr-only"
+                    >（紹介ページ）</span
+                  ></a
+                >
               </p>
             </li>
           </ul>
@@ -486,6 +567,12 @@
               <dt>2026年12月13日</dt>
               <dd>
                 状況の一覧を入れました。人事・労務、経営者、上長が、承認待ちや打刻漏れ、36協定、年5日、締めの進みを1つの画面で見られます。
+              </dd>
+            </div>
+            <div>
+              <dt>2026年12月13日</dt>
+              <dd>
+                週40時間を超えた日の同じ時間を、所定外と法定外の両方に数えないように直しました。給与で割増を二重に払わずに済みます。
               </dd>
             </div>
           </dl>

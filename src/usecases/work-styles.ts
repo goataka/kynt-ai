@@ -5,6 +5,7 @@ import {
   workStyleProblemsOf,
   type WorkStyle,
 } from "../domain/work-style";
+import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 
@@ -89,9 +90,10 @@ const affectsCalculation = (before: WorkStyle, after: WorkStyle) =>
  */
 export function saveWorkStyle(
   dependencies: Dependencies,
-  actor: Employee,
+  given: Employee,
   style: WorkStyle,
 ) {
+  const actor = actorOf(dependencies, given.id, "勤務形態を登録");
   if (!canManageWorkStyles(actor)) {
     throw new WorkStyleRuleError(
       "勤務形態を登録できるのは、人事・労務とシステム管理者です。",

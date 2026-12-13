@@ -24,15 +24,24 @@ export function WelcomePanel() {
       </h2>
       <ul className="benefits">
         <li>
-          <strong>時間を自動で分ける</strong>
+          <strong>
+            時間を自動で分ける
+            <span className="sr-only">：</span>
+          </strong>
           残業、深夜、休日の時間を、勤務表が1分単位で計算します
         </li>
         <li>
-          <strong>法令の上限を見張る</strong>
+          <strong>
+            法令の上限を見張る
+            <span className="sr-only">：</span>
+          </strong>
           36協定の上限や、年5日の年次有給休暇の取得を知らせます
         </li>
         <li>
-          <strong>登録なしで、すぐ試せる</strong>
+          <strong>
+            登録なしで、すぐ試せる
+            <span className="sr-only">：</span>
+          </strong>
           架空の会社の11人分のデータで、役割を替えて試せます
         </li>
       </ul>
