@@ -12,6 +12,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - [2. リポジトリ](#2-リポジトリ)
 - [3. General](#3-general)
 - [4. 共同作業者](#4-共同作業者)
+- [4-2. Actions](#4-2-actions)
 - [5. ルールセット](#5-ルールセット)
 - [6. Pages](#6-pages)
 - [7. Advanced Security](#7-advanced-security)
@@ -31,7 +32,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 1. マシンアカウントを用意する
 2. リポジトリを非公開で作り、履歴を push する
 3. General の設定をする
-4. goabot を共同作業者に足す
+4. goabot を共同作業者に足し、Actions の設定をする
 5. ルールセットを取り込む
 6. Pages の公開元を決める
 7. Advanced Security を有効にする
@@ -71,9 +72,12 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **Discussions**：Features の「Discussions」：オン
   - 理由：不具合の報告と要望の受け口にする。オーナーの指示（2026-12-14 08:17）
   - 状態：済
-- **Issue と PR を作れる人**：Issue permissions と Pull request permissions：Collaborators only
-  - 理由：共通ルールの設定条件の2
-  - 状態：確かめられない（2026-12-12 20:13 にオーナーの画面で設定したと記録がある）
+- **Issue を作れる人**：Features の「Issues」の下にある「Creation allowed by」：Collaborators only
+  - 理由：外部の人の受け口は Discussions にしたので、Issue は開発の課題だけに使う。外部の人の書き込みでAIに指示を混ぜられる入口と、個人情報を書かれる場所を減らす。共通ルールの設定条件の2
+  - 状態：未済（2026-12-14 にオーナーが、誰でも作れそうだと気づいた。2026-12-12 20:13 の記録は非公開のときのもの）
+- **PR を作れる人**：Features の「Pull requests」の作れる人の項目：Collaborators only
+  - 理由：外部の人のPRを、AIが誤ってマージする入口をなくす。共通ルールの設定条件の2
+  - 状態：未済（同上）
 - **マージの方式**：Pull Requests の「Allow merge commits」：オフ、「Allow squash merging」：オン、「Allow rebase merging」：オフ
   - 理由：履歴を PR ごとに1つのコミットにする。共通ルールの設定条件の3
   - 状態：済
@@ -95,6 +99,17 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **goabot を足す**：Settings → Collaborators →「Add people」：goabot、Role：Write
   - 理由：AI がブランチと PR を作れて、設定と承認はできないようにする。根拠は[0029](records/decisions/0029-approve-on-pr.md)
   - 状態：済（goabot は write で admin ではない）
+
+## 4-2. Actions
+
+場所は Settings → Actions → General です。
+
+- **フォークのPRのワークフロー**：「Approval for running fork pull request workflows from contributors」：Require approval for all external contributors、「Save」
+  - 理由：外部の人のPRでは、そのPRで書き換えたワークフローがそのまま動く。トークンは読み取りだけで秘密は渡らないが、毎回中身を確かめてから動かす。既定は初めての人だけ承認が要る
+  - 状態：確かめられない（Actions の設定は goabot の通信の設定で読めない）
+- **ワークフローの権限**：「Workflow permissions」：contents と packages の読み取りだけ（既定）、「Allow GitHub Actions to create and approve pull requests」：オフ（既定）
+  - 理由：ワークフローが書き込んだり、PRを承認したりできないようにする。ワークフローごとの権限は各ファイルでも最小にしている
+  - 状態：確かめられない（個人のアカウントのリポジトリの既定のまま変えていない）
 
 ## 5. ルールセット
 
@@ -154,5 +169,5 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 ## 10. 読み直し
 
 - **AI が確かめる**：リポジトリの設定、ルールセット、Private vulnerability reporting、goabot の権限、Pages のデプロイ、CodeQL の動き
-- **オーナーに見てもらう**：Issue と PR を作れる人、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
+- **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
 - **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効を確かめる。チェックリストの SEC-08 で GitHub のセキュリティの設定を見る
