@@ -55,6 +55,18 @@ async function renderWithDemoData(id = "E010") {
 }
 
 describe("App", () => {
+  it("AC-K16 実証版の知らせに、保証がなく法令の助言ではないことと、ご利用にあたってへの入口がある", () => {
+    render(<App store={createMemoryStore()} />);
+    expect(
+      screen.getByText(/計算の結果は保証せず、法令の判断の助言でもありません/),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "ご利用にあたって" })
+        .getAttribute("href"),
+    ).toMatch(/#notice$/);
+  });
+
   it("AC-K15 ログインの前から、画面のいちばん下に版と作った日を出す", () => {
     render(<App store={createMemoryStore()} />);
     const label = screen.getByText(/^版 \d+\.\d+\.\d+（/);
