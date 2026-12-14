@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -1421,6 +1422,44 @@ describe("開いたまま日付が変わった時", () => {
       (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+});
+
+describe("開いたまま日付が変わった時（1分ごととウィンドウを選んだ時）", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const openYesterday = async () => {
+    vi.setSystemTime(new Date("2027-01-05T09:00:00+09:00"));
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    expect(todaysPunches()).toHaveLength(1);
+    vi.setSystemTime(new Date("2027-01-06T08:30:00+09:00"));
+  };
+  const todaysPunches = () =>
+    within(screen.getByRole("list", { name: "今日の打刻" })).queryAllByRole(
+      "listitem",
+    );
+
+  it("AC-K22 タブを替えずに開いたままでも、1分ごとに日付を確かめて、今日の打刻と押せるボタンを今日のものにする", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    await openYesterday();
+
+    act(() => vi.advanceTimersByTime(60_000));
+
+    expect(todaysPunches()).toHaveLength(0);
+    expect(
+      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("AC-K22 ほかのウィンドウから戻って選んだ時も、日付を確かめて読み直す", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await openYesterday();
+
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => expect(todaysPunches()).toHaveLength(0));
   });
 });
 
