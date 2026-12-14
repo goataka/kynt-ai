@@ -91,6 +91,11 @@ export function employeeProblemsOf(
       );
     }
   }
+  if (employee.adultDate !== undefined && !isDateText(employee.adultDate)) {
+    problems.push(
+      inputProblem("18歳になる日は年-月-日で入れてください。", "adultDate"),
+    );
+  }
   if (!workStyles.some(({ id }) => id === employee.workStyleId)) {
     problems.push(inputProblem("勤務形態を選んでください。", "workStyleId"));
   }
@@ -203,6 +208,9 @@ function describe(employee: Employee | undefined) {
     `勤務形態の変更 ${describeChanges(employee) || "なし"}`,
     `入社 ${employee.hireDate}`,
     `退職 ${employee.retireDate ?? "なし"}`,
+    ...(employee.adultDate === undefined
+      ? []
+      : [`18歳になる日 ${employee.adultDate}`]),
   ].join("、");
 }
 

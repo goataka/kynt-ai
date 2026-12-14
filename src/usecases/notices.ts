@@ -1,6 +1,12 @@
 import { approverIdsFor } from "../domain/approval";
 import { hasRetiredBy, type Employee } from "../domain/employee";
 import { lastDayBefore } from "../domain/leave";
+import {
+  isForbiddenStyleForMinor,
+  isMinorOn,
+  minorWorkProblemsOf,
+} from "../domain/minor-worker";
+import { workStyleKindLabels } from "../domain/work-style";
 import { CloseStage } from "../domain/monthly-close";
 import {
   addMonthsTo,
@@ -15,7 +21,7 @@ import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
 import { overtimeReportOf } from "./overtime";
-import { monthlyTimesheetOf } from "./timesheet";
+import { monthlyTimesheetOf, workStyleOf } from "./timesheet";
 
 export type Notice = Readonly<{
   /** 誰についての知らせか */
@@ -90,6 +96,53 @@ function missingClockOutNotices(
       audience: toManagerAndHr,
       message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。本人が、申請のタブの打刻修正で退勤を足します。`,
     }));
+}
+
+/**
+ * 18歳未満の人の時間外、休日、深夜の労働と、使えない勤務形態の知らせ。要件 F-08、AC-F20〜AC-F22
+ * 法令に反するため violation とし、本人、承認者、人事・労務、経営者に出す
+ * 打刻漏れと同じく、今日が入る月の分と、その前の月の分を見る
+ */
+function minorNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  if (employee.adultDate === undefined) return [];
+  const today = toBusinessDate(dependencies.now());
+  const current = currentMonthOf(dependencies);
+  const previous = addMonthsTo(current, -1);
+  const who = `${employee.name}（${employee.id}）`;
+  const audience: Audience = { manager: true, executive: true };
+  const workNotices = [previous, current]
+    .flatMap(
+      (month) => monthlyTimesheetOf(dependencies, employee, month).result.days,
+    )
+    .filter((day) => isMinorOn(employee, day.date))
+    .flatMap((day): AddressedNotice[] => {
+      const problems = minorWorkProblemsOf(day);
+      if (problems.length === 0) return [];
+      return [
+        {
+          employeeId: employee.id,
+          level: "violation",
+          audience,
+          message: `${who}は18歳未満で、${day.date}に${problems.join("、")}の労働があります。18歳未満の人には、法定の時間を超える労働、法定休日の労働、22時から5時の労働をさせられません（労働基準法第60条、第61条）。`,
+        },
+      ];
+    });
+  const style = workStyleOf(dependencies, employee, today);
+  const styleNotices: AddressedNotice[] =
+    isMinorOn(employee, today) && isForbiddenStyleForMinor(style)
+      ? [
+          {
+            employeeId: employee.id,
+            level: "violation",
+            audience,
+            message: `${who}は18歳未満で、勤務形態が${workStyleKindLabels[style.kind]}です。18歳未満の人には、フレックスと変形労働時間制を使えません（労働基準法第60条）。従業員のタブで勤務形態を変えます。`,
+          },
+        ]
+      : [];
+  return [...styleNotices, ...workNotices];
 }
 
 /** 期間が終わった後に、前の期間の月80時間の知らせを出し続ける日数。L-41 */
@@ -232,6 +285,7 @@ export function noticesFor(
         ...missingClockOutNotices(dependencies, employee),
         ...leaveNotices(dependencies, employee),
         ...overtimeNotices(dependencies, employee),
+        ...minorNotices(dependencies, employee),
       ]
         .filter((notice) =>
           canSee(user, employee, notice.audience, employees, today),

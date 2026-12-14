@@ -348,3 +348,72 @@ describe("L-04 AC-F15 月末の法定外の見込みの知らせ", () => {
     ).toBeUndefined();
   });
 });
+
+describe("L-52 F-08 18歳未満の人の知らせ", () => {
+  const setAdultDate = (
+    dependencies: Dependencies,
+    id: string,
+    adultDate: string,
+  ) =>
+    dependencies.repositories.employees.save({
+      ...find(dependencies, id),
+      adultDate,
+    });
+  const lateNight = (dependencies: Dependencies) => {
+    // 2026-12-21 の9時から22時30分まで。法定外の時間外と深夜がある
+    dependencies.repositories.punches.append({
+      id: "minor-clockIn",
+      employeeId: "E004",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-21T00:00:00.000Z",
+    });
+    dependencies.repositories.punches.append({
+      id: "minor-clockOut",
+      employeeId: "E004",
+      kind: "clockOut",
+      location: "office",
+      punchedAt: "2026-12-21T13:30:00.000Z",
+    });
+  };
+
+  it("L-52 AC-F21 18歳未満の人の時間外と深夜を、本人、承認者、人事、経営者に法令違反として知らせる", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E004", "2027-06-01");
+    lateNight(dependencies);
+    const minor = (viewerId: string) =>
+      noticesFor(dependencies, find(dependencies, viewerId)).filter(
+        (n) => n.employeeId === "E004" && n.message.includes("18歳未満"),
+      );
+
+    ["E004", "E003", "E002", "E001"].forEach((viewerId) => {
+      expect(minor(viewerId)).toContainEqual({
+        employeeId: "E004",
+        level: "violation",
+        message: expect.stringMatching(/2026-12-21に時間外、深夜の労働/),
+      });
+    });
+    expect(minor("E005")).toEqual([]);
+  });
+
+  it("L-52 AC-F20 18歳になった日から後の労働は知らせない", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E004", "2026-12-21");
+    lateNight(dependencies);
+
+    expect(
+      messagesAbout(dependencies, "E002", "E004").filter(
+        (m) => m.includes("18歳未満") && m.includes("2026-12-2"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("L-52 AC-F22 18歳未満の人の勤務形態がフレックスなら知らせる", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E005", "2027-06-01");
+
+    expect(messagesAbout(dependencies, "E003", "E005")).toContainEqual(
+      expect.stringContaining("勤務形態がフレックス"),
+    );
+  });
+});
