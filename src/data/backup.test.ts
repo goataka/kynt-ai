@@ -173,3 +173,50 @@ describe("JSONとして読めないファイル（使いやすさの見直し2�
     expect(target.read("employees")).toEqual([{ id: "e1" }]);
   });
 });
+
+describe("形の崩れたファイル（QA-02）", () => {
+  const brokenWith = (collections: Record<string, unknown>) => {
+    const backup = exportBackup(
+      createMemoryStore(),
+      new Date("2026-12-14T00:00:00Z"),
+    );
+    return JSON.stringify({
+      ...backup,
+      collections: { ...backup.collections, ...collections },
+    });
+  };
+
+  it.each([
+    ["数だけの従業員", { employees: [{ id: "e1" }, 1] }, "従業員の2件目"],
+    ["id の無い打刻", { punches: [{ kind: "clockIn" }] }, "打刻の1件目"],
+    ["配列の申請", { requests: [["r1"]] }, "申請の1件目"],
+    ["null の会社の設定", { settings: [null] }, "会社の設定の1件目"],
+  ])(
+    "AC-K24 %sがあるファイルは読み込まず、何件目かを日本語で示し、今のデータを残す",
+    (_label, collections, where) => {
+      const target = createMemoryStore();
+      target.write("employees", [{ id: "now" }]);
+      target.write("auditLogs", [{ id: "x" }]);
+
+      expect(() => importBackup(target, brokenWith(collections))).toThrow(
+        `JSONの${where}の形が崩れているため、読み込みませんでした。今のデータは変わっていません。`,
+      );
+      expect(target.read("employees")).toEqual([{ id: "now" }]);
+      expect(target.read("auditLogs")).toEqual([{ id: "x" }]);
+    },
+  );
+
+  it("AC-K05 今より新しい版のファイルは読み込まず、読める版を日本語で示す", () => {
+    const backup = exportBackup(
+      createMemoryStore(),
+      new Date("2026-12-14T00:00:00Z"),
+    );
+    const target = createMemoryStore();
+    target.write("employees", [{ id: "now" }]);
+
+    expect(() =>
+      importBackup(target, JSON.stringify({ ...backup, schemaVersion: 99 })),
+    ).toThrow("版 99 の形は読めません。");
+    expect(target.read("employees")).toEqual([{ id: "now" }]);
+  });
+});
