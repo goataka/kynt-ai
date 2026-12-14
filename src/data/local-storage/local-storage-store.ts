@@ -27,18 +27,38 @@ export function storageKey(name: CollectionName) {
   return `${keyPrefix}${name}`;
 }
 
+const hexDigits = "0123456789abcdef";
+
 /**
- * LocalStorage に置く文字。JSON のうち Latin-1 の外の文字（日本語など）を \uXXXX で書く。AC-K23
- * Safari は、Latin-1 の外の文字が1つでもある値を、すべての文字で2バイトとして数える。
+ * LocalStorage に置く文字。JSON のうち ASCII の外の文字（日本語など）を \uXXXX で書き、ASCII だけにする。AC-K23
+ * Safari は、1文字を1バイトで持てない文字列を、すべての文字で2バイトとして数える。
  * 日本語の名前や理由を含む監査ログなどが倍の容量を取り、上限の想定（30人で3か月）が入らなかった
- * 書く文字を Latin-1 に収めると、Safari でも1文字1バイトで数える。Chrome と Firefox は1割ほど増えるだけで済む
+ * 文字を置き換えただけの文字列は、中身が ASCII でも2バイトのまま持つことがあるため、バイトの列から TextDecoder で作り直す
+ * Chrome と Firefox は1割ほど増えるだけで済む
  * JSON.parse は \uXXXX を元の文字に戻すので、読む側と、前に書いたデータの読み方は変わらない。docs/references/data-volume.md
  */
 export function toStoredJson(items: unknown): string {
-  return JSON.stringify(items).replace(
-    /[^\u0000-\u00ff]/g,
-    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+  const json = JSON.stringify(items);
+  let length = json.length;
+  for (let i = 0; i < json.length; i += 1) {
+    if (json.charCodeAt(i) > 0x7f) length += 5;
+  }
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (let i = 0; i < json.length; i += 1) {
+    const code = json.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes[at++] = code;
+      continue;
+    }
+    // \uXXXX。JSON の文字列の中でしか ASCII の外の文字は出ないので、JSON として正しいまま
+    bytes[at++] = 0x5c;
+    bytes[at++] = 0x75;
+    for (const shift of [12, 8, 4, 0]) {
+      bytes[at++] = hexDigits.charCodeAt((code >> shift) & 0xf);
+    }
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 /**

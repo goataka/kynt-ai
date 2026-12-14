@@ -88,8 +88,33 @@ test("上限の想定 30人で3か月のデータが入るかと、ブラウザ�
     return low + "kynt-ai:probe".length;
   });
   const failed = await store(page, data);
+  // 入った後に、画面と同じく監査ログを書き直せるか。文字を置き換えただけの文字列と、バイトの列から作り直した文字列で比べる（AC-K23）
+  const rewrite = failed
+    ? "測らない"
+    : await page.evaluate((key) => {
+        const json = JSON.stringify(
+          JSON.parse(localStorage.getItem(key) ?? "[]"),
+        );
+        const replaced = json.replace(
+          /[^\u0000-\u007f]/g,
+          (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+        );
+        const decoded = new TextDecoder().decode(
+          new TextEncoder().encode(replaced),
+        );
+        const attempt = (value: string) => {
+          try {
+            localStorage.setItem(key, value);
+            return "書けた";
+          } catch (error) {
+            return error instanceof DOMException ? error.name : String(error);
+          }
+        };
+        return `置き換えただけ${attempt(replaced)} 作り直し${attempt(decoded)}`;
+      }, storageKey("auditLogs"));
   log(browserName, [
     `上限${limit} データの文字数${size.characters} ${failed ? `入らない（${failed}）` : "入った"}`,
+    `監査ログの書き直し ${rewrite}`,
   ]);
   await page.evaluate(() => localStorage.clear());
   // 上限の想定が入らないブラウザは、上限の8割に収まる量を目安に示す（docs/references/data-volume.md）

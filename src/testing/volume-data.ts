@@ -399,7 +399,7 @@ export function createVolumeData(
 /**
  * LocalStorage に置いた時の大きさ。キーと、置く文字（toStoredJson）の文字数を数える
  * Chrome と Firefox は1つのオリジンで約524万文字、Safari は約524万バイトが上限（docs/references/data-volume.md）
- * 置く文字は Latin-1 に収めるので、Safari でも1文字1バイトになる（AC-K23）
+ * 置く文字は ASCII に収めるので、Safari でも1文字1バイトになる（AC-K23）
  */
 export function storageSizeOf(
   collections: VolumeCollections,

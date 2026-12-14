@@ -69,13 +69,13 @@ describe("保存する文字（K-09、AC-K23）", () => {
     { id: "1", name: "山田 太郎", reason: "私用のため 🙂", note: "café" },
   ];
 
-  it("AC-K23 日本語などの Latin-1 の外の文字は \\uXXXX で書き、保存する文字を Latin-1 に収める", () => {
+  it("AC-K23 日本語などの ASCII の外の文字は \\uXXXX で書き、保存する文字を ASCII に収める", () => {
     createLocalStorageStore(localStorage).write("employees", items);
 
     const stored = localStorage.getItem(storageKey("employees")) ?? "";
-    expect(stored).toMatch(/^[\u0000-\u00ff]*$/);
+    expect(stored).toMatch(/^[\u0000-\u007f]*$/);
     expect(stored).toContain("\\u5c71\\u7530");
-    expect(stored).toContain("café");
+    expect(stored).toContain("caf\\u00e9");
   });
 
   it("AC-K23 書いた値は、元の文字のまま読める（絵文字を含む）", () => {
