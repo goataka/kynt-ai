@@ -15,6 +15,7 @@ import { canManageWorkStyles, saveWorkStyle } from "../usecases/work-styles";
 import { useFieldErrors } from "./field-error";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -54,7 +55,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
     style: WorkStyle;
     isNew: boolean;
   }>();
-  const [status, setStatus] = useState<string>();
+  const [status, setStatus] = useStatusMessage();
 
   return (
     <section aria-labelledby="work-styles-heading">
@@ -68,7 +69,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
       >
         新しい勤務形態を足す
       </button>
-      {status && <p role="status">{status}</p>}
+      <StatusMessage shown={status} />
       {editing && (
         <WorkStyleForm
           key={editing.style.id || "new"}

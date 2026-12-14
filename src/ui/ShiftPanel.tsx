@@ -16,6 +16,7 @@ import { currentMonthOf } from "../usecases/monthly-close";
 import { personalDayTypeFor } from "../usecases/substitute-holiday";
 import type { AppState } from "./useAppState";
 import { canSeeWorkStyles } from "./WorkStylesPanel";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -40,7 +41,7 @@ export function ShiftPanel({ state, user, onError }: Props) {
   const targets = shiftEmployeesFor(state.dependencies, user, month);
   const [targetId, setTargetId] = useState<string>();
   const target = targets.find(({ id }) => id === targetId) ?? targets[0];
-  const [status, setStatus] = useState<string>();
+  const [status, setStatus] = useStatusMessage();
 
   return (
     <section aria-labelledby="shift-heading">
@@ -62,7 +63,7 @@ export function ShiftPanel({ state, user, onError }: Props) {
           }}
         />
       </label>
-      {status && <p role="status">{status}</p>}
+      <StatusMessage shown={status} />
       {target === undefined ? (
         <p>この月に勤務形態がシフトか1か月単位の変形の人はいません。</p>
       ) : (

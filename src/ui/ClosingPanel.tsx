@@ -23,6 +23,7 @@ import { saveClosingDay } from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -33,10 +34,15 @@ type Props = Readonly<{
 /** 月の締めと給与向けの出力を見られる人。要件 G-01 から G-04 */
 export const canSeeClosing = canExportPayroll;
 
+type FormProps = Props &
+  Readonly<{ onDone: (message: string | undefined) => void }>;
+
 const monthEnd = "end";
 
 export function ClosingPanel({ state, user, onError }: Props) {
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
+  // 締め日、締め、書き出しが済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
+  const [status, setStatus] = useStatusMessage();
   const { closingDay } = state.dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
   const rows = payrollRowsOf(state.dependencies, user, month);
@@ -58,12 +64,20 @@ export function ClosingPanel({ state, user, onError }: Props) {
     onError(
       failure ?? (recorded ? undefined : unconfirmedExportUnrecordedMessage),
     );
+    setStatus(
+      failure === undefined ? "給与向けのCSVを書き出しました。" : undefined,
+    );
   };
 
   return (
     <section aria-labelledby="closing-heading">
       <h2 id="closing-heading">月の締めと給与向けの出力</h2>
-      <ClosingDayForm state={state} user={user} onError={onError} />
+      <ClosingDayForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
       <label>
         対象月
         <input
@@ -102,6 +116,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
             monthState.openEmployeeIds.length > 0
           ) {
             onError(undefined);
+            setStatus(undefined);
             setConfirmingMonth(month);
             return;
           }
@@ -126,6 +141,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
           </button>
         </div>
       )}
+      <StatusMessage shown={status} />
       <div className="table-scroll">
         <table>
           <caption>{month}分の給与向けの集計（時間は分）</caption>
@@ -148,6 +164,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
                   state={state}
                   user={user}
                   onError={onError}
+                  onDone={setStatus}
                   employeeId={row.employeeId}
                   month={month}
                 />
@@ -160,21 +177,25 @@ export function ClosingPanel({ state, user, onError }: Props) {
   );
 }
 
-function ClosingDayForm({ state, user, onError }: Props) {
+function ClosingDayForm({ state, user, onError, onDone }: FormProps) {
   const current = state.dependencies.repositories.settings.get().closingDay;
   const [value, setValue] = useState(
     current === undefined ? monthEnd : String(current),
   );
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onError(
-      state.run(() =>
-        saveClosingDay(
-          state.dependencies,
-          user,
-          value === monthEnd ? undefined : Number(value),
-        ),
+    const message = state.run(() =>
+      saveClosingDay(
+        state.dependencies,
+        user,
+        value === monthEnd ? undefined : Number(value),
       ),
+    );
+    onError(message);
+    onDone(
+      message === undefined
+        ? `締め日を${value === monthEnd ? "月末" : `${value}日`}にしました。`
+        : undefined,
     );
   };
   return (
@@ -201,25 +222,33 @@ function CloseCells({
   state,
   user,
   onError,
+  onDone,
   employeeId,
   month,
-}: Props & Readonly<{ employeeId: string; month: string }>) {
+}: FormProps & Readonly<{ employeeId: string; month: string }>) {
   const [reason, setReason] = useState("");
   const { record, fieldProps } = useFieldErrors();
   const stage = closeStageOf(state.dependencies, employeeId, month);
-  const change = (action: CloseAction) =>
-    onError(
-      state.run(
-        () =>
-          changeCloseStage(state.dependencies, user, {
-            action,
-            employeeId,
-            month,
-            reason,
-          }),
-        record(),
-      ),
+  const change = (action: CloseAction) => {
+    const message = state.run(
+      () =>
+        changeCloseStage(state.dependencies, user, {
+          action,
+          employeeId,
+          month,
+          reason,
+        }),
+      record(),
     );
+    onError(message);
+    onDone(
+      message === undefined
+        ? action === CloseAction.close
+          ? `${employeeId}の${month}分を締めました。`
+          : `${employeeId}の${month}分の締めを解除しました。`
+        : undefined,
+    );
+  };
   return (
     <>
       <td>{closeStageLabels[stage]}</td>

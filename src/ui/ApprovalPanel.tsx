@@ -13,6 +13,7 @@ import {
 import { decideRequest, type Decision } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -49,7 +50,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const [comments, setComments] = useState<Readonly<Record<string, string>>>(
     {},
   );
-  const [status, setStatus] = useState<string | undefined>(undefined);
+  const [status, setStatus] = useStatusMessage();
   const { record, fieldProps } = useFieldErrors();
   const employees = state.dependencies.repositories.employees.list();
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
@@ -94,7 +95,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="approval-heading">
       <h2 id="approval-heading">承認</h2>
-      {status && <p role="status">{status}</p>}
+      <StatusMessage shown={status} />
       {pending.length === 0 && <p>承認待ちの申請はありません。</p>}
       <ul aria-label="承認待ちの申請">
         {pending.map((r) => (

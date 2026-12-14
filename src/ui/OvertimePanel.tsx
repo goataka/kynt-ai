@@ -12,6 +12,7 @@ import { saveOvertimeAgreement } from "../usecases/settings";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -176,6 +177,8 @@ function AgreementForm({
   });
   const set = (key: keyof typeof form, value: string | boolean) =>
     setForm({ ...form, [key]: value });
+  // 登録が済んだことを、読み上げにも知らせる。AC-K31
+  const [status, setStatus] = useStatusMessage();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -191,81 +194,84 @@ function AgreementForm({
           }
         : undefined,
     };
-    onError(
-      state.run(() =>
-        saveOvertimeAgreement(state.dependencies, user, agreement),
-      ),
+    const message = state.run(() =>
+      saveOvertimeAgreement(state.dependencies, user, agreement),
     );
+    onError(message);
+    setStatus(message === undefined ? "36協定を登録しました。" : undefined);
   };
 
   return (
-    <form onSubmit={submit}>
-      <fieldset disabled={!canEdit}>
-        <legend>36協定の内容</legend>
-        <label>
-          起算月
-          <input
-            type="number"
-            min={1}
-            max={12}
-            value={form.startMonth}
-            onChange={(e) => set("startMonth", e.target.value)}
-          />
-        </label>
-        <label>
-          月の上限（時間）
-          <input
-            type="number"
-            value={form.monthly}
-            onChange={(e) => set("monthly", e.target.value)}
-          />
-        </label>
-        <label>
-          年の上限（時間）
-          <input
-            type="number"
-            value={form.yearly}
-            onChange={(e) => set("yearly", e.target.value)}
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={form.hasSpecial}
-            onChange={(e) => set("hasSpecial", e.target.checked)}
-          />
-          特別条項あり
-        </label>
-        {form.hasSpecial && (
-          <>
-            <label>
-              特別条項の年の上限（時間）
-              <input
-                type="number"
-                value={form.specialYearly}
-                onChange={(e) => set("specialYearly", e.target.value)}
-              />
-            </label>
-            <label>
-              休日労働を含む月の上限。この時間に達すると超過（時間）
-              <input
-                type="number"
-                value={form.specialMonthly}
-                onChange={(e) => set("specialMonthly", e.target.value)}
-              />
-            </label>
-            <label>
-              月の上限を超えられる回数（年）
-              <input
-                type="number"
-                value={form.specialMonths}
-                onChange={(e) => set("specialMonths", e.target.value)}
-              />
-            </label>
-          </>
-        )}
-        {canEdit && <button type="submit">36協定を登録する</button>}
-      </fieldset>
-    </form>
+    <>
+      <form onSubmit={submit}>
+        <fieldset disabled={!canEdit}>
+          <legend>36協定の内容</legend>
+          <label>
+            起算月
+            <input
+              type="number"
+              min={1}
+              max={12}
+              value={form.startMonth}
+              onChange={(e) => set("startMonth", e.target.value)}
+            />
+          </label>
+          <label>
+            月の上限（時間）
+            <input
+              type="number"
+              value={form.monthly}
+              onChange={(e) => set("monthly", e.target.value)}
+            />
+          </label>
+          <label>
+            年の上限（時間）
+            <input
+              type="number"
+              value={form.yearly}
+              onChange={(e) => set("yearly", e.target.value)}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={form.hasSpecial}
+              onChange={(e) => set("hasSpecial", e.target.checked)}
+            />
+            特別条項あり
+          </label>
+          {form.hasSpecial && (
+            <>
+              <label>
+                特別条項の年の上限（時間）
+                <input
+                  type="number"
+                  value={form.specialYearly}
+                  onChange={(e) => set("specialYearly", e.target.value)}
+                />
+              </label>
+              <label>
+                休日労働を含む月の上限。この時間に達すると超過（時間）
+                <input
+                  type="number"
+                  value={form.specialMonthly}
+                  onChange={(e) => set("specialMonthly", e.target.value)}
+                />
+              </label>
+              <label>
+                月の上限を超えられる回数（年）
+                <input
+                  type="number"
+                  value={form.specialMonths}
+                  onChange={(e) => set("specialMonths", e.target.value)}
+                />
+              </label>
+            </>
+          )}
+          {canEdit && <button type="submit">36協定を登録する</button>}
+        </fieldset>
+      </form>
+      <StatusMessage shown={status} />
+    </>
   );
 }

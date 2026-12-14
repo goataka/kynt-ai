@@ -18,6 +18,7 @@ import { downloadCsv } from "./download";
 import { errorMessageId, useFieldErrors } from "./field-error";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -51,7 +52,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
     employee: Employee;
     isNew: boolean;
   }>();
-  const [status, setStatus] = useState<string>();
+  const [status, setStatus] = useStatusMessage();
   const styleName = (id: string) =>
     styles.find((style) => style.id === id)?.name ?? "未設定";
 
@@ -107,7 +108,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
       <p className="hint">
         書き出したCSVをひな形に使えます。権限は「;」で区切ります。パスワードはCSVに入れず、システム管理者がパスワードの画面で発行します。
       </p>
-      {status && <p role="status">{status}</p>}
+      <StatusMessage shown={status} />
       {editing && (
         <EmployeeForm
           key={editing.employee.id || "new"}
