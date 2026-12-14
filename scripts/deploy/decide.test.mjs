@@ -87,7 +87,7 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
   });
 
   describe("release ブランチがある時", () => {
-    it("main の deploy.yml は公開しない", async () => {
+    it("AC-K27 main の deploy.yml は公開しない", async () => {
       const { deps, notices } = depsOf({ release: true });
       await expect(decide(input("main"), deps)).resolves.toMatchObject({
         deploy: false,
@@ -105,7 +105,7 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
       ).rejects.toThrow(/release の上で/);
     });
 
-    it("release への push で、/ は release の先頭、/preview/ は今公開している確認用の版のまま", async () => {
+    it("AC-K27 release への push で、/ は release の先頭、/preview/ は今公開している確認用の版のまま", async () => {
       const { deps } = depsOf({ served: { "preview/version.txt": m2 } });
       await expect(decide(input("release"), deps)).resolves.toEqual({
         deploy: true,
@@ -125,7 +125,7 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
       });
     });
 
-    it("切り戻しは release の first-parent の履歴にある版だけ。/preview/ は今のまま", async () => {
+    it("AC-K28 切り戻しは release の first-parent の履歴にある版だけ。/preview/ は今のまま", async () => {
       const { deps } = depsOf({ served: { "preview/version.txt": m3 } });
       await expect(
         decide(input("release", { rollbackSha: r1 }), deps),
@@ -143,7 +143,7 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
       ).rejects.toThrow(/40文字/);
     });
 
-    it("確認用の更新では、/preview/ を main の版にし、/ は今公開している版のままにする", async () => {
+    it("AC-K27 確認用の更新では、/preview/ を main の版にし、/ は今公開している版のままにする", async () => {
       const { deps } = depsOf({
         served: { "version.txt": r2, "preview/version.txt": m2 },
         recorded: r2,
@@ -158,7 +158,7 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
       });
     });
 
-    it("切り戻しの後に確認用を更新しても、/ は切り戻した版のまま", async () => {
+    it("AC-K27 AC-K28 切り戻しの後に確認用を更新しても、/ は切り戻した版のまま", async () => {
       const { deps } = depsOf({
         served: { "version.txt": r1 },
         recorded: r1,
@@ -195,7 +195,7 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
       ).rejects.toThrow(/main の first-parent の履歴に無い/);
     });
 
-    it("今の / の版が読めない時と、release の版でない時は、公開しないで止める", async () => {
+    it("AC-K27 今の / の版が読めない時と、release の版でない時は、公開しないで止める", async () => {
       await expect(
         decide(input("release", { previewSha: m3 }), depsOf().deps),
       ).rejects.toThrow(/読めない/);
@@ -224,7 +224,7 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
       expect(reads["version.txt"]).toBe(3);
     });
 
-    it("待っても前の公開の記録と合わない時は、/ を前の版に戻さないよう、公開しないで止める", async () => {
+    it("AC-K27 待っても前の公開の記録と合わない時は、/ を前の版に戻さないよう、公開しないで止める", async () => {
       const { deps, reads } = depsOf({
         served: { "version.txt": r2 },
         recorded: r3,
