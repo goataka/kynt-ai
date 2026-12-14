@@ -1,0 +1,173 @@
+# システム部門の設定手順
+
+kynt-ai を GitHub に作り直すとき、システム部門（オーナー）が画面で行う設定の一覧です。
+AI のマシンアカウント goabot は書き込みの権限だけなので、ここにある設定は変えられません。
+状態は 2026-12-14 08:25 に、goabot で読める範囲を API で読み直した結果です。
+
+## 目次
+
+- [決まり](#決まり)
+- [作り直す順番](#作り直す順番)
+- [1. マシンアカウント](#1-マシンアカウント)
+- [2. リポジトリ](#2-リポジトリ)
+- [3. General](#3-general)
+- [4. 共同作業者](#4-共同作業者)
+- [4-2. Actions](#4-2-actions)
+- [5. ルールセット](#5-ルールセット)
+- [6. Pages](#6-pages)
+- [7. Advanced Security](#7-advanced-security)
+- [8. Discussions のカテゴリ](#8-discussions-のカテゴリ)
+- [9. claude.ai の接続](#9-claudeai-の接続)
+- [10. 読み直し](#10-読み直し)
+
+## 決まり
+
+- **更新**：システム部門に設定を頼むときは、同じ PR でこの手順書の項目を足すか直す。オーナーの指示（2026-12-14 08:24）「システム部門に依頼した内容は再セットアップを想定して、ドキュメントに纏めておいて。」
+- **頼み方**：画面の場所、項目、値を書く。コマンドは頼まれたときだけ出す。オーナーの指示（2026-12-13 22:19、22:20）
+- **状態の書き方**：済は AI が読み直して確かめたもの。確かめられないは goabot に読む権限が無いもの。未済はまだ設定されていないもの
+- **確かめ**：設定の後、AI が読み直して作業記録に残す。確かめられない項目は、オーナーに画面で見てもらう
+
+## 作り直す順番
+
+1. マシンアカウントを用意する
+2. リポジトリを非公開で作り、履歴を push する
+3. General の設定をする
+4. goabot を共同作業者に足し、Actions の設定をする
+5. ルールセットを取り込む
+6. Pages の公開元を決める
+7. Advanced Security を有効にする
+8. Discussions のカテゴリを作る
+9. claude.ai の GitHub の接続を goabot にする
+10. AI が読み直して、作業記録に残す
+
+## 1. マシンアカウント
+
+- **アカウントを作る**：GitHub に AI 用のアカウント goabot を作り、オーナーが管理する
+  - 理由：AI の PR をオーナーが Approve できるよう、名義を分ける。根拠は[0028](records/decisions/0028-machine-account.md)
+  - 状態：済（2026-12-12）
+- **メールを非公開にする**：goabot の Settings → Emails →「Keep my email addresses private」：オン
+  - 理由：コミットに登録メールアドレスを残さない。根拠は[0030](records/decisions/0030-rewrite-machine-account-email.md)
+  - 状態：済（2026-12-12 23:09）
+
+## 2. リポジトリ
+
+- **作る**：<https://github.com/new> で、Owner：goataka、Repository name：kynt-ai、Visibility：Private、README などの初期ファイル：なし
+  - 理由：これまでの履歴をそのまま push するため。公開は確かめてから行う
+  - 状態：済（2026-12-12 に tokiroku-by-ai として作り、2026-12-13 18:15 に改名）
+- **公開にする**：Settings → General → Danger Zone →「Change visibility」：Public
+  - 理由：Pages の実証版とソースを費用0円で公開する。根拠は[0026](records/decisions/0026-public-for-operation-demo.md)
+  - 条件：公開は決裁基準なので、作り直しでもオーナーが判断する。古いブランチを消し、[Leaks](../.github/workflows/leaks.yml) で履歴のすべてに秘密情報が無いことを確かめてから変える
+  - 状態：済（2026-12-13）
+
+## 3. General
+
+場所は Settings → General です。
+
+- **Wikis**：Features の「Wikis」：オフ
+  - 理由：文書はリポジトリの docs に置く。共通ルールの[設定条件](https://github.com/goataka/agent-rules/blob/main/rules/repository.md)の1
+  - 状態：済
+- **Issues**：Features の「Issues」：オン
+  - 理由：Issue のテンプレートを置いている。外からの不具合と要望は Discussions で受ける（[PR #166](https://github.com/goataka/kynt-ai/pull/166)）
+  - 状態：済
+- **Discussions**：Features の「Discussions」：オン
+  - 理由：不具合の報告と要望の受け口にする。オーナーの指示（2026-12-14 08:17）
+  - 状態：済
+- **Issue を作れる人**：Features の「Issues」の下にある「Creation allowed by」：Collaborators only
+  - 理由：外部の人の受け口は Discussions にしたので、Issue は開発の課題だけに使う。外部の人の書き込みでAIに指示を混ぜられる入口と、個人情報を書かれる場所を減らす。共通ルールの設定条件の2
+  - 状態：未済（2026-12-14 にオーナーが、誰でも作れそうだと気づいた。2026-12-12 20:13 の記録は非公開のときのもの）
+- **PR を作れる人**：Features の「Pull requests」の作れる人の項目：Collaborators only
+  - 理由：外部の人のPRを、AIが誤ってマージする入口をなくす。共通ルールの設定条件の2
+  - 状態：未済（同上）
+- **マージの方式**：Pull Requests の「Allow merge commits」：オフ、「Allow squash merging」：オン、「Allow rebase merging」：オフ
+  - 理由：履歴を PR ごとに1つのコミットにする。共通ルールの設定条件の3
+  - 状態：済
+- **スカッシュのメッセージ**：「Allow squash merging」の Default commit message：Pull request title
+  - 理由：コミットの題名を PR の題名とそろえる。共通ルールの設定条件の4
+  - 状態：済
+- **ブランチの更新の提案**：「Always suggest updating pull request branches」：オン
+  - 理由：共通ルールの設定条件の5
+  - 状態：済
+- **自動マージ**：「Allow auto-merge」：オン
+  - 理由：CI が通ったらマージされるようにする。公開リポジトリに当てる共通ルールの設定条件の7
+  - 状態：未済（公開に変えたあと、まだ頼んでいない）
+- **ブランチの自動削除**：「Automatically delete head branches」：オン
+  - 理由：マージ済みのブランチを残さない。共通ルールの設定条件の6
+  - 状態：済
+
+## 4. 共同作業者
+
+- **goabot を足す**：Settings → Collaborators →「Add people」：goabot、Role：Write
+  - 理由：AI がブランチと PR を作れて、設定と承認はできないようにする。根拠は[0029](records/decisions/0029-approve-on-pr.md)
+  - 状態：済（goabot は write で admin ではない）
+
+## 4-2. Actions
+
+場所は Settings → Actions → General です。
+
+- **フォークのPRのワークフロー**：「Approval for running fork pull request workflows from contributors」：Require approval for all external contributors、「Save」
+  - 理由：外部の人のPRでは、そのPRで書き換えたワークフローがそのまま動く。トークンは読み取りだけで秘密は渡らないが、毎回中身を確かめてから動かす。既定は初めての人だけ承認が要る
+  - 状態：確かめられない（Actions の設定は goabot の通信の設定で読めない）
+- **ワークフローの権限**：「Workflow permissions」：contents と packages の読み取りだけ（既定）、「Allow GitHub Actions to create and approve pull requests」：オフ（既定）
+  - 理由：ワークフローが書き込んだり、PRを承認したりできないようにする。ワークフローごとの権限は各ファイルでも最小にしている
+  - 状態：確かめられない（個人のアカウントのリポジトリの既定のまま変えていない）
+
+## 5. ルールセット
+
+- **取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/main.json](../.github/rulesets/main.json)
+  - 中身：対象は既定のブランチ。削除と強制 push を禁止。PR を必須にし、承認は0件、コードオーナーのレビューは必須、push で古い承認を取り消す、マージはスカッシュだけ。必須のチェックは `check`、`gitleaks`、`e2e`。例外なし
+  - 理由：意思決定の記録の承認をオーナーだけにする（[0041](records/decisions/0041-owner-approval-for-decisions-folder.md)、[0042](records/decisions/0042-codeowners-under-owner-approval.md)）。CI が通らないとマージできないようにする（[脅威の洗い出し](security/threat-model.md)）
+  - 承認の対象：[.github/CODEOWNERS](../.github/CODEOWNERS) にあり、リポジトリと一緒に戻るので画面の設定は要らない
+  - 状態：済（2026-12-13 18:30 に取り込み。必須のチェックは 2026-12-13 の依頼のあとに足された）
+
+## 6. Pages
+
+- **公開元**：Settings → Pages → Build and deployment の Source：GitHub Actions
+  - 理由：main へのマージで [Deploy](../.github/workflows/deploy.yml) が <https://goataka.github.io/kynt-ai/> に公開する。根拠は[0021](records/decisions/0021-github-pages-and-switchable-db.md)、[0023](records/decisions/0023-pages-repository.md)
+  - Custom domain：なし
+  - 状態：済（2026-12-13 18:30。Pages の設定は通信の設定で読めないため、デプロイの成功で確かめた）
+
+## 7. Advanced Security
+
+場所は Settings → Advanced Security です。どれも公開リポジトリでは無料です。
+
+- **Private vulnerability reporting**：「Enable」
+  - 理由：脆弱性を非公開で受け取る。[SECURITY.md](../SECURITY.md) の窓口
+  - 状態：済
+- **Dependabot alerts**：「Enable」
+  - 理由：使っている部品の脆弱性を知る
+  - 状態：確かめられない
+- **Dependabot security updates**：「Enable」
+  - 理由：脆弱性を直す PR を自動で作る。版の更新は [dependabot.yml](../.github/dependabot.yml) にあるので画面の設定は要らない
+  - 状態：確かめられない
+- **CodeQL analysis**：Code scanning の「Set up」→「Default」→「Enable CodeQL」
+  - 理由：コードの脆弱性を PR ごとに調べる
+  - 状態：済（2026-12-13 22:20 から PR ごとに動いている）
+- **Secret Protection**：「Enable」、その下の「Push protection」：「Enable」
+  - 理由：秘密情報の push を GitHub の側でも止める。根拠は[情報セキュリティ規定](security/README.md)
+  - 状態：確かめられない
+
+## 8. Discussions のカテゴリ
+
+場所は <https://github.com/goataka/kynt-ai/discussions/categories> です。
+
+- **カテゴリを作る**：「New category」で次の2つを作る。形式はどちらも「Open-ended discussion」
+  - 不具合の報告：説明は「実証版や紹介ページが思ったとおりに動かないとき」
+  - 要望：説明は「足してほしい機能や使い方」
+- **最初からあるカテゴリを消す**：Announcements、General、Ideas、Polls、Q&A、Show and tell を「Delete」で消す
+- 理由：受け口を2つに絞り、迷わず投稿できるようにする。オーナーの指示（2026-12-14 08:17）
+- 状態：確かめられない（2026-12-14 08:20 に依頼。カテゴリは goabot の通信の設定で読めない）
+
+## 9. claude.ai の接続
+
+- **GitHub の接続**：claude.ai の設定で GitHub の接続を goabot のアカウントにする
+  - 理由：AI の操作が goabot の名義になり、書き込みの権限だけに収まる
+  - 状態：済（2026-12-12 23:01）
+- **Claude の GitHub App**：<https://github.com/apps/claude> を kynt-ai に入れる
+  - 理由：claude.ai からリポジトリを読み書きするため
+  - 状態：済（AI がリポジトリを使えている）
+
+## 10. 読み直し
+
+- **AI が確かめる**：リポジトリの設定、ルールセット、Private vulnerability reporting、goabot の権限、Pages のデプロイ、CodeQL の動き
+- **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
+- **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効を確かめる。チェックリストの SEC-08 で GitHub のセキュリティの設定を見る

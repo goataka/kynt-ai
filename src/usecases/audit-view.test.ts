@@ -123,6 +123,39 @@ describe("監査ログ 要件 I-01 から I-03", () => {
     expect(first).toMatch(/^2026-12-25 08:30,E004,試験 三郎,従業員,申請,/);
   });
 
+  it("AC-I02 I-03 期間は日本の日付で両端の日を含めて探す", async () => {
+    // 日本の 2026-12-26 00:00 と 23:59、2026-12-27 00:00 に打刻する
+    const { dependencies, setNow } = await setup("2026-12-25T15:00:00Z");
+    recordPunch(dependencies, {
+      employeeId: "E009",
+      kind: "clockIn",
+      location: "office",
+    });
+    setNow("2026-12-26T14:59:00Z");
+    recordPunch(dependencies, {
+      employeeId: "E009",
+      kind: "clockOut",
+      location: "office",
+    });
+    setNow("2026-12-26T15:00:00Z");
+    recordPunch(dependencies, {
+      employeeId: "E009",
+      kind: "clockIn",
+      location: "office",
+    });
+
+    const found = searchAuditLogs(dependencies, find(dependencies, "E010"), {
+      actorId: "E009",
+      from: "2026-12-26",
+      to: "2026-12-26",
+    });
+    // 新しい順に出る
+    expect(found.map((log) => log.occurredAt)).toEqual([
+      "2026-12-26T14:59:00.000Z",
+      "2026-12-25T15:00:00.000Z",
+    ]);
+  });
+
   it("監査とシステム管理者のほかは、監査ログを見られない", async () => {
     const { dependencies } = await setup();
     expect(() =>

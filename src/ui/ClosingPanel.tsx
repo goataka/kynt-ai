@@ -21,6 +21,7 @@ import {
 import { saveClosingDay } from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
+import { useFieldErrors } from "./field-error";
 
 type Props = Readonly<{
   state: AppState;
@@ -39,6 +40,19 @@ export function ClosingPanel({ state, user, onError }: Props) {
   const period = closingPeriodOf(month, closingDay);
   const rows = payrollRowsOf(state.dependencies, user, month);
   const monthState = payrollMonthStateOf(state.dependencies, month, rows);
+  // 未確定のまま書き出すかを確かめている月。月を変えると確かめ直す
+  const [confirmingMonth, setConfirmingMonth] = useState<string>();
+  const exportCsv = (unconfirmedAccepted: boolean) => {
+    setConfirmingMonth(undefined);
+    onError(
+      state.run(() => {
+        const file = payrollCsvFileOf(state.dependencies, user, month, {
+          unconfirmedAccepted,
+        });
+        downloadCsv(file.fileName, file.content);
+      }),
+    );
+  };
 
   return (
     <section aria-labelledby="closing-heading">
@@ -75,17 +89,37 @@ export function ClosingPanel({ state, user, onError }: Props) {
       )}
       <button
         type="button"
-        onClick={() =>
-          onError(
-            state.run(() => {
-              const file = payrollCsvFileOf(state.dependencies, user, month);
-              downloadCsv(file.fileName, file.content);
-            }),
-          )
-        }
+        onClick={() => {
+          // 締めていない人がいる月は、すぐには書き出さず、未確定であることを確かめてもらう。AC-G08
+          if (
+            !monthState.beforeStart &&
+            monthState.openEmployeeIds.length > 0
+          ) {
+            onError(undefined);
+            setConfirmingMonth(month);
+            return;
+          }
+          exportCsv(false);
+        }}
       >
         給与向けのCSVを書き出す
       </button>
+      {confirmingMonth === month && monthState.openEmployeeIds.length > 0 && (
+        <div role="alert">
+          <p>
+            {month}分は、まだ締めていない人が
+            {monthState.openEmployeeIds.length}人います（
+            {monthState.openEmployeeIds.join("、")}
+            ）。その人の数は未確定で、締めるまでに変わることがあります。給与の計算に使う時は、全員を締めてから書き出し直してください。
+          </p>
+          <button type="button" onClick={() => exportCsv(true)}>
+            未確定のまま書き出す
+          </button>
+          <button type="button" onClick={() => setConfirmingMonth(undefined)}>
+            書き出さない
+          </button>
+        </div>
+      )}
       <div className="table-scroll">
         <table>
           <caption>{month}分の給与向けの集計（時間は分）</caption>
@@ -165,16 +199,19 @@ function CloseCells({
   month,
 }: Props & Readonly<{ employeeId: string; month: string }>) {
   const [reason, setReason] = useState("");
+  const { record, fieldProps } = useFieldErrors();
   const stage = closeStageOf(state.dependencies, employeeId, month);
   const change = (action: CloseAction) =>
     onError(
-      state.run(() =>
-        changeCloseStage(state.dependencies, user, {
-          action,
-          employeeId,
-          month,
-          reason,
-        }),
+      state.run(
+        () =>
+          changeCloseStage(state.dependencies, user, {
+            action,
+            employeeId,
+            month,
+            reason,
+          }),
+        record(),
       ),
     );
   return (
@@ -189,10 +226,12 @@ function CloseCells({
         {stage === CloseStage.closed && (
           <>
             <label>
-              {employeeId}の解除の理由
+              {employeeId}の解除の理由（必須）
               <input
                 value={reason}
+                aria-required="true"
                 onChange={(e) => setReason(e.target.value)}
+                {...fieldProps("reason")}
               />
             </label>
             <button type="button" onClick={() => change(CloseAction.reopen)}>

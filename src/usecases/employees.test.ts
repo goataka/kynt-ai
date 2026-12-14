@@ -9,7 +9,9 @@ import {
   parseEmployeeCsv,
   saveEmployee,
   toEmployeeCsv,
+  workStyleChangeFieldOf,
 } from "./employees";
+import { fieldsOf } from "./input-field";
 import { createTestDependencies } from "./test-dependencies";
 
 function setup() {
@@ -270,5 +272,86 @@ describe("CSVを読む", () => {
       ["a", "b,c", 'd"e'],
       ["f\ng", "h"],
     ]);
+  });
+});
+
+describe("従業員のCSVの書き出しと読み込み（受け入れ確認2の補強）", () => {
+  it.each(["E002", "E001"])(
+    "AC-H06 H-02 %s が全員を書き出し、そのまま読み込むと同じ従業員になる。退職日と勤務形態の変更の履歴も変わらない",
+    (actorId) => {
+      const { dependencies } = setup();
+      dependencies.repositories.employees.save({
+        ...byId("E004"),
+        retireDate: "2027-03-31",
+        workStyleChanges: [{ from: "2027-01-01", workStyleId: "W03" }],
+      });
+      const before = dependencies.repositories.employees.list();
+
+      importEmployees(dependencies, byId(actorId), toEmployeeCsv(before));
+
+      expect(dependencies.repositories.employees.list()).toEqual(before);
+    },
+  );
+});
+
+describe("誤りのある欄（使いやすさの見直し2）", () => {
+  const failureOf = (run: () => void) => {
+    try {
+      run();
+    } catch (error) {
+      return { message: (error as Error).message, fields: fieldsOf(error) };
+    }
+    throw new Error("誤りになりませんでした");
+  };
+
+  it("AC-K11 複数の欄の問題は、文を今のまま1行ずつにし、関わる欄を全て付ける", () => {
+    expect(
+      failureOf(() =>
+        saveEmployee(setup().dependencies, byId("E002"), {
+          ...newcomer,
+          name: "",
+          retireDate: "2027-01-01",
+        }),
+      ),
+    ).toEqual({
+      message:
+        "E012：氏名を入れてください。\nE012：退職日は入社日より後にしてください。",
+      fields: ["name", "hireDate", "retireDate"],
+    });
+  });
+
+  it("AC-K11 勤務形態の変更の問題は、その適用日の変更に付ける", () => {
+    expect(
+      failureOf(() =>
+        saveEmployee(setup().dependencies, byId("E002"), {
+          ...newcomer,
+          workStyleChanges: [{ from: "2027-02-15", workStyleId: "W02" }],
+        }),
+      ).fields,
+    ).toEqual([workStyleChangeFieldOf("2027-02-15")]);
+  });
+
+  it("AC-K11 システム管理者が1人もいなくなる時は、変えた欄（権限か退職日）に付ける", () => {
+    const { dependencies } = setup();
+    const admin = byId("E001");
+    const message =
+      "退職日の無いシステム管理者が1人もいなくなるので、変えられません。";
+
+    expect(
+      failureOf(() =>
+        saveEmployee(dependencies, admin, {
+          ...admin,
+          roles: admin.roles.filter((role) => role !== "admin"),
+        }),
+      ),
+    ).toEqual({ message, fields: ["roles"] });
+    expect(
+      failureOf(() =>
+        saveEmployee(dependencies, admin, {
+          ...admin,
+          retireDate: "2027-03-31",
+        }),
+      ),
+    ).toEqual({ message, fields: ["retireDate"] });
   });
 });

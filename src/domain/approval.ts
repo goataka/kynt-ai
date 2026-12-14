@@ -2,8 +2,9 @@ import { hasRetiredBy, type Employee, type EmployeeId } from "./employee";
 import type { AttendanceRequest } from "./request";
 
 /**
- * 承認できるのは、申請した人の直属の上長と、その上長の代理承認者
+ * 申請した人の直属の上長と、その上長の代理承認者。知らせを受ける「承認者」もこの人たち
  * 退職日を過ぎた人（today が退職日の翌日以後の人）は承認者に数えない。上長が退職していても、代理承認者が退職していなければ代理承認者が承認する
+ * 上長も代理承認者もいない人の申請を誰が承認するかは deciderIdsFor で決める
  * 暫定：承認は1段階。要件 D-04、H-01、受け入れ基準 AC-D18
  * 暫定：上長の不在を切り替える設定は持たず、代理承認者はいつでも承認できる（AC-D02）
  */
@@ -21,6 +22,28 @@ export function approverIdsFor(
   );
 }
 
+const isHrOrAdmin = (employee: Employee) =>
+  employee.roles.includes("hr") || employee.roles.includes("admin");
+
+/**
+ * 申請と月の確定を承認できる人。ふだんは直属の上長と、その上長の代理承認者（approverIdsFor）
+ * 上長も代理承認者もいない人（上長の無い人、上長と代理承認者が退職日を過ぎた人）は、人事・労務かシステム管理者が承認する。本人と、退職日を過ぎた人は除く
+ * 製品企画の答え（2026-12-14）による。要件 D-04、G-01、受け入れ基準 AC-D18、AC-G01
+ */
+export function deciderIdsFor(
+  applicantId: EmployeeId,
+  employees: readonly Employee[],
+  today: string,
+): readonly EmployeeId[] {
+  const approvers = approverIdsFor(applicantId, employees, today);
+  if (approvers.length > 0) return approvers;
+  return employees
+    .filter(
+      (e) => e.id !== applicantId && isHrOrAdmin(e) && !hasRetiredBy(e, today),
+    )
+    .map(({ id }) => id);
+}
+
 export function canDecide(
   request: AttendanceRequest,
   deciderId: EmployeeId,
@@ -29,6 +52,6 @@ export function canDecide(
 ) {
   return (
     request.applicantId !== deciderId &&
-    approverIdsFor(request.applicantId, employees, today).includes(deciderId)
+    deciderIdsFor(request.applicantId, employees, today).includes(deciderId)
   );
 }

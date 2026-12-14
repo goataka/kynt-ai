@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import {
@@ -25,16 +25,20 @@ export function PunchPanel({ state, user, onError }: Props) {
   const allowed = allowedNextKinds(punches, today);
   const todays = punches.filter((p) => toBusinessDate(p.punchedAt) === today);
 
-  const punch = (kind: PunchKind) =>
-    onError(
-      state.run(() =>
-        recordPunch(state.dependencies, {
-          employeeId: user.id,
-          kind,
-          location,
-        }),
-      ),
+  const todaysHeading = useRef<HTMLHeadingElement>(null);
+
+  const punch = (kind: PunchKind) => {
+    const error = state.run(() =>
+      recordPunch(state.dependencies, {
+        employeeId: user.id,
+        kind,
+        location,
+      }),
     );
+    onError(error);
+    // 押したボタンは押せなくなり、キーボードと読み上げの位置が消える。今日の打刻の見出しへ移す
+    if (error === undefined) todaysHeading.current?.focus();
+  };
 
   return (
     <section aria-labelledby="punch-heading">
@@ -64,7 +68,9 @@ export function PunchPanel({ state, user, onError }: Props) {
           </button>
         ))}
       </div>
-      <h3>今日の打刻</h3>
+      <h3 ref={todaysHeading} tabIndex={-1}>
+        今日の打刻
+      </h3>
       <ul aria-label="今日の打刻" aria-live="polite">
         {todays.map((p) => (
           <li key={p.id}>

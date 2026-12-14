@@ -18,12 +18,18 @@ import {
 } from "../domain/leave";
 import { splitIntervals } from "../domain/work-intervals";
 import { groupByWorkDate } from "../domain/work-time";
+import { withField } from "./input-field";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
 import { assertNotClosed, isClosedOn } from "./monthly-close";
+import {
+  compensatoryLeaveProblemOf,
+  holidaySwapApprovalProblemOf,
+  holidaySwapProblemOf,
+} from "./substitute-holiday";
 
 export class RequestRuleError extends Error {
   constructor(message: string) {
@@ -40,13 +46,22 @@ export type SubmitInput = Readonly<{
   correctedPunch: CorrectedPunch | undefined;
   leave?: LeaveDetail | undefined;
   plannedMinutes?: number | undefined;
+  swapDate?: string | undefined;
+  sourceRequestId?: string | undefined;
 }>;
+
+const failIf = (problem: string | undefined) => {
+  if (problem !== undefined) throw new RequestRuleError(problem);
+};
 
 function validateLeave(dependencies: Dependencies, input: SubmitInput) {
   const leave = input.leave;
   const { leaveTypes } = dependencies.repositories.settings.get();
   if (!leave || !leaveTypes.some(({ id }) => id === leave.typeId)) {
-    throw new RequestRuleError("休暇の種類を選んでください。");
+    throw withField(
+      new RequestRuleError("休暇の種類を選んでください。"),
+      "leave",
+    );
   }
   if (leave.typeId !== annualLeaveTypeId) return;
   const employee = dependencies.repositories.employees
@@ -68,13 +83,28 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     input.targetDate,
   );
   if (shortage > 0) {
-    throw new RequestRuleError(
-      "その日に使える年次有給休暇が足りません。承認待ちの休暇も数えています。",
+    throw withField(
+      new RequestRuleError(
+        "その日に使える年次有給休暇が足りません。承認待ちの休暇も数えています。",
+      ),
+      "targetDate",
     );
   }
 }
 
 function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
+  if (input.kind === RequestKind.holidaySwap) {
+    // 休みにする日が締めた月にある時は、決まりより先に締めの理由を出す。受け入れ基準 AC-D22
+    if (input.swapDate !== undefined) {
+      assertNotClosed(dependencies, input.applicantId, input.swapDate);
+    }
+    failIf(holidaySwapProblemOf(dependencies, input));
+    return;
+  }
+  if (input.kind === RequestKind.compensatoryLeave) {
+    failIf(compensatoryLeaveProblemOf(dependencies, input));
+    return;
+  }
   if (input.kind === RequestKind.leave) {
     validateLeave(dependencies, input);
     return;
@@ -85,13 +115,19 @@ function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
   ) {
     const planned = input.plannedMinutes;
     if (planned === undefined || !Number.isInteger(planned) || planned <= 0) {
-      throw new RequestRuleError("予定の時間を1分以上で入れてください。");
+      throw withField(
+        new RequestRuleError("予定の時間を1分以上で入れてください。"),
+        "plannedMinutes",
+      );
     }
     return;
   }
   if (input.kind !== RequestKind.punchCorrection) return;
   if (input.reason.trim() === "") {
-    throw new RequestRuleError("打刻修正には理由が必要です。");
+    throw withField(
+      new RequestRuleError("打刻修正には理由が必要です。"),
+      "reason",
+    );
   }
   if (!input.correctedPunch) {
     throw new RequestRuleError(
@@ -113,12 +149,18 @@ function validateCorrectedPunch(
 ) {
   const punchedAt = new Date(corrected.punchedAt);
   if (Number.isNaN(punchedAt.getTime())) {
-    throw new RequestRuleError("打刻修正の時刻が正しくありません。");
+    throw withField(
+      new RequestRuleError("打刻修正の時刻が正しくありません。"),
+      "correctedPunch",
+    );
   }
   const punchedOn = toBusinessDate(punchedAt);
   if (punchedOn !== input.targetDate) {
-    throw new RequestRuleError(
-      `直す時刻の日（${punchedOn}）が、対象の日（${input.targetDate}）と違います。日をまたぐ勤務の退勤は、その時刻の日を対象の日にしてください。`,
+    throw withField(
+      new RequestRuleError(
+        `直す時刻の日（${punchedOn}）が、対象の日（${input.targetDate}）と違います。日をまたぐ勤務の退勤は、その時刻の日を対象の日にしてください。`,
+      ),
+      "targetDate",
     );
   }
   assertNotFuture(dependencies, corrected);
@@ -206,8 +248,11 @@ function assertNotFuture(
   corrected: CorrectedPunch,
 ) {
   if (new Date(corrected.punchedAt) > dependencies.now()) {
-    throw new RequestRuleError(
-      "まだ来ていない時刻には、打刻を直せません。その時刻が過ぎてから申請してください。",
+    throw withField(
+      new RequestRuleError(
+        "まだ来ていない時刻には、打刻を直せません。その時刻が過ぎてから申請してください。",
+      ),
+      "correctedPunch",
     );
   }
 }
@@ -225,6 +270,10 @@ function describeRequest(request: AttendanceRequest) {
     parts.push(`予定${request.plannedMinutes}分`);
   }
   if (request.leave) parts.push(request.leave.typeId, request.leave.unit);
+  if (request.swapDate) parts.push(`休みにする日${request.swapDate}`);
+  if (request.sourceRequestId) {
+    parts.push(`元の休日出勤${request.sourceRequestId}`);
+  }
   return parts.join(" ");
 }
 
@@ -237,8 +286,11 @@ function assertBeforeRetirement(
     .list()
     .find(({ id }) => id === input.applicantId)?.retireDate;
   if (retireDate !== undefined && input.targetDate > retireDate) {
-    throw new RequestRuleError(
-      `退職日（${retireDate}）より後の日は申請できません。`,
+    throw withField(
+      new RequestRuleError(
+        `退職日（${retireDate}）より後の日は申請できません。`,
+      ),
+      "targetDate",
     );
   }
 }
@@ -307,6 +359,22 @@ export function withdrawRequest(
   });
 }
 
+/** 振替と代休を承認できるか。受け入れ基準 AC-D10、AC-D12、AC-D20、AC-D22 */
+function assertApprovable(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+) {
+  if (request.kind === RequestKind.holidaySwap) {
+    if (request.swapDate !== undefined) {
+      assertNotClosed(dependencies, request.applicantId, request.swapDate);
+    }
+    failIf(holidaySwapApprovalProblemOf(dependencies, request));
+  }
+  if (request.kind === RequestKind.compensatoryLeave) {
+    failIf(compensatoryLeaveProblemOf(dependencies, request, request.id));
+  }
+}
+
 export type Decision =
   typeof RequestStatus.approved | typeof RequestStatus.returned;
 
@@ -327,14 +395,17 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     !canDecide(request, input.deciderId, repositories.employees.list(), today)
   ) {
     throw new RequestRuleError(
-      "この申請を承認できるのは、直属の上長か代理承認者です。",
+      "この申請を承認できるのは、直属の上長か代理承認者です。上長も代理承認者もいない人の申請は、人事・労務かシステム管理者が承認します。",
     );
   }
   if (
     input.decision === RequestStatus.returned &&
     input.comment.trim() === ""
   ) {
-    throw new RequestRuleError("差し戻す時は理由を書いてください。");
+    throw withField(
+      new RequestRuleError("差し戻す時はコメントを書いてください。"),
+      "comment",
+    );
   }
   if (input.decision === RequestStatus.approved) {
     assertNotClosed(dependencies, request.applicantId, request.targetDate);
@@ -342,6 +413,7 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
       assertNotFuture(dependencies, request.correctedPunch);
       assertWorkDatesNotClosed(dependencies, request);
     }
+    assertApprovable(dependencies, request);
   }
   repositories.requests.save({
     ...request,
