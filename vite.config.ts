@@ -1,7 +1,9 @@
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
 
 // GitHub Pages では https://goataka.github.io/kynt-ai/ の下で配信する
+// トップ（/kynt-ai/）は製品の紹介の静的なページ（public/index.html）、ログインして使う画面は /kynt-ai/app/
 const pagesBasePath = "/kynt-ai/";
 
 // 公開する画面に付ける Content Security Policy。外部への送信と外部の読み込みを、ブラウザに止めさせる
@@ -45,6 +47,13 @@ const securityMeta = {
 export default defineConfig({
   base: pagesBasePath,
   plugins: [react(), securityMeta],
+  build: {
+    rollupOptions: {
+      input: {
+        app: fileURLToPath(new URL("app/index.html", import.meta.url)),
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     globals: true,

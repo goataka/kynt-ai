@@ -693,7 +693,7 @@ describe("申請と承認の画面", () => {
     render(<App store={createMemoryStore()} />);
 
     const link = screen.getByRole("link", { name: "kynt-ai のくわしい紹介" });
-    expect(link.getAttribute("href")).toMatch(/about\/$/);
+    expect(link.getAttribute("href")).toBe(import.meta.env.BASE_URL);
   });
 
   it("ログインの前に、誰の困りごとを解くか、AIに任せる流れ、始め方、試しのデータへの道が出る", () => {
@@ -724,7 +724,9 @@ describe("申請と承認の画面", () => {
       name: "役割ごとに5分で試す",
       hidden: true,
     });
-    expect(guide.getAttribute("href")).toMatch(/about\/#guide$/);
+    expect(guide.getAttribute("href")).toBe(
+      `${import.meta.env.BASE_URL}#guide`,
+    );
     const accounts = within(welcome).getByRole("table", {
       name: /役割ごとの番号/,
       hidden: true,

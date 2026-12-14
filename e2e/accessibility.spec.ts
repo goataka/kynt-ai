@@ -7,8 +7,8 @@ import { expect, test, type Page } from "@playwright/test";
  * 利用者：キーボードや読み上げで使う人、弱視の人を含む、初めて kynt-ai を知った人
  */
 const pages = [
-  { name: "ログインの前の画面", path: "./" },
-  { name: "紹介ページ", path: "./about/" },
+  { name: "ログインの前の画面", path: "./app/" },
+  { name: "紹介ページ", path: "./" },
   { name: "リリース情報", path: "./about/releases/" },
 ] as const;
 
@@ -43,7 +43,7 @@ test.describe("キーボードだけで使う", () => {
   test("紹介ページは、最初のタブで「本文へ移る」が見え、押すと本文へ移る", async ({
     page,
   }) => {
-    await page.goto("./about/");
+    await page.goto("./");
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: "本文へ移る" });
     await expect(skip).toBeFocused();
@@ -74,7 +74,7 @@ test.describe("キーボードだけで使う", () => {
   test("ログインの前の画面は、タブで入口のリンクを通ってログインの欄まで進める", async ({
     page,
   }) => {
-    await page.goto("./");
+    await page.goto("./app/");
     const order: string[] = [];
     for (let i = 0; i < 16; i += 1) {
       await page.keyboard.press("Tab");
