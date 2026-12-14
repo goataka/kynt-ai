@@ -7,7 +7,11 @@ import {
 } from "@testing-library/react";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import type { CollectionStore } from "../data/collection-store";
-import { StorageFullError } from "../data/local-storage/local-storage-store";
+import {
+  createLocalStorageStore,
+  storageKey,
+  StorageFullError,
+} from "../data/local-storage/local-storage-store";
 import { createMemoryStore } from "../data/memory/memory-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
@@ -55,6 +59,35 @@ async function renderWithDemoData(id = "E010") {
 }
 
 describe("App", () => {
+  it("AC-K21 ほかのタブで保存したデータが変わると、開いている画面も読み直す。入れている途中の値は消さない", async () => {
+    localStorage.clear();
+    render(<App store={createLocalStorageStore(localStorage)} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const reason = screen.getByLabelText("理由");
+    fireEvent.change(reason, { target: { value: "入れている途中" } });
+    // ほかのタブで氏名を変えた
+    const other = createCollectionRepositories(
+      createLocalStorageStore(localStorage),
+    );
+    const me = other.employees.list().find(({ id }) => id === "E010");
+    if (!me) throw new Error("E010 がいない");
+    other.employees.save({ ...me, name: "ほかのタブ 変更" });
+    expect(screen.queryByText(/ほかのタブ 変更（/)).toBeNull();
+
+    fireEvent(
+      window,
+      new StorageEvent("storage", { key: storageKey("employees") }),
+    );
+
+    expect(await screen.findByText(/ほかのタブ 変更（/)).toBeTruthy();
+    expect((screen.getByLabelText("理由") as HTMLInputElement).value).toBe(
+      "入れている途中",
+    );
+    localStorage.clear();
+  });
+
   it("AC-K16 実証版の知らせに、保証がなく法令の助言ではないことと、ご利用にあたってへの入口がある", () => {
     render(<App store={createMemoryStore()} />);
     expect(
