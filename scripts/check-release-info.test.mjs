@@ -2,6 +2,8 @@ import {
   compareFeatures,
   featuresInPage,
   featuresInReleaseNotes,
+  versionInPage,
+  versionInReleaseNotes,
 } from "./check-release-info.mjs";
 
 describe("featuresInReleaseNotes", () => {
@@ -42,5 +44,33 @@ describe("compareFeatures", () => {
       missingInPage: [],
       missingInNotes: [],
     });
+  });
+});
+
+describe("versionInReleaseNotes", () => {
+  it("最初の「版」の値を取り出す", () => {
+    const markdown = [
+      "## 実証版 第2版",
+      "- **版**：0.2.0",
+      "## 実証版 第1版",
+      "- **版**：0.1.0",
+    ].join("\n");
+    expect(versionInReleaseNotes(markdown)).toBe("0.2.0");
+  });
+
+  it("無ければ undefined", () => {
+    expect(versionInReleaseNotes("# リリースノート")).toBeUndefined();
+  });
+});
+
+describe("versionInPage", () => {
+  it("最初の data-version の値を取り出す", () => {
+    expect(
+      versionInPage('<p>版 <span data-version="0.1.0">0.1.0</span></p>'),
+    ).toBe("0.1.0");
+  });
+
+  it("無ければ undefined", () => {
+    expect(versionInPage("<p></p>")).toBeUndefined();
   });
 });
