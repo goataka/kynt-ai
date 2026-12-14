@@ -281,8 +281,9 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "出勤" }));
 
+    // 起きたこと、変更を戻したこと、データは消えていないこと、次にすることの4つを出す
     expect(screen.getByRole("alert").textContent).toMatch(
-      /保存できませんでした。.*書き出し/,
+      /容量がいっぱいのため、この操作を保存できませんでした。この操作の変更は元に戻しました。それまでのデータは消えていません。.*「データ管理」の「JSONで書き出す」.*「容量が満ちた時」/,
     );
     const todays = screen.getByRole("list", { name: "今日の打刻" });
     expect(within(todays).queryByText(/出勤/)).toBeNull();
