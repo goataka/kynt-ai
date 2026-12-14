@@ -39,6 +39,20 @@ describe("前の版の保存データの移行", () => {
     expect(localStorage.getItem("kynt-ai:v2:monthlyCloses")).toBeNull();
   });
 
+  it("AC-K05 版3のデータを今の版の形に移す", () => {
+    localStorage.setItem(
+      "kynt-ai:v3:shiftAssignments",
+      JSON.stringify([{ id: "s1" }]),
+    );
+
+    expect(migrateStorage(localStorage)).toBe(3);
+
+    const store = createLocalStorageStore(localStorage);
+    expect(store.read("shiftAssignments")).toEqual([{ id: "s1" }]);
+    expect(store.read("healthInterviewRequests")).toEqual([]);
+    expect(localStorage.getItem("kynt-ai:v3:shiftAssignments")).toBeNull();
+  });
+
   it("今の版のデータがあれば何もしない", () => {
     localStorage.setItem(
       "kynt-ai:v1:employees",

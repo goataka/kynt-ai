@@ -11,6 +11,7 @@ import type { Credential } from "../domain/credential";
 import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
+import type { HealthInterviewRequest } from "../domain/health-interview";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -134,6 +135,14 @@ export function createCollectionRepositories(
           store.read<ShiftAssignment>(CollectionName.shiftAssignments),
           employeeId,
         ).toSorted((a, b) => a.date.localeCompare(b.date)),
+    },
+    healthInterviewRequests: {
+      save: (request) =>
+        upsert(store, CollectionName.healthInterviewRequests, request),
+      list: () =>
+        store.read<HealthInterviewRequest>(
+          CollectionName.healthInterviewRequests,
+        ),
     },
   };
 }
