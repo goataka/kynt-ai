@@ -1,9 +1,12 @@
+import { inputProblem, type InputProblem } from "./input-problem";
+
 export const WorkStyleKind = {
   fixed: "fixed",
   shift: "shift",
   flex: "flex",
   discretionary: "discretionary",
   manager: "manager",
+  variableMonthly: "variableMonthly",
 } as const;
 
 export type WorkStyleKind = (typeof WorkStyleKind)[keyof typeof WorkStyleKind];
@@ -14,7 +17,18 @@ export const workStyleKindLabels: Readonly<Record<WorkStyleKind, string>> = {
   flex: "フレックス",
   discretionary: "裁量労働",
   manager: "管理監督者",
+  variableMonthly: "1か月単位の変形",
 };
+
+/** 勤務パターンを日ごとに割り当てる種類。シフトと1か月単位の変形。要件 B-02、B-07 */
+export const usesPatterns = (kind: WorkStyleKind) =>
+  kind === WorkStyleKind.shift || kind === WorkStyleKind.variableMonthly;
+
+/**
+ * 1か月単位の変形の勤務パターンの所定の上限。16時間
+ * 法令に1日の上限の数値は無い。入力の誤りを防ぐため、長時間の印に合わせた製品の決め。要件 B-07
+ */
+export const variablePatternMaxMinutes = 16 * 60;
 
 export type WorkStyle = Readonly<{
   id: string;
@@ -91,19 +105,25 @@ export function minimumBreakMinutesFor(workMinutes: number) {
 
 /**
  * 勤務形態を登録する前に確かめる。要件 B-01 から B-06
- * 所定労働時間は1日8時間まで（第32条、L-01）。変形労働時間制は年末の範囲の外
+ * 所定労働時間は1日8時間まで（第32条、L-01）。1か月単位の変形は、日ごとの勤務パターンで8時間を超える所定を決める（B-07）
  * 裁量労働のみなし時間は24時間まで。8時間を超える分は時間外として数える
+ * 問題ごとに、関わる入力の項目を返す（AC-K11）。勤務パターンの項目は patterns.番号.項目
  */
-export function workStyleProblemsOf(style: WorkStyle): string[] {
-  const problems: string[] = [];
-  if (style.name.trim() === "") problems.push("名前を入れてください。");
+export function workStyleProblemsOf(style: WorkStyle): InputProblem[] {
+  const problems: InputProblem[] = [];
+  if (style.name.trim() === "") {
+    problems.push(inputProblem("名前を入れてください。", "name"));
+  }
   if (
     !Number.isInteger(style.scheduledMinutes) ||
     style.scheduledMinutes <= 0 ||
     style.scheduledMinutes > legalDailyMinutes
   ) {
     problems.push(
-      "1日の所定労働時間は1分から8時間までにしてください（労働基準法第32条）。",
+      inputProblem(
+        "1日の所定労働時間は1分から8時間までにしてください（労働基準法第32条）。",
+        "scheduledMinutes",
+      ),
     );
   }
   if (
@@ -112,11 +132,21 @@ export function workStyleProblemsOf(style: WorkStyle): string[] {
       style.deemedMinutes <= 0 ||
       style.deemedMinutes > 24 * 60)
   ) {
-    problems.push("裁量労働のみなし時間は1分から24時間までにしてください。");
+    problems.push(
+      inputProblem(
+        "裁量労働のみなし時間は1分から24時間までにしてください。",
+        "deemedMinutes",
+      ),
+    );
   }
   const weeklyDays = weeklyWorkDaysOf(style);
   if (!Number.isInteger(weeklyDays) || weeklyDays < 1 || weeklyDays > 7) {
-    problems.push("週の所定労働日数は1日から7日までにしてください。");
+    problems.push(
+      inputProblem(
+        "週の所定労働日数は1日から7日までにしてください。",
+        "weeklyWorkDays",
+      ),
+    );
   }
   problems.push(...patternProblemsOf(style), ...coreTimeProblemsOf(style));
   const { startTime, endTime, breakMinutes = 0 } = style;
@@ -127,80 +157,158 @@ export function workStyleProblemsOf(style: WorkStyle): string[] {
     !timePattern.test(startTime) ||
     !timePattern.test(endTime)
   ) {
-    problems.push("始業と終業は両方を時:分で入れてください。");
+    problems.push(
+      inputProblem(
+        "始業と終業は両方を時:分で入れてください。",
+        ...notTimes({ startTime, endTime }),
+      ),
+    );
     return problems;
   }
   const span = minutesOf(endTime) - minutesOf(startTime);
   const work = span - breakMinutes;
-  if (span <= 0) problems.push("終業は始業より後にしてください。");
+  if (span <= 0) {
+    problems.push(
+      inputProblem("終業は始業より後にしてください。", "startTime", "endTime"),
+    );
+  }
   if (!Number.isInteger(breakMinutes) || breakMinutes < 0) {
-    problems.push("休憩は0分以上にしてください。");
+    problems.push(
+      inputProblem("休憩は0分以上にしてください。", "breakMinutes"),
+    );
   } else if (span > 0 && work !== style.scheduledMinutes) {
     problems.push(
-      `始業から終業までから休憩を引いた${work}分が、所定労働時間の${style.scheduledMinutes}分と合いません。`,
+      inputProblem(
+        `始業から終業までから休憩を引いた${work}分が、所定労働時間の${style.scheduledMinutes}分と合いません。`,
+        "startTime",
+        "endTime",
+        "breakMinutes",
+        "scheduledMinutes",
+      ),
     );
   }
   if (span > 0 && breakMinutes < minimumBreakMinutesFor(work)) {
     problems.push(
-      `${work}分働く日は、休憩を${minimumBreakMinutesFor(work)}分以上にしてください（労働基準法第34条）。`,
+      inputProblem(
+        `${work}分働く日は、休憩を${minimumBreakMinutesFor(work)}分以上にしてください（労働基準法第34条）。`,
+        "breakMinutes",
+      ),
     );
   }
   return problems;
 }
 
-function patternProblemsOf(style: WorkStyle): string[] {
+/** 時:分になっていない時刻の項目の名前 */
+function notTimes(times: Readonly<Record<string, string | undefined>>) {
+  return Object.entries(times)
+    .filter(([, time]) => time === undefined || !timePattern.test(time))
+    .map(([field]) => field);
+}
+
+/** 勤務パターンの入力の項目の名前 */
+export const patternFieldOf = (
+  patternId: string,
+  field: keyof Omit<ShiftPattern, "id">,
+) => `patterns.${patternId}.${field}`;
+
+function patternProblemsOf(style: WorkStyle): InputProblem[] {
   const patterns = style.patterns ?? [];
   if (patterns.length === 0) return [];
-  if (style.kind !== "shift") {
-    return ["勤務パターンは、シフトの勤務形態だけで使えます。"];
+  if (!usesPatterns(style.kind)) {
+    return [
+      inputProblem(
+        "勤務パターンは、シフトと1か月単位の変形の勤務形態だけで使えます。",
+        "kind",
+      ),
+    ];
   }
-  const problems: string[] = [];
+  const maxMinutes =
+    style.kind === WorkStyleKind.variableMonthly
+      ? variablePatternMaxMinutes
+      : legalDailyMinutes;
+  const problems: InputProblem[] = [];
   const names = patterns.map(({ name }) => name.trim());
   const ids = patterns.map(({ id }) => id);
   if (new Set(ids).size !== ids.length) {
-    problems.push("勤務パターンの番号が重なっています。");
+    // 番号は画面で入れないため、欄は無い
+    problems.push(inputProblem("勤務パターンの番号が重なっています。"));
   }
-  if (
-    names.some((name) => name === "") ||
-    new Set(names).size !== names.length
-  ) {
-    problems.push("勤務パターンには、重ならない名前を付けてください。");
+  // 空の名前と、重なる名前の全てに印を付ける
+  const badNames = patterns.filter((_, index) => {
+    const name = names[index];
+    return name === "" || names.filter((other) => other === name).length > 1;
+  });
+  if (badNames.length > 0) {
+    problems.push(
+      inputProblem(
+        "勤務パターンには、重ならない名前を付けてください。",
+        ...badNames.map(({ id }) => patternFieldOf(id, "name")),
+      ),
+    );
   }
   patterns.forEach((pattern) => {
     const label = pattern.name.trim() || pattern.id;
+    const field = (name: keyof Omit<ShiftPattern, "id">) =>
+      patternFieldOf(pattern.id, name);
     if (
       !timePattern.test(pattern.startTime) ||
       !timePattern.test(pattern.endTime)
     ) {
       problems.push(
-        `勤務パターン「${label}」の始業と終業を時:分で入れてください。`,
+        inputProblem(
+          `勤務パターン「${label}」の始業と終業を時:分で入れてください。`,
+          ...notTimes({
+            [field("startTime")]: pattern.startTime,
+            [field("endTime")]: pattern.endTime,
+          }),
+        ),
       );
       return;
     }
     if (!Number.isInteger(pattern.breakMinutes) || pattern.breakMinutes < 0) {
-      problems.push(`勤務パターン「${label}」の休憩は0分以上にしてください。`);
+      problems.push(
+        inputProblem(
+          `勤務パターン「${label}」の休憩は0分以上にしてください。`,
+          field("breakMinutes"),
+        ),
+      );
       return;
     }
     const work = patternScheduledMinutesOf(pattern);
-    if (work <= 0 || work > legalDailyMinutes) {
+    if (work <= 0 || work > maxMinutes) {
       problems.push(
-        `勤務パターン「${label}」の労働時間（${work}分）は、1分から8時間までにしてください（労働基準法第32条）。`,
+        inputProblem(
+          style.kind === WorkStyleKind.variableMonthly
+            ? `勤務パターン「${label}」の労働時間（${work}分）は、1分から16時間までにしてください。`
+            : `勤務パターン「${label}」の労働時間（${work}分）は、1分から8時間までにしてください（労働基準法第32条）。`,
+          field("startTime"),
+          field("endTime"),
+          field("breakMinutes"),
+        ),
       );
     }
     if (pattern.breakMinutes < minimumBreakMinutesFor(work)) {
       problems.push(
-        `勤務パターン「${label}」は${work}分働くので、休憩を${minimumBreakMinutesFor(work)}分以上にしてください（労働基準法第34条）。`,
+        inputProblem(
+          `勤務パターン「${label}」は${work}分働くので、休憩を${minimumBreakMinutesFor(work)}分以上にしてください（労働基準法第34条）。`,
+          field("breakMinutes"),
+        ),
       );
     }
   });
   return problems;
 }
 
-function coreTimeProblemsOf(style: WorkStyle): string[] {
+function coreTimeProblemsOf(style: WorkStyle): InputProblem[] {
   const { coreStartTime: start, coreEndTime: end } = style;
   if (start === undefined && end === undefined) return [];
   if (style.kind !== "flex") {
-    return ["コアタイムは、フレックスの勤務形態だけで使えます。"];
+    return [
+      inputProblem(
+        "コアタイムは、フレックスの勤務形態だけで使えます。",
+        "kind",
+      ),
+    ];
   }
   if (
     start === undefined ||
@@ -208,11 +316,22 @@ function coreTimeProblemsOf(style: WorkStyle): string[] {
     !timePattern.test(start) ||
     !timePattern.test(end)
   ) {
-    return ["コアタイムは、始まりと終わりの両方を時:分で入れてください。"];
+    return [
+      inputProblem(
+        "コアタイムは、始まりと終わりの両方を時:分で入れてください。",
+        ...notTimes({ coreStartTime: start, coreEndTime: end }),
+      ),
+    ];
   }
   return minutesOf(end) > minutesOf(start)
     ? []
-    : ["コアタイムの終わりは、始まりより後にしてください。"];
+    : [
+        inputProblem(
+          "コアタイムの終わりは、始まりより後にしてください。",
+          "coreStartTime",
+          "coreEndTime",
+        ),
+      ];
 }
 
 /** 暫定：空で始めた時のシフトの勤務パターン。どれも休憩60分の8時間 */
