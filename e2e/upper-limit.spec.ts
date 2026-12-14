@@ -202,10 +202,13 @@ test("上限の想定 30人で3か月のデータで、打刻、月の集計、�
     await openTab(page, "監査ログ");
     await expect(page.getByText(/^\d+件$/)).toBeVisible(limit);
   });
-  await measure(`監査ログを3か月分にする（${all}）`, async () => {
-    await page.getByLabel("開始日").fill("2026-09-01");
-    await expect(page.getByText(all, { exact: true })).toBeVisible(limit);
-  });
+  await measure(
+    `監査ログを3か月分にする（${all}、表は500件まで）`,
+    async () => {
+      await page.getByLabel("開始日").fill("2026-09-01");
+      await expect(page.getByText(all, { exact: true })).toBeVisible(limit);
+    },
+  );
   await measure("監査ログをCSVで書き出す", async () => {
     const download = page.waitForEvent("download", limit);
     await page.getByRole("button", { name: "監査ログをCSVで書き出す" }).click();

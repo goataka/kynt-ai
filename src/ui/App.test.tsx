@@ -827,6 +827,52 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-I02 当てはまるログが多い時は、件数はすべてで出し、表は新しい順に500件ずつ出す（QA-01）", async () => {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const today = new Date().toISOString();
+    const many = Array.from({ length: 1100 }, (_, i) => ({
+      id: `many-${i}`,
+      actorId: "E001",
+      action: "punch",
+      targetId: `p-${i}`,
+      occurredAt: today,
+      detail: `多い${i}`,
+    }));
+    store.write("auditLogs", [...store.read("auditLogs"), ...many]);
+    render(<App store={store} />);
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
+    fireEvent.change(screen.getByLabelText("操作した人"), {
+      target: { value: "E001" },
+    });
+    const rows = () =>
+      within(
+        screen.getByRole("table", { name: "監査ログの検索の結果" }),
+      ).getAllByRole("row").length - 1;
+
+    const total = Number(
+      /^(\d+)件$/.exec(screen.getByText(/^\d+件$/).textContent ?? "")?.[1],
+    );
+    expect(total).toBeGreaterThanOrEqual(1100);
+    expect(rows()).toBe(500);
+    expect(screen.getByText(/新しい順に500件を表に出しています/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "続きの500件を出す" }));
+    expect(rows()).toBe(1000);
+    fireEvent.click(
+      screen.getByRole("button", { name: `続きの${total - 1000}件を出す` }),
+    );
+    expect(rows()).toBe(total);
+    expect(screen.queryByRole("button", { name: /続きの/ })).toBeNull();
+
+    // 条件を変えると、最初の500件に戻る
+    fireEvent.change(screen.getByLabelText("操作した人"), {
+      target: { value: "" },
+    });
+    expect(rows()).toBe(500);
+  });
+
   it("従業員には締めと出力のタブが出ない", async () => {
     await renderWithDemoData();
 
