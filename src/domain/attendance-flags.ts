@@ -5,13 +5,13 @@ import type { DailyResult } from "./time-calculation";
 import { WorkStyleKind, type WorkStyle } from "./work-style";
 
 /**
- * 暫定：1日の実労働が16時間を超えたら長時間の印を付ける。打刻は上限で切らない
+ * 1日の実労働が16時間を超えたら長時間の印を付ける。打刻は上限で切らない
  * 受け入れ基準 AC-K08、法令と機能の対応表の L-33（申告できる時間に上限を設けない）
  */
 export const longWorkMinutes = 16 * 60;
 
 /**
- * 暫定：残業の申請と、打刻による所定外の時間が30分以上違えば乖離の印を付ける
+ * 残業の申請と、打刻による所定外の時間が30分以上違えば乖離の印を付ける
  * 受け入れ基準 AC-C15、対応表の L-32（自己申告と在社時間の乖離を調べる）
  */
 export const discrepancyMinutes = 30;

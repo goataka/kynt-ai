@@ -103,6 +103,10 @@ function timesheetOf(
   return { result, dayOf, weekOf };
 }
 
+/** 振替の申請が遅い時の理由。当日か後には申請できず、代休を勧める */
+const lateSwapPattern =
+  /当日か後には、振替を申請できません。.*代休を申請してください/;
+
 const sumOf = (
   days: readonly DailyResult[],
   pick: (day: DailyResult) => number,
@@ -386,5 +390,82 @@ describe("L-16 代休（D-09）", () => {
         }),
       ),
     ).toThrow(RequestRuleError);
+  });
+});
+
+describe("振替と代休の基準の条件（受け入れ確認3の補強）", () => {
+  /** E011 の月を締めた記録を入れる */
+  const close = ({ dependencies }: Setup, month: string) =>
+    dependencies.repositories.monthlyCloses.save({
+      id: `E011-${month}`,
+      employeeId: "E011",
+      month,
+      stage: "closed",
+      updatedAt: jst("2026-12-10", "09:00"),
+      updatedBy: "E002",
+    });
+
+  it("L-16 AC-D10 元の休日の後の日にも、振替は申請できず、代休を勧める", () => {
+    const context = setup(jst("2026-12-14", "09:00"));
+
+    expect(() =>
+      submitRequest(context.dependencies, input({ swapDate: "2026-12-16" })),
+    ).toThrow(lateSwapPattern);
+  });
+
+  it("L-16 AC-D22 元の休日が締めた月にある振替は申請できず、理由を出す", () => {
+    const context = setup();
+    close(context, "2026-12");
+
+    expect(() =>
+      submitRequest(
+        context.dependencies,
+        input({ targetDate: "2026-12-27", swapDate: "2027-01-06" }),
+      ),
+    ).toThrow("2026-12-27は締めた月に入るので、変えられません。");
+  });
+
+  it("L-16 AC-D22 代休の日が締めた月にある代休は申請できず、理由を出す", () => {
+    const context = setup();
+    const source = submitAndApprove(
+      context,
+      { kind: RequestKind.holidayWork, plannedMinutes: 480 },
+      "2026-12-11",
+      "2026-12-12",
+    );
+    close(context, "2026-12");
+
+    expect(() =>
+      submitRequest(
+        context.dependencies,
+        input({
+          kind: RequestKind.compensatoryLeave,
+          targetDate: "2026-12-17",
+          sourceRequestId: source.id,
+        }),
+      ),
+    ).toThrow("2026-12-17は締めた月に入るので、変えられません。");
+  });
+
+  it("L-16 AC-D22 申請の後に休みにする日の月が締められたら、振替は承認できない", () => {
+    const context = setup();
+    const { id } = submitRequest(
+      context.dependencies,
+      input({ targetDate: "2027-01-03", swapDate: "2026-12-24" }),
+    );
+    close(context, "2026-12");
+
+    expect(() =>
+      decideRequest(context.dependencies, {
+        requestId: id,
+        deciderId: "E008",
+        decision: "approved",
+        comment: "",
+      }),
+    ).toThrow(CloseRuleError);
+    expect(
+      context.dependencies.repositories.requests.list().find((r) => r.id === id)
+        ?.status,
+    ).toBe("pending");
   });
 });

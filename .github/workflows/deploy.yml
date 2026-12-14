@@ -28,6 +28,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+      # 公開の後の画面の自動確認が、どの版が公開されているかを確かめるために使う
+      - name: 版の目印を書く
+        run: echo "$GITHUB_SHA" > dist/version.txt
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
