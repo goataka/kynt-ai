@@ -122,7 +122,7 @@ async function punchByKeyboard(page: Page, kind: string, key: string) {
   ).toBeFocused();
 }
 
-test("キーボードだけで、ログインから打刻、打刻修正の申請と承認、月の締め、ログアウトまでできる（AC-K13 K-10 AC-K09）", async ({
+test("キーボードだけで、ログインから打刻、打刻修正の申請と承認、月の締め、ログアウトまでできる（AC-K13 K-10 AC-K09 AC-K31 AC-K32）", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -192,6 +192,13 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
     await tabTo(page.getByRole("button", { name: "この月の勤務表を確定する" }));
     await page.keyboard.press("Space");
     await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
+    // 押したボタンは消えるので、位置は勤務表の見出しへ戻り、済んだことが読み上げに届く（AC-K31 AC-K32）
+    await expect(
+      page.getByRole("heading", { level: 2, name: "勤務表" }),
+    ).toBeFocused();
+    await expect(page.getByRole("status")).toContainText(
+      "の勤務表を確定しました。",
+    );
     await logoutByKeyboard(page);
 
     await loginByKeyboard(page, manager);
@@ -210,6 +217,9 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
         .getByRole("listitem")
         .filter({ hasText: employee.name }),
     ).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "承認" }),
+    ).toBeFocused();
     await logoutByKeyboard(page);
 
     await loginByKeyboard(page, hr);
@@ -221,6 +231,10 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
     await expect(
       page.getByRole("button", { name: `${employee.id}の締めを解除する` }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "月の締めと給与向けの出力" }),
+    ).toBeFocused();
+    await expect(page.getByRole("status")).toContainText(`${employee.id}の`);
   });
 
   await test.step("ログアウトする", async () => {

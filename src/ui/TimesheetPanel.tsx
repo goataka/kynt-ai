@@ -27,6 +27,7 @@ import {
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -42,6 +43,8 @@ const minutesOrBlank = (minutes: number) =>
 export function TimesheetPanel({ state, user, onError }: Props) {
   const today = toBusinessDate(state.dependencies.now());
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
+  // 確定が済んだことを、読み上げにも知らせる。押したボタンは消えるため。AC-K31
+  const [status, setStatus] = useStatusMessage();
   const targets = visibleEmployeesOf(
     user,
     state.dependencies.repositories.employees.list(),
@@ -134,21 +137,26 @@ export function TimesheetPanel({ state, user, onError }: Props) {
       {isSelf && stage === CloseStage.open && (
         <button
           type="button"
-          onClick={() =>
-            onError(
-              state.run(() =>
-                changeCloseStage(state.dependencies, user, {
-                  action: CloseAction.confirm,
-                  employeeId: user.id,
-                  month,
-                }),
-              ),
-            )
-          }
+          onClick={() => {
+            const message = state.run(() =>
+              changeCloseStage(state.dependencies, user, {
+                action: CloseAction.confirm,
+                employeeId: user.id,
+                month,
+              }),
+            );
+            onError(message);
+            setStatus(
+              message === undefined
+                ? `${month}の勤務表を確定しました。`
+                : undefined,
+            );
+          }}
         >
           この月の勤務表を確定する
         </button>
       )}
+      <StatusMessage shown={status} />
       <div className="table-scroll">
         <table>
           <caption>{`${target.name}さんの${month}の勤務表`}</caption>

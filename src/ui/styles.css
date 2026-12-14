@@ -362,3 +362,8 @@ td {
   white-space: nowrap;
   border: 0;
 }
+
+/* 済んだことを知らせる欄は、文が無い時も読み上げのために置いておく。空の時は場所を取らない（AC-K31） */
+.status-message:empty {
+  margin: 0;
+}

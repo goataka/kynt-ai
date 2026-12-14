@@ -1504,6 +1504,49 @@ describe("キーボードと読み上げの位置", () => {
     const alert = await screen.findByRole("alert");
     await waitFor(() => expect(document.activeElement).toBe(alert));
   });
+
+  it("AC-K31 済んだことを知らせる欄は、文が無い時も画面にあり、保存すると済んだことの文が入る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("");
+
+    const holiday = `${new Date().getFullYear()}-07-07`;
+    fireEvent.change(screen.getByLabelText("足す休日"), {
+      target: { value: holiday },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休日を足す" }));
+
+    // 欄は置き換わらず、同じ欄に文が入る（読み上げは、文と一緒に足された欄を知らせないことがある）
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe(`${holiday}を休日に足しました。`);
+  });
+
+  it("AC-K32 押したボタンが消えると、キーボードと読み上げの位置は中の画面の見出しへ戻る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    const holiday = `${new Date().getFullYear()}-07-07`;
+    fireEvent.change(screen.getByLabelText("足す休日"), {
+      target: { value: holiday },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休日を足す" }));
+    const remove = screen.getByRole("button", { name: `${holiday}を外す` });
+    remove.focus();
+
+    fireEvent.click(remove);
+
+    expect(
+      screen.queryByRole("button", { name: `${holiday}を外す` }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 2, name: "休日と休暇の種類" }),
+      ),
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      `${holiday}を休日から外しました。`,
+    );
+  });
 });
 
 describe("打刻修正の働く場所", () => {
