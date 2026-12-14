@@ -5,6 +5,7 @@ import {
   canSeeStatusSummary,
   statusSummaryOf,
   statusTargetsOf,
+  todayStatusOf,
 } from "./status-summary";
 import { createTestDependencies } from "./test-dependencies";
 
@@ -132,5 +133,57 @@ describe("AC-M03 所属ごとの時間", () => {
         averageLegalOvertimeMinutes: 1335,
       },
     ]);
+  });
+});
+
+describe("今日の出勤の状況（M-02）", () => {
+  const todayIds = (dependencies: Dependencies, viewerId: string) =>
+    todayStatusOf(dependencies, find(dependencies, viewerId)).flatMap((g) =>
+      idsOf(g.people),
+    );
+
+  it("AC-M04 J-02 上長は部下だけを見て、人事は全員を見る", async () => {
+    const { dependencies } = await setup();
+
+    expect(todayIds(dependencies, "E008").toSorted()).toEqual(
+      targetIds(dependencies, "E008").toSorted(),
+    );
+    expect(todayIds(dependencies, "E008")).not.toContain("E004");
+    expect(todayIds(dependencies, "E002")).toContain("E004");
+  });
+
+  it("AC-M04 1人は1つの状況にだけ入り、6つの状況を順に出す", async () => {
+    const { dependencies } = await setup();
+    const groups = todayStatusOf(dependencies, find(dependencies, "E002"));
+    const ids = groups.flatMap((g) => idsOf(g.people));
+
+    expect(groups.map((g) => g.label)).toEqual([
+      "勤務中",
+      "休憩中",
+      "退勤",
+      "未出勤",
+      "休暇",
+      "休日",
+    ]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("AC-M04 打刻した人は勤務中に、休日でも未出勤に入れない", async () => {
+    const { dependencies } = await setup("2026-12-27T03:00:00Z");
+    // 2026-12-27 は日曜で、法定休日
+    dependencies.repositories.punches.append({
+      id: "AC-M04-in",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-27T01:00:00Z",
+    });
+    const groups = todayStatusOf(dependencies, find(dependencies, "E002"));
+    const of = (label: string) =>
+      idsOf(groups.find((g) => g.label === label)!.people);
+
+    expect(of("勤務中")).toContain("E010");
+    expect(of("未出勤")).toEqual([]);
+    expect(of("休日")).toContain("E004");
   });
 });
