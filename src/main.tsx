@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { storageUsageRatio } from "./data/local-storage/storage-usage";
 import { App } from "./ui/App";
 import { createStorageSession } from "./ui/session";
 import { createBrowserStore } from "./ui/useAppState";
@@ -17,6 +18,7 @@ function startApp() {
       <App
         store={createBrowserStore()}
         session={createStorageSession(window.sessionStorage)}
+        storageUsage={() => storageUsageRatio(window.localStorage)}
       />
     );
   } catch (error) {
