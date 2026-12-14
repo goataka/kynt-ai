@@ -239,10 +239,16 @@ function applyWeeklyLimit(days: readonly DailyResult[]) {
 export const periodFrameMinutesOf = (days: number) =>
   Math.floor((legalWeeklyMinutes * days) / daysPerWeek);
 
-/** 週の基準。40時間と、その週の所定の合計の大きい方（②）。期間の端の週は40時間を日数で按分する */
+/**
+ * 週の基準。40時間と、その週の所定の合計の大きい方（②）。期間の端の週は40時間を日数で按分する
+ * 法定休日に割り当てた所定は合計に入れない。法定休日の労働は第35条の休日労働で、第32条の労働時間ではないため。
+ * 入れると週の基準が上がり、ほかの日の法定外が少なく出る。受け入れ基準 AC-B24
+ */
 function weeklyBaseOf(days: readonly DailyResult[], scheduledOf: ScheduledOf) {
   const prorated = periodFrameMinutesOf(days.length);
-  const scheduled = days.reduce((total, d) => total + scheduledOf(d.date), 0);
+  const scheduled = days
+    .filter((d) => d.dayType !== DayType.legalHoliday)
+    .reduce((total, d) => total + scheduledOf(d.date), 0);
   return Math.max(prorated, scheduled);
 }
 
