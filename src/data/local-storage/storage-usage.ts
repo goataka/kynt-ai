@@ -1,7 +1,8 @@
 /**
  * ブラウザの保存の容量を、どれだけ使っているか。AC-K19
  * LocalStorage の容量は、サイト（https://goataka.github.io）ごとに決まる。同じサイトのほかのページが使う分も数える
- * 上限はブラウザが教えないため、目安を使う。Chrome で約524万文字、ほかのブラウザも約5MB（docs/references/data-volume.md）
+ * 上限はブラウザが教えないため、目安を使う。Chrome と Firefox は約524万文字、Safari は約524万バイト（docs/references/data-volume.md）
+ * 保存する文字は Latin-1 に収める（AC-K23）ので、Safari でも1文字1バイトになり、どのブラウザでも文字数で見積もれる
  */
 
 /** 容量の上限の目安（文字数）。ブラウザの中で最も小さいものに合わせ、少し低めにする */

@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CollectionName } from "../src/data/collection-store";
-import { storageKey } from "../src/data/local-storage/local-storage-store";
+import {
+  storageKey,
+  toStoredJson,
+} from "../src/data/local-storage/local-storage-store";
 import { createCredential } from "../src/usecases/auth";
 import {
   createVolumeData,
@@ -46,7 +49,7 @@ async function store(page: Page, data: VolumeCollections) {
       return undefined;
     },
     Object.values(CollectionName).map(
-      (name) => [storageKey(name), JSON.stringify(data[name])] as const,
+      (name) => [storageKey(name), toStoredJson(data[name])] as const,
     ),
   );
 }

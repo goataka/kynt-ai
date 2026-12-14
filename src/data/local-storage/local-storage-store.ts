@@ -28,6 +28,20 @@ export function storageKey(name: CollectionName) {
 }
 
 /**
+ * LocalStorage に置く文字。JSON のうち Latin-1 の外の文字（日本語など）を \uXXXX で書く。AC-K23
+ * Safari は、Latin-1 の外の文字が1つでもある値を、すべての文字で2バイトとして数える。
+ * 日本語の名前や理由を含む監査ログなどが倍の容量を取り、上限の想定（30人で3か月）が入らなかった
+ * 書く文字を Latin-1 に収めると、Safari でも1文字1バイトで数える。Chrome と Firefox は1割ほど増えるだけで済む
+ * JSON.parse は \uXXXX を元の文字に戻すので、読む側と、前に書いたデータの読み方は変わらない。docs/references/data-volume.md
+ */
+export function toStoredJson(items: unknown): string {
+  return JSON.stringify(items).replace(
+    /[^\u0000-\u00ff]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/**
  * LocalStorage に置く。1つの操作で書く複数のキーは transaction でまとめ、途中で失敗したら書く前に戻す
  * 書く前の値は文字のまま覚え、無かったキーは消して戻す
  */
@@ -58,7 +72,7 @@ export function createLocalStorageStore(storage: Storage): CollectionStore {
       const key = storageKey(name);
       undoLog.beforeWrite(key);
       try {
-        storage.setItem(key, JSON.stringify(items));
+        storage.setItem(key, toStoredJson(items));
       } catch (error) {
         if (isQuotaExceeded(error)) throw new StorageFullError();
         throw error;

@@ -19,6 +19,7 @@ import {
 } from "../domain/request";
 import type { Role } from "../domain/role";
 import type { WorkStyle } from "../domain/work-style";
+import { toStoredJson } from "../data/local-storage/local-storage-store";
 
 /**
  * データの量を測るための、架空の大量データ。画面からは使わず、テストと画面の自動確認からだけ使う
@@ -396,8 +397,9 @@ export function createVolumeData(
 }
 
 /**
- * LocalStorage に置いた時の大きさ。キーと値（JSON）の文字数を数え、UTF-16 の2バイトで見積もる
- * Chrome は1つのオリジンで約5M文字（10MiB を UTF-16 で数える）、Firefox は5MiB、Safari は約5MB が上限
+ * LocalStorage に置いた時の大きさ。キーと、置く文字（toStoredJson）の文字数を数える
+ * Chrome と Firefox は1つのオリジンで約524万文字、Safari は約524万バイトが上限（docs/references/data-volume.md）
+ * 置く文字は Latin-1 に収めるので、Safari でも1文字1バイトになる（AC-K23）
  */
 export function storageSizeOf(
   collections: VolumeCollections,
@@ -406,7 +408,7 @@ export function storageSizeOf(
   const byCollection = Object.fromEntries(
     Object.entries(collections).map(([name, items]) => [
       name,
-      keyOf(name as CollectionName).length + JSON.stringify(items).length,
+      keyOf(name as CollectionName).length + toStoredJson(items).length,
     ]),
   ) as Record<CollectionName, number>;
   const characters = Object.values(byCollection).reduce((a, b) => a + b, 0);
