@@ -26,9 +26,34 @@ jobs:
     env:
       E2E_BASE_URL: https://goataka.github.io/kynt-ai/
     steps:
+      # 初回のリリースの後は main と公開中の版が違うので、公開中の版と同じコミットのテストで確かめる（docs/development.md の「確かめる版」）
+      # version.txt が読めない時は、公開中の画面が開けないので、ここで落ちて知らせる
+      - id: served
+        name: 公開中の版を読む
+        run: |
+          sha=$(curl -fsS "${E2E_BASE_URL}version.txt?t=$(date +%s)")
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::公開中の版の目印がコミットのSHAの形でない"
+            exit 1
+          fi
+          echo "公開中の版：$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # main か release の履歴にある版だけを取り出す
+      - name: 公開中の版に移る
+        env:
+          SERVED_SHA: ${{ steps.served.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$SERVED_SHA" origin/main 2> /dev/null &&
+            ! git merge-base --is-ancestor "$SERVED_SHA" origin/release 2> /dev/null; then
+            echo "::error::公開中の版 $SERVED_SHA は main にも release にも無い"
+            exit 1
+          fi
+          git checkout -q --detach "$SERVED_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -39,8 +64,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-      - name: 公開中の版を書き出す
-        run: echo "公開中の版：$(curl -fsS "${E2E_BASE_URL}version.txt?t=$(date +%s)" || echo 読めない)"
       # 紹介ページ、ログイン、打刻、申請と承認の流れを、Chrome で確かめる
       - name: 公開中の画面を確かめる
         run: pnpm exec playwright test --project=パソコン e2e/smoke.spec.ts e2e/about.spec.ts
