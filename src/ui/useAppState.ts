@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import {
   createLocalStorageStore,
   migrateStorage,
 } from "../data/local-storage/local-storage-store";
 import type { CollectionStore } from "../data/collection-store";
+import { toBusinessDate } from "../domain/business-date";
 import type { Dependencies } from "../usecases/dependencies";
 import { fieldsOf } from "../usecases/input-field";
 
@@ -68,8 +69,23 @@ export function createBrowserStore(): CollectionStore {
   return createLocalStorageStore(window.localStorage);
 }
 
+/** このアプリが保存に使うキーか。キーが無い（すべて消した）時も当たる */
+export function isAppStorageKey(key: string | null) {
+  return key === null || key.startsWith("kynt-ai:");
+}
+
 export function useAppState(store: CollectionStore): AppState {
   const [revision, setRevision] = useState(0);
+  // ほかのタブで保存したデータが変わったら、この画面も読み直す。要件 K-15、受け入れ基準 AC-K21
+  // revision は増やさない。revision で作り直す入力の欄があり、ほかのタブの変更で、入れている途中の値を消さないため
+  const [, setExternalChanges] = useState(0);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (isAppStorageKey(event.key)) setExternalChanges((count) => count + 1);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const dependencies = useMemo<Dependencies>(
     () => ({
       repositories: createCollectionRepositories(store),
@@ -78,6 +94,25 @@ export function useAppState(store: CollectionStore): AppState {
     }),
     [store],
   );
+  // 画面を開いたまま日付が変わったら読み直す。今日の打刻や押せるボタンが前の日のまま残らないようにする。要件 K-16、受け入れ基準 AC-K22
+  // 1分ごとに日付を確かめ、タブに戻った時とウィンドウを選んだ時にも確かめる。裏のタブでは1分ごとの確かめが遅れるため
+  useEffect(() => {
+    let shownDate = toBusinessDate(dependencies.now());
+    const redrawIfNewDay = () => {
+      const today = toBusinessDate(dependencies.now());
+      if (today === shownDate) return;
+      shownDate = today;
+      setExternalChanges((count) => count + 1);
+    };
+    const timer = window.setInterval(redrawIfNewDay, 60_000);
+    document.addEventListener("visibilitychange", redrawIfNewDay);
+    window.addEventListener("focus", redrawIfNewDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", redrawIfNewDay);
+      window.removeEventListener("focus", redrawIfNewDay);
+    };
+  }, [dependencies]);
   const run = useCallback(
     (action: () => void, onFailure?: OnFailure) => {
       try {

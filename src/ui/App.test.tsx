@@ -7,7 +7,11 @@ import {
 } from "@testing-library/react";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import type { CollectionStore } from "../data/collection-store";
-import { StorageFullError } from "../data/local-storage/local-storage-store";
+import {
+  createLocalStorageStore,
+  storageKey,
+  StorageFullError,
+} from "../data/local-storage/local-storage-store";
 import { createMemoryStore } from "../data/memory/memory-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
@@ -55,6 +59,35 @@ async function renderWithDemoData(id = "E010") {
 }
 
 describe("App", () => {
+  it("AC-K21 ほかのタブで保存したデータが変わると、開いている画面も読み直す。入れている途中の値は消さない", async () => {
+    localStorage.clear();
+    render(<App store={createLocalStorageStore(localStorage)} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const reason = screen.getByLabelText("理由");
+    fireEvent.change(reason, { target: { value: "入れている途中" } });
+    // ほかのタブで氏名を変えた
+    const other = createCollectionRepositories(
+      createLocalStorageStore(localStorage),
+    );
+    const me = other.employees.list().find(({ id }) => id === "E010");
+    if (!me) throw new Error("E010 がいない");
+    other.employees.save({ ...me, name: "ほかのタブ 変更" });
+    expect(screen.queryByText(/ほかのタブ 変更（/)).toBeNull();
+
+    fireEvent(
+      window,
+      new StorageEvent("storage", { key: storageKey("employees") }),
+    );
+
+    expect(await screen.findByText(/ほかのタブ 変更（/)).toBeTruthy();
+    expect((screen.getByLabelText("理由") as HTMLInputElement).value).toBe(
+      "入れている途中",
+    );
+    localStorage.clear();
+  });
+
   it("AC-K16 実証版の知らせに、保証がなく法令の助言ではないことと、ご利用にあたってへの入口がある", () => {
     render(<App store={createMemoryStore()} />);
     expect(
@@ -1297,6 +1330,35 @@ describe("ログインしたままの画面の退職日（受け入れ確認2の
     expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
     await waitFor(() => expect(session.get()).toBeUndefined());
+  });
+});
+
+describe("開いたまま日付が変わった時", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("AC-K22 前の日に退勤を忘れたまま開いていた画面も、タブに戻ると今日の打刻と押せるボタンが今日のものになる", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-05T09:00:00+09:00"));
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    const todays = () =>
+      within(screen.getByRole("list", { name: "今日の打刻" })).queryAllByRole(
+        "listitem",
+      );
+    expect(todays()).toHaveLength(1);
+    expect(
+      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    vi.setSystemTime(new Date("2027-01-06T08:30:00+09:00"));
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => expect(todays()).toHaveLength(0));
+    expect(
+      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
   });
 });
 
