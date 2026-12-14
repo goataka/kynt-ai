@@ -158,7 +158,7 @@ export function payrollCsvFileOf(
   };
 }
 
-/** 給与向けのCSV。暫定：給与計算ソフトの形式（要件 G-05）は後に回す */
+/** 給与向けのCSV。汎用の形式で出す。給与計算ソフトごとの形式（要件 G-05）は年末の範囲の外 */
 export function toPayrollCsv(rows: readonly PayrollRow[]) {
   return toCsv([
     payrollColumns.map(([label]) => label),
