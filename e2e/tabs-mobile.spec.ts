@@ -52,38 +52,50 @@ async function overflowingElements(page: Page) {
   );
 }
 
-for (const user of users) {
-  test(`AC-K06 K-05 ${user.role}（${user.id}）で出る全てのタブが、スマートフォンの幅で横にはみ出さない`, async ({
-    page,
-  }) => {
-    test.setTimeout(120_000);
-    // 試しのデータの12月の場面（承認待ちなど）が出る日にする
-    await at(page, "2026-12-28T10:00");
-    await openWithTestData(page);
-    await login(page, user.id);
+/**
+ * 確かめる幅。端末の幅のほかに、WCAG 1.4.10 の320ピクセル（画面を400%に拡大した時の幅）でも見る（QA-08）
+ * 利用者：小さいスマートフォンの人と、弱視で画面を大きくして使う人
+ */
+const widths = [
+  { label: "スマートフォンの幅", viewport: undefined },
+  { label: "320ピクセルの幅", viewport: { width: 320, height: 640 } },
+] as const;
 
-    const nav = page.getByRole("navigation");
-    const tabs = await nav.getByRole("button").allTextContents();
-    expect(tabs.length).toBeGreaterThan(0);
-    const found: string[] = [];
-    for (const tab of tabs) {
-      await nav.getByRole("button", { name: tab, exact: true }).click();
-      await expect(
-        nav.getByRole("button", { name: tab, exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
-      for (const summary of await page
-        .locator("details:not([open]) > summary")
-        .all()) {
-        await summary.click();
+for (const { label, viewport } of widths) {
+  for (const user of users) {
+    test(`AC-K06 K-05 ${user.role}（${user.id}）で出る全てのタブが、${label}で横にはみ出さない`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      if (viewport) await page.setViewportSize(viewport);
+      // 試しのデータの12月の場面（承認待ちなど）が出る日にする
+      await at(page, "2026-12-28T10:00");
+      await openWithTestData(page);
+      await login(page, user.id);
+
+      const nav = page.getByRole("navigation");
+      const tabs = await nav.getByRole("button").allTextContents();
+      expect(tabs.length).toBeGreaterThan(0);
+      const found: string[] = [];
+      for (const tab of tabs) {
+        await nav.getByRole("button", { name: tab, exact: true }).click();
+        await expect(
+          nav.getByRole("button", { name: tab, exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+        for (const summary of await page
+          .locator("details:not([open]) > summary")
+          .all()) {
+          await summary.click();
+        }
+        for (const name of formOpeners) {
+          const opener = page.getByRole("button", { name, exact: true });
+          if ((await opener.count()) > 0) await opener.click();
+        }
+        if ((await sideOverflow(page)) > 1) {
+          found.push(`${tab}：${(await overflowingElements(page)).join("、")}`);
+        }
       }
-      for (const name of formOpeners) {
-        const opener = page.getByRole("button", { name, exact: true });
-        if ((await opener.count()) > 0) await opener.click();
-      }
-      if ((await sideOverflow(page)) > 1) {
-        found.push(`${tab}：${(await overflowingElements(page)).join("、")}`);
-      }
-    }
-    expect(found).toEqual([]);
-  });
+      expect(found).toEqual([]);
+    });
+  }
 }
