@@ -32,7 +32,7 @@ const files = [
   .filter((path) => path !== "src/testing" && !path.startsWith("src/testing/"));
 
 describe("ブラウザの保存に触れる場所", () => {
-  it("AC-K25 NF-13 localStorage と sessionStorage を直接使うのは browser-storage.ts だけ", () => {
+  it("AC-K30 NF-13 localStorage と sessionStorage を直接使うのは browser-storage.ts だけ", () => {
     const found = files.filter(
       (path) =>
         path !== allowed &&
@@ -43,7 +43,7 @@ describe("ブラウザの保存に触れる場所", () => {
     expect(found).toEqual([]);
   });
 
-  it("AC-K25 NF-13 保存のすべてを消す clear() を使わない", () => {
+  it("AC-K30 NF-13 保存のすべてを消す clear() を使わない", () => {
     const found = files.filter((path) =>
       /(localStorage|sessionStorage|[Ss]torage)\s*(\?\.|\.)\s*clear\s*\(/.test(
         readFileSync(join(root, path), "utf8"),
@@ -52,7 +52,7 @@ describe("ブラウザの保存に触れる場所", () => {
     expect(found).toEqual([]);
   });
 
-  it("AC-K25 NF-13 確かめる対象のファイルを読めている", () => {
+  it("AC-K30 NF-13 確かめる対象のファイルを読めている", () => {
     expect(files).toContain(allowed);
     expect(files).toContain("src/main.tsx");
   });

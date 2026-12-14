@@ -29,7 +29,7 @@ function previewBanner(page: Page) {
   return page.getByRole("note", { name: "確認用の版", exact: true });
 }
 
-test("AC-K25 NF-13 確認用の版は、帯を出し、公開版のデータを読まず、書かず、消さない", async ({
+test("AC-K30 NF-13 確認用の版は、帯を出し、公開版のデータを読まず、書かず、消さない", async ({
   context,
 }) => {
   // 公開版で試しのデータを読み込み、ログインしておく
