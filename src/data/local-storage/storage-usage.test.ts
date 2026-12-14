@@ -18,7 +18,7 @@ describe("保存の容量の使い方", () => {
     expect(usedCharacters(localStorage)).toBe(18 + 5 + 5 + 2);
   });
 
-  it("AC-K19 AC-K23 NF-13 画面に渡す保存先では、この版の接頭辞のキーだけを数える。確認用の版とほかのページの値は読まない", () => {
+  it("AC-K19 AC-K24 NF-13 画面に渡す保存先では、この版の接頭辞のキーだけを数える。確認用の版とほかのページの値は読まない", () => {
     localStorage.setItem("kynt-ai:v3:punches", "12345");
     localStorage.setItem("kynt-ai-preview:v3:punches", "1234567890");
     localStorage.setItem("other", "ab");

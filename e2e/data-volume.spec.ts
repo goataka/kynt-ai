@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CollectionName } from "../src/data/collection-store";
-import { storageKey } from "../src/data/local-storage/local-storage-store";
+import {
+  storageKey,
+  toStoredJson,
+} from "../src/data/local-storage/local-storage-store";
+import { releaseKeyPrefix } from "../src/data/local-storage/browser-storage";
 import { createCredential } from "../src/usecases/auth";
 import {
   createVolumeData,
@@ -10,6 +14,10 @@ import {
   type VolumeCollections,
 } from "../src/testing/volume-data";
 import { at, login, openTab } from "./helpers";
+
+/** 公開版の保存のキー。画面は、この接頭辞の付いたキーを読む（browser-storage.ts） */
+const releaseKey = (name: CollectionName) =>
+  `${releaseKeyPrefix}${storageKey(name)}`;
 
 /**
  * データの量。実際のブラウザ（runner の Chrome）で、LocalStorage の上限と、主な画面の時間を測ってログに出す
@@ -60,7 +68,7 @@ async function store(page: Page, data: VolumeCollections) {
           return error instanceof DOMException ? error.name : String(error);
         }
       },
-      [storageKey(name), JSON.stringify(data[name])] as const,
+      [releaseKey(name), toStoredJson(data[name])] as const,
     );
     if (failed) return { failedAt: name, error: failed };
   }
@@ -106,7 +114,7 @@ test("データの量 LocalStorage の上限を測る（K-09、AC-K03）", async
   ];
   for (const count of fitCounts) {
     const data = await volumeData(count);
-    const size = storageSizeOf(data, storageKey);
+    const size = storageSizeOf(data, releaseKey);
     const failed = await store(page, data);
     lines.push(
       `${count}人 文字数${size.characters} ${

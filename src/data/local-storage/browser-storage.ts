@@ -16,8 +16,11 @@ export const releaseKeyPrefix = "kynt-ai:";
 export const previewKeyPrefix = "kynt-ai-preview:";
 
 /** この版が使う接頭辞 */
+// 作る時の define が無いところ（画面の自動確認のテストのコードなど）で読み込んでも止まらないよう、typeof で確かめる
 export const appKeyPrefix =
-  __APP_SITE__ === "preview" ? previewKeyPrefix : releaseKeyPrefix;
+  typeof __APP_SITE__ !== "undefined" && __APP_SITE__ === "preview"
+    ? previewKeyPrefix
+    : releaseKeyPrefix;
 
 /**
  * 決めた接頭辞のキーだけを扱う保存先。キーは接頭辞を除いた名前で受け渡す
