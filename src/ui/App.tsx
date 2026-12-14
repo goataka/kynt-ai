@@ -99,9 +99,18 @@ function canOpen(
   return user.roles.includes(requiredRole);
 }
 
-type AppProps = Readonly<{ store: CollectionStore; session?: Session }>;
+type AppProps = Readonly<{
+  store: CollectionStore;
+  session?: Session;
+  /** ブラウザの保存の容量を使っている割合（0から1）。分からない時は undefined。AC-K19 */
+  storageUsage?: () => number | undefined;
+}>;
 
-export function App({ store, session: givenSession }: AppProps) {
+export function App({
+  store,
+  session: givenSession,
+  storageUsage = () => undefined,
+}: AppProps) {
   const state = useAppState(store);
   const [session] = useState(() => givenSession ?? createMemorySession());
   const [userId, setUserId] = useState(session.get);
@@ -206,7 +215,7 @@ export function App({ store, session: givenSession }: AppProps) {
               ログアウト
             </button>
           </p>
-          <Notices state={state} user={user} />
+          <Notices state={state} user={user} storageUsage={storageUsage} />
           <nav>
             {tabs.map((t) => (
               <button
@@ -255,7 +264,12 @@ export function App({ store, session: givenSession }: AppProps) {
               <EmployeesPanel state={state} user={user} onError={setError} />
             )}
             {shownTab === Tab.data && (
-              <DataPanel state={state} user={user} onError={setError} />
+              <DataPanel
+                state={state}
+                user={user}
+                onError={setError}
+                storageUsage={storageUsage}
+              />
             )}
             {shownTab === Tab.leave && <LeavePanel state={state} user={user} />}
             {shownTab === Tab.overtime && (
