@@ -31,6 +31,7 @@
 - **データの保存**：当面は利用者のブラウザの LocalStorage に保存する。外部のサービスは使わない
   - 将来の切り替え先の候補：[データの保存と認証のサービスの比較](backend-comparison.md)
   - 自社で動かす時の差し替えの境目と足りない点：[保存先の差し替えと自社で動かす案](self-hosting-storage.md)
+  - サーバー版の境目、APIの一覧、表の形：[サーバー版の境目の設計](server-boundary.md)
 - **業務の計算**：TypeScript の純粋関数として画面側に置き、どのDBでも同じ計算にする
 - **DBで守る規則**：LocalStorage では守れない。外部のDBに切り替える時に、DBの機能で守る
 
@@ -128,6 +129,7 @@ DBを切り替えられるように、画面と業務の計算はDBを直接呼�
 ## 関連
 
 - [データの保存と認証のサービスの比較](backend-comparison.md)
+- [サーバー版の境目の設計](server-boundary.md)
 - [保存先の差し替えと自社で動かす案](self-hosting-storage.md)
 - [0034 当面はブラウザのLocalStorageにデータを保存する](../records/decisions/0034-localstorage-first.md)
 - [費用見積もり](cost-estimate.md)
