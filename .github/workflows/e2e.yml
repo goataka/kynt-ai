@@ -44,6 +44,23 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - if: github.event_name == 'pull_request'
         run: pnpm build
+      # 公開の直後は、前の版がまだ配られていることがある。確かめる版が配られるまで待つ
+      - if: github.event_name != 'pull_request'
+        name: 確かめる版が公開されるまで待つ
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          for i in $(seq 1 40); do
+            served=$(curl -fsS "${E2E_BASE_URL}version.txt?t=$(date +%s)" || true)
+            if [ "$served" = "$EXPECTED_SHA" ]; then
+              echo "公開中の版：$served"
+              exit 0
+            fi
+            echo "公開中の版：${served:-無し}。$EXPECTED_SHA を待つ"
+            sleep 15
+          done
+          echo "::error::10分待っても $EXPECTED_SHA が公開されなかった"
+          exit 1
       - name: 画面の自動確認
         run: |
           if [ -z "$E2E_BASE_URL" ]; then unset E2E_BASE_URL; fi
