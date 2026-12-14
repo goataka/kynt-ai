@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
@@ -44,8 +45,25 @@ const securityMeta = {
   },
 };
 
+// 画面のいちばん下に出す版。付け方は docs/release-notes.md の「版の付け方」
+// 版は package.json の version、作った日は日本の日付、目印は GitHub Actions のコミット（手元で作った時は「手元」）
+const packageVersion = (
+  JSON.parse(
+    readFileSync(new URL("package.json", import.meta.url), "utf8"),
+  ) as { version: string }
+).version;
+const builtAt = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Tokyo",
+}).format(new Date());
+const commit = process.env.GITHUB_SHA?.slice(0, 7) ?? "手元";
+
 export default defineConfig({
   base: pagesBasePath,
+  define: {
+    __APP_VERSION__: JSON.stringify(packageVersion),
+    __APP_BUILT_AT__: JSON.stringify(builtAt),
+    __APP_COMMIT__: JSON.stringify(commit),
+  },
   plugins: [react(), securityMeta],
   build: {
     rollupOptions: {

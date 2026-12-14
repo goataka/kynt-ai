@@ -18,6 +18,7 @@ import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
 import { LoginPanel } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
+import { buildInfo, versionLabel } from "./version";
 import { StartPanel } from "./StartPanel";
 import { StatusPanel } from "./StatusPanel";
 import { canSeeStatusSummary } from "../usecases/status-summary";
@@ -167,7 +168,8 @@ export function App({ store, session: givenSession }: AppProps) {
 
   const demoNotice = (
     <p className="notice">
-      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
+      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。計算の結果は保証せず、法令の判断の助言でもありません。
+      <a href={`${import.meta.env.BASE_URL}#notice`}>ご利用にあたって</a>
     </p>
   );
 
@@ -272,6 +274,9 @@ export function App({ store, session: givenSession }: AppProps) {
   return (
     <ShownErrorContext.Provider value={error}>
       {page}
+      <footer className="app-footer">
+        <p className="hint">{versionLabel(buildInfo)}</p>
+      </footer>
     </ShownErrorContext.Provider>
   );
 }

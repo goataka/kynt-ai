@@ -55,6 +55,26 @@ async function renderWithDemoData(id = "E010") {
 }
 
 describe("App", () => {
+  it("AC-K16 実証版の知らせに、保証がなく法令の助言ではないことと、ご利用にあたってへの入口がある", () => {
+    render(<App store={createMemoryStore()} />);
+    expect(
+      screen.getByText(/計算の結果は保証せず、法令の判断の助言でもありません/),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "ご利用にあたって" })
+        .getAttribute("href"),
+    ).toMatch(/#notice$/);
+  });
+
+  it("AC-K15 ログインの前から、画面のいちばん下に版と作った日を出す", () => {
+    render(<App store={createMemoryStore()} />);
+    const label = screen.getByText(/^版 \d+\.\d+\.\d+（/);
+    expect(label.textContent).toMatch(
+      /^版 \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2} 作成、.+）$/,
+    );
+  });
+
   it("AC-K01 空で始めると、最初のシステム管理者でログインできる", async () => {
     render(<App store={createMemoryStore()} />);
     fireEvent.change(screen.getByLabelText("管理者の番号（必須）"), {
@@ -1695,6 +1715,33 @@ describe("1か月単位の変形と36協定の1か月の画面（受け入れ確
     await screen.findByText(
       /2030-01のシフトを保存しました（2日を変えました）。/,
     );
+  });
+
+  it("L-13 AC-B27 シフトの画面で変形の人の区分は、選んでいる割り当てで出勤日と所定休日になる。法定休日は法定休日のまま", async () => {
+    // 2030-01-05 は土曜（所定休日）、06 は日曜（法定休日）、07 は月曜
+    await renderWithVariable("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2030-01" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E011" },
+    });
+    const dayTypeOn = (date: string) =>
+      screen.getByLabelText(`${date}の勤務パターン`).closest("tr")?.cells[1]
+        ?.textContent;
+    expect(dayTypeOn("2030-01-05")).toBe("所定休日");
+    expect(dayTypeOn("2030-01-07")).toBe("所定休日");
+
+    ["2030-01-05", "2030-01-06", "2030-01-07"].forEach((date) =>
+      fireEvent.change(screen.getByLabelText(`${date}の勤務パターン`), {
+        target: { value: "L" },
+      }),
+    );
+
+    expect(dayTypeOn("2030-01-05")).toBe("出勤日");
+    expect(dayTypeOn("2030-01-06")).toBe("法定休日");
+    expect(dayTypeOn("2030-01-07")).toBe("出勤日");
   });
 
   it("L-16 AC-D23 振替の申請で、休みにする日に今日を選ぶと、その日が法定休日になり働いた時間は法定休日の労働になると出る", async () => {
