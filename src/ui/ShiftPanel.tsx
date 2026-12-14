@@ -164,11 +164,17 @@ function ShiftMonthForm({
       </p>
       {variable && (
         <p role="note" aria-label="総枠と所定の合計">
+          {variable.yearly &&
+            `1年単位の変形の対象期間：${variable.whole.first}から${variable.whole.last}。`}
           {`総枠${hoursOf(variable.frameMinutes)}、選んでいる所定の合計${hoursOf(
-            scheduledTotalOf(Object.values(patternIds), patterns),
+            variable.otherMinutes +
+              scheduledTotalOf(Object.values(patternIds), patterns),
           )}。`}
-          {scheduledTotalOf(Object.values(patternIds), patterns) >
+          {variable.otherMinutes +
+            scheduledTotalOf(Object.values(patternIds), patterns) >
             variable.frameMinutes && "総枠を超えているので保存できません。"}
+          {variable.yearly &&
+            `この月の割り当ては${variable.yearly.deadline}まで変えられます。1日10時間、1週52時間、連続6日までです。`}
         </p>
       )}
       {patterns.length === 0 && (

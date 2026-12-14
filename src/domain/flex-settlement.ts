@@ -29,8 +29,22 @@ export function flexSettlementMonthsFor(
   style: WorkStyle,
   month: string,
 ): readonly string[] {
-  const count = flexSettlementMonthsOf(style);
-  const start = style.flexSettlementStartMonth;
+  return cycleMonthsOf(
+    flexSettlementMonthsOf(style),
+    style.flexSettlementStartMonth,
+    month,
+  );
+}
+
+/**
+ * 起算の月から count か月ごとに区切った時の、その月を含む期間の月。古い順
+ * count が1以下か起算の月が無い時は、その月だけ。フレックスの清算期間と1年単位の変形の対象期間に使う
+ */
+export function cycleMonthsOf(
+  count: number,
+  start: string | undefined,
+  month: string,
+): readonly string[] {
   if (count <= 1 || start === undefined) return [month];
   const offset =
     (((monthIndexOf(month) - monthIndexOf(start)) % count) + count) % count;
