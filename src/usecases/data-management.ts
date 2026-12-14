@@ -30,6 +30,7 @@ function recordDataAudit(
   actor: Employee,
   action: string,
   detail: string,
+  importedAuditLogs?: number,
 ) {
   dependencies.repositories.auditLogs.append({
     id: dependencies.createId(),
@@ -39,6 +40,8 @@ function recordDataAudit(
     targetId: dataTargetId,
     occurredAt: dependencies.now().toISOString(),
     detail,
+    // 監査ログの印を確かめる時に、読み込んだ記録の範囲に使う。要件 新-7
+    ...(importedAuditLogs === undefined ? {} : { importedAuditLogs }),
   });
 }
 
@@ -59,6 +62,7 @@ export function importData(
     actor,
     "data.import",
     `書き出した日時 ${exportedAt || "不明"}、足した監査ログ ${addedAuditLogs}件`,
+    addedAuditLogs,
   );
 }
 

@@ -1,8 +1,10 @@
+import { verifyAuditChain } from "../domain/audit-chain";
 import { auditActionLabelOf, type AuditLog } from "../domain/audit-log";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { roleLabels } from "../domain/role";
 import { actorOf } from "./actor";
+import { recordAudit } from "./audit";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 
@@ -78,16 +80,41 @@ export const auditColumns: readonly (readonly [string, keyof AuditRow])[] = [
   ["詳細", "detail"],
 ];
 
-/** 監査ログのCSV。受け入れ基準 AC-I02 */
+/**
+ * 監査ログのCSV。受け入れ基準 AC-I02
+ * 最後の列に記録の印を出す。書き出したCSVを控えておくと、後で印を比べられる。要件 新-7
+ */
 export function toAuditCsv(
   logs: readonly AuditLog[],
   employees: readonly Employee[],
 ) {
   return toCsv([
-    auditColumns.map(([label]) => label),
+    [...auditColumns.map(([label]) => label), "印"],
     ...logs.map((log) => {
       const row = auditRowOf(log, employees);
-      return auditColumns.map(([, key]) => row[key]);
+      return [...auditColumns.map(([, key]) => row[key]), log.hash ?? ""];
     }),
   ]);
+}
+
+/**
+ * 監査ログの書き換えと削除の跡を確かめる。監査とシステム管理者。要件 新-7、受け入れ基準 AC-I06
+ * 確かめたことと、その時の最後の印も監査ログに残す。後で最後の記録が消された時に、控えと比べられるようにする
+ */
+export function verifyAuditLogs(dependencies: Dependencies, given: Employee) {
+  const viewer = actorOf(dependencies, given.id, "監査ログを確かめ");
+  if (!canSeeAuditLogs(viewer)) {
+    throw new AuditViewRuleError(
+      "監査ログを確かめられるのは、監査とシステム管理者です。",
+    );
+  }
+  const report = verifyAuditChain(dependencies.repositories.auditLogs.list());
+  recordAudit(dependencies, {
+    actorId: viewer.id,
+    action: "auditLog.verify",
+    targetId: "auditLogs",
+    detail: `${report.totalCount}件を確かめた。跡があった記録 ${report.problems.length}件、印を入れる前の記録 ${report.legacyCount}件`,
+    after: report.lastHash,
+  });
+  return report;
 }

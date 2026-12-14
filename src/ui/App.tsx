@@ -242,7 +242,9 @@ export function App({ store, session: givenSession }: AppProps) {
             {shownTab === Tab.closing && (
               <ClosingPanel state={state} user={user} onError={setError} />
             )}
-            {shownTab === Tab.audit && <AuditPanel state={state} user={user} />}
+            {shownTab === Tab.audit && (
+              <AuditPanel state={state} user={user} onError={setError} />
+            )}
             {shownTab === Tab.workStyles && (
               <WorkStylesPanel state={state} user={user} onError={setError} />
             )}

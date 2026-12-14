@@ -1,3 +1,4 @@
+import { chainAuditLog } from "../domain/audit-chain";
 import type { AuditLog } from "../domain/audit-log";
 import type { Employee } from "../domain/employee";
 import type { Punch } from "../domain/punch";
@@ -77,7 +78,14 @@ export function createCollectionRepositories(
         punchesOf(store.read<Punch>(CollectionName.punches), employeeId),
     },
     auditLogs: {
-      append: (log) => appendTo(store, CollectionName.auditLogs, log),
+      // 1つ前の記録の印をつなぐ。要件 新-7
+      append: (log) => {
+        const logs = store.read<AuditLog>(CollectionName.auditLogs);
+        store.write(CollectionName.auditLogs, [
+          ...logs,
+          chainAuditLog(logs.at(-1), log),
+        ]);
+      },
       list: () => store.read<AuditLog>(CollectionName.auditLogs),
     },
     requests: {

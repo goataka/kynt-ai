@@ -1,26 +1,37 @@
 import { useState } from "react";
-import { toBusinessDate } from "../domain/business-date";
+import {
+  auditChainProblemLabels,
+  type AuditChainReport,
+} from "../domain/audit-chain";
+import { auditActionLabelOf } from "../domain/audit-log";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import {
   auditColumns,
   auditRowOf,
   searchAuditLogs,
   toAuditCsv,
+  verifyAuditLogs,
 } from "../usecases/audit-view";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 
-type Props = Readonly<{ state: AppState; user: Employee }>;
+type Props = Readonly<{
+  state: AppState;
+  user: Employee;
+  onError: (message: string | undefined) => void;
+}>;
 
 /**
  * 監査ログの検索と書き出し。要件 I-01 から I-03
  * 監査ログを直したり消したりする操作は置かない（AC-I03）
  */
-export function AuditPanel({ state, user }: Props) {
+export function AuditPanel({ state, user, onError }: Props) {
   const today = toBusinessDate(state.dependencies.now());
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
   const [actorId, setActorId] = useState("");
+  const [report, setReport] = useState<AuditChainReport>();
   const employees = state.dependencies.repositories.employees.list();
   const logs = searchAuditLogs(state.dependencies, user, {
     from,
@@ -62,6 +73,16 @@ export function AuditPanel({ state, user }: Props) {
           </select>
         </label>
       </fieldset>
+      <ChainCheck
+        report={report}
+        onVerify={() =>
+          onError(
+            state.run(() =>
+              setReport(verifyAuditLogs(state.dependencies, user)),
+            ),
+          )
+        }
+      />
       <p>{logs.length}件</p>
       <button
         type="button"
@@ -99,5 +120,68 @@ export function AuditPanel({ state, user }: Props) {
         </table>
       </div>
     </section>
+  );
+}
+
+/** 見つかった跡は、多くても先頭から出す件数 */
+const shownProblems = 20;
+
+type ChainCheckProps = Readonly<{
+  report: AuditChainReport | undefined;
+  onVerify: () => void;
+}>;
+
+/** 監査ログの書き換えと削除の跡を確かめる。要件 新-7、受け入れ基準 AC-I06 */
+function ChainCheck({ report, onVerify }: ChainCheckProps) {
+  return (
+    <fieldset>
+      <legend>書き換えの確かめ</legend>
+      <p className="hint" id="audit-chain-hint">
+        記録ごとに、中身と1つ前の記録から作った印（SHA-256）を付けています。中身を書き換えたり、途中の記録を消したりすると、印が合わなくなります。最後の記録の印を控えておくと、後で最後の記録を消された時にも気づけます。この実証版はブラウザに保存するため、印ごと作り直されると気づけません。
+      </p>
+      <button
+        type="button"
+        aria-describedby="audit-chain-hint"
+        onClick={onVerify}
+      >
+        監査ログの書き換えを確かめる
+      </button>
+      <div role="status">{report && <ChainResult report={report} />}</div>
+    </fieldset>
+  );
+}
+
+function ChainResult({ report }: Readonly<{ report: AuditChainReport }>) {
+  const { totalCount, legacyCount, problems, lastHash } = report;
+  return (
+    <>
+      {problems.length === 0 ? (
+        <p>{`${totalCount}件を確かめました。書き換えと削除の跡はありません。`}</p>
+      ) : (
+        <p className="warning">
+          {`${totalCount}件のうち${problems.length}件に、書き換えか削除の跡があります。`}
+        </p>
+      )}
+      {legacyCount > 0 && (
+        <p>{`印を入れる前の記録が${legacyCount}件あり、その記録は確かめられません。`}</p>
+      )}
+      {problems.length > 0 && (
+        <ul aria-label="書き換えか削除の跡がある記録">
+          {problems.slice(0, shownProblems).map(({ position, log, kind }) => (
+            <li key={position}>
+              {`${position}件目（${toBusinessDate(log.occurredAt)} ${toBusinessTime(log.occurredAt)}、${auditActionLabelOf(log.action)}）：${auditChainProblemLabels[kind]}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {problems.length > shownProblems && (
+        <p>{`ほかに${problems.length - shownProblems}件あります。`}</p>
+      )}
+      {lastHash !== "" && (
+        <p>
+          最後の記録の印：<code>{lastHash}</code>
+        </p>
+      )}
+    </>
   );
 }
