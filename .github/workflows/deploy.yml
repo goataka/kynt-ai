@@ -69,7 +69,9 @@ jobs:
                 fail "切り戻しの版は、40文字のコミットのSHA（小文字）で入れる"
               fi
               # release の first-parent の履歴は、リリースPRのマージで公開してきた版の並び。それ以外の版は出さない
-              if ! git rev-list --first-parent "$HEAD_SHA" | grep -Fqx "$ROLLBACK_SHA"; then
+              # pipefail の下で grep -q が先に終わると rev-list が SIGPIPE で失敗するため、履歴を変数に入れてから探す
+              history="$(git rev-list --first-parent "$HEAD_SHA")"
+              if ! grep -Fqx "$ROLLBACK_SHA" <<<"$history"; then
                 fail "$ROLLBACK_SHA は release の first-parent の履歴に無い。前に公開した版ではないため公開しない。新しい内容はリリースPRで出す"
               fi
               echo "::notice::切り戻し：前に公開した版 $ROLLBACK_SHA を公開し直す"
@@ -120,7 +122,8 @@ jobs:
             exit 0
           fi
           # decide の確かめに頼らず、ここでも first-parent の履歴にある版かを確かめる
-          if ! git rev-list --first-parent HEAD | grep -Fqx "$DEPLOY_SHA"; then
+          history="$(git rev-list --first-parent HEAD)"
+          if ! grep -Fqx "$DEPLOY_SHA" <<<"$history"; then
             echo "::error::$DEPLOY_SHA は動かしたブランチの first-parent の履歴に無い"
             exit 1
           fi
