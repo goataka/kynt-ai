@@ -1697,6 +1697,33 @@ describe("1か月単位の変形と36協定の1か月の画面（受け入れ確
     );
   });
 
+  it("L-13 AC-B27 シフトの画面で変形の人の区分は、選んでいる割り当てで出勤日と所定休日になる。法定休日は法定休日のまま", async () => {
+    // 2030-01-05 は土曜（所定休日）、06 は日曜（法定休日）、07 は月曜
+    await renderWithVariable("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2030-01" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E011" },
+    });
+    const dayTypeOn = (date: string) =>
+      screen.getByLabelText(`${date}の勤務パターン`).closest("tr")?.cells[1]
+        ?.textContent;
+    expect(dayTypeOn("2030-01-05")).toBe("所定休日");
+    expect(dayTypeOn("2030-01-07")).toBe("所定休日");
+
+    ["2030-01-05", "2030-01-06", "2030-01-07"].forEach((date) =>
+      fireEvent.change(screen.getByLabelText(`${date}の勤務パターン`), {
+        target: { value: "L" },
+      }),
+    );
+
+    expect(dayTypeOn("2030-01-05")).toBe("出勤日");
+    expect(dayTypeOn("2030-01-06")).toBe("法定休日");
+    expect(dayTypeOn("2030-01-07")).toBe("出勤日");
+  });
+
   it("L-16 AC-D23 振替の申請で、休みにする日に今日を選ぶと、その日が法定休日になり働いた時間は法定休日の労働になると出る", async () => {
     const today = toBusinessDate(new Date());
     const sunday = addDays(today, 7 - weekdayOf(today));

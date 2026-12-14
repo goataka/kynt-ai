@@ -161,14 +161,31 @@ describe("L-13 1か月単位の変形の法定外（B-07）", () => {
     dates(1, 30)
       .filter((d) => dayTypeOf(d, calendar) === DayType.workday)
       .forEach((d) => (plan[d] = { scheduled: 480, actual: 480 }));
-    plan["2026-12-31"] = { actual: 120 };
+    plan["2026-12-31"] = { scheduled: 60, actual: 120 };
     const { result, dayOf } = monthOf(plan);
 
     expect(Object.keys(plan)).toHaveLength(23);
     expect(result.workingMinutes).toBe(10680);
     expect(minutes(dayOf("2026-12-31"))).toEqual({
       legalOvertime: 52,
-      scheduledExcess: 68,
+      scheduledExcess: 8,
+    });
+    expect(result.legalOvertimeMinutes).toBe(52);
+  });
+
+  it("L-13 AC-B21 AC-B27 割り当ての無い平日は所定休日。総枠を超えた分はその日の法定外にし、所定外は無い", () => {
+    const plan: Record<string, { scheduled?: number; actual: number }> = {};
+    dates(1, 30)
+      .filter((d) => dayTypeOf(d, calendar) === DayType.workday)
+      .forEach((d) => (plan[d] = { scheduled: 480, actual: 480 }));
+    plan["2026-12-31"] = { actual: 120 };
+    const { result, dayOf } = monthOf(plan);
+
+    expect(dayOf("2026-12-31")).toMatchObject({
+      dayType: DayType.scheduledHoliday,
+      scheduledHolidayMinutes: 120,
+      legalOvertimeMinutes: 52,
+      scheduledExcessMinutes: 0,
     });
     expect(result.legalOvertimeMinutes).toBe(52);
   });

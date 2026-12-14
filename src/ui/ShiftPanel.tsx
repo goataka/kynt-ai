@@ -153,11 +153,14 @@ function ShiftMonthForm({
     employee,
     month,
   );
-  // 振替のある人は、振り替えた後の区分を出す。要件 D-09
-  const dayTypeOf = personalDayTypeFor(state.dependencies, employee.id);
   const [patternIds, setPatternIds] = useState<Record<string, string>>(() =>
     Object.fromEntries(days.map(({ date, patternId }) => [date, patternId])),
   );
+  // 振替のある人は、振り替えた後の区分を出す。1か月単位の変形の人は、選んでいる割り当てで労働日と休日を出す。要件 B-07、D-09
+  const dayTypeOf = personalDayTypeFor(state.dependencies, employee.id, [], {
+    employee,
+    assignedOf: (date) => (patternIds[date] ?? "") !== "",
+  });
 
   return (
     <form

@@ -9,7 +9,7 @@ import {
 } from "../domain/work-style";
 import { DayType, dayTypeOf } from "../domain/calendar";
 import { holidaySwapsOf } from "../domain/substitute-holiday";
-import { styleWithPattern, variableDayTypeOf } from "../domain/shift";
+import { styleWithPattern } from "../domain/shift";
 import { closingPeriodOf, isWithin } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
@@ -93,8 +93,10 @@ export function monthlyTimesheetOf(
     }
     return styleWithPattern(style, pattern);
   };
-  // 振替のある人は、会社の暦に承認された振替を重ねる。要件 D-09
-  const calendarDayTypeOf = personalDayTypeFor(dependencies, employee.id);
+  // 会社の暦に、1か月単位の変形の人は割り当てを、振替のある人は承認された振替を重ねる。振替の判定と同じ区分。要件 B-07、D-09、AC-B27
+  const personalDayTypeOf = personalDayTypeFor(dependencies, employee.id, [], {
+    employee,
+  });
   const { calendar } = dependencies.repositories.settings.get();
   /**
    * 1か月単位の変形の週の基準に使う、期間の前に特定した所定。振替で区分が変わっても変えない
@@ -115,12 +117,7 @@ export function monthlyTimesheetOf(
     period,
     style,
     styleOn,
-    dayTypeOf: isVariable
-      ? variableDayTypeOf(
-          calendarDayTypeOf,
-          (date) => workingPatternOn(date) !== undefined,
-        )
-      : calendarDayTypeOf,
+    dayTypeOf: personalDayTypeOf,
     specifiedMinutesOf: isVariable ? specifiedMinutesOf : undefined,
     punchesOf: (date) => punchesByDate.get(date) ?? [],
     now: dependencies.now().toISOString(),

@@ -8,7 +8,8 @@ import {
 
 /**
  * シフトの割り当て。人と日ごとに1つ。要件 B-02、受け入れ基準 AC-B05
- * 休日は会社の暦で決める。割り当ての無い日は、勤務形態の所定で計算する
+ * シフトの人の休日は会社の暦で決める。割り当ての無い日は、勤務形態の所定で計算する
+ * 1か月単位の変形の人の休日は、割り当てで決める（variableDayTypeOf）
  */
 export type ShiftAssignment = Readonly<{
   id: string;
@@ -39,9 +40,10 @@ export const patternLabelOf = (pattern: ShiftPattern) =>
   `${pattern.name}（${pattern.startTime}から${pattern.endTime}）`;
 
 /**
- * 1か月単位の変形の人の、その日の区分。要件 B-07
- * 会社の暦で所定休日の日に勤務パターンを割り当てたら、勤務日にする。法定休日は変えない
- * 割り当ての無い日は会社の暦のまま。所定は0として計算する
+ * 1か月単位の変形の人の、振替の前の日の区分。要件 B-07、D-09
+ * 労働日と休日はシフトの割り当て（期間の前に特定した勤務パターン）で決まる
+ * 勤務パターンを割り当てた日は出勤日。割り当ての無い日はその人の休日で、所定休日にする
+ * 会社の暦の法定休日は、割り当てがあっても法定休日のまま（AC-B24、AC-B25）
  */
 export function variableDayTypeOf(
   calendarDayTypeOf: (date: string) => DayType,
@@ -49,8 +51,7 @@ export function variableDayTypeOf(
 ) {
   return (date: string): DayType => {
     const dayType = calendarDayTypeOf(date);
-    return dayType === DayType.scheduledHoliday && isAssigned(date)
-      ? DayType.workday
-      : dayType;
+    if (dayType === DayType.legalHoliday) return dayType;
+    return isAssigned(date) ? DayType.workday : DayType.scheduledHoliday;
   };
 }

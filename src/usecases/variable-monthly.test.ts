@@ -617,3 +617,198 @@ describe("1か月単位の変形の人の法定休日の割り当てと振替（
     expect(overtime).toBe(480);
   });
 });
+
+/*
+ * 1か月単位の変形の人の労働日と休日は、シフトの割り当てで決まる。振替の判定と勤務表で同じ区分にする（AC-B27）
+ * 12月13日が日曜（法定休日）、16日が水曜、19日が土曜（会社の暦の所定休日）
+ * 月曜から土曜のうち、水曜を除いた日に勤務パターンを割り当てる
+ */
+describe("1か月単位の変形の人の、割り当てで決まる休日と振替（AC-B27）", () => {
+  const withEight: WorkStyle = {
+    ...variable,
+    patterns: [
+      ...(variable.patterns ?? []),
+      {
+        id: "D",
+        name: "8時間",
+        startTime: "09:00",
+        endTime: "18:00",
+        breakMinutes: 60,
+      },
+    ],
+  };
+  const assigned = Object.fromEntries(
+    ["14", "15", "17", "18", "19"].map((d) => [`2026-12-${d}`, "D"]),
+  );
+
+  function setupAssigned(patternIds = assigned) {
+    const context = setup();
+    context.dependencies.repositories.workStyles.save(withEight);
+    saveShiftMonth(context.dependencies, byId("E008"), {
+      employeeId: "E011",
+      month: "2026-12",
+      patternIds,
+    });
+    context.setNow("2026-12-10T00:00:00Z");
+    return context;
+  }
+
+  const swap = (
+    { dependencies }: ReturnType<typeof setup>,
+    holiday: string,
+    workday: string,
+  ) =>
+    submitRequest(dependencies, {
+      applicantId: "E011",
+      kind: RequestKind.holidaySwap,
+      targetDate: holiday,
+      swapDate: workday,
+      reason: "",
+      correctedPunch: undefined,
+    });
+
+  function approve(context: ReturnType<typeof setup>, requestId: string) {
+    decideRequest(context.dependencies, {
+      requestId,
+      deciderId: "E008",
+      decision: "approved",
+      comment: "",
+    });
+  }
+
+  function timesheetOf(context: ReturnType<typeof setup>) {
+    context.setNow("2027-01-05T00:00:00Z");
+    const { result } = monthlyTimesheetOf(
+      context.dependencies,
+      context.target,
+      "2026-12",
+    );
+    return (date: string) => result.days.find((d) => d.date === date)!;
+  }
+
+  function work(context: ReturnType<typeof setup>, date: string) {
+    const punches: [PunchKind, string][] = [
+      ["clockIn", "09:00"],
+      ["breakStart", "12:00"],
+      ["breakEnd", "13:00"],
+      ["clockOut", "18:00"],
+    ];
+    punches.forEach(([kind, time]) =>
+      context.dependencies.repositories.punches.append({
+        id: `E011-${date}-${kind}`,
+        employeeId: "E011",
+        kind,
+        location: "office",
+        punchedAt: new Date(`${date}T${time}:00+09:00`).toISOString(),
+      }),
+    );
+  }
+
+  it("L-13 L-16 AC-B27 会社の暦で所定休日の土曜でも、割り当てた日はその人の出勤日で、振替の元の休日に選べない", () => {
+    const context = setupAssigned();
+
+    expect(() => swap(context, "2026-12-19", "2026-12-17")).toThrow(
+      "2026-12-19は休日ではありません。",
+    );
+  });
+
+  it("L-13 L-16 AC-B27 割り当てた土曜は、休みにする日に選べる。承認されると元の休日の区分になり、元の法定休日は出勤日", () => {
+    const context = setupAssigned();
+    const request = swap(context, "2026-12-13", "2026-12-19");
+    approve(context, request.id);
+    work(context, "2026-12-13");
+    work(context, "2026-12-19");
+
+    const dayOf = timesheetOf(context);
+
+    expect(dayOf("2026-12-13")).toMatchObject({
+      dayType: DayType.workday,
+      legalHolidayMinutes: 0,
+    });
+    expect(dayOf("2026-12-19")).toMatchObject({
+      dayType: DayType.legalHoliday,
+      legalHolidayMinutes: 480,
+    });
+  });
+
+  it("L-13 L-16 AC-B27 会社の暦で出勤日の水曜でも、割り当ての無い日はその人の所定休日。元の休日に選べ、休みにする日には選べない", () => {
+    const context = setupAssigned();
+
+    expect(() => swap(context, "2026-12-13", "2026-12-16")).toThrow(
+      "2026-12-16は出勤日ではありません。",
+    );
+    const request = swap(context, "2026-12-16", "2026-12-17");
+    approve(context, request.id);
+    work(context, "2026-12-16");
+
+    const dayOf = timesheetOf(context);
+
+    expect(dayOf("2026-12-16")).toMatchObject({
+      dayType: DayType.workday,
+      scheduledHolidayMinutes: 0,
+    });
+    expect(dayOf("2026-12-17").dayType).toBe(DayType.scheduledHoliday);
+  });
+
+  it("L-13 AC-B27 割り当ての無い平日に働いた時間は、所定休日の時間で、所定外にしない", () => {
+    const context = setupAssigned();
+    work(context, "2026-12-16");
+
+    const dayOf = timesheetOf(context);
+
+    expect(dayOf("2026-12-16")).toMatchObject({
+      dayType: DayType.scheduledHoliday,
+      scheduledHolidayMinutes: 480,
+      scheduledExcessMinutes: 0,
+      legalOvertimeMinutes: 0,
+    });
+    expect(dayOf("2026-12-19").dayType).toBe(DayType.workday);
+  });
+
+  it("L-13 L-16 AC-B27 AC-D20 割り当てで休日の無い週から法定休日を他の週へ振り替えると、毎週1回の休日が無くなるので申請できない", () => {
+    const context = setupAssigned({
+      ...assigned,
+      "2026-12-16": "D",
+      "2026-12-21": "D",
+    });
+
+    expect(() => swap(context, "2026-12-13", "2026-12-21")).toThrow(
+      /2026-12-13から始まる週に休日が1日も無くなります。.*労働基準法第35条/,
+    );
+  });
+
+  it("L-13 L-16 AC-B27 AC-D20 割り当ての無い平日がある週は、法定休日を他の週へ振り替えても休日が残るので申請できる", () => {
+    const context = setupAssigned({ ...assigned, "2026-12-21": "D" });
+
+    expect(swap(context, "2026-12-13", "2026-12-21").swapDate).toBe(
+      "2026-12-21",
+    );
+  });
+
+  it("L-13 L-16 AC-B27 代休は割り当てた日に取れ、割り当ての無い平日には取れない", () => {
+    const context = setupAssigned();
+    const holidayWork = submitRequest(context.dependencies, {
+      applicantId: "E011",
+      kind: RequestKind.holidayWork,
+      targetDate: "2026-12-13",
+      plannedMinutes: 480,
+      reason: "",
+      correctedPunch: undefined,
+    });
+    approve(context, holidayWork.id);
+    const compensatory = (targetDate: string) =>
+      submitRequest(context.dependencies, {
+        applicantId: "E011",
+        kind: RequestKind.compensatoryLeave,
+        targetDate,
+        sourceRequestId: holidayWork.id,
+        reason: "",
+        correctedPunch: undefined,
+      });
+
+    expect(() => compensatory("2026-12-16")).toThrow(
+      "2026-12-16は出勤日ではありません。",
+    );
+    expect(compensatory("2026-12-19").targetDate).toBe("2026-12-19");
+  });
+});
