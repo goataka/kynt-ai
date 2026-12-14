@@ -4,7 +4,7 @@ import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { hasRetiredBy, type Employee } from "../domain/employee";
-import { logout } from "../usecases/auth";
+import { logout, logoutUnrecordedMessage } from "../usecases/auth";
 import {
   canApproveAnyClose,
   closesAwaitingApproval,
@@ -18,6 +18,7 @@ import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
 import { LoginPanel } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
+import { buildInfo, versionLabel } from "./version";
 import { StartPanel } from "./StartPanel";
 import { StatusPanel } from "./StatusPanel";
 import { canSeeStatusSummary } from "../usecases/status-summary";
@@ -98,9 +99,18 @@ function canOpen(
   return user.roles.includes(requiredRole);
 }
 
-type AppProps = Readonly<{ store: CollectionStore; session?: Session }>;
+type AppProps = Readonly<{
+  store: CollectionStore;
+  session?: Session;
+  /** ブラウザの保存の容量を使っている割合（0から1）。分からない時は undefined。AC-K19 */
+  storageUsage?: () => number | undefined;
+}>;
 
-export function App({ store, session: givenSession }: AppProps) {
+export function App({
+  store,
+  session: givenSession,
+  storageUsage = () => undefined,
+}: AppProps) {
   const state = useAppState(store);
   const [session] = useState(() => givenSession ?? createMemorySession());
   const [userId, setUserId] = useState(session.get);
@@ -135,13 +145,47 @@ export function App({ store, session: givenSession }: AppProps) {
       setUserId(undefined);
     }
   }, [session, userId, signedIn]);
+  // 押したボタンが消えるなどで、キーボードと読み上げの位置が無くなった時は、中の画面の見出しへ戻す
+  // 戻さないと、位置がページの先頭に飛び、続きの操作まで Tab を押し直すことになる。WCAG 2.4.3、受け入れ基準 AC-K32
+  const lastFocused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const remember = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement) {
+        lastFocused.current = event.target;
+      }
+    };
+    const restore = () => {
+      const last = lastFocused.current;
+      if (!last || last.isConnected) return;
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
+      const heading = panel.querySelector<HTMLElement>("h2");
+      if (!heading) return;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    };
+    const observer = new MutationObserver(restore);
+    observer.observe(panel, { childList: true, subtree: true });
+    panel.addEventListener("focusin", remember);
+    return () => {
+      observer.disconnect();
+      panel.removeEventListener("focusin", remember);
+    };
+  }, [signedIn]);
   const signIn = (employeeId: string) => {
     session.set(employeeId);
     setUserId(employeeId);
     setTab(Tab.punch);
   };
   const signOut = (employee: Employee) => {
-    setError(state.run(() => logout(state.dependencies, employee.id)));
+    let recorded = true;
+    const failure = state.run(() => {
+      recorded = logout(state.dependencies, employee.id);
+    });
+    // 保存の容量がいっぱいでも、ログアウトは通し、記録を残せなかったことを出す。AC-K14
+    setError(failure ?? (recorded ? undefined : logoutUnrecordedMessage));
     session.clear();
     setUserId(undefined);
   };
@@ -162,7 +206,8 @@ export function App({ store, session: givenSession }: AppProps) {
 
   const demoNotice = (
     <p className="notice">
-      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
+      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。計算の結果は保証せず、法令の判断の助言でもありません。
+      <a href={`${import.meta.env.BASE_URL}#notice`}>ご利用にあたって</a>
     </p>
   );
 
@@ -172,9 +217,7 @@ export function App({ store, session: givenSession }: AppProps) {
       {user && demoNotice}
       {user ? (
         <p className="about-link">
-          <a href={`${import.meta.env.BASE_URL}about/`}>
-            kynt-ai の紹介と試し方
-          </a>
+          <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
         </p>
       ) : (
         <WelcomePanel />
@@ -201,7 +244,7 @@ export function App({ store, session: givenSession }: AppProps) {
               ログアウト
             </button>
           </p>
-          <Notices state={state} user={user} />
+          <Notices state={state} user={user} storageUsage={storageUsage} />
           <nav>
             {tabs.map((t) => (
               <button
@@ -250,7 +293,12 @@ export function App({ store, session: givenSession }: AppProps) {
               <EmployeesPanel state={state} user={user} onError={setError} />
             )}
             {shownTab === Tab.data && (
-              <DataPanel state={state} user={user} onError={setError} />
+              <DataPanel
+                state={state}
+                user={user}
+                onError={setError}
+                storageUsage={storageUsage}
+              />
             )}
             {shownTab === Tab.leave && <LeavePanel state={state} user={user} />}
             {shownTab === Tab.overtime && (
@@ -269,6 +317,9 @@ export function App({ store, session: givenSession }: AppProps) {
   return (
     <ShownErrorContext.Provider value={error}>
       {page}
+      <footer className="app-footer">
+        <p className="hint">{versionLabel(buildInfo)}</p>
+      </footer>
     </ShownErrorContext.Provider>
   );
 }

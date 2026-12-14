@@ -27,6 +27,7 @@
 - **型の確認**：`pnpm typecheck`
 - **自動チェック**：`pnpm lint`
 - **ビルド**：`pnpm build`
+- **確認用の版のビルド**：`pnpm build:preview`。`pnpm build` の後に動かすと `dist/preview` に作る（`pnpm build` は `dist` を空にするため、この順にする）。画面の自動確認（`pnpm e2e`）は、手元で作った時は両方を作ってから動かす
 
 ## 自動チェック
 
@@ -40,10 +41,20 @@
 
 ## CIとデプロイ
 
-- **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う
-- **mainへのマージ**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
-- **公開先**：<https://goataka.github.io/kynt-ai/>
-- **紹介ページ**：`public/about/` の静的なページ。ビルドで `dist/about/` にそのまま入り、<https://goataka.github.io/kynt-ai/about/> に出る。外部のフォント、画像、解析のタグは使わない
+- **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う。確認用の版も作り、確認用として作られていること（帯、置き場所、保存のキー）を [check-preview-build](../scripts/deploy/check-preview-build.mjs) で確かめる
+- **main への push**：CI の `check` を main でも動かす。通ると `request-preview` が、`release` の上の Deploy に確認用の場所の更新を頼む（`release` が無い間は何もしない）
+- **公開**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
+  - 初回のリリースまで：main へのマージで公開する
+  - 初回のリリースの後：`release` ブランチへのリリースPRを、オーナーがApproveしてマージした時だけ公開する。main へのマージは公開されず、開発はそのまま main で続ける。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)
+  - 手順：[リリースの手順](manual/release-procedure.md)。切り戻しは、`release` の上で前に公開した版のSHAを入れて手動で動かす
+- **公開の後の確かめ**：[E2E](../.github/workflows/e2e.yml) が、公開した版と同じコミットのテストで公開中の画面を確かめる。公開した版は `version.txt` に書く
+- **確認用の場所**：<https://goataka.github.io/kynt-ai/preview/>。main で `check` が通った版を、公開版とは別に出す（NF-13）。動きと守りは[リリースの手順](manual/release-procedure.md#確認用の場所)
+  - 作り方：作る時の環境変数 `KYNT_SITE=preview` で、置き場所（`/kynt-ai/preview/`）、保存のキーの接頭辞（`kynt-ai-preview:`）、画面と紹介ページの上の帯を変える。設定は [src/build/site.ts](../src/build/site.ts) と [vite.config.ts](../vite.config.ts)
+  - 保存：ブラウザの保存に触れるのは [browser-storage.ts](../src/data/local-storage/browser-storage.ts) だけにする。ほかの場所で `localStorage` と `sessionStorage` を直接使うことと、すべてを消す `clear()` は、[storage-access.test.ts](../src/data/local-storage/storage-access.test.ts) が落とす。保存のキーは接頭辞を除いた名前で扱い、接頭辞はこのモジュールが付ける
+  - 確かめ：[e2e/preview.spec.ts](../e2e/preview.spec.ts) が、PR で手元に作った両方の版を同じブラウザで開き、確認用の版が公開版のデータを変えないことを確かめる。公開の後は E2E の `preview-site` が、開けることと版が合うことだけを見る
+  - 版の決め方：[scripts/deploy/decide.mjs](../scripts/deploy/decide.mjs)。`release` がある時の動きは、このスクリプトの単体テストで確かめる
+- **公開先**：<https://goataka.github.io/kynt-ai/>。トップは製品の紹介（`public/index.html`）、ログインして使う画面は `app/index.html` から作り <https://goataka.github.io/kynt-ai/app/> に出る
+- **紹介ページ**：`public/index.html` の静的なページ。ビルドで `dist/index.html` にそのまま入り、トップ <https://goataka.github.io/kynt-ai/> に出る。CSSと画像は `public/about/` に置く。以前の <https://goataka.github.io/kynt-ai/about/> は、`public/about/index.html` が #guide などの位置を保ってトップへ移す。外部のフォント、画像、解析のタグは使わない
 - **紹介ページの画面の画像**：`public/about/images/` に置く。試しのデータ（架空の会社と人）だけで撮る。撮り直す時は、PR の E2E（[e2e/about-screenshots.spec.ts](../e2e/about-screenshots.spec.ts) と、[e2e/mobile.spec.ts](../e2e/mobile.spec.ts) の打刻の画像）が `test-results/about-images/` に出した画像を、成果物 e2e-report から取り出し、WebP（品質82程度、スマートフォンの画像は幅540px）に縮めて置き換える。CI には日本語のフォントを入れてある
 - **リリース情報のページ**：`public/about/releases/index.html`。リリースノートの「入っている機能」の名前ごとに `data-feature` の項目を置く。食い違うと `pnpm lint:release-info`（`scripts/check-release-info.mjs`）が落ちる
 - **使いやすさの自動の確認**：[e2e/accessibility.spec.ts](../e2e/accessibility.spec.ts) で、ログインの前の画面、紹介ページ、リリース情報を axe（`@axe-core/playwright`、MPL-2.0、開発の時だけ使い、公開するものには入らない）で WCAG 2.1 の A と AA に当てて確かめる。明るい配色と暗い配色の両方で見る。キーボードだけで移れることも確かめる
@@ -52,6 +63,18 @@
 - **共有した時の表示**：3ページに OGP（og:title、og:description、og:image など）と twitter:card を付ける。画像は `public/about/images/og.png`（1200×630）で、試しのデータで撮った勤務表の画面から作る。og:image は公開先の絶対の URL を書く
 - **検索エンジン**：画面と紹介ページに noindex を付け、検索結果に出ないようにする
 - **CSP**：画面と紹介ページに Content Security Policy と referrer の meta を付け、外部への送信と外部の読み込みをブラウザに止めさせる。画面はビルドの時だけ付け（開発用の起動はスクリプトを差し込むため）、設定は [vite.config.ts](../vite.config.ts) にある
+
+## 監視
+
+公開中の画面が動いているかを、毎日自動で確かめます（NF-05）。
+
+- **仕組み**：[監視](../.github/workflows/monitor.yml)が毎日 6:00（日本時間）に <https://goataka.github.io/kynt-ai/> を開き、紹介ページ、ログイン、打刻、申請と承認の流れを Chrome で確かめる。手動でも動かせる
+- **知らせ**：落ちると「監視:」で始まる Issue を開く。リポジトリを見ている人に GitHub の知らせが届く。開いたままの時は、続きをコメントで足す。戻ると、戻ったことを書いて閉じる
+- **落ちた時にすること**：Issue の実行の結果（monitor-report）で、落ちた画面と画像を見る。GitHub Pages の障害か、公開した版の不具合かを分ける。公開した版の不具合なら、直す PR を出すか、前の版に戻す（[切り戻し](manual/release-procedure.md#切り戻し)）
+- **費用**：公開リポジトリの GitHub Actions は無料
+- **止まる時**：GitHub は、リポジトリに60日動きが無いと、定期の実行を止める。止まったら Actions の画面で有効に戻す
+- **公開の後の確かめ**：公開した直後は、[E2E](../.github/workflows/e2e.yml)が公開中の画面で全部の流れを確かめる。監視は、その間の日に Pages が落ちていないかを見る
+- **確かめる版**：監視も E2E も、公開中の版（`version.txt`）と同じコミットのテストを使う。初回のリリースの後は main と公開中の版が違うため
 
 ## 依存の更新
 

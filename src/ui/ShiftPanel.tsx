@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dayTypeLabels } from "../domain/calendar";
+import { DayType, dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
@@ -16,6 +16,7 @@ import { currentMonthOf } from "../usecases/monthly-close";
 import { personalDayTypeFor } from "../usecases/substitute-holiday";
 import type { AppState } from "./useAppState";
 import { canSeeWorkStyles } from "./WorkStylesPanel";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -40,7 +41,7 @@ export function ShiftPanel({ state, user, onError }: Props) {
   const targets = shiftEmployeesFor(state.dependencies, user, month);
   const [targetId, setTargetId] = useState<string>();
   const target = targets.find(({ id }) => id === targetId) ?? targets[0];
-  const [status, setStatus] = useState<string>();
+  const [status, setStatus] = useStatusMessage();
 
   return (
     <section aria-labelledby="shift-heading">
@@ -62,7 +63,7 @@ export function ShiftPanel({ state, user, onError }: Props) {
           }}
         />
       </label>
-      {status && <p role="status">{status}</p>}
+      <StatusMessage shown={status} />
       {target === undefined ? (
         <p>この月に勤務形態がシフトか1か月単位の変形の人はいません。</p>
       ) : (
@@ -112,6 +113,13 @@ export function ShiftPanel({ state, user, onError }: Props) {
   );
 }
 
+/**
+ * 法定休日に勤務パターンを割り当てた時の説明。割り当ては、予定した休日出勤のためにできる（AI の判断 2026-12-14）
+ * その日の労働は第35条の休日労働として数え、1か月単位の変形の週の基準に入れない。受け入れ基準 AC-B24、AC-B25
+ */
+export const legalHolidayAssignmentNote =
+  "この日は法定休日です。この日に働いた時間は、法定休日の労働として数えます（労働基準法第35条）。";
+
 const hoursOf = (minutes: number) =>
   `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 
@@ -146,11 +154,14 @@ function ShiftMonthForm({
     employee,
     month,
   );
-  // 振替のある人は、振り替えた後の区分を出す。要件 D-09
-  const dayTypeOf = personalDayTypeFor(state.dependencies, employee.id);
   const [patternIds, setPatternIds] = useState<Record<string, string>>(() =>
     Object.fromEntries(days.map(({ date, patternId }) => [date, patternId])),
   );
+  // 振替のある人は、振り替えた後の区分を出す。1か月単位の変形の人は、選んでいる割り当てで労働日と休日を出す。要件 B-07、D-09
+  const dayTypeOf = personalDayTypeFor(state.dependencies, employee.id, [], {
+    employee,
+    assignedOf: (date) => (patternIds[date] ?? "") !== "",
+  });
 
   return (
     <form
@@ -211,6 +222,16 @@ function ShiftMonthForm({
                       </option>
                     ))}
                   </select>
+                  {dayTypeOf(date) === DayType.legalHoliday &&
+                    (patternIds[date] ?? "") !== "" && (
+                      <p
+                        className="hint"
+                        role="note"
+                        aria-label={`${date}の法定休日の注意`}
+                      >
+                        {legalHolidayAssignmentNote}
+                      </p>
+                    )}
                 </td>
               </tr>
             ))}

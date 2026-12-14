@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CollectionName } from "../src/data/collection-store";
-import { storageKey } from "../src/data/local-storage/local-storage-store";
+import {
+  storageKey,
+  toStoredJson,
+} from "../src/data/local-storage/local-storage-store";
+import { releaseKeyPrefix } from "../src/data/local-storage/browser-storage";
 import { createCredential } from "../src/usecases/auth";
 import {
   createVolumeData,
@@ -10,6 +14,10 @@ import {
   type VolumeCollections,
 } from "../src/testing/volume-data";
 import { at, login, openTab } from "./helpers";
+
+/** 公開版の保存のキー。画面は、この接頭辞の付いたキーを読む（browser-storage.ts） */
+const releaseKey = (name: CollectionName) =>
+  `${releaseKeyPrefix}${storageKey(name)}`;
 
 /**
  * データの量。実際のブラウザ（runner の Chrome）で、LocalStorage の上限と、主な画面の時間を測ってログに出す
@@ -60,7 +68,7 @@ async function store(page: Page, data: VolumeCollections) {
           return error instanceof DOMException ? error.name : String(error);
         }
       },
-      [storageKey(name), JSON.stringify(data[name])] as const,
+      [releaseKey(name), toStoredJson(data[name])] as const,
     );
     if (failed) return { failedAt: name, error: failed };
   }
@@ -80,7 +88,7 @@ test("データの量 LocalStorage の上限を測る（K-09、AC-K03）", async
   page,
 }) => {
   test.setTimeout(600_000);
-  await page.goto("./");
+  await page.goto("./app/");
   // 1つのキーに入る最大の文字数を、英数字と日本語で探す
   const limits = await page.evaluate(() => {
     const largest = (char: string) => {
@@ -106,7 +114,7 @@ test("データの量 LocalStorage の上限を測る（K-09、AC-K03）", async
   ];
   for (const count of fitCounts) {
     const data = await volumeData(count);
-    const size = storageSizeOf(data, storageKey);
+    const size = storageSizeOf(data, releaseKey);
     const failed = await store(page, data);
     lines.push(
       `${count}人 文字数${size.characters} ${
@@ -131,7 +139,7 @@ for (const count of screenCounts) {
     const data = await volumeData(count);
     const last = `試験 ${String(count).padStart(4, "0")}`;
     await at(page, `${volumeMonth}-30T21:00`);
-    await page.goto("./");
+    await page.goto("./app/");
     expect(await store(page, data)).toBeUndefined();
     // 1つずつすぐにログに出す。途中で落ちても、それまでの時間が残る
     const measure = async (label: string, work: () => Promise<unknown>) =>
@@ -189,9 +197,9 @@ for (const count of screenCounts) {
       await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
       await download;
     });
-    // ログインした分の監査ログが1件増える
-    const shown = `${(data.auditLogs as unknown[]).length + 1}件`;
-    await measure(`監査ログを開く（${shown}を表に出す）`, async () => {
+    // ログインと、未確定のまま書き出した分（AC-G08）の監査ログが2件増える
+    const shown = `${(data.auditLogs as unknown[]).length + 2}件`;
+    await measure(`監査ログを開く（${shown}、表は500件まで）`, async () => {
       await openTab(page, "監査ログ");
       await expect(page.getByText(shown, { exact: true })).toBeVisible(limit);
     });

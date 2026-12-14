@@ -28,7 +28,10 @@ export function holidaySwapsOf(
   );
 }
 
-/** 会社の暦に振替を重ねた、人ごとの日の区分。振替の無い人の区分は会社の暦のまま */
+/**
+ * 振替の前の区分に振替を重ねた、人ごとの日の区分。振替の無い人の区分は振替の前のまま
+ * 振替の前の区分は会社の暦。1か月単位の変形の人は、シフトの割り当てを重ねたもの（variableDayTypeOf）
+ */
 export function personalDayTypeOf(
   calendarDayTypeOf: (date: string) => DayType,
   swaps: readonly HolidaySwap[],

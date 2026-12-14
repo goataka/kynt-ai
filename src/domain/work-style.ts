@@ -334,7 +334,7 @@ function coreTimeProblemsOf(style: WorkStyle): InputProblem[] {
       ];
 }
 
-/** 暫定：空で始めた時のシフトの勤務パターン。どれも休憩60分の8時間 */
+/** 空で始めた時のシフトの勤務パターン。どれも休憩60分の8時間 */
 export const defaultShiftPatterns: readonly ShiftPattern[] = [
   {
     id: "P1",
@@ -361,7 +361,7 @@ export const defaultShiftPatterns: readonly ShiftPattern[] = [
 
 /**
  * 空で始めた時に入れておく勤務形態。要件 B-01 から B-06
- * 暫定：多くの中小企業で使う形を1つずつ。所定は1日8時間、短時間は6時間、裁量労働のみなしは8時間
+ * 多くの中小企業で使う形を1つずつ。所定は1日8時間、短時間は6時間、裁量労働のみなしは8時間
  */
 export const defaultWorkStyles: readonly WorkStyle[] = [
   {

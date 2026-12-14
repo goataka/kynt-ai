@@ -1,13 +1,17 @@
+import { StorageFullError } from "../data/collection-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import {
   changePassword,
   loggableLoginId,
   login,
   LoginFailedError,
+  loginUnrecordedMessage,
+  logout,
   maxLoggedLoginIdLength,
   PasswordRuleError,
   resetPassword,
 } from "./auth";
+import type { Dependencies } from "./dependencies";
 import { createTestDependencies } from "./test-dependencies";
 
 async function setup() {
@@ -25,7 +29,7 @@ describe("login", () => {
   it("AC-J03 正しい番号とパスワードで入れ、監査ログに残る", async () => {
     const dependencies = await setup();
 
-    const user = await login(dependencies, "E009", testPassword);
+    const { employee: user } = await login(dependencies, "E009", testPassword);
 
     expect(user.id).toBe("E009");
     expect(actions(dependencies)).toEqual(["login"]);
@@ -53,7 +57,7 @@ describe("login", () => {
     );
     await expect(
       login(dependencies, "E009", "new-password"),
-    ).resolves.toMatchObject({ id: "E009" });
+    ).resolves.toMatchObject({ employee: { id: "E009" } });
     const saved = dependencies.repositories.credentials.find("E009");
     expect(JSON.stringify(saved)).not.toContain("new-password");
   });
@@ -81,7 +85,7 @@ describe("login", () => {
     );
     await expect(
       login(dependencies, "E009", "reset-2026"),
-    ).resolves.toMatchObject({ id: "E009" });
+    ).resolves.toMatchObject({ employee: { id: "E009" } });
     expect(dependencies.repositories.auditLogs.list()[0]).toMatchObject({
       actorId: "E001",
       action: "passwordReset",
@@ -169,5 +173,71 @@ describe("ログインの失敗の守り", () => {
     ["ほかの文字は ? にする", "試@1", "??1"],
   ])("%s", (_, typed, expected) => {
     expect(loggableLoginId(typed)).toBe(expected);
+  });
+});
+
+describe("AC-K14 保存の容量がいっぱいでもログインできる", () => {
+  /** 監査ログの書き込みだけが、容量がいっぱいで失敗する保存先 */
+  async function setupFull() {
+    const dependencies = await setup();
+    const { auditLogs } = dependencies.repositories;
+    const full: Dependencies = {
+      ...dependencies,
+      repositories: {
+        ...dependencies.repositories,
+        auditLogs: {
+          ...auditLogs,
+          append: () => {
+            throw new StorageFullError();
+          },
+        },
+      },
+    };
+    return { dependencies, full };
+  }
+
+  it("AC-K14 J-03 監査ログを残せない時もログインでき、残せなかったことを返す", async () => {
+    const { dependencies, full } = await setupFull();
+
+    const result = await login(full, "E009", testPassword);
+
+    expect(result).toMatchObject({ employee: { id: "E009" }, recorded: false });
+    expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+    expect(loginUnrecordedMessage).toMatch(
+      /ログインの記録を残せませんでした。.*消えていません。.*JSONで書き出す.*容量が満ちた時/,
+    );
+  });
+
+  it("AC-K14 AC-J04 違うパスワードは容量がいっぱいでも断り、記録を残せなかったことも出す", async () => {
+    const { full } = await setupFull();
+
+    await expect(login(full, "E009", "x")).rejects.toThrow(
+      /^従業員番号かパスワードが違います。保存の容量がいっぱいのため、ログインの失敗の記録は残せませんでした。$/,
+    );
+  });
+
+  it("AC-K14 ログアウトも、記録を残せない時は false を返して通す", async () => {
+    const { dependencies, full } = await setupFull();
+
+    expect(logout(full, "E009")).toBe(false);
+    expect(logout(dependencies, "E009")).toBe(true);
+  });
+
+  it("AC-K14 容量のほかの誤りは、そのまま投げる", async () => {
+    const dependencies = await setup();
+    const broken: Dependencies = {
+      ...dependencies,
+      repositories: {
+        ...dependencies.repositories,
+        auditLogs: {
+          ...dependencies.repositories.auditLogs,
+          append: () => {
+            throw new Error("壊れた");
+          },
+        },
+      },
+    };
+
+    await expect(login(broken, "E009", testPassword)).rejects.toThrow("壊れた");
   });
 });

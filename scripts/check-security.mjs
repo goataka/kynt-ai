@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const shaPinned = /@[0-9a-f]{40}(\s|$)/;
-const untrustedInRun = /\$\{\{\s*(github\.event\.|github\.head_ref)/;
+// 外から来る値。PRやイベントの中身のほか、手動の実行の入力（inputs）も、動かす人が自由に書ける
+const untrustedInRun = /\$\{\{\s*(github\.event\.|github\.head_ref|inputs\.)/;
 
 /**
  * ワークフローの1ファイルを確かめ、見つけたことを返す
@@ -22,6 +23,8 @@ export function checkWorkflow(name, text) {
   const lines = text.split("\n");
   if (!lines.some((line) => /^permissions:/.test(line))) {
     problems.push(`${name}: 先頭に permissions が無い`);
+  } else if (topLevelPermissionsWrite(lines)) {
+    problems.push(`${name}: 先頭の permissions に書き込みがある`);
   }
   if (/\bpull_request_target\b/.test(text)) {
     problems.push(`${name}: pull_request_target を使っている`);
@@ -50,6 +53,23 @@ export function checkWorkflow(name, text) {
     }
   });
   return problems;
+}
+
+/**
+ * 先頭（ワークフロー全体）の permissions が書き込みを許しているか
+ * 既定は読み取りだけにし、書き込みは要るジョブだけで広げる（規定の「権限」）
+ * @param {string[]} lines
+ */
+function topLevelPermissionsWrite(lines) {
+  const start = lines.findIndex((line) => /^permissions:/.test(line));
+  const inline = lines[start].replace(/^permissions:\s*/, "");
+  if (/write/.test(inline)) return true;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^\S/.test(lines[i])) break;
+    if (/^\s*#/.test(lines[i])) continue;
+    if (/:\s*write\b/.test(lines[i])) return true;
+  }
+  return false;
 }
 
 /**

@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -7,7 +8,15 @@ import {
 } from "@testing-library/react";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import type { CollectionStore } from "../data/collection-store";
-import { StorageFullError } from "../data/local-storage/local-storage-store";
+import {
+  createLocalStorageStore,
+  storageKey,
+  StorageFullError,
+} from "../data/local-storage/local-storage-store";
+import {
+  releaseKeyPrefix,
+  scopedStorage,
+} from "../data/local-storage/browser-storage";
 import { createMemoryStore } from "../data/memory/memory-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
@@ -55,6 +64,109 @@ async function renderWithDemoData(id = "E010") {
 }
 
 describe("App", () => {
+  it("AC-K21 ほかのタブで保存したデータが変わると、開いている画面も読み直す。入れている途中の値は消さない", async () => {
+    localStorage.clear();
+    const appStorage = scopedStorage(localStorage, releaseKeyPrefix);
+    render(<App store={createLocalStorageStore(appStorage)} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const reason = screen.getByLabelText("理由");
+    fireEvent.change(reason, { target: { value: "入れている途中" } });
+    // ほかのタブで氏名を変えた
+    const other = createCollectionRepositories(
+      createLocalStorageStore(appStorage),
+    );
+    const me = other.employees.list().find(({ id }) => id === "E010");
+    if (!me) throw new Error("E010 がいない");
+    other.employees.save({ ...me, name: "ほかのタブ 変更" });
+    expect(screen.queryByText(/ほかのタブ 変更（/)).toBeNull();
+
+    // 確認用の版（/preview/）のタブの変更では読み直さない
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: `kynt-ai-preview:${storageKey("employees")}`,
+      }),
+    );
+    expect(screen.queryByText(/ほかのタブ 変更（/)).toBeNull();
+
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: `${releaseKeyPrefix}${storageKey("employees")}`,
+      }),
+    );
+
+    expect(await screen.findByText(/ほかのタブ 変更（/)).toBeTruthy();
+    expect((screen.getByLabelText("理由") as HTMLInputElement).value).toBe(
+      "入れている途中",
+    );
+    localStorage.clear();
+  });
+
+  it("AC-K16 実証版の知らせに、保証がなく法令の助言ではないことと、ご利用にあたってへの入口がある", () => {
+    render(<App store={createMemoryStore()} />);
+    expect(
+      screen.getByText(/計算の結果は保証せず、法令の判断の助言でもありません/),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "ご利用にあたって" })
+        .getAttribute("href"),
+    ).toMatch(/#notice$/);
+  });
+
+  it("AC-K19 AC-K18 AC-K17 容量の予告を出し、データ管理で容量と最後に書き出した日時が分かり、書き出すと日時が変わる", async () => {
+    const downloaded: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloaded.push(this.download);
+      });
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:test";
+    URL.revokeObjectURL ??= () => undefined;
+    try {
+      render(<App store={createMemoryStore()} storageUsage={() => 0.85} />);
+      await loadDemo();
+      await loginAs("E001");
+
+      expect(
+        within(screen.getByRole("region", { name: "お知らせ" })).getByText(
+          /^ブラウザの保存の容量の約85%を使っています。/,
+        ),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+      expect(screen.getByText("まだ書き出していません")).toBeTruthy();
+      expect(screen.getByText("約85%（上限の目安は約500万文字）")).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "JSONで書き出す" }));
+
+      expect(downloaded).toHaveLength(1);
+      expect(screen.queryByText("まだ書き出していません")).toBeNull();
+      expect(screen.getByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)).toBeTruthy();
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = createObjectURL;
+    }
+  });
+
+  it("AC-K19 システム管理者でない人には、容量の予告を出さない", async () => {
+    render(<App store={createMemoryStore()} storageUsage={() => 0.95} />);
+    await loadDemo();
+    await loginAs("E004");
+    expect(screen.queryByText(/ブラウザの保存の容量の約/)).toBeNull();
+  });
+
+  it("AC-K15 ログインの前から、画面のいちばん下に版と作った日を出す", () => {
+    render(<App store={createMemoryStore()} />);
+    const label = screen.getByText(/^版 \d+\.\d+\.\d+（/);
+    expect(label.textContent).toMatch(
+      /^版 \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2} 作成、.+）$/,
+    );
+  });
+
   it("AC-K01 空で始めると、最初のシステム管理者でログインできる", async () => {
     render(<App store={createMemoryStore()} />);
     fireEvent.change(screen.getByLabelText("管理者の番号（必須）"), {
@@ -169,12 +281,52 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "出勤" }));
 
+    // 起きたこと、変更を戻したこと、データは消えていないこと、次にすることの4つを出す
     expect(screen.getByRole("alert").textContent).toMatch(
-      /保存できませんでした。.*書き出し/,
+      /容量がいっぱいのため、この操作を保存できませんでした。この操作の変更は元に戻しました。それまでのデータは消えていません。.*「データ管理」の「JSONで書き出す」.*「容量が満ちた時」/,
     );
     const todays = screen.getByRole("list", { name: "今日の打刻" });
     expect(within(todays).queryByText(/出勤/)).toBeNull();
     expect(punches()).toEqual(before);
+  });
+
+  it("AC-K14 AC-K03 保存の容量がいっぱいでもログインでき、記録を残せなかったことと次にすることを出し、データ管理を開ける", async () => {
+    const inner = createMemoryStore();
+    let full = false;
+    const store: CollectionStore = {
+      ...inner,
+      write: (name, items) => {
+        if (full && name === "auditLogs") throw new StorageFullError();
+        inner.write(name, items);
+      },
+    };
+    render(<App store={store} />);
+    await loadDemo();
+    const logs = () => createCollectionRepositories(inner).auditLogs.list();
+    const before = logs();
+    full = true;
+
+    await loginAs("E001");
+
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /ログインの記録を残せませんでした。ログインはできています。それまでのデータは消えていません。.*「JSONで書き出す」.*「容量が満ちた時」/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+    expect(screen.getByRole("button", { name: "JSONで書き出す" })).toBeTruthy();
+
+    // ほかの操作は、今までどおり保存できなかったことを出し、元に戻す
+    fireEvent.click(screen.getByRole("button", { name: "打刻" }));
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /保存できませんでした。この操作の変更は元に戻しました。それまでのデータは消えていません。/,
+    );
+
+    logoutNow();
+    expect(screen.getByRole("heading", { name: "ログイン" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /ログアウトの記録を残せませんでした。ログアウトはできています。/,
+    );
+    expect(logs()).toEqual(before);
   });
 
   it("AC-J04 I-01 画面でログインに失敗しても、失敗したことは監査ログに残る", async () => {
@@ -677,6 +829,52 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-I02 当てはまるログが多い時は、件数はすべてで出し、表は新しい順に500件ずつ出す（QA-01）", async () => {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const today = new Date().toISOString();
+    const many = Array.from({ length: 1100 }, (_, i) => ({
+      id: `many-${i}`,
+      actorId: "E001",
+      action: "punch",
+      targetId: `p-${i}`,
+      occurredAt: today,
+      detail: `多い${i}`,
+    }));
+    store.write("auditLogs", [...store.read("auditLogs"), ...many]);
+    render(<App store={store} />);
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
+    fireEvent.change(screen.getByLabelText("操作した人"), {
+      target: { value: "E001" },
+    });
+    const rows = () =>
+      within(
+        screen.getByRole("table", { name: "監査ログの検索の結果" }),
+      ).getAllByRole("row").length - 1;
+
+    const total = Number(
+      /^(\d+)件$/.exec(screen.getByText(/^\d+件$/).textContent ?? "")?.[1],
+    );
+    expect(total).toBeGreaterThanOrEqual(1100);
+    expect(rows()).toBe(500);
+    expect(screen.getByText(/新しい順に500件を表に出しています/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "続きの500件を出す" }));
+    expect(rows()).toBe(1000);
+    fireEvent.click(
+      screen.getByRole("button", { name: `続きの${total - 1000}件を出す` }),
+    );
+    expect(rows()).toBe(total);
+    expect(screen.queryByRole("button", { name: /続きの/ })).toBeNull();
+
+    // 条件を変えると、最初の500件に戻る
+    fireEvent.change(screen.getByLabelText("操作した人"), {
+      target: { value: "" },
+    });
+    expect(rows()).toBe(500);
+  });
+
   it("従業員には締めと出力のタブが出ない", async () => {
     await renderWithDemoData();
 
@@ -693,7 +891,7 @@ describe("申請と承認の画面", () => {
     render(<App store={createMemoryStore()} />);
 
     const link = screen.getByRole("link", { name: "kynt-ai のくわしい紹介" });
-    expect(link.getAttribute("href")).toMatch(/about\/$/);
+    expect(link.getAttribute("href")).toBe(import.meta.env.BASE_URL);
   });
 
   it("ログインの前に、誰の困りごとを解くか、AIに任せる流れ、始め方、試しのデータへの道が出る", () => {
@@ -724,7 +922,9 @@ describe("申請と承認の画面", () => {
       name: "役割ごとに5分で試す",
       hidden: true,
     });
-    expect(guide.getAttribute("href")).toMatch(/about\/#guide$/);
+    expect(guide.getAttribute("href")).toBe(
+      `${import.meta.env.BASE_URL}#guide`,
+    );
     const accounts = within(welcome).getByRole("table", {
       name: /役割ごとの番号/,
       hidden: true,
@@ -1197,6 +1397,73 @@ describe("ログインしたままの画面の退職日（受け入れ確認2の
   });
 });
 
+describe("開いたまま日付が変わった時", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("AC-K22 前の日に退勤を忘れたまま開いていた画面も、タブに戻ると今日の打刻と押せるボタンが今日のものになる", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-05T09:00:00+09:00"));
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    const todays = () =>
+      within(screen.getByRole("list", { name: "今日の打刻" })).queryAllByRole(
+        "listitem",
+      );
+    expect(todays()).toHaveLength(1);
+    expect(
+      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    vi.setSystemTime(new Date("2027-01-06T08:30:00+09:00"));
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => expect(todays()).toHaveLength(0));
+    expect(
+      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+});
+
+describe("開いたまま日付が変わった時（1分ごととウィンドウを選んだ時）", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const openYesterday = async () => {
+    vi.setSystemTime(new Date("2027-01-05T09:00:00+09:00"));
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    expect(todaysPunches()).toHaveLength(1);
+    vi.setSystemTime(new Date("2027-01-06T08:30:00+09:00"));
+  };
+  const todaysPunches = () =>
+    within(screen.getByRole("list", { name: "今日の打刻" })).queryAllByRole(
+      "listitem",
+    );
+
+  it("AC-K22 タブを替えずに開いたままでも、1分ごとに日付を確かめて、今日の打刻と押せるボタンを今日のものにする", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    await openYesterday();
+
+    act(() => vi.advanceTimersByTime(60_000));
+
+    expect(todaysPunches()).toHaveLength(0);
+    expect(
+      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("AC-K22 ほかのウィンドウから戻って選んだ時も、日付を確かめて読み直す", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await openYesterday();
+
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => expect(todaysPunches()).toHaveLength(0));
+  });
+});
+
 describe("キーボードと読み上げの位置", () => {
   it("AC-K09 ログインした直後は移らず、タブを押すとその画面の見出しへ移る", async () => {
     await renderWithDemoData("E004");
@@ -1236,6 +1503,49 @@ describe("キーボードと読み上げの位置", () => {
 
     const alert = await screen.findByRole("alert");
     await waitFor(() => expect(document.activeElement).toBe(alert));
+  });
+
+  it("AC-K31 済んだことを知らせる欄は、文が無い時も画面にあり、保存すると済んだことの文が入る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("");
+
+    const holiday = `${new Date().getFullYear()}-07-07`;
+    fireEvent.change(screen.getByLabelText("足す休日"), {
+      target: { value: holiday },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休日を足す" }));
+
+    // 欄は置き換わらず、同じ欄に文が入る（読み上げは、文と一緒に足された欄を知らせないことがある）
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe(`${holiday}を休日に足しました。`);
+  });
+
+  it("AC-K32 押したボタンが消えると、キーボードと読み上げの位置は中の画面の見出しへ戻る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    const holiday = `${new Date().getFullYear()}-07-07`;
+    fireEvent.change(screen.getByLabelText("足す休日"), {
+      target: { value: holiday },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休日を足す" }));
+    const remove = screen.getByRole("button", { name: `${holiday}を外す` });
+    remove.focus();
+
+    fireEvent.click(remove);
+
+    expect(
+      screen.queryByRole("button", { name: `${holiday}を外す` }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 2, name: "休日と休暇の種類" }),
+      ),
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      `${holiday}を休日から外しました。`,
+    );
   });
 });
 
@@ -1542,5 +1852,170 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
       "足す休日の日付を入れてください。",
     );
     expect(invalidFields()).toEqual([screen.getByLabelText("足す休日")]);
+  });
+});
+
+describe("1か月単位の変形と36協定の1か月の画面（受け入れ確認3の補強）", () => {
+  /** 試しのデータで、E011 の勤務形態を1か月単位の変形（W91）にして開く */
+  async function renderWithVariable(id: string) {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const repositories = createCollectionRepositories(store);
+    repositories.workStyles.save({
+      id: "W91",
+      name: "変形（店舗）",
+      kind: "variableMonthly",
+      scheduledMinutes: 480,
+      deemedMinutes: 0,
+      patterns: [
+        {
+          id: "L",
+          name: "長い日",
+          startTime: "08:00",
+          endTime: "19:00",
+          breakMinutes: 60,
+        },
+      ],
+    });
+    const e011 = repositories.employees.list().find((e) => e.id === "E011")!;
+    repositories.employees.save({ ...e011, workStyleId: "W91" });
+    render(<App store={store} />);
+    await loginAs(id);
+  }
+
+  it("L-13 AC-B17 上長がシフトの画面で変形の部下を選ぶと、総枠と所定の合計が出て、総枠を超える割り当ては保存しない", async () => {
+    // まだ始まっていない31日の期間にする
+    const month = "2030-01";
+    const dates = Array.from(
+      { length: 18 },
+      (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`,
+    );
+    await renderWithVariable("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: month },
+    });
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E011" },
+    });
+    const note = () =>
+      screen.getByRole("note", { name: "総枠と所定の合計" }).textContent;
+    expect(note()).toBe("総枠177時間8分、選んでいる所定の合計0時間0分。");
+
+    dates.forEach((date) =>
+      fireEvent.change(screen.getByLabelText(`${date}の勤務パターン`), {
+        target: { value: "L" },
+      }),
+    );
+    expect(note()).toBe(
+      "総枠177時間8分、選んでいる所定の合計180時間0分。総枠を超えているので保存できません。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "所定の合計180時間0分が、総枠の177時間8分を超えます（労働基準法第32条の2）。",
+    );
+    expect(screen.queryByText(/のシフトを保存しました/)).toBeNull();
+  });
+
+  it("L-04 AC-F19 20日締めの会社では、36協定の画面の1月分は12月21日から1月20日と出る", async () => {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const { settings } = createCollectionRepositories(store);
+    settings.save({ ...settings.get(), closingDay: 20 });
+    render(<App store={store} />);
+    await loginAs("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-01" },
+    });
+
+    expect(
+      screen.getByText(
+        "36協定の「1か月」は、締めの期間と同じとみなして数えます。2027-01分は2026-12-21から2027-01-20です。",
+      ),
+    ).toBeTruthy();
+  });
+  it("L-13 AC-B25 シフトの画面で法定休日に勤務パターンを割り当てると、その日は法定休日の労働として数えると出る", async () => {
+    // 2030-01-06 は日曜（法定休日）、07 は月曜
+    await renderWithVariable("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2030-01" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E011" },
+    });
+    const noteOn = (date: string) =>
+      screen.queryByRole("note", { name: `${date}の法定休日の注意` });
+    expect(noteOn("2030-01-06")).toBeNull();
+
+    ["2030-01-06", "2030-01-07"].forEach((date) =>
+      fireEvent.change(screen.getByLabelText(`${date}の勤務パターン`), {
+        target: { value: "L" },
+      }),
+    );
+
+    expect(noteOn("2030-01-06")?.textContent).toBe(
+      "この日は法定休日です。この日に働いた時間は、法定休日の労働として数えます（労働基準法第35条）。",
+    );
+    expect(noteOn("2030-01-07")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+    await screen.findByText(
+      /2030-01のシフトを保存しました（2日を変えました）。/,
+    );
+  });
+
+  it("L-13 AC-B27 シフトの画面で変形の人の区分は、選んでいる割り当てで出勤日と所定休日になる。法定休日は法定休日のまま", async () => {
+    // 2030-01-05 は土曜（所定休日）、06 は日曜（法定休日）、07 は月曜
+    await renderWithVariable("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2030-01" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E011" },
+    });
+    const dayTypeOn = (date: string) =>
+      screen.getByLabelText(`${date}の勤務パターン`).closest("tr")?.cells[1]
+        ?.textContent;
+    expect(dayTypeOn("2030-01-05")).toBe("所定休日");
+    expect(dayTypeOn("2030-01-07")).toBe("所定休日");
+
+    ["2030-01-05", "2030-01-06", "2030-01-07"].forEach((date) =>
+      fireEvent.change(screen.getByLabelText(`${date}の勤務パターン`), {
+        target: { value: "L" },
+      }),
+    );
+
+    expect(dayTypeOn("2030-01-05")).toBe("出勤日");
+    expect(dayTypeOn("2030-01-06")).toBe("法定休日");
+    expect(dayTypeOn("2030-01-07")).toBe("出勤日");
+  });
+
+  it("L-16 AC-D23 振替の申請で、休みにする日に今日を選ぶと、その日が法定休日になり働いた時間は法定休日の労働になると出る", async () => {
+    const today = toBusinessDate(new Date());
+    const sunday = addDays(today, 7 - weekdayOf(today));
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "holidaySwap" },
+    });
+    fireEvent.change(screen.getByLabelText("出勤日にする休日"), {
+      target: { value: sunday },
+    });
+    const note = () =>
+      screen.queryByRole("note", { name: "休みにする日の注意" });
+
+    fireEvent.change(screen.getByLabelText("休みにする出勤日"), {
+      target: { value: addDays(today, 1) },
+    });
+    expect(note()).toBeNull();
+    fireEvent.change(screen.getByLabelText("休みにする出勤日"), {
+      target: { value: today },
+    });
+    expect(note()?.textContent).toBe(
+      `休みにする日（${today}）は今日か過ぎた日です。承認されると、この日は法定休日になり、この日に働いた時間は法定休日の労働として数えます。`,
+    );
   });
 });

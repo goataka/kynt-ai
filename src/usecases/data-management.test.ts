@@ -1,11 +1,16 @@
 import { exportBackup } from "../data/backup";
+import { StorageFullError } from "../data/collection-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { createFirstAdmin, login } from "./auth";
 import {
+  backupReminderFor,
   DataManagementError,
+  exportData,
   importData,
+  lastBackedUpAt,
   resetToTestData,
 } from "./data-management";
+import type { Dependencies } from "./dependencies";
 import { createTestDependencies } from "./test-dependencies";
 
 async function setupWithTestData() {
@@ -86,7 +91,7 @@ describe("データの読み込み", () => {
     expect(auditLogs).toEqual(expect.arrayContaining([...sourceLogs]));
     await expect(
       login(dependencies, "E004", testPassword),
-    ).resolves.toMatchObject({ id: "E004" });
+    ).resolves.toMatchObject({ employee: { id: "E004" } });
   });
 
   it("AC-I03 システム管理者でない人は読み込めず、データも監査ログも変えない", async () => {
@@ -137,5 +142,106 @@ describe("試しのデータへの置き換え", () => {
       DataManagementError,
     );
     expect(auditOf(dependencies)).toEqual([]);
+  });
+});
+
+describe("データの書き出し", () => {
+  it("AC-K17 I-01 書き出しを監査ログに残し、その記録も書き出すファイルに入る", async () => {
+    const { dependencies, store } = await setupWithTestData();
+    await login(dependencies, "E001", testPassword);
+
+    const { backup, recorded } = exportData(dependencies, store, "E001");
+
+    expect(recorded).toBe(true);
+    const log = auditOf(dependencies).at(-1);
+    expect(log).toMatchObject({
+      actorId: "E001",
+      action: "data.export",
+      targetId: "data",
+      detail: "すべてのデータをJSONで書き出した",
+    });
+    expect(
+      (backup.collections.auditLogs as readonly { id: string }[]).map(
+        ({ id }) => id,
+      ),
+    ).toContain(log?.id);
+    expect(lastBackedUpAt(dependencies)).toBe(log?.occurredAt);
+  });
+
+  it("AC-K17 システム管理者でない人は書き出せない", async () => {
+    const { dependencies, store } = await setupWithTestData();
+    expect(() => exportData(dependencies, store, "E004")).toThrow(
+      DataManagementError,
+    );
+  });
+
+  it("AC-K17 AC-K14 保存の容量がいっぱいでも書き出せ、記録を残せなかったことを返す", async () => {
+    const { dependencies, store } = await setupWithTestData();
+    const full: Dependencies = {
+      ...dependencies,
+      repositories: {
+        ...dependencies.repositories,
+        auditLogs: {
+          ...dependencies.repositories.auditLogs,
+          append: () => {
+            throw new StorageFullError();
+          },
+        },
+      },
+    };
+
+    const { backup, recorded } = exportData(full, store, "E001");
+
+    expect(recorded).toBe(false);
+    expect(backup.collections.employees.length).toBeGreaterThan(0);
+  });
+});
+
+describe("書き出しの促し", () => {
+  const e001 = (dependencies: Dependencies) =>
+    dependencies.repositories.employees.list().find(({ id }) => id === "E001")!;
+  const e004 = (dependencies: Dependencies) =>
+    dependencies.repositories.employees.list().find(({ id }) => id === "E004")!;
+
+  it("AC-K18 使い始めてから6日たっても書き出していなければ、システム管理者にだけ促す", async () => {
+    const { dependencies, setNow } = await setupWithTestData();
+    await login(dependencies, "E001", testPassword);
+    expect(backupReminderFor(dependencies, e001(dependencies))).toBeUndefined();
+
+    setNow("2026-12-19T23:59:00Z");
+    expect(backupReminderFor(dependencies, e001(dependencies))).toBeUndefined();
+
+    setNow("2026-12-20T00:00:00Z");
+    expect(backupReminderFor(dependencies, e001(dependencies))).toMatch(
+      /^データを使い始めてから6日、一度も書き出していません。.*Safari は7日間使わないとデータを消します。.*「JSONで書き出す」/,
+    );
+    expect(backupReminderFor(dependencies, e004(dependencies))).toBeUndefined();
+  });
+
+  it("AC-K18 書き出すと消え、最後に書き出してから6日たつとまた促す", async () => {
+    const { dependencies, store, setNow } = await setupWithTestData();
+    await login(dependencies, "E001", testPassword);
+    setNow("2026-12-30T00:00:00Z");
+    exportData(dependencies, store, "E001");
+    expect(backupReminderFor(dependencies, e001(dependencies))).toBeUndefined();
+
+    setNow("2027-01-05T00:00:00Z");
+    expect(backupReminderFor(dependencies, e001(dependencies))).toMatch(
+      /^最後に書き出してから6日たちました。/,
+    );
+  });
+
+  it("AC-K18 読み込みと試しのデータへの置き換えも、手元にファイルがあるとして数える", async () => {
+    const { dependencies, store, setNow } = await setupWithTestData();
+    await login(dependencies, "E001", testPassword);
+    setNow("2026-12-30T00:00:00Z");
+    await resetToTestData(dependencies, store, "E001");
+    expect(backupReminderFor(dependencies, e001(dependencies))).toBeUndefined();
+  });
+
+  it("AC-K18 監査ログが無ければ促さない", async () => {
+    const { dependencies, setNow } = await setupWithTestData();
+    setNow("2027-03-01T00:00:00Z");
+    expect(backupReminderFor(dependencies, e001(dependencies))).toBeUndefined();
   });
 });

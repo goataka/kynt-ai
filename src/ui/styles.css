@@ -98,6 +98,18 @@ td {
   align-items: center;
 }
 
+/* 画面のいちばん下の版。不具合の報告に書いてもらう。NF-02 */
+/* 画面を出せない時の誤りの文。長い文も画面の幅で折り返す。AC-K20 */
+.rescue pre {
+  white-space: pre-wrap;
+}
+
+.app-footer {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 0 1rem 1rem;
+}
+
 .hint {
   color: #555;
   font-size: 0.9rem;
@@ -349,4 +361,9 @@ td {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* 済んだことを知らせる欄は、文が無い時も読み上げのために置いておく。空の時は場所を取らない（AC-K31） */
+.status-message:empty {
+  margin: 0;
 }

@@ -1,7 +1,7 @@
 {
   "name": "kynt-ai",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "packageManager": "pnpm@12.27.0",
   "engines": {
@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:preview": "KYNT_SITE=preview vite build --outDir dist/preview",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",

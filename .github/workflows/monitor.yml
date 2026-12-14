@@ -1,0 +1,107 @@
+name: Monitor
+
+# 監視（NF-05）。公開中の GitHub Pages の画面を毎日開き、主な流れが動くかを確かめる
+# - 落ちた時：「監視:」で始まる Issue を開く。開いたままなら、続きをコメントで足す。リポジトリを見ている人に知らせが届く
+# - 戻った時：開いている監視の Issue に戻ったことを書いて閉じる
+# 公開リポジトリの GitHub Actions は無料なので、費用はかからない
+# 手順と知らせの受け方は docs/development.md の「監視」
+
+on:
+  schedule:
+    # 毎日 6:00（日本時間）。GitHub の混み具合で、数十分遅れることがある
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      E2E_BASE_URL: https://goataka.github.io/kynt-ai/
+    steps:
+      # 初回のリリースの後は main と公開中の版が違うので、公開中の版と同じコミットのテストで確かめる（docs/development.md の「確かめる版」）
+      # version.txt が読めない時は、公開中の画面が開けないので、ここで落ちて知らせる
+      - id: served
+        name: 公開中の版を読む
+        run: |
+          sha=$(curl -fsS "${E2E_BASE_URL}version.txt?t=$(date +%s)")
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::公開中の版の目印がコミットのSHAの形でない"
+            exit 1
+          fi
+          echo "公開中の版：$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # main か release の履歴にある版だけを取り出す
+      - name: 公開中の版に移る
+        env:
+          SERVED_SHA: ${{ steps.served.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$SERVED_SHA" origin/main 2> /dev/null &&
+            ! git merge-base --is-ancestor "$SERVED_SHA" origin/release 2> /dev/null; then
+            echo "::error::公開中の版 $SERVED_SHA は main にも release にも無い"
+            exit 1
+          fi
+          git checkout -q --detach "$SERVED_SHA"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 日本語のフォントを入れる
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      # 紹介ページ、ログイン、打刻、申請と承認の流れを、Chrome で確かめる
+      - name: 公開中の画面を確かめる
+        run: pnpm exec playwright test --project=パソコン e2e/smoke.spec.ts e2e/about.spec.ts
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monitor-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  notify:
+    needs: check
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.check.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: 監視の Issue を開くか閉じる
+        run: |
+          title="監視: 公開中の画面の確かめが失敗した"
+          open=$(gh issue list --state open --search "in:title \"監視:\"" --json number --jq '.[0].number // empty')
+          if [ "$RESULT" = "success" ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "$(date -u -d '+9 hours' '+%Y-%m-%d %H:%M') 日本時間の確かめで戻った。$RUN_URL"
+            fi
+            exit 0
+          fi
+          body="$(date -u -d '+9 hours' '+%Y-%m-%d %H:%M') 日本時間の確かめが失敗した（$RESULT）。結果と画面の画像は $RUN_URL の monitor-report にある。手順は docs/development.md の「監視」"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

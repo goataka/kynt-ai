@@ -45,7 +45,7 @@ test.describe("画面のセキュリティの設定", () => {
     page,
   }) => {
     await watchCspViolations(page);
-    await page.goto("./about/");
+    await page.goto("./");
     await expect(
       page.locator('meta[http-equiv="Content-Security-Policy"]'),
     ).toHaveAttribute("content", /default-src 'none'/);

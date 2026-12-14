@@ -1,4 +1,4 @@
-import { RecordedFailure } from "../data/collection-store";
+import { RecordedFailure, storageFullNextStep } from "../data/collection-store";
 import { toBusinessDate } from "../domain/business-date";
 import type { Credential } from "../domain/credential";
 import {
@@ -8,20 +8,39 @@ import {
 } from "../domain/employee";
 import { defaultWorkStyles } from "../domain/work-style";
 import { actorOf } from "./actor";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditIfRoom } from "./audit";
 import { withField } from "./input-field";
 import type { Dependencies } from "./dependencies";
 
-/** ログインの失敗。失敗したことは監査ログに残すので、書き込みを戻さない失敗にする。受け入れ基準 AC-J04 */
+/**
+ * ログインの失敗。失敗したことは監査ログに残すので、書き込みを戻さない失敗にする。受け入れ基準 AC-J04
+ * 保存の容量がいっぱいで残せなかった時は、そのことも出す。AC-K14
+ */
 export class LoginFailedError extends RecordedFailure {
-  constructor() {
-    super("従業員番号かパスワードが違います。");
+  constructor(recorded = true) {
+    super(
+      recorded
+        ? "従業員番号かパスワードが違います。"
+        : "従業員番号かパスワードが違います。保存の容量がいっぱいのため、ログインの失敗の記録は残せませんでした。",
+    );
   }
 }
 
+/** 保存の容量がいっぱいで、ログインの記録を残せなかった時の知らせ。ログインはできている。AC-K14 */
+export const loginUnrecordedMessage = `保存の容量がいっぱいのため、ログインの記録を残せませんでした。ログインはできています。${storageFullNextStep()}`;
+
+/** 保存の容量がいっぱいで、ログアウトの記録を残せなかった時の知らせ。ログアウトはできている。AC-K14 */
+export const logoutUnrecordedMessage = `保存の容量がいっぱいのため、ログアウトの記録を残せませんでした。ログアウトはできています。${storageFullNextStep()}`;
+
+export type LoginResult = Readonly<{
+  employee: Employee;
+  /** 監査ログに残せたか。保存の容量がいっぱいの時は false で、ログインは通す。AC-K14 */
+  recorded: boolean;
+}>;
+
 export class PasswordRuleError extends Error {}
 
-/** 暫定：パスワードの長さの下限 */
+/** パスワードの長さの下限 */
 export const minimumPasswordLength = 8;
 const iterations = 100_000;
 const saltBytes = 16;
@@ -89,13 +108,14 @@ export function loggableLoginId(employeeId: string) {
 
 /**
  * 番号とパスワードを確かめ、ログインした従業員を返す。成功も失敗も監査ログに残す
- * 退職日を過ぎた人はログインできない。暫定：入社日の前はログインできる（準備のため）
+ * 退職日を過ぎた人はログインできない。入社日の前はログインできる（準備のため）
+ * 保存の容量がいっぱいで監査ログを残せない時もログインは通し、残せなかったことを返す。AC-K14
  */
 export async function login(
   dependencies: Dependencies,
   employeeId: EmployeeId,
   password: string,
-): Promise<Employee> {
+): Promise<LoginResult> {
   const { employees, credentials } = dependencies.repositories;
   const employee = employees.list().find(({ id }) => id === employeeId);
   const today = toBusinessDate(dependencies.now());
@@ -108,18 +128,19 @@ export async function login(
   const ok = (await matches(credential, password)) && employee !== undefined;
   // 番号がある人はその番号を、無い時は入れられた番号を絞って残す
   const loggedId = employee ? employee.id : loggableLoginId(employeeId);
-  recordAudit(dependencies, {
+  const recorded = recordAuditIfRoom(dependencies, {
     actorId: loggedId,
     action: ok ? "login" : "loginFailed",
     targetId: loggedId,
     detail: "",
   });
-  if (!ok || !employee) throw new LoginFailedError();
-  return employee;
+  if (!ok || !employee) throw new LoginFailedError(recorded);
+  return { employee, recorded };
 }
 
+/** ログアウトを監査ログに残す。保存の容量がいっぱいで残せない時は false を返す。AC-K14 */
 export function logout(dependencies: Dependencies, employeeId: EmployeeId) {
-  recordAudit(dependencies, {
+  return recordAuditIfRoom(dependencies, {
     actorId: employeeId,
     action: "logout",
     targetId: employeeId,
@@ -236,7 +257,7 @@ export type FirstAdmin = Readonly<{
 
 /**
  * 空で始める時に、最初のシステム管理者を作る。従業員が1人もいない時だけ使える
- * 暫定：所属は空。勤務形態が1つも無ければ、よく使う勤務形態を入れ、管理者は固定時間にする
+ * 所属は空。勤務形態が1つも無ければ、よく使う勤務形態を入れ、管理者は固定時間にする
  */
 export async function createFirstAdmin(
   dependencies: Dependencies,

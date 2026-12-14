@@ -1,23 +1,41 @@
-import { exportBackup } from "../data/backup";
+import { storageLimitCharacters } from "../data/local-storage/storage-usage";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
-import { importData, resetToTestData } from "../usecases/data-management";
+import {
+  exportData,
+  exportUnrecordedMessage,
+  importData,
+  lastBackedUpAt,
+  resetToTestData,
+} from "../usecases/data-management";
 import { downloadText } from "./download";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { percentOf } from "./storage-notice";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  storageUsage: () => number | undefined;
 }>;
 
-export function DataPanel({ state, user, onError }: Props) {
+export function DataPanel({ state, user, onError, storageUsage }: Props) {
+  // 書き出しと読み込みが済んだことを、読み上げにも知らせる。AC-K31
+  const [status, setStatus] = useStatusMessage();
   const exportJson = () => {
-    const backup = exportBackup(state.store, state.dependencies.now());
-    downloadText(
-      `kynt-ai-${backup.exportedAt}.json`,
-      JSON.stringify(backup),
-      "application/json",
-    );
+    let recorded = true;
+    const failure = state.run(() => {
+      const result = exportData(state.dependencies, state.store, user.id);
+      recorded = result.recorded;
+      downloadText(
+        `kynt-ai-${result.backup.exportedAt}.json`,
+        JSON.stringify(result.backup),
+        "application/json",
+      );
+    });
+    onError(failure ?? (recorded ? undefined : exportUnrecordedMessage));
+    setStatus(failure === undefined ? "JSONを書き出しました。" : undefined);
   };
 
   const importJson = async (input: HTMLInputElement) => {
@@ -30,10 +48,12 @@ export function DataPanel({ state, user, onError }: Props) {
     input.value = "";
     if (!confirmed) return;
     const json = await file.text();
-    onError(
-      state.run(() =>
-        importData(state.dependencies, state.store, user.id, json),
-      ),
+    const failure = state.run(() =>
+      importData(state.dependencies, state.store, user.id, json),
+    );
+    onError(failure);
+    setStatus(
+      failure === undefined ? `「${file.name}」を読み込みました。` : undefined,
     );
   };
 
@@ -42,10 +62,12 @@ export function DataPanel({ state, user, onError }: Props) {
       "今のデータを消し、試しのデータに置き換えます。監査ログは消さずに残します。よろしいですか。",
     );
     if (!confirmed) return;
-    onError(
-      await state.runAsync(() =>
-        resetToTestData(state.dependencies, state.store, user.id),
-      ),
+    const failure = await state.runAsync(() =>
+      resetToTestData(state.dependencies, state.store, user.id),
+    );
+    onError(failure);
+    setStatus(
+      failure === undefined ? "試しのデータに置き換えました。" : undefined,
     );
   };
 
@@ -53,6 +75,12 @@ export function DataPanel({ state, user, onError }: Props) {
     <section aria-labelledby="data-heading">
       <h2 id="data-heading">データの書き出しと読み込み</h2>
       <p>データはこのブラウザにだけあります。定期的に書き出してください。</p>
+      <dl>
+        <dt>最後に書き出した日時</dt>
+        <dd>{lastBackupLabel(lastBackedUpAt(state.dependencies))}</dd>
+        <dt>使っている保存の容量</dt>
+        <dd>{usageLabel(storageUsage())}</dd>
+      </dl>
       <button type="button" onClick={exportJson}>
         JSONで書き出す
       </button>
@@ -69,6 +97,20 @@ export function DataPanel({ state, user, onError }: Props) {
       <button type="button" onClick={() => void resetData()}>
         試しのデータで置き換える
       </button>
+      <StatusMessage shown={status} />
     </section>
   );
+}
+
+/** 最後に書き出した日時。読み込みと試しのデータへの置き換えも含む。AC-K18 */
+function lastBackupLabel(at: string | undefined) {
+  if (at === undefined) return "まだ書き出していません";
+  return `${toBusinessDate(at)} ${toBusinessTime(at)}`;
+}
+
+/** 使っている容量の割合と、上限の目安。AC-K19 */
+function usageLabel(ratio: number | undefined) {
+  if (ratio === undefined) return "このブラウザでは分かりません";
+  const limit = Math.round(storageLimitCharacters / 10_000);
+  return `約${percentOf(ratio)}%（上限の目安は約${limit}万文字）`;
 }

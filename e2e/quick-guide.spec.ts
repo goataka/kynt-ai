@@ -90,6 +90,8 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
       await expect(
         items.getByRole("row").filter({ hasText: "承認待ちの申請" }),
       ).toContainText("試験 三郎");
+      // 月80時間超は人事・労務にだけ出す（AC-F07 AC-M01 L-41）
+      await expect(items).not.toContainText("月80時間超");
       await shootFrom(
         page,
         page.getByRole("heading", { name: "状況の一覧" }),

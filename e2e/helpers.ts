@@ -5,7 +5,7 @@ export const testPassword = "kynt-demo";
 
 /** 何も保存されていない状態で開き、試しのデータを読み込む */
 export async function openWithTestData(page: Page) {
-  await page.goto("./");
+  await page.goto("./app/");
   await page.getByRole("button", { name: "試しのデータを読み込む" }).click();
   // ログインの欄は読み込みの前から出ているので、「はじめに」が消えるのを待つ
   await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();

@@ -4,7 +4,7 @@ import { at, login, openWithTestData } from "./helpers";
 
 /**
  * ログインした後の全てのタブの、使いやすさの自動の確認（リリース計画 Q-04）
- * 権限ごとに試しのデータでログインし、出るタブを順に開いて、WCAG 2.1 の A と AA に当たる項目を axe で確かめる
+ * 権限ごとに試しのデータでログインし、出るタブを順に開いて、WCAG 2.2 の A と AA に当たる項目（押す所の大きさを含む。QA-08）を axe で確かめる
  * コントラストは明るい配色と暗い配色の両方で見る
  * 利用者：キーボードや読み上げで使う人、弱視の人を含む、ログインして使う全ての人
  */
@@ -26,7 +26,7 @@ type Found = Readonly<{
 
 async function violationsOn(page: Page, tab: string): Promise<Found[]> {
   const result = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   return result.violations.map((violation) => ({
     tab,
@@ -42,7 +42,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.use({ colorScheme });
 
     for (const user of users) {
-      test(`${user.role}（${user.id}）で出る全てのタブに、WCAG 2.1 AA の自動で見つかる問題が無い`, async ({
+      test(`${user.role}（${user.id}）で出る全てのタブに、WCAG 2.2 AA の自動で見つかる問題が無い`, async ({
         page,
       }) => {
         test.setTimeout(120_000);

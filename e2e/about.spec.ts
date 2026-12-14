@@ -1,15 +1,15 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * 紹介ページ（public/about/）の確認
+ * トップ（public/index.html、製品の紹介）の確認
  * 初めての人が、実証版であることと試し方を読み、実証版へ移れることを確かめる
  */
 test.describe("紹介ページ", () => {
   test("実証版であること、試し方、よくある質問が出て、検索に載せない設定がある", async ({
     page,
   }) => {
-    await page.goto("./about/");
-    await expect(page).toHaveTitle(/kynt-ai（キンタイ）の紹介/);
+    await page.goto("./");
+    await expect(page).toHaveTitle(/AIが運用し、自社に合わせて変える勤怠管理/);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("note", { name: "実証版です" })).toContainText(
       "サーバーには送られません",
@@ -27,8 +27,19 @@ test.describe("紹介ページ", () => {
     );
   });
 
+  test("AC-K16 ご利用にあたってで、保証がないこと、法令の助言ではないこと、データの扱いが読める", async ({
+    page,
+  }) => {
+    await page.goto("./");
+    await page.getByRole("link", { name: "ご利用にあたって" }).click();
+    const notice = page.getByRole("region", { name: "ご利用にあたって" });
+    await expect(notice).toContainText("保証はありません");
+    await expect(notice).toContainText("法令の判断の助言ではありません");
+    await expect(notice).toContainText("外へ送りません");
+  });
+
   test("よくある質問を開くと答えが読める", async ({ page }) => {
-    await page.goto("./about/");
+    await page.goto("./");
     const answer = page.getByText(/LocalStorage/);
     await expect(answer).toBeHidden();
     await page.getByText("入れたデータはどこに保存されますか").click();
@@ -38,7 +49,7 @@ test.describe("紹介ページ", () => {
   test("よくある質問で、データの戻し方と不具合や要望の伝え方が分かる", async ({
     page,
   }) => {
-    await page.goto("./about/");
+    await page.goto("./");
     const faq = page.locator(".faq details");
     await expect(faq).toHaveCount(12);
     await page.getByText("試したデータを最初の状態に戻せますか").click();
@@ -61,7 +72,7 @@ test.describe("紹介ページ", () => {
   });
 
   test("画面の画像がすべて読み込める", async ({ page }) => {
-    await page.goto("./about/");
+    await page.goto("./");
     const images = page.locator("main img");
     const count = await images.count();
     for (let i = 0; i < count; i += 1) {
@@ -78,7 +89,7 @@ test.describe("紹介ページ", () => {
     const origin = new URL(baseURL ?? "").origin;
     const requested: string[] = [];
     page.on("request", (request) => requested.push(request.url()));
-    await page.goto("./about/");
+    await page.goto("./");
     await page.mouse.wheel(0, 20_000);
     await page.waitForLoadState("networkidle");
     expect(requested.filter((url) => new URL(url).origin !== origin)).toEqual(
@@ -86,11 +97,11 @@ test.describe("紹介ページ", () => {
     );
   });
 
-  test("「実証版を試す」から実証版の画面へ移れる", async ({ page }) => {
-    await page.goto("./about/");
+  test("「使ってみる」からログインして使う画面へ移れる", async ({ page }) => {
+    await page.goto("./");
     await page
       .getByRole("main")
-      .getByRole("link", { name: "実証版を試す" })
+      .getByRole("link", { name: "使ってみる" })
       .first()
       .click();
     await expect(
@@ -122,7 +133,7 @@ test.describe("リリース情報", () => {
   test("紹介ページから開け、「実証版で試す」から実証版の画面へ移れる", async ({
     page,
   }) => {
-    await page.goto("./about/");
+    await page.goto("./");
     await page
       .getByRole("navigation", { name: "ページ" })
       .getByRole("link", { name: "リリース情報" })
@@ -154,7 +165,7 @@ test.describe("リリース情報", () => {
 test("ログインの前の画面から、紹介ページとリリース情報へ移れる", async ({
   page,
 }) => {
-  await page.goto("./");
+  await page.goto("./app/");
   await expect(
     page.getByRole("heading", {
       name: "AIが運用し、自社に合わせて変えてくれる勤怠管理です",
@@ -168,13 +179,13 @@ test("ログインの前の画面から、紹介ページとリリース情報�
   );
   await page.goBack();
   await page.getByRole("link", { name: "kynt-ai のくわしい紹介" }).click();
-  await expect(page).toHaveTitle(/kynt-ai（キンタイ）の紹介/);
+  await expect(page).toHaveTitle(/AIが運用し、自社に合わせて変える勤怠管理/);
 });
 
 test("ログインの前の画面の「ログインする」で、ログインの欄へ移れる", async ({
   page,
 }) => {
-  await page.goto("./");
+  await page.goto("./app/");
   await page.getByRole("link", { name: "ログインする" }).click();
   await expect(page.getByText(/^実証版です。/)).toBeInViewport();
   await expect(
@@ -185,7 +196,7 @@ test("ログインの前の画面の「ログインする」で、ログイン�
 test("ログインの前の画面とリリース情報から、役割ごとに5分で試す手順へ移れる", async ({
   page,
 }) => {
-  await page.goto("./");
+  await page.goto("./app/");
   await page.getByText("試しのデータで試す").click();
   await expect(page.getByText("全員共通のパスワード")).toBeVisible();
   await page.getByRole("link", { name: "役割ごとに5分で試す" }).click();
@@ -209,7 +220,7 @@ test("3ページに、共有した時のタイトル、説明、画像がある"
   page,
   request,
 }) => {
-  for (const path of ["./", "./about/", "./about/releases/"]) {
+  for (const path of ["./app/", "./", "./about/releases/"]) {
     await page.goto(path);
     for (const property of ["og:title", "og:description", "og:url"]) {
       await expect(
@@ -229,4 +240,27 @@ test("3ページに、共有した時のタイトル、説明、画像がある"
   const image = await request.get("./about/images/og.png");
   expect(image.ok()).toBe(true);
   expect(image.headers()["content-type"]).toContain("image/png");
+});
+
+test("前の紹介ページのURLは、位置を保ってトップへ移る", async ({ page }) => {
+  await page.goto("./about/#faq");
+  await expect(page).toHaveURL(/\/kynt-ai\/#faq$|\/#faq$/);
+  await expect(page).toHaveTitle(/AIが運用し、自社に合わせて変える勤怠管理/);
+  await expect(
+    page.getByRole("heading", { name: "よくある質問" }),
+  ).toBeInViewport();
+});
+
+test("トップの「使ってみる」から、ログインして使う画面（/app/）へ移れる", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page
+    .getByRole("navigation", { name: "ページ" })
+    .getByRole("link", { name: "使ってみる" })
+    .click();
+  await expect(page).toHaveURL(/\/app\/$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "kynt-ai 勤怠管理" }),
+  ).toBeVisible();
 });

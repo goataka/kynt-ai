@@ -1,6 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import {
+  appLocalStorage,
+  appSessionStorage,
+} from "./data/local-storage/browser-storage";
+import { storageUsageRatio } from "./data/local-storage/storage-usage";
 import { App } from "./ui/App";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { createStorageSession } from "./ui/session";
 import { createBrowserStore } from "./ui/useAppState";
 import "./ui/styles.css";
@@ -16,7 +22,8 @@ function startApp() {
     return (
       <App
         store={createBrowserStore()}
-        session={createStorageSession(window.sessionStorage)}
+        session={createStorageSession(appSessionStorage())}
+        storageUsage={() => storageUsageRatio(appLocalStorage())}
       />
     );
   } catch (error) {
@@ -32,4 +39,9 @@ function startApp() {
   }
 }
 
-createRoot(rootElement).render(<StrictMode>{startApp()}</StrictMode>);
+// 表示の途中の思いがけない不具合で、画面を真っ白にしない。受け入れ基準 AC-K20
+createRoot(rootElement).render(
+  <StrictMode>
+    <ErrorBoundary storage={appLocalStorage()}>{startApp()}</ErrorBoundary>
+  </StrictMode>,
+);
