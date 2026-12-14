@@ -8,7 +8,7 @@ import {
 
 /**
  * シフトの割り当て。人と日ごとに1つ。要件 B-02、受け入れ基準 AC-B05
- * 暫定：休日は会社の暦で決める。割り当ての無い日は、勤務形態の所定で計算する
+ * 休日は会社の暦で決める。割り当ての無い日は、勤務形態の所定で計算する
  */
 export type ShiftAssignment = Readonly<{
   id: string;
@@ -41,7 +41,7 @@ export const patternLabelOf = (pattern: ShiftPattern) =>
 /**
  * 1か月単位の変形の人の、その日の区分。要件 B-07
  * 会社の暦で所定休日の日に勤務パターンを割り当てたら、勤務日にする。法定休日は変えない
- * 暫定：割り当ての無い日は会社の暦のまま。所定は0として計算する
+ * 割り当ての無い日は会社の暦のまま。所定は0として計算する
  */
 export function variableDayTypeOf(
   calendarDayTypeOf: (date: string) => DayType,

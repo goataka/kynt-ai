@@ -113,7 +113,7 @@ const proportionalBelowWeeklyMinutes = 30 * 60;
 
 /**
  * 比例付与の対象か。週の所定労働時間が30時間未満で、週の所定労働日数が4日以下
- * 暫定：年の所定労働日数で決める人（年216日以下）は扱わない。週の日数で決める
+ * 週の日数で決める。週の日数が決まらず年の所定労働日数（年216日以下）で決める人は、年末の範囲の外（L-14）
  */
 export const isProportional = (schedule: WeeklySchedule) =>
   schedule.minutes < proportionalBelowWeeklyMinutes &&
@@ -131,7 +131,7 @@ function grantDaysOf(index: number, schedule: WeeklySchedule | undefined) {
   return { days: grantTable[index]?.days ?? maximumDays, proportional: false };
 }
 
-/** 月を足す。足した先の月にその日が無い時は、その月の末日にする。暫定 */
+/** 月を足す。足した先の月にその日が無い時は、その月の末日にする（民法第143条第2項） */
 export function addMonths(date: string, months: number) {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
   const total = year * monthsPerYear + (month - 1) + months;
@@ -275,7 +275,7 @@ export type FiveDayStatus = Readonly<{
   /** この日の前日までに5日を取る */
   deadline: string;
   takenDays: number;
-  /** 期限の3か月前を過ぎて5日に足りない。暫定：3か月前は暫定案 */
+  /** 期限の3か月前を過ぎて5日に足りない。3か月前は、残りを時季指定で取らせる時間を残すため */
   needsNotice: boolean;
   /** 期限を過ぎて5日に足りない */
   missed: boolean;
