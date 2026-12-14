@@ -41,7 +41,7 @@ export type OvertimeAgreement = Readonly<{
     | undefined;
 }>;
 
-/** 暫定：4月起算で、法令の上限いっぱいの特別条項つき協定とする */
+/** 4月起算で、法令の上限いっぱいの特別条項つき協定とする。会社ごとの協定の設定（要件 F-05）は年末の範囲の外 */
 export const defaultOvertimeAgreement: OvertimeAgreement = {
   startMonth: 4,
   monthlyLimitMinutes: legalOvertimeCaps.monthlyMinutes,
@@ -136,7 +136,7 @@ export type OvertimeAlert = Readonly<{
   message: string;
 }>;
 
-/** 暫定：上限の8割に達したら予告する。会社ごとの設定は後に回す（要件 F-05） */
+/** 上限の8割に達したら予告する（業務要件の回答、0045）。会社ごとの設定（要件 F-05）は年末の範囲の外 */
 export const warningRatio = 0.8;
 /** 時間外と休日労働の合計は、80時間で月100時間未満の予告をする。AC-F04 */
 const withHolidayWarningMinutes = 80 * hour;
@@ -325,7 +325,7 @@ export type ForecastInput = Readonly<{
  * 月末の法定外の見込み。今日までの分を過ぎた出勤日で割り、期間の出勤日を掛ける
  * フレックスは総労働を同じように伸ばし、総枠を超える分を見込みとする
  * 過ぎた出勤日が無い時は出さない（undefined）
- * 暫定：見込みの出し方はAIの判断。法令の定めは無く、知らせのための目安
+ * 見込みの出し方はAIの判断。法令の定めは無く、知らせのための目安
  */
 export function monthEndForecastOf(input: ForecastInput) {
   if (input.elapsedWorkdays <= 0 || input.totalWorkdays <= 0) return undefined;
