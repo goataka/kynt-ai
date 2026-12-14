@@ -107,10 +107,10 @@ jobs:
           fi
           git checkout -q --detach "$SITE_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # 公開に使う作りは、ほかの版が書いたキャッシュを読まない（承認していない版のキャッシュが公開版に混ざらないようにする）
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       # 画面の下に出すコミットの目印（vite.config.ts）は GITHUB_SHA を読む。切り戻しの時も公開する版のコミットにする
@@ -155,10 +155,10 @@ jobs:
           PREVIEW_SHA: ${{ needs.decide.outputs.preview_sha }}
         run: bash "$RUNNER_TEMP/tools/build-preview.sh" checkout "$PREVIEW_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # 公開に使う作りは、ほかの版が書いたキャッシュを読まない（承認していない版のキャッシュが公開版に混ざらないようにする）
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
       - id: target
         name: 確認用の版を作る
         continue-on-error: true
