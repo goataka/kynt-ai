@@ -41,7 +41,11 @@
 ## CIとデプロイ
 
 - **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う
-- **mainへのマージ**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
+- **公開**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
+  - 初回のリリースまで：main へのマージで公開する
+  - 初回のリリースの後：`release` ブランチへのリリースPRを、オーナーがApproveしてマージした時だけ公開する。main へのマージは公開されず、開発はそのまま main で続ける。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)
+  - 手順：[リリースの手順](manual/release-procedure.md)。切り戻しは、`release` の上で前に公開した版のSHAを入れて手動で動かす
+- **公開の後の確かめ**：[E2E](../.github/workflows/e2e.yml) が、公開した版と同じコミットのテストで公開中の画面を確かめる。公開した版は `version.txt` に書く
 - **公開先**：<https://goataka.github.io/kynt-ai/>。トップは製品の紹介（`public/index.html`）、ログインして使う画面は `app/index.html` から作り <https://goataka.github.io/kynt-ai/app/> に出る
 - **紹介ページ**：`public/index.html` の静的なページ。ビルドで `dist/index.html` にそのまま入り、トップ <https://goataka.github.io/kynt-ai/> に出る。CSSと画像は `public/about/` に置く。以前の <https://goataka.github.io/kynt-ai/about/> は、`public/about/index.html` が #guide などの位置を保ってトップへ移す。外部のフォント、画像、解析のタグは使わない
 - **紹介ページの画面の画像**：`public/about/images/` に置く。試しのデータ（架空の会社と人）だけで撮る。撮り直す時は、PR の E2E（[e2e/about-screenshots.spec.ts](../e2e/about-screenshots.spec.ts) と、[e2e/mobile.spec.ts](../e2e/mobile.spec.ts) の打刻の画像）が `test-results/about-images/` に出した画像を、成果物 e2e-report から取り出し、WebP（品質82程度、スマートフォンの画像は幅540px）に縮めて置き換える。CI には日本語のフォントを入れてある
@@ -59,10 +63,11 @@
 
 - **仕組み**：[監視](../.github/workflows/monitor.yml)が毎日 6:00（日本時間）に <https://goataka.github.io/kynt-ai/> を開き、紹介ページ、ログイン、打刻、申請と承認の流れを Chrome で確かめる。手動でも動かせる
 - **知らせ**：落ちると「監視:」で始まる Issue を開く。リポジトリを見ている人に GitHub の知らせが届く。開いたままの時は、続きをコメントで足す。戻ると、戻ったことを書いて閉じる
-- **落ちた時にすること**：Issue の実行の結果（monitor-report）で、落ちた画面と画像を見る。GitHub Pages の障害か、公開した版の不具合かを分ける。公開した版の不具合なら、直す PR を出すか、前の版に戻す
+- **落ちた時にすること**：Issue の実行の結果（monitor-report）で、落ちた画面と画像を見る。GitHub Pages の障害か、公開した版の不具合かを分ける。公開した版の不具合なら、直す PR を出すか、前の版に戻す（[切り戻し](manual/release-procedure.md#切り戻し)）
 - **費用**：公開リポジトリの GitHub Actions は無料
 - **止まる時**：GitHub は、リポジトリに60日動きが無いと、定期の実行を止める。止まったら Actions の画面で有効に戻す
-- **公開の後の確かめ**：main に入って公開した直後は、[E2E](../.github/workflows/e2e.yml)が公開中の画面で全部の流れを確かめる。監視は、その間の日に Pages が落ちていないかを見る
+- **公開の後の確かめ**：公開した直後は、[E2E](../.github/workflows/e2e.yml)が公開中の画面で全部の流れを確かめる。監視は、その間の日に Pages が落ちていないかを見る
+- **確かめる版**：監視も E2E も、公開中の版（`version.txt`）と同じコミットのテストを使う。初回のリリースの後は main と公開中の版が違うため
 
 ## 依存の更新
 

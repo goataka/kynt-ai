@@ -68,9 +68,10 @@ kynt-ai の開発と運用で守る、情報セキュリティの決まりです
 
 - **マシンアカウント**：goabot は write の権限までとし、admin にしない
 - **main**：PRとルールセット（[main-protection](../../.github/rulesets/main.json)）を通してだけ変える
+- **release**：公開するブランチ。オーナーがApproveしたリリースPRとルールセット（[release-protection](../../.github/rulesets/release.json)）を通してだけ変える。初回のリリースの時に作る（[リリースの手順](../manual/release-procedure.md)）
 - **承認**：決裁基準に当たるものを承認できるのはオーナーだけ（[0048](../records/decisions/0048-approval-criteria.md)）
 - **ワークフロー**：permissions の既定は `contents: read` とし、要るジョブだけ広げる。checkout は `persist-credentials: false` にする
-- **危ない使い方**：`pull_request_target` は使わない。`workflow_run` は既定のブランチの内容だけを扱い、PRのコードや他のワークフローの成果物を取り込まない。PRの題名や本文のように外から来る値は `run` に `${{ }}` で直接書かず、`env` を通して渡す
+- **危ない使い方**：`pull_request_target` は使わない。`workflow_run` は既定のブランチの内容と、公開した版だけを扱い、PRのコードやPRで動いたワークフローの成果物を取り込まない。公開の後の画面の自動確認は、このリポジトリの Deploy が push か手動で動いた時だけ、その成果物（公開した版のSHA）を読み、SHAの形を確かめてから、その版を取り出す。PRの題名や本文のように外から来る値は `run` に `${{ }}` で直接書かず、`env` を通して渡す
 - **外部との連携**：新しい GitHub App や外部のサービスに権限を渡したときは、理由と範囲を作業記録に残す。有料なら決裁基準（費用）に当たる
 
 ## 依存パッケージとCI
