@@ -97,28 +97,36 @@ kynt-ai の実証版を、オーナーの承認を受けて公開するまでの
 [リリース計画](../plan/release-plan.md#日ごとの計画)の12/27から12/28に行います。
 前もって、この仕組みの入った Deploy で公開されていることを確かめます（`version.txt` がコミットのSHAで、そのコミットの [deploy.yml](../../.github/workflows/deploy.yml) に `release` の扱いがある）。
 
+- **版を付ける前に切り替える**：`release` は、凍結した版に[版を付ける](#リリースの流れ)PRを main にマージする前に作る。`release` が無い間は main へのマージがそのまま公開されるので、版を付けたPRまで公開してから `release` を作ると、`release` と main に差が無くなり、リリースPRを作れない（GitHub が「比べるものが無い」と断る）
+- **一度に済ませる**：2から3の間は、`release` からの公開が環境に断られ、main からも公開しないので、/ も /preview/ も止まる。システム部門が設定できる時に2を始め、2の直後に3を頼む。「Allow merge commits」は main に効かない（main のルールセットでスカッシュだけ）ので、前の日に頼んでおいてよい
+
 1. **今公開している版を調べる**：`curl -fsS https://goataka.github.io/kynt-ai/version.txt` で、公開中の版のコミットのSHAを読む
-2. **`release` を作る**：そのコミットから `release` を作る。`git push origin <そのSHA>:refs/heads/release`
+   - AIの作業の環境から Pages を読めない時：`gh api 'repos/goataka/kynt-ai/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1' --jq '.workflow_runs[0].head_sha'`。`release` が無い間は、main の上で通った Deploy がその先頭を公開するので、同じSHAになる
+   - 動いている公開が無いこと：`gh api 'repos/goataka/kynt-ai/actions/workflows/deploy.yml/runs?per_page=20' --jq '[.workflow_runs[] | select(.status != "completed")] | length'` が 0。1から2の間は main にマージしない。動いている main の公開は、`release` を作った後でも main の版を出してしまうため
+2. **`release` を作る**：AIが goabot の名義で、そのコミットから `release` を作る。`git fetch origin main` の後、`git merge-base --is-ancestor <そのSHA> origin/main` で main の版であることを確かめ、`git push origin <そのSHA>:refs/heads/release`
    - 公開の変化：作った push で Deploy が `release` の上で動き、同じ版を公開し直す。利用者から見た変化は無い
-   - 環境の設定の前：Pages の環境が `release` からの公開を断り、この Deploy が失敗することがある。失敗しても公開中の版は変わらない。3の設定の後に、Actions の画面で Deploy を `release` の上で手動で動かし（SHAは空）、公開できることを確かめる
+   - 環境の設定の前：Pages の環境が `release` からの公開を断り、この Deploy の `deploy` が失敗する。main で `check` が通るたびの確認用の更新も、同じく `deploy` で失敗する。どちらも公開中の版は変わらない
    - この時から：main へのマージは公開されない。開発はそのまま main で続ける
    - 3が済むまで：ルールセットがまだ無いので、`release` に push しない
 3. **システム部門に設定を頼む**：[システム部門の設定手順](../system-setup.md)の「Allow merge commits」、「release のルールセット」、「Pages の公開してよいブランチ」の3つ。役割はシステム部門として頼む。済んだら AI が読める範囲を読み直し、読めないものはオーナーに画面で見てもらい、作業記録に残す
-4. **リリースPRを出す**：[リリースの流れ](#リリースの流れ)のとおり。凍結した版を入れるこのPRのApproveが、初回のリリースの最終判断になる
+   - 公開できることを確かめる：`gh workflow run deploy.yml --ref release`（SHA と確認用の欄は空。Actions の画面なら Deploy to GitHub Pages の「Run workflow」で `release` を選ぶ）。Deploy と、その後の E2E の `e2e` が通り、`version.txt` が1のSHAのままであることを見る。公開中の版が1と違っていた時（1から2の間に main の公開が動いた時）も、この公開で `release` の先頭（1の版）に戻る
+4. **版を付けて、リリースPRを出す**：[リリースの流れ](#リリースの流れ)のとおり。版を付けるPRは、2の後に main にマージする。リリース候補を作る前に、`git log --oneline origin/release..origin/main` が1行以上あることを確かめる。凍結した版を入れるこのPRのApproveが、初回のリリースの最終判断になる
 
 ## リリースの流れ
 
 1. **版を決める**：凍結の後、リリースする main のコミットを決める。初回は12/26の凍結で決める
-2. **版を付ける**：main へのPRで、[リリースノートの版の付け替え](#リリースノートの版の付け替え)をする。このPRは承認の対象ではなく、AIの判断でマージする
+2. **版を付ける**：main へのPRで、[リリースノートの版の付け替え](#リリースノートの版の付け替え)をする。このPRは承認の対象ではなく、AIの判断でマージする。初回は、`release` を作った後にマージする（[初回のリリースの時の切り替え](#初回のリリースの時の切り替え)）
 3. **リリース候補のブランチを作る**：版を付けた main のコミットから `rc/版`（例：`rc/0.1.0`）を作る
    - main をそのままリリースPRの元にしない理由：main へのマージのたびにPRの中身が変わり、オーナーのApproveが取り消される。候補のブランチなら、main の開発を止めずに済む
    - 名前：`release/0.1.0` は `release` とぶつかり作れないので、`rc/` にする
 4. **リリースPRを作る**：goabot の名義で、元を `rc/版`、先を `release` にする。題名は `chore: 実証版 第1版（0.1.0）を公開する` の形。本文は[リリースPRの本文](#リリースprの本文)のとおり
 5. **自動確認を待つ**：`check`、`gitleaks`、`e2e` が通るまで待つ。落ちたら main で直し、`rc/版` を直した main のコミットまで進める（`git push origin <main のSHA>:refs/heads/rc/版`。早送りになるので強制 push は要らない）
+   - 同じ名前の確かめ：`rc/版` の先頭が main の先頭と同じ時は、公開の後の [E2E](../../.github/workflows/e2e.yml)（workflow_run）の `e2e` も同じコミットに付く。必須の `e2e` が、このPRの後に付いた取り消し（Cancelled）や失敗で止まった時は、このPRの E2E の動きを「Re-run all jobs」で動かし直す
 6. **オーナーに判断を頼む**：経営者の役割として、PRのURLと[リリース判定メモ](../plan/release-decision-memo.md)を示して頼む
    - 承認：オーナーがPR画面で「Approve」する。これが本番リリースの最終判断
    - 差し戻し：オーナーが「Request changes」で理由を書く。main で直し、5と同じく `rc/版` を進める。push で前の承認は取り消されるので、もう一度頼む
-7. **マージする**：AIが「Create a merge commit」でマージする。マージで Deploy が `release` の上で動き、公開する。候補のブランチは自動で消える
+   - 「Update branch」は押さない：2回目からは `release` にマージのコミットがあるため、PR画面に「This branch is out-of-date」と「Update branch」が出る。必須のチェックは最新に合わせることを求めないので、押さずにマージできる。押すと `rc/版` への push になり、承認が取り消される。オーナーが押すと最後に push した人がオーナーになり、オーナーの承認が数えられず、承認できる人がいなくなる。その時は、AIが同じ main のコミットから別の名前の候補（例：`rc/0.2.0-2`）を作ってPRを出し直し、前のPRを閉じる
+7. **マージする**：AIが「Create a merge commit」でマージする。コマンドなら `gh api -X PUT repos/goataka/kynt-ai/pulls/<番号>/merge -f merge_method=merge`。マージで Deploy が `release` の上で動き、公開する。候補のブランチは自動で消える
 8. **公開の後に確かめる**：[公開の後の確かめ](#公開の後の確かめ)のとおり
 9. **記録する**：作業記録に、承認の日時、リリースPR、公開した版のSHA、確かめの結果を書く。リリースノートの状態を[公開済みに直す](#リリースノートの版の付け替え)
 

@@ -83,6 +83,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 状態：済
 - **リリースPRのマージコミット**：Pull Requests の「Allow merge commits」：オン。Default commit message は既定のまま
   - 理由：`release` へのリリースPRをマージコミットでマージする。スカッシュにすると main と `release` の履歴が分かれ、次のリリースPRで衝突が起きやすい。main は [main のルールセット](../.github/rulesets/main.json)でスカッシュだけのままにする。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)、手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
+  - 頼む時：初回のリリースの前の日に頼んでよい。main は main のルールセットでスカッシュだけなので、オンにしても main のマージは変わらない
   - 状態：未済（初回のリリースの時に頼む。それまではオフのまま）
 - **スカッシュのメッセージ**：「Allow squash merging」の Default commit message：Pull request title
   - 理由：コミットの題名を PR の題名とそろえる。共通ルールの設定条件の4
@@ -124,6 +125,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **release のルールセットを取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/release.json](../.github/rulesets/release.json)
   - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は1件、push で古い承認を取り消す、最後に push した人と別の人の承認を求める、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`。例外なし
   - 理由：公開を、オーナーがApproveしたリリースPRだけにする。AIのPRは goabot が push するので、承認できるのはオーナーだけになる。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)
+  - 頼む時：AIが `release` を作った直後。取り込むまで `release` は守られていないので、AIは `release` に push しない
   - 状態：未済（初回のリリースの時に頼む。`release` を作った後に取り込む）
 
 ## 6. Pages
@@ -134,6 +136,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 状態：済（2026-12-13 18:30。Pages の設定は通信の設定で読めないため、デプロイの成功で確かめた）
 - **公開してよいブランチ**：Settings → Environments → github-pages → Deployment branches and tags：「Selected branches and tags」を選び、「Add deployment branch or tag rule」で Ref type：Branch、Name pattern：`release` を足す。main など、ほかのブランチの規則があれば消す
   - 理由：初回のリリースの後は、[Deploy](../.github/workflows/deploy.yml) が `release` からだけ公開する。環境でも `release` だけにし、main や作業のブランチから手動で動かしても公開できないようにする。手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
+  - 頼む時：AIが `release` を作った直後。変えるまで、`release` からの公開と確認用の更新は環境に断られて失敗する（公開中の版は変わらず、main からも公開しない）。変えた後に、AIが `release` の上で Deploy を動かして公開できることを確かめる
   - 状態：未済（初回のリリースの時に頼む。それまでは今のまま main から公開する）
 - **確認用の場所**：設定の追加は要らない。確認用の場所（<https://goataka.github.io/kynt-ai/preview/>）は、公開版と同じ Pages の下に、同じ [Deploy](../.github/workflows/deploy.yml) で出す
   - 公開してよいブランチ：`release` だけのままで動く。`release` がある時は、確認用の更新も `release` の上の Deploy が動かすため
