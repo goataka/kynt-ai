@@ -5,6 +5,7 @@ import {
   migrateStorage,
 } from "../data/local-storage/local-storage-store";
 import type { CollectionStore } from "../data/collection-store";
+import { toBusinessDate } from "../domain/business-date";
 import type { Dependencies } from "../usecases/dependencies";
 import { fieldsOf } from "../usecases/input-field";
 
@@ -93,6 +94,25 @@ export function useAppState(store: CollectionStore): AppState {
     }),
     [store],
   );
+  // 画面を開いたまま日付が変わったら読み直す。今日の打刻や押せるボタンが前の日のまま残らないようにする。要件 K-16、受け入れ基準 AC-K22
+  // 1分ごとに日付を確かめ、タブに戻った時とウィンドウを選んだ時にも確かめる。裏のタブでは1分ごとの確かめが遅れるため
+  useEffect(() => {
+    let shownDate = toBusinessDate(dependencies.now());
+    const redrawIfNewDay = () => {
+      const today = toBusinessDate(dependencies.now());
+      if (today === shownDate) return;
+      shownDate = today;
+      setExternalChanges((count) => count + 1);
+    };
+    const timer = window.setInterval(redrawIfNewDay, 60_000);
+    document.addEventListener("visibilitychange", redrawIfNewDay);
+    window.addEventListener("focus", redrawIfNewDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", redrawIfNewDay);
+      window.removeEventListener("focus", redrawIfNewDay);
+    };
+  }, [dependencies]);
   const run = useCallback(
     (action: () => void, onFailure?: OnFailure) => {
       try {
