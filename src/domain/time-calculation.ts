@@ -3,7 +3,7 @@ import { DayType, weekStartOf, addDays } from "./calendar";
 import { flexMonthExcessOf, type FlexSettlement } from "./flex-settlement";
 import { nightWindowsAround } from "./night";
 import { PunchKind, type Punch } from "./punch";
-import { WorkStyleKind, type WorkStyle } from "./work-style";
+import { WorkStyleKind, isVariableKind, type WorkStyle } from "./work-style";
 import {
   intersect,
   minutesOf,
@@ -47,6 +47,13 @@ export type DayInput = Readonly<{
   punches: readonly Punch[];
   /** 今の時刻。ISO 8601。打刻漏れの印に使う */
   now: string;
+}>;
+
+export type VariablePeriod = Readonly<{
+  first: string;
+  last: string;
+  isLast: boolean;
+  priorCountedMinutes: number;
 }>;
 
 export type DailyResult = Readonly<{
@@ -123,8 +130,7 @@ function workingMinutesOf(
   return usesDeemed ? input.style.deemedMinutes : actualMinutes;
 }
 
-const isVariable = (style: WorkStyle) =>
-  style.kind === WorkStyleKind.variableMonthly;
+const isVariable = (style: WorkStyle) => isVariableKind(style.kind);
 
 /**
  * 1日の法定外の基準。1か月単位の変形は、8時間とその日の所定の大きい方（①）。要件 B-07、AC-B19
@@ -256,9 +262,41 @@ type ScheduledOf = (date: string) => number;
  * 要件 B-07、受け入れ基準 AC-B20、AC-B21、AC-B23
  * 期間の端の週の按分は、一次資料で確かめていない解釈（docs/design/calculation-foundation.md）
  */
+type VariableOptions = Readonly<{
+  /** 週の基準。無い時は、その週の日で weeklyBaseOf を使う */
+  weekBaseOf?: ((week: string) => number) | undefined;
+  /** 期間の総枠で数える時の値。期間の最後でない月は undefined */
+  frame:
+    | Readonly<{
+        minutes: number;
+        /** 前の月までの、日と週の法定外と法定休日を除いた労働 */
+        priorCountedMinutes: number;
+        /** この日から後の日の労働を、この月の分として足す */
+        countFrom: string;
+        /** 総枠を超えた分を足す日。この日か前の最後の日 */
+        lastDate: string;
+      }>
+    | undefined;
+}>;
+
+/** 日と週の法定外と、法定休日を除いた労働。期間の総枠と比べる分 */
+export const variableCountedMinutesOf = (days: readonly DailyResult[]) =>
+  sum(
+    days,
+    (d) => d.workingMinutes - d.legalHolidayMinutes - d.legalOvertimeMinutes,
+  );
+
 function applyVariableLimits(
   days: readonly DailyResult[],
   scheduledOf: ScheduledOf,
+  options: VariableOptions = {
+    frame: {
+      minutes: periodFrameMinutesOf(days.length),
+      priorCountedMinutes: 0,
+      countFrom: days[0]?.date ?? "",
+      lastDate: days.at(-1)?.date ?? "",
+    },
+  },
 ) {
   const weeks = new Map<string, DailyResult[]>();
   days.forEach((day) => {
@@ -268,7 +306,7 @@ function applyVariableLimits(
   const bases = new Map(
     [...weeks].map(([week, inWeek]) => [
       week,
-      weeklyBaseOf(inWeek, scheduledOf),
+      options.weekBaseOf?.(week) ?? weeklyBaseOf(inWeek, scheduledOf),
     ]),
   );
   const totals = new Map<string, number>();
@@ -282,18 +320,23 @@ function applyVariableLimits(
     const excess = Math.max(0, after - Math.max(before, base));
     return { ...day, ...withoutWeeklyOverlap(day, excess) };
   });
-  const frame = periodFrameMinutesOf(days.length);
-  const worked = sum(
-    weekly,
-    (d) => d.workingMinutes - d.legalHolidayMinutes - d.legalOvertimeMinutes,
-  );
-  const periodExcess = Math.max(0, worked - frame);
-  const last = weekly.at(-1);
+  const { frame } = options;
+  if (!frame) return weekly;
+  const worked =
+    frame.priorCountedMinutes +
+    variableCountedMinutesOf(weekly.filter((d) => d.date >= frame.countFrom));
+  const periodExcess = Math.max(0, worked - frame.minutes);
+  const lastIndex = weekly.findLastIndex((d) => d.date <= frame.lastDate);
+  const last = weekly[lastIndex];
   if (!last || periodExcess === 0) return weekly;
-  const withExcess = [
-    ...weekly.slice(0, -1),
-    { ...last, legalOvertimeMinutes: last.legalOvertimeMinutes + periodExcess },
-  ];
+  const withExcess = weekly.map((day, index) =>
+    index === lastIndex
+      ? {
+          ...day,
+          legalOvertimeMinutes: day.legalOvertimeMinutes + periodExcess,
+        }
+      : day,
+  );
   return withoutPeriodOverlap(withExcess, periodExcess);
 }
 
@@ -329,6 +372,11 @@ export type MonthInput = Readonly<{
   punchesOf: (date: string) => readonly Punch[];
   /** 今の時刻。ISO 8601。打刻漏れの印に使う */
   now: string;
+  /**
+   * 1年単位の変形の対象期間。在籍した日に切った期間と、前の月までの実績。要件 B-08
+   * 週は対象期間の中で月をまたいで数え、総枠を超えた分は最後の月（退職した月）に数える
+   */
+  variablePeriod?: VariablePeriod | undefined;
 }>;
 
 export type MonthlyResult = Readonly<{
@@ -379,6 +427,49 @@ function flexExcessOf(input: MonthInput, days: readonly DailyResult[]) {
 const periodOf = (input: MonthInput) =>
   input.period ?? closingPeriodOf(input.month, undefined);
 
+/**
+ * 1年単位の変形の、日、週、対象期間の法定外。数え方は1か月単位と同じ3段（S-40 の P.11）
+ * 週は対象期間の中の日曜から土曜で、月をまたいでも続けて数える。前の月の日は前の月の分として計算し直すだけで、この月には出さない
+ * 週の基準は、対象期間の中のその週の日（次の月の日も入れる）の所定の合計と、40時間を日数で按分した値の大きい方
+ */
+function yearlyLimitsOf(
+  input: MonthInput,
+  computed: readonly DailyResult[],
+  scheduledOf: ScheduledOf,
+) {
+  const variable = input.variablePeriod!;
+  const { first, last } = periodOf(input);
+  const inScope = computed.filter(
+    (d) => d.date >= variable.first && d.date <= variable.last,
+  );
+  const weekBaseOf = (week: string) => {
+    const dates = Array.from({ length: daysPerWeek }, (_, i) =>
+      addDays(week, i),
+    ).filter((date) => date >= variable.first && date <= variable.last);
+    const scheduled = dates
+      .filter((date) => input.dayTypeOf(date) !== DayType.legalHoliday)
+      .reduce((total, date) => total + scheduledOf(date), 0);
+    return Math.max(periodFrameMinutesOf(dates.length), scheduled);
+  };
+  const limited = applyVariableLimits(inScope, scheduledOf, {
+    weekBaseOf,
+    frame: variable.isLast
+      ? {
+          minutes: periodFrameMinutesOf(
+            daysOf({ first: variable.first, last: variable.last }),
+          ),
+          priorCountedMinutes: variable.priorCountedMinutes,
+          countFrom: first,
+          lastDate: last,
+        }
+      : undefined,
+  });
+  const byDate = new Map(limited.map((d) => [d.date, d]));
+  return computed
+    .filter((d) => d.date >= first)
+    .map((d) => byDate.get(d.date) ?? d);
+}
+
 /** 月の勤務を計算する。週40時間のため、期間の初日を含む週の日曜から計算する */
 export function calculateMonth(input: MonthInput): MonthlyResult {
   const { first, last } = periodOf(input);
@@ -391,15 +482,19 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
       now: input.now,
     }),
   );
-  const days = isVariable(input.style)
-    ? applyVariableLimits(
-        computed.filter((d) => d.date >= first),
-        (date) => (input.styleOn?.(date) ?? input.style).scheduledMinutes,
-      )
-    : (usesWeeklyLimit(input.style)
-        ? applyWeeklyLimit(computed)
-        : computed
-      ).filter((d) => d.date >= first);
+  const scheduledOf = (date: string) =>
+    (input.styleOn?.(date) ?? input.style).scheduledMinutes;
+  const days = input.variablePeriod
+    ? yearlyLimitsOf(input, computed, scheduledOf)
+    : isVariable(input.style)
+      ? applyVariableLimits(
+          computed.filter((d) => d.date >= first),
+          scheduledOf,
+        )
+      : (usesWeeklyLimit(input.style)
+          ? applyWeeklyLimit(computed)
+          : computed
+        ).filter((d) => d.date >= first);
   const legalOvertimeMinutes =
     sum(days, (d) => d.legalOvertimeMinutes) + flexExcessOf(input, days);
   return {

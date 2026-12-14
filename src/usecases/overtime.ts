@@ -11,6 +11,7 @@ import {
   type MonthlyOvertime,
 } from "../domain/overtime-agreement";
 import { WorkStyleKind } from "../domain/work-style";
+import { agreementForStyle } from "../domain/variable-yearly";
 import type { Dependencies } from "./dependencies";
 import { monthlyTimesheetOf, workStyleOf } from "./timesheet";
 
@@ -106,26 +107,23 @@ export function overtimeReportOf(
   );
   const current = history.find((h) => h.month === month)!;
   const { closingDay } = dependencies.repositories.settings.get();
-  const isManager =
-    workStyleOf(
-      dependencies,
-      employee,
-      closingPeriodOf(month, closingDay).first,
-    ).kind === WorkStyleKind.manager;
+  const style = workStyleOf(
+    dependencies,
+    employee,
+    closingPeriodOf(month, closingDay).first,
+  );
+  const isManager = style.kind === WorkStyleKind.manager;
+  // 対象期間が3か月を超える1年単位の変形の人は、月42時間と年320時間。AC-B31
+  const agreement = agreementForStyle(overtimeAgreement, style);
   const status = isManager
     ? undefined
-    : overtimeStatusOf(overtimeAgreement, month, history);
+    : overtimeStatusOf(agreement, month, history);
   const forecastMinutes =
     status && today !== undefined
       ? monthEndForecastFor(dependencies, employee, month, today)
       : undefined;
   const forecastAlert = status
-    ? forecastAlertOf(
-        overtimeAgreement,
-        month,
-        status.monthlyMinutes,
-        forecastMinutes,
-      )
+    ? forecastAlertOf(agreement, month, status.monthlyMinutes, forecastMinutes)
     : undefined;
   return {
     employee,

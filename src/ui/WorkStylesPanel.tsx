@@ -4,6 +4,7 @@ import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
   patternFieldOf,
+  patternMaxMinutesOf,
   patternScheduledMinutesOf,
   weeklyWorkDaysOf,
   WorkStyleKind,
@@ -25,9 +26,15 @@ type Props = Readonly<{
 
 /** 一覧に出す始業と終業、勤務パターン、コアタイム */
 function timesOf(style: WorkStyle) {
+  const yearly =
+    style.kind === WorkStyleKind.variableYearly
+      ? `対象期間${style.variablePeriodMonths ?? 0}か月（${style.variablePeriodStartMonth ?? ""}から）`
+      : "";
   if (usesPatterns(style.kind) && style.patterns?.length) {
-    return `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
+    const patterns = `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
+    return yearly ? `${yearly}、${patterns}` : patterns;
   }
+  if (yearly) return yearly;
   if (style.kind === WorkStyleKind.flex) {
     const core =
       style.coreStartTime && style.coreEndTime
@@ -267,6 +274,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
         {usesPatterns(style.kind) && (
           <PatternsEditor
             patterns={style.patterns ?? []}
+            maxHours={patternMaxMinutesOf(style.kind) / 60}
             onChange={(patterns) => update({ patterns })}
             fieldProps={fieldProps}
           />
@@ -296,6 +304,53 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
                 {...fieldProps("coreEndTime")}
               />
             </label>
+          </fieldset>
+        )}
+        {style.kind === WorkStyleKind.variableYearly && (
+          <fieldset>
+            <legend>対象期間</legend>
+            <label>
+              対象期間の月数
+              <select
+                value={String(style.variablePeriodMonths ?? "")}
+                onChange={(event) =>
+                  update({
+                    variablePeriodMonths:
+                      event.target.value === ""
+                        ? undefined
+                        : Number(event.target.value),
+                  })
+                }
+                {...fieldProps("variablePeriodMonths", {
+                  hint: "variable-period-hint",
+                })}
+              >
+                <option value="">選んでください</option>
+                {Array.from({ length: 11 }, (_, i) => i + 2).map((months) => (
+                  <option key={months} value={String(months)}>
+                    {`${months}か月`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              対象期間の起算の月
+              <input
+                type="month"
+                value={style.variablePeriodStartMonth ?? ""}
+                onChange={(event) =>
+                  update({
+                    variablePeriodStartMonth: optional(event.target.value),
+                  })
+                }
+                {...fieldProps("variablePeriodStartMonth", {
+                  hint: "variable-period-hint",
+                })}
+              />
+            </label>
+            <p id="variable-period-hint" className="hint">
+              労使協定を労働基準監督署に届け出ます（労働基準法第32条の4第4項）。勤務パターンは1日10時間まで、割り当ては1週52時間、連続6日までです。対象期間が3か月を超える時は、労働日は1年280日までで、36協定の上限は月42時間、年320時間になります。
+            </p>
           </fieldset>
         )}
         {style.kind === WorkStyleKind.flex && (
@@ -386,12 +441,19 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
 
 type PatternsProps = Readonly<{
   patterns: readonly ShiftPattern[];
+  /** 勤務パターンの所定の上限（時間） */
+  maxHours: number;
   onChange: (patterns: readonly ShiftPattern[]) => void;
   fieldProps: ReturnType<typeof useFieldErrors>["fieldProps"];
 }>;
 
 /** シフトの勤務パターンを足し、変え、外す。要件 B-02、受け入れ基準 AC-B05 */
-function PatternsEditor({ patterns, onChange, fieldProps }: PatternsProps) {
+function PatternsEditor({
+  patterns,
+  maxHours,
+  onChange,
+  fieldProps,
+}: PatternsProps) {
   const change = (index: number, patch: Partial<ShiftPattern>) =>
     onChange(
       patterns.map((pattern, i) =>
@@ -403,7 +465,8 @@ function PatternsEditor({ patterns, onChange, fieldProps }: PatternsProps) {
     <fieldset>
       <legend>勤務パターン</legend>
       <p className="hint">
-        終業が始業より前なら、翌日の終業とします（夜勤）。所定労働時間は、始業から終業までから休憩を引いた時間で、8時間までです。
+        終業が始業より前なら、翌日の終業とします（夜勤）。
+        {`所定労働時間は、始業から終業までから休憩を引いた時間で、${maxHours}時間までです。`}
       </p>
       {patterns.map((pattern, index) => (
         <fieldset key={pattern.id}>

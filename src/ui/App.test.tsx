@@ -1007,6 +1007,37 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     ).toBeTruthy();
   });
 
+  it("L-13 AC-B27 人事が1年単位の変形を対象期間12か月で登録できる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい勤務形態を足す" }),
+    );
+    fireEvent.change(screen.getByLabelText("勤務形態の番号（必須）"), {
+      target: { value: "W12" },
+    });
+    fireEvent.change(screen.getByLabelText("勤務形態の名前（必須）"), {
+      target: { value: "1年単位の変形" },
+    });
+    fireEvent.change(screen.getByLabelText("種類"), {
+      target: { value: "variableYearly" },
+    });
+    expect(
+      screen.getByText(/休憩を引いた時間で、10時間までです。/),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("対象期間の月数"), {
+      target: { value: "12" },
+    });
+    fireEvent.change(screen.getByLabelText("対象期間の起算の月"), {
+      target: { value: "2027-04" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態を保存する" }));
+
+    await screen.findByText("W12 1年単位の変形を保存しました。");
+    const row = screen.getByRole("row", { name: /^W12 / });
+    expect(within(row).getByText(/対象期間12か月（2027-04から）/)).toBeTruthy();
+  });
+
   it("AC-B08 AC-E28 管理監督者の勤務表に、年次有給休暇の今日の時点の残りと、承認済みの予定を引いた残りが出る", async () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
@@ -1028,7 +1059,7 @@ describe("実証版の範囲の外の表示", () => {
       screen.getByRole("list", { name: "実証版の範囲の外の法令の項目" }),
     ).getAllByRole("listitem");
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
-      "労働基準法第32条の2、第32条の4",
+      "労働基準法第32条の2、第32条の4、第66条",
       "労働基準法第39条第4項",
       "労働基準法第35条",
       "労働基準法第107条",
@@ -1040,7 +1071,7 @@ describe("実証版の範囲の外の表示", () => {
 
   it.each([
     ["L-24", "従業員", "労働者名簿は、実証版では作りません。"],
-    ["L-13", "勤務形態", "変形労働時間制は、実証版の範囲の外です。"],
+    ["L-13", "勤務形態", "特定期間（連続12日まで）も範囲の外です。"],
     ["L-14", "休暇", "時間単位の年次有給休暇は、実証版の範囲の外です。"],
     ["L-42", "36協定", "医師の面接指導は、実証版の範囲の外です。"],
   ])("%s 人事が%sの画面で範囲の外と分かる", async (_, tab, text) => {

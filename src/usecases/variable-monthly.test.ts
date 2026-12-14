@@ -110,7 +110,9 @@ describe("1か月単位の変形の割り当て（B-07）", () => {
         ({ id }) => id,
       ),
     ).toContain("E011");
-    expect(shiftMonthOf(dependencies, target, "2026-12").variable).toEqual({
+    expect(
+      shiftMonthOf(dependencies, target, "2026-12").variable,
+    ).toMatchObject({
       frameMinutes: 10628,
       scheduledMinutes: 0,
     });
@@ -280,7 +282,9 @@ describe("1か月単位の変形の基準の数字（受け入れ確認3の補�
     expect(
       saveShiftMonth(dependencies, byId("E008"), twentyTwoDaysAnd("M68")),
     ).toBe(23);
-    expect(shiftMonthOf(dependencies, target, "2026-12").variable).toEqual({
+    expect(
+      shiftMonthOf(dependencies, target, "2026-12").variable,
+    ).toMatchObject({
       frameMinutes: 10628,
       scheduledMinutes: 10628,
     });
