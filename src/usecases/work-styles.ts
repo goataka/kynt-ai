@@ -13,7 +13,7 @@ import { problemsError, withField } from "./input-field";
 
 /**
  * 勤務形態の管理。要件 B-01 から B-06、画面 S-14
- * 暫定：人事・労務とシステム管理者が登録と変更をできる。削除はしない
+ * 人事・労務とシステム管理者が登録と変更をできる。削除はしない（過去の勤務表が使うため）
  */
 export class WorkStyleRuleError extends Error {}
 

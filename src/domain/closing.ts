@@ -19,7 +19,7 @@ export function closingDayProblemOf(closingDay: number | undefined) {
 /**
  * その月の分の集計期間。要件 G-04、受け入れ基準 AC-G05
  * 締め日が無い時は月末締めで、その月の1日から末日
- * 暫定：締め日が20日なら、前の月の21日からその月の20日をその月の分とする
+ * 締め日が20日なら、前の月の21日からその月の20日をその月の分とする（締め日のある月の分とする、一般的な数え方）
  */
 export function closingPeriodOf(
   month: string,

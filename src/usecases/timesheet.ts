@@ -13,10 +13,10 @@ import { takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { personalDayTypeFor } from "./substitute-holiday";
 
-/** 暫定：勤務形態が見つからない時は、9時から18時の固定時間として計算する */
+/** 勤務形態が見つからない時（読み込んだデータの欠けなど）は、9時から18時の固定時間として計算する */
 export const fallbackWorkStyle: WorkStyle = {
   id: "fallback",
-  name: "固定時間（仮）",
+  name: "固定時間（既定）",
   kind: WorkStyleKind.fixed,
   scheduledMinutes: 8 * 60,
   deemedMinutes: 0,

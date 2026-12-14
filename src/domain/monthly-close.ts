@@ -49,9 +49,9 @@ export const closeTransitions: Readonly<
 > = {
   confirm: { from: CloseStage.open, to: CloseStage.confirmed },
   approve: { from: CloseStage.confirmed, to: CloseStage.approved },
-  /** 暫定：上長は確定を差し戻せる */
+  /** 上長は確定を差し戻せる */
   sendBack: { from: CloseStage.confirmed, to: CloseStage.open },
   close: { from: CloseStage.approved, to: CloseStage.closed },
-  /** 暫定：解除すると未確定に戻り、本人の確定からやり直す */
+  /** 解除すると未確定に戻り、本人の確定からやり直す */
   reopen: { from: CloseStage.closed, to: CloseStage.open },
 };
