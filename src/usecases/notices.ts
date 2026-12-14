@@ -112,7 +112,7 @@ const cumulativeAlertKinds: ReadonlySet<OvertimeAlertKind> = new Set([
 /**
  * 36協定の予告と上限超過は、本人、上長、人事・労務に。上限超過は経営者にも。AC-F01〜AC-F06
  * 月末の見込みの予告も、本人、上長、人事・労務に。AC-F15
- * 月80時間を超えた時間は、本人と人事・労務に。AC-F07
+ * 月80時間を超えた時間は、本人と人事・労務に。AC-F07。まだ申し出ていない月は、医師の面接指導を申し出られることも出す。AC-F23
  * 今日が入る月の分（締め日に合わせる）と、前の月の分を出す。AC-F17、AC-G07
  * 前の月の36協定の予告と上限超過は、その人の前の月を締めるまで出す
  * 前の月の月80時間の知らせは、締めたかどうかによらず、その期間が終わってから2週間（healthNoticeDays）出し続ける。安衛則第52条の2第3項の「おおむね2週間以内」に合わせる。製品企画の答え（2026-12-14）
@@ -193,11 +193,45 @@ function overtimeNoticesOf(
             employeeId: employee.id,
             level: "warning",
             audience: { manager: false, executive: false },
-            message: `${who}：${month}の、週40時間を超えて働いた時間が${hoursOf(report.healthExcessMinutes)}で、80時間を超えました。`,
+            message: `${who}：${month}の、週40時間を超えて働いた時間が${hoursOf(report.healthExcessMinutes)}で、80時間を超えました。${
+              hasRequested(dependencies, employee, month)
+                ? ""
+                : "疲労がたまっていれば、本人が申請のタブで医師の面接指導を申し出られます（労働安全衛生法第66条の8）。"
+            }`,
           },
         ]
       : [];
   return [...agreementNotices, ...healthNotices];
+}
+
+const hasRequested = (
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+) => requestsOf(dependencies, employee).some((r) => r.month === month);
+
+const requestsOf = (dependencies: Dependencies, employee: Employee) =>
+  dependencies.repositories.healthInterviewRequests
+    .list()
+    .filter((r) => r.employeeId === employee.id);
+
+/**
+ * 医師の面接指導の申出を、人事・労務がまだ受け付けていない知らせ。本人と人事・労務に出し、上長と経営者には出さない
+ * 受け付けるまで出し続ける。労働安全衛生規則第52条の3。受け入れ基準 AC-F24、AC-F25
+ */
+function healthInterviewNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const who = `${employee.name}（${employee.id}）`;
+  return requestsOf(dependencies, employee)
+    .filter((r) => r.acceptedOn === undefined)
+    .map((r) => ({
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false },
+      message: `${who}：${r.month}分の医師の面接指導の申出（${r.requestedOn}）を、人事・労務がまだ受け付けていません。人事・労務が「36協定」のタブで受け付け、遅滞なく面接指導を手配します（労働安全衛生規則第52条の3）。`,
+    }));
 }
 
 function canSee(
@@ -232,6 +266,7 @@ export function noticesFor(
         ...missingClockOutNotices(dependencies, employee),
         ...leaveNotices(dependencies, employee),
         ...overtimeNotices(dependencies, employee),
+        ...healthInterviewNotices(dependencies, employee),
       ]
         .filter((notice) =>
           canSee(user, employee, notice.audience, employees, today),

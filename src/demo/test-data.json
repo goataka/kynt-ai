@@ -2178,6 +2178,14 @@
         "legalOvertimeMinutes": 0,
         "legalHolidayMinutes": 0,
         "workingMinutes": 16028
+      },
+      {
+        "id": "E003-2026-11",
+        "employeeId": "E003",
+        "month": "2026-11",
+        "legalOvertimeMinutes": 0,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 16028
       }
     ],
     "monthlyCloses": [

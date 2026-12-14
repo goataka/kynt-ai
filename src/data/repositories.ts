@@ -8,6 +8,7 @@ import type { WorkStyle } from "../domain/work-style";
 import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
+import type { HealthInterviewRequest } from "../domain/health-interview";
 
 export type EmployeeRepository = Readonly<{
   list: () => readonly Employee[];
@@ -68,6 +69,12 @@ export type ShiftAssignmentRepository = Readonly<{
   listByEmployee: (employeeId: EmployeeId) => readonly ShiftAssignment[];
 }>;
 
+/** 医師の面接指導の申出。同じ人と月は上書きする。要件 F-09 */
+export type HealthInterviewRequestRepository = Readonly<{
+  save: (request: HealthInterviewRequest) => void;
+  list: () => readonly HealthInterviewRequest[];
+}>;
+
 export type Repositories = Readonly<{
   employees: EmployeeRepository;
   punches: PunchRepository;
@@ -79,4 +86,5 @@ export type Repositories = Readonly<{
   monthlyRecords: MonthlyRecordRepository;
   monthlyCloses: MonthlyCloseRepository;
   shiftAssignments: ShiftAssignmentRepository;
+  healthInterviewRequests: HealthInterviewRequestRepository;
 }>;

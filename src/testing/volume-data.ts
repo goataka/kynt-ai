@@ -307,6 +307,7 @@ export function createVolumeData(
     monthlyRecords,
     monthlyCloses,
     shiftAssignments: [],
+    healthInterviewRequests: [],
   };
 }
 

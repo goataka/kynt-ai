@@ -8,6 +8,14 @@ describe("保存の形の移行", () => {
     expect(migrated.monthlyRecords).toEqual([]);
     expect(migrated.monthlyCloses).toEqual([]);
     expect(migrated.shiftAssignments).toEqual([]);
+    expect(migrated.healthInterviewRequests).toEqual([]);
+  });
+
+  it("AC-K05 版3から移すと、医師の面接指導の申出を空で足し、ほかは変えない", () => {
+    const migrated = migrate({ shiftAssignments: [{ id: "s1" }] }, 3);
+
+    expect(migrated.shiftAssignments).toEqual([{ id: "s1" }]);
+    expect(migrated.healthInterviewRequests).toEqual([]);
   });
 
   it("AC-K05 版2から移すと、シフトの割り当てを空で足し、ほかは変えない", () => {

@@ -1012,7 +1012,7 @@ describe("実証版の範囲の外の表示", () => {
     ["L-24", "従業員", "労働者名簿は、実証版では作りません。"],
     ["L-13", "勤務形態", "変形労働時間制は、実証版の範囲の外です。"],
     ["L-14", "休暇", "時間単位の年次有給休暇は、実証版の範囲の外です。"],
-    ["L-42", "36協定", "医師の面接指導は、実証版の範囲の外です。"],
+    ["L-42", "36協定", "医師の面接指導の実施と結果の記録"],
   ])("%s 人事が%sの画面で範囲の外と分かる", async (_, tab, text) => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: tab }));
@@ -1542,5 +1542,45 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
       "足す休日の日付を入れてください。",
     );
     expect(invalidFields()).toEqual([screen.getByLabelText("足す休日")]);
+  });
+});
+
+describe("医師の面接指導の申出の画面", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("L-42 AC-F23 AC-F24 本人が申請のタブで申し出て、人事が36協定のタブで受け付ける", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-03T03:00:00Z"));
+    await renderWithDemoData("E003");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "2026-11分の面接指導を申し出る" }),
+    );
+    expect(
+      await screen.findByText(
+        "2026-11分の医師の面接指導を申し出ました。人事・労務が受け付けます。",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("list", { name: "自分の面接指導の申出" }),
+      ).getByText(/人事・労務の受付待ち/),
+    ).toBeTruthy();
+
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "E003の申出を受け付ける" }),
+    );
+
+    // 申出の日と受け付けた日が、どちらも2026-12-03
+    expect(
+      await screen.findAllByRole("cell", { name: "2026-12-03" }),
+    ).toHaveLength(2);
+    expect(
+      screen.queryByRole("button", { name: "E003の申出を受け付ける" }),
+    ).toBeNull();
   });
 });

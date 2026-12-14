@@ -6,8 +6,9 @@ import { CollectionName } from "./collection-store";
  * - 1：最初の形
  * - 2：移行した月の合計（monthlyRecords）と月の締め（monthlyCloses）が、必ずある
  * - 3：シフトの割り当て（shiftAssignments）が、必ずある
+ * - 4：医師の面接指導の申出（healthInterviewRequests）が、必ずある
  */
-export const schemaVersion = 3;
+export const schemaVersion = 4;
 
 export type Collections = Readonly<Record<CollectionName, readonly unknown[]>>;
 type LooseCollections = Readonly<Partial<Record<string, readonly unknown[]>>>;
@@ -24,6 +25,10 @@ const migrations: Readonly<
   2: (collections) => ({
     ...collections,
     shiftAssignments: collections.shiftAssignments ?? [],
+  }),
+  3: (collections) => ({
+    ...collections,
+    healthInterviewRequests: collections.healthInterviewRequests ?? [],
   }),
 };
 

@@ -48,6 +48,8 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "workStyle.create": "勤務形態の登録",
   "workStyle.update": "勤務形態の変更",
   "shift.assign": "シフトの割り当て",
+  "healthInterview.request": "医師の面接指導の申出",
+  "healthInterview.accept": "医師の面接指導の申出の受付",
   leaveTypesChanged: "休暇の種類の変更",
   "data.import": "データの読み込み",
   "data.reset": "試しのデータへの置き換え",

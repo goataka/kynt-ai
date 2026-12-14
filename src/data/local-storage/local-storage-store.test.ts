@@ -37,7 +37,7 @@ function storageFullAt(fullKey: string): Storage {
 
 describe("LocalStorage の保存先", () => {
   it("製品の接頭辞と保存の形の版をキーに付ける", () => {
-    expect(storageKey("punches")).toBe("kynt-ai:v3:punches");
+    expect(storageKey("punches")).toBe("kynt-ai:v4:punches");
   });
 
   it("AC-K03 容量を超えた時は StorageFullError にし、保存できなかったことと書き出しを知らせる", () => {
