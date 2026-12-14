@@ -9,6 +9,7 @@ import {
   saveRestInterval,
 } from "../usecases/settings";
 import type { AppState } from "./useAppState";
+import { useFieldErrors } from "./field-error";
 
 type Props = Readonly<{
   state: AppState;
@@ -47,8 +48,15 @@ function CalendarForm({ state, user, onError }: Props) {
   const [year, setYear] = useState(
     state.dependencies.now().getFullYear().toString(),
   );
-  const save = (next: CompanyCalendar) =>
-    onError(state.run(() => saveCalendar(state.dependencies, user, next)));
+  const { record, fieldProps } = useFieldErrors();
+  const save = (next: CompanyCalendar) => {
+    const message = state.run(
+      () => saveCalendar(state.dependencies, user, next),
+      record(),
+    );
+    onError(message);
+    return message === undefined;
+  };
   const shown = calendar.holidays.filter((date) => date.startsWith(year));
   const years = [
     ...new Set([year, ...calendar.holidays.map((date) => date.slice(0, 4))]),
@@ -106,9 +114,18 @@ function CalendarForm({ state, user, onError }: Props) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (newHoliday === "") return;
-          save({ ...calendar, holidays: [...calendar.holidays, newHoliday] });
-          setNewHoliday("");
+          if (newHoliday === "") {
+            // 日付の欄が空のまま押した時も、何も起きないままにせず、理由を出す
+            const message = "足す休日の日付を入れてください。";
+            record()({ message, fields: ["holidays"] });
+            onError(message);
+            return;
+          }
+          if (
+            save({ ...calendar, holidays: [...calendar.holidays, newHoliday] })
+          ) {
+            setNewHoliday("");
+          }
         }}
       >
         <label>
@@ -117,6 +134,7 @@ function CalendarForm({ state, user, onError }: Props) {
             type="date"
             value={newHoliday}
             onChange={(event) => setNewHoliday(event.target.value)}
+            {...fieldProps("holidays")}
           />
         </label>
         <button type="submit">休日を足す</button>
@@ -158,8 +176,15 @@ function LeaveTypesForm({ state, user, onError }: Props) {
   const { leaveTypes } = state.dependencies.repositories.settings.get();
   const [name, setName] = useState("");
   const [paid, setPaid] = useState(true);
-  const save = (next: readonly LeaveType[]) =>
-    onError(state.run(() => saveLeaveTypes(state.dependencies, user, next)));
+  const { record, fieldProps } = useFieldErrors();
+  const save = (next: readonly LeaveType[]) => {
+    const message = state.run(
+      () => saveLeaveTypes(state.dependencies, user, next),
+      record(),
+    );
+    onError(message);
+    return message === undefined;
+  };
 
   return (
     <>
@@ -184,18 +209,24 @@ function LeaveTypesForm({ state, user, onError }: Props) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          save([
-            ...leaveTypes,
-            { id: state.dependencies.createId(), name, paid },
-          ]);
-          setName("");
+          // 断られた時は、入れた名前を残して直せるようにする
+          if (
+            save([
+              ...leaveTypes,
+              { id: state.dependencies.createId(), name, paid },
+            ])
+          ) {
+            setName("");
+          }
         }}
       >
         <label>
-          足す休暇の名前
+          足す休暇の名前（必須）
           <input
             value={name}
+            aria-required="true"
             onChange={(event) => setName(event.target.value)}
+            {...fieldProps("name")}
           />
         </label>
         <label>

@@ -11,6 +11,7 @@ import {
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
+import { withField } from "./input-field";
 import { isClosedOn } from "./monthly-close";
 import { restIntervalOf, restIntervalProblemOf } from "../domain/rest-interval";
 
@@ -33,7 +34,7 @@ export function saveOvertimeAgreement(
     );
   }
   const problems = agreementProblemsOf(agreement);
-  if (problems.length > 0) throw new SettingsRuleError(problems.join(""));
+  if (problems.length > 0) throw new SettingsRuleError(problems.join("\n"));
   const { settings } = dependencies.repositories;
   const before = settings.get().overtimeAgreement;
   settings.save({ ...settings.get(), overtimeAgreement: agreement });
@@ -187,7 +188,10 @@ export function saveCalendar(
   const holidays = [...new Set(calendar.holidays)].sort();
   const badDate = holidays.find((date) => !isDateText(date));
   if (badDate !== undefined) {
-    throw new SettingsRuleError(`休日 ${badDate} は年-月-日で入れてください。`);
+    throw withField(
+      new SettingsRuleError(`休日 ${badDate} は年-月-日で入れてください。`),
+      "holidays",
+    );
   }
   const next: CompanyCalendar = {
     legalHolidayWeekday: calendar.legalHolidayWeekday,
@@ -250,7 +254,10 @@ export function saveLeaveTypes(
     throw new SettingsRuleError("年次有給休暇は外せず、有給のままです。");
   }
   if (trimmed.some(({ name }) => name === "")) {
-    throw new SettingsRuleError("休暇の種類の名前を入れてください。");
+    throw withField(
+      new SettingsRuleError("休暇の種類の名前を入れてください。"),
+      "name",
+    );
   }
   const names = trimmed.map(({ name }) => name);
   const twice = names.find((name, index) => names.indexOf(name) !== index);
