@@ -23,7 +23,8 @@ import type { WorkStyle } from "../domain/work-style";
 /**
  * データの量を測るための、架空の大量データ。画面からは使わず、テストと画面の自動確認からだけ使う
  * 人と会社はすべて架空で、名前は「試験 0001」のような番号だけにする
- * 1か月（2026年11月）分の打刻、申請、休暇、監査ログと、前の月の締めと合計を作る
+ * 既定では1か月（2026年11月）分の打刻、申請、休暇、監査ログと、前の月の締めと合計を作る
+ * 月の数を変えると、11月で終わる複数の月を作り、最後の月より前は締め済みにする
  * 結果は docs/references/data-volume.md
  */
 export const volumeMonth = "2026-11";
@@ -56,14 +57,21 @@ function idFactory() {
 const instant = (date: string, time: string) =>
   new Date(`${date}T${time}:00+09:00`).toISOString();
 
+/** 月を足し引きする。YYYY-MM */
+function shiftMonth(month: string, by: number) {
+  const [year, number] = month.split("-").map(Number) as [number, number];
+  const date = new Date(Date.UTC(year, number - 1 + by, 1));
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1, 2)}`;
+}
+
 /** 対象の月の、土日と祝日を除いた日 */
-function workDates() {
+function workDates(target: string) {
   const { holidays } = defaultCompanySettings.calendar;
-  const [year, month] = volumeMonth.split("-").map(Number) as [number, number];
+  const [year, month] = target.split("-").map(Number) as [number, number];
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return Array.from(
     { length: days },
-    (_, i) => `${volumeMonth}-${pad(i + 1, 2)}`,
+    (_, i) => `${target}-${pad(i + 1, 2)}`,
   ).filter((date) => {
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
     return weekday !== 0 && weekday !== 6 && !holidays.includes(date);
@@ -129,8 +137,9 @@ function punchesOf(
   index: number,
   createId: () => string,
   out: Generated,
+  month: string,
 ) {
-  const dates = workDates();
+  const dates = workDates(month);
   dates.forEach((date, day) => {
     // 月に1日は年次有給休暇。その日は打刻しない
     if (day === index % dates.length && index % 2 === 0) return;
@@ -190,8 +199,9 @@ function requestsOf(
   index: number,
   createId: () => string,
   out: Generated,
+  month: string,
 ) {
-  const dates = workDates();
+  const dates = workDates(month);
   const items: AttendanceRequest[] = [0, 1].map((n) => {
     const targetDate = dates[(index + 1 + n * 7) % dates.length] as string;
     return {
@@ -258,20 +268,81 @@ function requestsOf(
 }
 
 /**
- * 人数分の、1か月分のデータ。保存の形（LocalStorage の集まりごとの配列）で返す
+ * 月末の様子。管理者のほかの全員が、最後の月の残業の申請を1件出して承認を待ち、その月を本人が確定した
+ * 上長の承認の一覧に、申請と月の確定が並ぶ
+ */
+function monthEndOf(
+  employee: Employee,
+  createId: () => string,
+  out: Generated,
+  month: string,
+) {
+  const dates = workDates(month);
+  const targetDate = dates[dates.length - 1] as string;
+  const request: AttendanceRequest = {
+    id: createId(),
+    applicantId: employee.id,
+    kind: "overtime",
+    targetDate,
+    reason: "締めの前の作業",
+    correctedPunch: undefined,
+    plannedMinutes: 60,
+    status: "pending",
+    requestedAt: instant(targetDate, "17:00"),
+    deciderId: undefined,
+    decidedAt: undefined,
+    decisionComment: "",
+  };
+  out.requests.push(request);
+  out.auditLogs.push({
+    id: createId(),
+    actorId: employee.id,
+    actorRoles: employee.roles,
+    action: "request.submit",
+    targetId: request.id,
+    occurredAt: request.requestedAt,
+    detail: `${request.kind} ${request.targetDate} ${request.reason}`,
+    after: `${requestKindLabels[request.kind]} ${request.targetDate}`,
+    reason: request.reason,
+  });
+}
+
+export type VolumeOptions = Readonly<{
+  /** 11月で終わる月の数。既定は1 */
+  months?: number;
+  /** 最後の月を月末の様子（承認待ちの申請と、本人の確定）にする */
+  monthEnd?: boolean;
+}>;
+
+/**
+ * 人数分のデータ。既定は1か月分。保存の形（LocalStorage の集まりごとの配列）で返す
  * credential は1人分を渡す。全員に同じハッシュを置く
  */
 export function createVolumeData(
   count: number,
   credential: Credential,
+  options: VolumeOptions = {},
 ): VolumeCollections {
+  const { months: monthCount = 1, monthEnd = false } = options;
+  const months = Array.from({ length: monthCount }, (_, i) =>
+    shiftMonth(volumeMonth, i - monthCount + 1),
+  );
+  /** 使い始める前の月。移行した合計を置く */
+  const migrated = shiftMonth(months[0] as string, -1);
   const createId = idFactory();
   const employees = employeesOf(count);
   const out: Generated = { punches: [], requests: [], auditLogs: [] };
-  employees.forEach((employee, index) => {
-    punchesOf(employee, index, createId, out);
-    requestsOf(employee, index, createId, out);
-  });
+  months.forEach((month) =>
+    employees.forEach((employee, index) => {
+      punchesOf(employee, index, createId, out, month);
+      requestsOf(employee, index, createId, out, month);
+    }),
+  );
+  const others = employees.filter(({ id }) => id !== volumeAdminId);
+  if (monthEnd)
+    others.forEach((employee) =>
+      monthEndOf(employee, createId, out, volumeMonth),
+    );
   // 監査ログは時刻の順に追記されるので、時刻で並べる
   out.auditLogs.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
   // 全員に同じパスワードのハッシュを置く。量を測るための架空のデータなので、誰でも同じパスワードでログインできる
@@ -279,19 +350,33 @@ export function createVolumeData(
     ...credential,
     id,
   }));
-  // 前の月（10月）は全員が締め済みで、移行した月の合計がある
-  const monthlyCloses: MonthlyClose[] = employees.map(({ id }) => ({
-    id: `${id}-2026-10`,
-    employeeId: id,
-    month: "2026-10",
-    stage: "closed",
-    updatedAt: instant("2026-11-05", "10:00"),
-    updatedBy: volumeAdminId,
-  }));
+  // 使い始める前の月と、最後の月より前は、全員が締め済み。使い始める前の月には移行した合計がある
+  const closedMonths = [migrated, ...months.slice(0, -1)];
+  const monthlyCloses: MonthlyClose[] = closedMonths.flatMap((month) =>
+    employees.map(({ id }) => ({
+      id: `${id}-${month}`,
+      employeeId: id,
+      month,
+      stage: "closed" as const,
+      updatedAt: instant(`${shiftMonth(month, 1)}-05`, "10:00"),
+      updatedBy: volumeAdminId,
+    })),
+  );
+  if (monthEnd)
+    others.forEach(({ id }) =>
+      monthlyCloses.push({
+        id: `${id}-${volumeMonth}`,
+        employeeId: id,
+        month: volumeMonth,
+        stage: "confirmed",
+        updatedAt: instant(`${volumeMonth}-30`, "18:00"),
+        updatedBy: id,
+      }),
+    );
   const monthlyRecords: MonthlyRecord[] = employees.map(({ id }) => ({
-    id: `${id}-2026-10`,
+    id: `${id}-${migrated}`,
     employeeId: id,
-    month: "2026-10",
+    month: migrated,
     legalOvertimeMinutes: 1200,
     legalHolidayMinutes: 0,
     workingMinutes: 10800,
@@ -302,7 +387,7 @@ export function createVolumeData(
     auditLogs: out.auditLogs,
     requests: out.requests,
     workStyles,
-    settings: [{ ...defaultCompanySettings, startedOn: "2026-10-01" }],
+    settings: [{ ...defaultCompanySettings, startedOn: `${migrated}-01` }],
     credentials,
     monthlyRecords,
     monthlyCloses,
