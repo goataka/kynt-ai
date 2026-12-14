@@ -6,8 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
  * ブラウザは GitHub Actions の Ubuntu に入っている Chrome を使う
  * 対応するブラウザ（NF-01）の確かめに、Firefox と Safari（WebKit）は Playwright のものを入れて、主な流れだけを通す
  */
-/** Chrome 以外のブラウザで通す、主な流れ。全部を通すと時間がかかるため */
-const mainFlows = /(smoke|monthly-operation)\.spec\.ts/;
+/** Chrome 以外のブラウザで通す、主な流れと、上限の想定の量（QA-01）。全部を通すと時間がかかるため */
+const mainFlows = /(smoke|monthly-operation|upper-limit)\.spec\.ts/;
 const mobileFlows = /mobile\.spec\.ts/;
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:4173/kynt-ai/";
 const usesLocalBuild = process.env.E2E_BASE_URL === undefined;

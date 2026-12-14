@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CollectionName } from "../src/data/collection-store";
-import { storageKey } from "../src/data/local-storage/local-storage-store";
+import {
+  storageKey,
+  toStoredJson,
+} from "../src/data/local-storage/local-storage-store";
 import { createCredential } from "../src/usecases/auth";
 import {
   createVolumeData,
@@ -60,7 +63,7 @@ async function store(page: Page, data: VolumeCollections) {
           return error instanceof DOMException ? error.name : String(error);
         }
       },
-      [storageKey(name), JSON.stringify(data[name])] as const,
+      [storageKey(name), toStoredJson(data[name])] as const,
     );
     if (failed) return { failedAt: name, error: failed };
   }
