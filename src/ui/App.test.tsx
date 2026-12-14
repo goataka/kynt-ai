@@ -1333,6 +1333,35 @@ describe("ログインしたままの画面の退職日（受け入れ確認2の
   });
 });
 
+describe("開いたまま日付が変わった時", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("AC-K22 前の日に退勤を忘れたまま開いていた画面も、タブに戻ると今日の打刻と押せるボタンが今日のものになる", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-05T09:00:00+09:00"));
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    const todays = () =>
+      within(screen.getByRole("list", { name: "今日の打刻" })).queryAllByRole(
+        "listitem",
+      );
+    expect(todays()).toHaveLength(1);
+    expect(
+      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    vi.setSystemTime(new Date("2027-01-06T08:30:00+09:00"));
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => expect(todays()).toHaveLength(0));
+    expect(
+      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+});
+
 describe("キーボードと読み上げの位置", () => {
   it("AC-K09 ログインした直後は移らず、タブを押すとその画面の見出しへ移る", async () => {
     await renderWithDemoData("E004");
