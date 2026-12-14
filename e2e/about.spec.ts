@@ -27,6 +27,17 @@ test.describe("紹介ページ", () => {
     );
   });
 
+  test("AC-K16 ご利用にあたってで、保証がないこと、法令の助言ではないこと、データの扱いが読める", async ({
+    page,
+  }) => {
+    await page.goto("./");
+    await page.getByRole("link", { name: "ご利用にあたって" }).click();
+    const notice = page.getByRole("region", { name: "ご利用にあたって" });
+    await expect(notice).toContainText("保証はありません");
+    await expect(notice).toContainText("法令の判断の助言ではありません");
+    await expect(notice).toContainText("外へ送りません");
+  });
+
   test("よくある質問を開くと答えが読める", async ({ page }) => {
     await page.goto("./");
     const answer = page.getByText(/LocalStorage/);

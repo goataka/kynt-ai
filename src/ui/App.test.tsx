@@ -55,6 +55,60 @@ async function renderWithDemoData(id = "E010") {
 }
 
 describe("App", () => {
+  it("AC-K16 実証版の知らせに、保証がなく法令の助言ではないことと、ご利用にあたってへの入口がある", () => {
+    render(<App store={createMemoryStore()} />);
+    expect(
+      screen.getByText(/計算の結果は保証せず、法令の判断の助言でもありません/),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "ご利用にあたって" })
+        .getAttribute("href"),
+    ).toMatch(/#notice$/);
+  });
+
+  it("AC-K19 AC-K18 AC-K17 容量の予告を出し、データ管理で容量と最後に書き出した日時が分かり、書き出すと日時が変わる", async () => {
+    const downloaded: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloaded.push(this.download);
+      });
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:test";
+    URL.revokeObjectURL ??= () => undefined;
+    try {
+      render(<App store={createMemoryStore()} storageUsage={() => 0.85} />);
+      await loadDemo();
+      await loginAs("E001");
+
+      expect(
+        within(screen.getByRole("region", { name: "お知らせ" })).getByText(
+          /^ブラウザの保存の容量の約85%を使っています。/,
+        ),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+      expect(screen.getByText("まだ書き出していません")).toBeTruthy();
+      expect(screen.getByText("約85%（上限の目安は約500万文字）")).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "JSONで書き出す" }));
+
+      expect(downloaded).toHaveLength(1);
+      expect(screen.queryByText("まだ書き出していません")).toBeNull();
+      expect(screen.getByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)).toBeTruthy();
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = createObjectURL;
+    }
+  });
+
+  it("AC-K19 システム管理者でない人には、容量の予告を出さない", async () => {
+    render(<App store={createMemoryStore()} storageUsage={() => 0.95} />);
+    await loadDemo();
+    await loginAs("E004");
+    expect(screen.queryByText(/ブラウザの保存の容量の約/)).toBeNull();
+  });
+
   it("AC-K15 ログインの前から、画面のいちばん下に版と作った日を出す", () => {
     render(<App store={createMemoryStore()} />);
     const label = screen.getByText(/^版 \d+\.\d+\.\d+（/);
