@@ -73,7 +73,7 @@ PR [#178](https://github.com/goataka/kynt-ai/pull/178) で、次の3つの記録
 | NF-10 | 画面を出せない時の逃げ道 | 済み。真っ白にせず、開き直す、書き出す、版を添えて報告する。PR [#216](https://github.com/goataka/kynt-ai/pull/216) |
 | NF-11 | ほかのタブの変更を出す | 済み。PR [#217](https://github.com/goataka/kynt-ai/pull/217) |
 | NF-12 | 開いたまま日付が変わった時 | 済み。PR [#219](https://github.com/goataka/kynt-ai/pull/219) |
-| NF-13 | 確認用の場所と、開発の失敗の切り離し | 作った。確認用の版は保存を公開版と分ける（AC-K30）。PR [#224](https://github.com/goataka/kynt-ai/pull/224) |
+| NF-13 | 確認用の場所と、開発の失敗の切り離し | 済み。確認用の版は保存を公開版と分ける（AC-K30）。マージの後の公開で、確認用の場所が出て版が合うことを自動で確かめた。PR [#224](https://github.com/goataka/kynt-ai/pull/224) |
 
 ### 要件の範囲
 
