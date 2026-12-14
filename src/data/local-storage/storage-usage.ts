@@ -1,6 +1,8 @@
 /**
  * ブラウザの保存の容量を、どれだけ使っているか。AC-K19
- * LocalStorage の容量は、サイト（https://goataka.github.io）ごとに決まる。同じサイトのほかのページが使う分も数える
+ * LocalStorage の容量は、サイト（https://goataka.github.io）ごとに決まる
+ * 数えるのは、この版の接頭辞のキーだけ（browser-storage.ts の appLocalStorage を渡す）。確認用の版（/preview/）や同じサイトのほかのページのキーの値は読まない
+ * ほかの分で先に満ちた時も、保存できなかった操作は元に戻し、それまでのデータは残す（AC-K03）
  * 上限はブラウザが教えないため、目安を使う。Chrome で約524万文字、ほかのブラウザも約5MB（docs/references/data-volume.md）
  */
 

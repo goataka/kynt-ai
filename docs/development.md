@@ -27,6 +27,7 @@
 - **型の確認**：`pnpm typecheck`
 - **自動チェック**：`pnpm lint`
 - **ビルド**：`pnpm build`
+- **確認用の版のビルド**：`pnpm build:preview`。`pnpm build` の後に動かすと `dist/preview` に作る（`pnpm build` は `dist` を空にするため、この順にする）。画面の自動確認（`pnpm e2e`）は、手元で作った時は両方を作ってから動かす
 
 ## 自動チェック
 
@@ -40,12 +41,18 @@
 
 ## CIとデプロイ
 
-- **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う
+- **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う。確認用の版も作り、確認用として作られていること（帯、置き場所、保存のキー）を [check-preview-build](../scripts/deploy/check-preview-build.mjs) で確かめる
+- **main への push**：CI の `check` を main でも動かす。通ると `request-preview` が、`release` の上の Deploy に確認用の場所の更新を頼む（`release` が無い間は何もしない）
 - **公開**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
   - 初回のリリースまで：main へのマージで公開する
   - 初回のリリースの後：`release` ブランチへのリリースPRを、オーナーがApproveしてマージした時だけ公開する。main へのマージは公開されず、開発はそのまま main で続ける。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)
   - 手順：[リリースの手順](manual/release-procedure.md)。切り戻しは、`release` の上で前に公開した版のSHAを入れて手動で動かす
 - **公開の後の確かめ**：[E2E](../.github/workflows/e2e.yml) が、公開した版と同じコミットのテストで公開中の画面を確かめる。公開した版は `version.txt` に書く
+- **確認用の場所**：<https://goataka.github.io/kynt-ai/preview/>。main で `check` が通った版を、公開版とは別に出す（NF-13）。動きと守りは[リリースの手順](manual/release-procedure.md#確認用の場所)
+  - 作り方：作る時の環境変数 `KYNT_SITE=preview` で、置き場所（`/kynt-ai/preview/`）、保存のキーの接頭辞（`kynt-ai-preview:`）、画面と紹介ページの上の帯を変える。設定は [src/build/site.ts](../src/build/site.ts) と [vite.config.ts](../vite.config.ts)
+  - 保存：ブラウザの保存に触れるのは [browser-storage.ts](../src/data/local-storage/browser-storage.ts) だけにする。ほかの場所で `localStorage` と `sessionStorage` を直接使うことと、すべてを消す `clear()` は、[storage-access.test.ts](../src/data/local-storage/storage-access.test.ts) が落とす。保存のキーは接頭辞を除いた名前で扱い、接頭辞はこのモジュールが付ける
+  - 確かめ：[e2e/preview.spec.ts](../e2e/preview.spec.ts) が、PR で手元に作った両方の版を同じブラウザで開き、確認用の版が公開版のデータを変えないことを確かめる。公開の後は E2E の `preview-site` が、開けることと版が合うことだけを見る
+  - 版の決め方：[scripts/deploy/decide.mjs](../scripts/deploy/decide.mjs)。`release` がある時の動きは、このスクリプトの単体テストで確かめる
 - **公開先**：<https://goataka.github.io/kynt-ai/>。トップは製品の紹介（`public/index.html`）、ログインして使う画面は `app/index.html` から作り <https://goataka.github.io/kynt-ai/app/> に出る
 - **紹介ページ**：`public/index.html` の静的なページ。ビルドで `dist/index.html` にそのまま入り、トップ <https://goataka.github.io/kynt-ai/> に出る。CSSと画像は `public/about/` に置く。以前の <https://goataka.github.io/kynt-ai/about/> は、`public/about/index.html` が #guide などの位置を保ってトップへ移す。外部のフォント、画像、解析のタグは使わない
 - **紹介ページの画面の画像**：`public/about/images/` に置く。試しのデータ（架空の会社と人）だけで撮る。撮り直す時は、PR の E2E（[e2e/about-screenshots.spec.ts](../e2e/about-screenshots.spec.ts) と、[e2e/mobile.spec.ts](../e2e/mobile.spec.ts) の打刻の画像）が `test-results/about-images/` に出した画像を、成果物 e2e-report から取り出し、WebP（品質82程度、スマートフォンの画像は幅540px）に縮めて置き換える。CI には日本語のフォントを入れてある

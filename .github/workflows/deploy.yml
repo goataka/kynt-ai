@@ -1,10 +1,18 @@
 name: Deploy to GitHub Pages
 
 # 公開の動き。手順は docs/manual/release-procedure.md
-# - release ブランチが無い間：main への push で main の版を公開する（初回のリリースまで）
-# - release ブランチがある時：release への push（リリースPRのマージ）でだけ公開する。main への push では公開しない
-# - 切り戻し：release の上で手動で動かし、前に公開した版のコミットのSHAを入れる。release の first-parent の履歴にある版だけを公開し直す
-# 背景は docs/references/0051-release-gate.md（記録 0051 は承認待ち）
+# 公開先は2つ。利用者向けの公開版（/）と、リリース前の内容を確かめる確認用の場所（/preview/）。1回の公開で両方をまとめて出す
+# - release ブランチが無い間：main への push で、/ も /preview/ も main の版にする（初回のリリースまで）
+# - release ブランチがある時：公開はいつも release の上のこのワークフローで動かす。main の上のこのワークフローは公開しない
+#   - release への push（リリースPRのマージ）：/ を release の先頭にする。/preview/ は今のまま
+#   - 切り戻し（sha）：release の first-parent の履歴にある前の版を / に公開し直す。/preview/ は今のまま
+#   - 確認用の更新（preview_sha）：main で check が通ると ci.yml が動かす。/preview/ を main の版にし、/ は今公開している版のまま
+# - / が作れない時は公開しない。/preview/ が作れない時は、今の確認用の版で作り直し、それも無理なら「作れなかった」ページにして、/ は公開する
+# 版の決め方は scripts/deploy/decide.mjs。背景は docs/references/0051-release-gate.md（記録 0051 は承認待ち）
+
+# ci.yml は、名前が「確認用の更新」でない公開が動いている間は、確認用の更新を頼まない（待っている公開を取り消さないため）
+run-name: >-
+  ${{ inputs.preview_sha != '' && '確認用の更新' || (inputs.sha != '' && '切り戻し' || format('公開 {0}', github.ref_name)) }}
 
 on:
   push:
@@ -16,118 +24,88 @@ on:
         required: false
         type: string
         default: ""
+      preview_sha:
+        description: 確認用の場所（/preview/）に出す main の版のコミットのSHA（40文字）。ci.yml が release の上で動かす。/ は今公開している版のまま
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
+# 公開は1つずつ。release の上の公開と、release が無い間の main の公開を分け、
+# release がある時の main への push（公開しない）が、待っている release の公開を取り消さないようにする
 concurrency:
-  group: pages
+  group: ${{ github.ref_name == 'release' && 'pages' || 'pages-main' }}
   cancel-in-progress: false
 
 jobs:
   # どの版を公開するかを決める。公開しない時は deploy を false にする
   decide:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # 確認用だけを更新する時に、前の公開が残した / の版の記録を読む
+      actions: read
     outputs:
       deploy: ${{ steps.decide.outputs.deploy }}
-      sha: ${{ steps.decide.outputs.sha }}
+      site_sha: ${{ steps.decide.outputs.site_sha }}
+      preview_sha: ${{ steps.decide.outputs.preview_sha }}
+      preview_fallback_sha: ${{ steps.decide.outputs.preview_fallback_sha }}
     steps:
+      # main と release の履歴で、前に公開した版か、main の版かを確かめる
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # 切り戻しの時は、前に公開した版かを release の履歴で確かめる
-          fetch-depth: ${{ inputs.sha == '' && 1 || 0 }}
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
       - id: decide
         name: 公開する版を決める
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SITE_URL: https://goataka.github.io/kynt-ai/
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           HEAD_SHA: ${{ github.sha }}
           ROLLBACK_SHA: ${{ inputs.sha }}
-        run: |
-          set -euo pipefail
-          publish() {
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            echo "sha=$1" >> "$GITHUB_OUTPUT"
-            echo "公開する版：$1"
-          }
-          fail() {
-            echo "::error::$1"
-            exit 1
-          }
-          if [ "$REF_TYPE" != "branch" ]; then
-            fail "公開はブランチの上でだけ動かす"
-          fi
-          case "$REF_NAME" in
-            release)
-              if [ -z "$ROLLBACK_SHA" ]; then
-                publish "$HEAD_SHA"
-                exit 0
-              fi
-              if [[ ! "$ROLLBACK_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-                fail "切り戻しの版は、40文字のコミットのSHA（小文字）で入れる"
-              fi
-              # release の first-parent の履歴は、リリースPRのマージで公開してきた版の並び。それ以外の版は出さない
-              # pipefail の下で grep -q が先に終わると rev-list が SIGPIPE で失敗するため、履歴を変数に入れてから探す
-              history="$(git rev-list --first-parent "$HEAD_SHA")"
-              if ! grep -Fqx "$ROLLBACK_SHA" <<<"$history"; then
-                fail "$ROLLBACK_SHA は release の first-parent の履歴に無い。前に公開した版ではないため公開しない。新しい内容はリリースPRで出す"
-              fi
-              echo "::notice::切り戻し：前に公開した版 $ROLLBACK_SHA を公開し直す"
-              publish "$ROLLBACK_SHA"
-              ;;
-            main)
-              if [ -n "$ROLLBACK_SHA" ]; then
-                fail "切り戻しは release の上で動かす"
-              fi
-              # 0 は release がある、2 は無い。それ以外は確かめられなかったので、公開しないで止める
-              status=0
-              git ls-remote --exit-code origin refs/heads/release > /dev/null || status=$?
-              case "$status" in
-                0)
-                  echo "::notice::release ブランチがあるため、main からは公開しない。公開はリリースPRで release に入れてから"
-                  echo "deploy=false" >> "$GITHUB_OUTPUT"
-                  ;;
-                2)
-                  publish "$HEAD_SHA"
-                  ;;
-                *)
-                  fail "release ブランチがあるかを確かめられなかった（git ls-remote の終わりの値 $status）"
-                  ;;
-              esac
-              ;;
-            *)
-              fail "公開は release か、release が無い間の main からだけ"
-              ;;
-          esac
+          PREVIEW_SHA: ${{ inputs.preview_sha }}
+        run: node scripts/deploy/decide.mjs
 
-  build:
+  # 利用者向けの公開版（/）を作る。テストが落ちたら公開しない
+  build-site:
     needs: decide
     if: needs.decide.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # 動かしたブランチの先頭を取り出し、切り戻しの時は確かめてから公開する版に移る
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ inputs.sha == '' && 1 || 0 }}
+          fetch-depth: 0
       - name: 公開する版に移る
         env:
-          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
+          SITE_SHA: ${{ needs.decide.outputs.site_sha }}
         run: |
           set -euo pipefail
-          if [ "$DEPLOY_SHA" = "$(git rev-parse HEAD)" ]; then
-            exit 0
-          fi
-          # decide の確かめに頼らず、ここでも first-parent の履歴にある版かを確かめる
-          history="$(git rev-list --first-parent HEAD)"
-          if ! grep -Fqx "$DEPLOY_SHA" <<<"$history"; then
-            echo "::error::$DEPLOY_SHA は動かしたブランチの first-parent の履歴に無い"
+          if [[ ! "$SITE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::公開する版がコミットのSHAの形でない"
             exit 1
           fi
-          git checkout -q --detach "$DEPLOY_SHA"
+          if [ "$SITE_SHA" = "$(git rev-parse HEAD)" ]; then
+            exit 0
+          fi
+          # decide の確かめに頼らず、ここでも動かしたブランチの first-parent の履歴にある版かを確かめる
+          # pipefail の下で grep -q が先に終わると rev-list が SIGPIPE で失敗するため、履歴を変数に入れてから探す
+          history="$(git rev-list --first-parent HEAD)"
+          if ! grep -Fqx "$SITE_SHA" <<< "$history"; then
+            echo "::error::$SITE_SHA は動かしたブランチの first-parent の履歴に無い"
+            exit 1
+          fi
+          git checkout -q --detach "$SITE_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -138,19 +116,142 @@ jobs:
       # 画面の下に出すコミットの目印（vite.config.ts）は GITHUB_SHA を読む。切り戻しの時も公開する版のコミットにする
       - name: 作る
         env:
-          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
-        run: GITHUB_SHA="$DEPLOY_SHA" pnpm build
+          SITE_SHA: ${{ needs.decide.outputs.site_sha }}
+        run: GITHUB_SHA="$SITE_SHA" pnpm build
       # 公開の後の画面の自動確認が、どの版が公開されているかを確かめるために使う
       - name: 版の目印を書く
         env:
-          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
-        run: echo "$DEPLOY_SHA" > dist/version.txt
+          SITE_SHA: ${{ needs.decide.outputs.site_sha }}
+        run: echo "$SITE_SHA" > dist/version.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: dist
+          retention-days: 1
+
+  # 確認用の版（/preview/）を作る。失敗しても / の公開は止めない（continue-on-error）
+  # 作れない時は、今公開している確認用の版で作り直す。それも無理なら assemble が「作れなかった」ページにする
+  build-preview:
+    needs: decide
+    if: needs.decide.outputs.deploy == 'true' && needs.decide.outputs.preview_sha != ''
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.result.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # 作り方と確かめは、動かしたブランチ（release がある時は release）のものを使う。確かめられる版のコードに頼らない
+      - name: 作り方と確かめの道具を写す
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tools"
+          cp scripts/deploy/build-preview.sh scripts/deploy/check-preview-build.mjs scripts/check-security.mjs "$RUNNER_TEMP/tools/"
+      - name: 確認用の版に移る
+        env:
+          PREVIEW_SHA: ${{ needs.decide.outputs.preview_sha }}
+        run: bash "$RUNNER_TEMP/tools/build-preview.sh" checkout "$PREVIEW_SHA"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - id: target
+        name: 確認用の版を作る
+        continue-on-error: true
+        env:
+          PREVIEW_SHA: ${{ needs.decide.outputs.preview_sha }}
+        run: bash "$RUNNER_TEMP/tools/build-preview.sh" build "$PREVIEW_SHA" "$RUNNER_TEMP/preview" "$RUNNER_TEMP/tools"
+      - id: fallback
+        name: 作れなかったので、今公開している確認用の版で作り直す
+        if: steps.target.outcome != 'success' && needs.decide.outputs.preview_fallback_sha != ''
+        continue-on-error: true
+        env:
+          FALLBACK_SHA: ${{ needs.decide.outputs.preview_fallback_sha }}
+        run: bash "$RUNNER_TEMP/tools/build-preview.sh" build "$FALLBACK_SHA" "$RUNNER_TEMP/preview" "$RUNNER_TEMP/tools"
+      - id: result
+        name: 作れた版を残す
+        env:
+          TARGET: ${{ steps.target.outcome }}
+          FALLBACK: ${{ steps.fallback.outcome }}
+          PREVIEW_SHA: ${{ needs.decide.outputs.preview_sha }}
+          FALLBACK_SHA: ${{ needs.decide.outputs.preview_fallback_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = "success" ]; then
+            version="$PREVIEW_SHA"
+          elif [ "$FALLBACK" = "success" ]; then
+            version="$FALLBACK_SHA"
+            echo "::warning::確認用の版 $PREVIEW_SHA を作れなかった。今の確認用の版 $FALLBACK_SHA で作り直した。/ の公開には影響しない"
+          else
+            echo "::warning::確認用の版を作れなかった。/preview/ は「作れなかった」ページにする。/ の公開には影響しない"
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - if: steps.result.outputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview
+          path: ${{ runner.temp }}/preview
+          retention-days: 1
+
+  # / と /preview/ を1つの公開の中身にまとめる
+  assemble:
+    needs: [decide, build-site, build-preview]
+    if: ${{ !cancelled() && needs.build-site.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      preview_version: ${{ steps.assemble.outputs.preview_version }}
+    steps:
+      # 「作れなかった」ページを、動かしたブランチから読む
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+      - if: needs.build-preview.outputs.version != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: preview
+          path: ${{ runner.temp }}/preview
+      - id: assemble
+        name: まとめる
+        env:
+          PREVIEW_VERSION: ${{ needs.build-preview.outputs.version }}
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/site"
+          # / の版に preview の場所があっても使わない。/preview/ はここでだけ置く
+          rm -rf "$site/preview"
+          built=""
+          if [ -f "$RUNNER_TEMP/preview/version.txt" ]; then
+            built="$(cat "$RUNNER_TEMP/preview/version.txt")"
+          fi
+          if [[ "$PREVIEW_VERSION" =~ ^[0-9a-f]{40}$ ]] && [ "$built" = "$PREVIEW_VERSION" ] && [ -f "$RUNNER_TEMP/preview/app/index.html" ]; then
+            cp -R "$RUNNER_TEMP/preview" "$site/preview"
+            echo "/preview/ は $PREVIEW_VERSION"
+            echo "preview_version=$PREVIEW_VERSION" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$site/preview/app"
+          cp scripts/deploy/preview-unavailable.html "$site/preview/index.html"
+          cp scripts/deploy/preview-unavailable.html "$site/preview/app/index.html"
+          echo "unavailable" > "$site/preview/version.txt"
+          echo "::warning::/preview/ は「確認用の版を作れなかった」ページにした。/ の公開には影響しない"
+          echo "preview_version=unavailable" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: dist
+          path: ${{ runner.temp }}/site
 
   deploy:
-    needs: [decide, build]
+    needs: [decide, assemble]
+    if: ${{ !cancelled() && needs.assemble.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -163,12 +264,18 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       # 公開の後の画面の自動確認（e2e.yml）が、公開した版と同じコミットのテストで確かめるために読む
+      # 確認用だけを更新する次の公開も、配られている / の版がこの記録と合うことを確かめてから使う（scripts/deploy/decide.mjs）
       - name: 公開した版を残す
         env:
-          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
-        run: echo "$DEPLOY_SHA" > "$RUNNER_TEMP/deployed-version.txt"
+          SITE_SHA: ${{ needs.decide.outputs.site_sha }}
+          PREVIEW_VERSION: ${{ needs.assemble.outputs.preview_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/deployed"
+          echo "$SITE_SHA" > "$RUNNER_TEMP/deployed/deployed-version.txt"
+          echo "$PREVIEW_VERSION" > "$RUNNER_TEMP/deployed/preview-version.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deployed-version
-          path: ${{ runner.temp }}/deployed-version.txt
+          path: ${{ runner.temp }}/deployed
           retention-days: 7

@@ -6,7 +6,9 @@ import {
 import { migrate, schemaVersion } from "../migrations";
 import { createUndoLog } from "../undo-log";
 
-const prefixOf = (version: number) => `kynt-ai:v${version}:`;
+// キーは版ごとの接頭辞を除いた名前。接頭辞（公開版は kynt-ai:、確認用は kynt-ai-preview:）は browser-storage.ts の scopedStorage が付ける
+// 公開版のキーは今まで通り kynt-ai:v3:punches の形になる
+const prefixOf = (version: number) => `v${version}:`;
 const keyPrefix = prefixOf(schemaVersion);
 
 /** 容量を超えた時の知らせ。保存先によらない形を、ここからも使えるようにする */
@@ -28,7 +30,8 @@ export function storageKey(name: CollectionName) {
 }
 
 /**
- * LocalStorage に置く。1つの操作で書く複数のキーは transaction でまとめ、途中で失敗したら書く前に戻す
+ * LocalStorage に置く。storage には、この版の接頭辞のキーだけを扱う保存先（browser-storage.ts の appLocalStorage）を渡す
+ * 1つの操作で書く複数のキーは transaction でまとめ、途中で失敗したら書く前に戻す
  * 書く前の値は文字のまま覚え、無かったキーは消して戻す
  */
 export function createLocalStorageStore(storage: Storage): CollectionStore {
@@ -73,7 +76,7 @@ function olderVersionIn(storage: Storage) {
   const versions = Array.from({ length: storage.length }, (_, i) =>
     storage.key(i),
   )
-    .map((key) => /^kynt-ai:v(\d+):/.exec(key ?? "")?.[1])
+    .map((key) => /^v(\d+):/.exec(key ?? "")?.[1])
     .filter((v) => v !== undefined)
     .map(Number)
     .filter((v) => v < schemaVersion);

@@ -7,6 +7,8 @@ name: E2E
 #   テストは公開した版と同じコミットのものを使う（切り戻しで前の版を公開し直した時も）
 #   公開した版は、Deploy の成果物 deployed-version から読む。成果物が無い時（release がある時の main への push）は公開していないので確かめない
 # - 手動：今公開している版（version.txt）と同じコミットのテストで、公開中の画面を確かめる
+# - 確認用の場所（/preview/）：公開の後と手動の時に、開けることと版が合うことだけを、公開版の確かめ（e2e）とは別のジョブ（preview-site）で確かめる
+#   preview-site だけが落ちた時は、確認用の版の問題で、公開版の切り戻しの理由にしない（docs/manual/release-procedure.md）
 # 公開リポジトリの GitHub Actions は無料なので、費用はかからない
 
 on:
@@ -19,8 +21,9 @@ on:
 permissions:
   contents: read
 
+# 確認用の更新（Deploy の名前が「確認用の更新」）の確かめは、公開版の確かめを止めないよう別の group にする
 concurrency:
-  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.workflow_run.head_branch || github.ref }}
+  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event.workflow_run.display_title == '確認用の更新' && 'preview') || github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,6 +44,7 @@ jobs:
       actions: read
     outputs:
       sha: ${{ steps.target.outputs.sha }}
+      preview: ${{ steps.target.outputs.preview }}
     steps:
       - id: target
         name: 確かめる版を決める
@@ -49,6 +53,7 @@ jobs:
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
           SITE_URL: https://goataka.github.io/kynt-ai/
         run: |
           set -euo pipefail
@@ -60,8 +65,19 @@ jobs:
             fi
             gh run download "$RUN_ID" -R "$REPO" -n deployed-version -D "$RUNNER_TEMP/deployed"
             sha=$(cat "$RUNNER_TEMP/deployed/deployed-version.txt")
+            # 確認用の場所の版。確認用の仕組みの前の公開には無い
+            preview=$(cat "$RUNNER_TEMP/deployed/preview-version.txt" 2> /dev/null || true)
           else
             sha=$(curl -fsS "${SITE_URL}version.txt?t=$(date +%s)")
+            preview=$(curl -fsS "${SITE_URL}preview/version.txt?t=$(date +%s)" || true)
+          fi
+          if [[ "$preview" =~ ^([0-9a-f]{40}|unavailable)$ ]]; then
+            echo "preview=$preview" >> "$GITHUB_OUTPUT"
+          fi
+          # 確認用の更新では / は変わらない。公開版の確かめは、/ を公開した時の確かめと毎日の監視に任せる
+          if [ "$EVENT" = "workflow_run" ] && [ "$RUN_TITLE" = "確認用の更新" ]; then
+            echo "::notice::確認用の更新のため、/ の確かめはしない。/preview/ だけを確かめる"
+            exit 0
           fi
           if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::公開した版の目印がコミットのSHAの形でない"
@@ -115,8 +131,11 @@ jobs:
       # 対応するブラウザ（NF-01）の確かめに使う。Chrome は Ubuntu に入っているものを使う
       - name: Firefox と Safari（WebKit）を入れる
         run: pnpm exec playwright install --with-deps firefox webkit
+      # 確認用の版も dist/preview に作り、公開版とデータが分かれることを確かめる（e2e/preview.spec.ts）
       - if: github.event_name == 'pull_request'
-        run: pnpm build
+        run: |
+          pnpm build
+          pnpm build:preview
       # 公開の直後は、前の版がまだ配られていることがある。確かめる版（公開した版）が配られるまで待つ
       - if: github.event_name != 'pull_request'
         name: 確かめる版が公開されるまで待つ
@@ -146,3 +165,44 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  # 確認用の場所（/preview/）を、公開版の確かめとは別に確かめる。開けることと、版が公開した版と合うことだけを見る
+  # ここが落ちても、公開版（/）の確かめ（e2e）の結果は変わらない。公開版の切り戻しの理由にしない
+  preview-site:
+    needs: target
+    if: needs.target.result == 'success' && needs.target.outputs.preview != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PREVIEW_URL: https://goataka.github.io/kynt-ai/preview/
+      EXPECTED: ${{ needs.target.outputs.preview }}
+    steps:
+      - name: 確認用の場所の版が公開した版になるまで待つ
+        run: |
+          for i in $(seq 1 40); do
+            served=$(curl -fsS "${PREVIEW_URL}version.txt?t=$(date +%s)" || true)
+            if [ "$served" = "$EXPECTED" ]; then
+              echo "確認用の場所の版：$served"
+              exit 0
+            fi
+            echo "確認用の場所の版：${served:-無し}。$EXPECTED を待つ"
+            sleep 15
+          done
+          echo "::error::10分待っても確認用の場所が $EXPECTED にならなかった。公開版（/）の確かめとは別の結果"
+          exit 1
+      - name: 確認用の場所の紹介と画面が開ける
+        run: |
+          set -euo pipefail
+          if [ "$EXPECTED" = "unavailable" ]; then
+            marker="kynt-preview-unavailable"
+          else
+            marker="kynt-preview-banner"
+          fi
+          for path in "" "app/"; do
+            page=$(curl -fsS "${PREVIEW_URL}${path}?t=$(date +%s)")
+            if [[ "$page" != *"$marker"* ]]; then
+              echo "::error::${PREVIEW_URL}${path} に確認用の目印（$marker）が無い。公開版（/）の確かめとは別の結果"
+              exit 1
+            fi
+            echo "${PREVIEW_URL}${path} を開けた"
+          done
