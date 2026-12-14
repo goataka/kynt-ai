@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { storageUsageRatio } from "./data/local-storage/storage-usage";
 import { App } from "./ui/App";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { createStorageSession } from "./ui/session";
 import { createBrowserStore } from "./ui/useAppState";
 import "./ui/styles.css";
@@ -34,4 +35,9 @@ function startApp() {
   }
 }
 
-createRoot(rootElement).render(<StrictMode>{startApp()}</StrictMode>);
+// 表示の途中の思いがけない不具合で、画面を真っ白にしない。受け入れ基準 AC-K20
+createRoot(rootElement).render(
+  <StrictMode>
+    <ErrorBoundary storage={window.localStorage}>{startApp()}</ErrorBoundary>
+  </StrictMode>,
+);
