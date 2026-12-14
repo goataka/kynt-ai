@@ -1,19 +1,16 @@
-import { CollectionName, type CollectionStore } from "../collection-store";
+import {
+  CollectionName,
+  StorageFullError,
+  type CollectionStore,
+} from "../collection-store";
 import { migrate, schemaVersion } from "../migrations";
 import { createUndoLog } from "../undo-log";
 
 const prefixOf = (version: number) => `kynt-ai:v${version}:`;
 const keyPrefix = prefixOf(schemaVersion);
 
-/** 容量を超えた時の知らせ。要件 K-09、受け入れ基準 AC-K03 */
-export class StorageFullError extends Error {
-  constructor() {
-    super(
-      "ブラウザの保存容量が足りないため、保存できませんでした。この操作の変更は元に戻しました。データ管理からJSONで書き出し、古いデータを消してください。",
-    );
-    this.name = "StorageFullError";
-  }
-}
+/** 容量を超えた時の知らせ。保存先によらない形を、ここからも使えるようにする */
+export { StorageFullError };
 
 /** ブラウザによって名前と番号が違う。22 と QuotaExceededError は多くのブラウザ、1014 と NS_ERROR_DOM_QUOTA_REACHED は Firefox */
 function isQuotaExceeded(error: unknown) {

@@ -225,6 +225,16 @@ describe("L-41 AC-F17 前の期間の月80時間の知らせは、期間が終�
     expect(healthOf(dependencies, "E002")).toEqual([]);
   });
 
+  it("L-41 AC-F17 締めていない時も、締めた時と同じく、期間が終わってから14日の11月14日までは本人と人事に出し、上長には出さない", async () => {
+    const { dependencies, setNow } = await setup("2026-11-14T14:59:00Z");
+
+    expect(healthOf(dependencies, "E003")).toHaveLength(1);
+    expect(healthOf(dependencies, "E002")).toHaveLength(1);
+    expect(healthOf(dependencies, "E001")).toEqual([]);
+    setNow("2026-11-14T15:00:00Z");
+    expect(healthOf(dependencies, "E003")).toEqual([]);
+  });
+
   it("L-41 AC-F17 締めていなくても、2週間を過ぎた11月15日からは出さない", async () => {
     const { dependencies } = await setup("2026-11-15T03:00:00Z");
 

@@ -23,8 +23,8 @@
 開発したのは別のAIです。あなたには、開発の側から独立した目で確かめてほしいです。
 
 ■ 試す場所
-https://goataka.github.io/kynt-ai/
-紹介ページ：https://goataka.github.io/kynt-ai/about/
+https://goataka.github.io/kynt-ai/app/
+製品の紹介（トップ）：https://goataka.github.io/kynt-ai/
 データはブラウザの中（LocalStorage）にだけ保存され、サーバーには送られません。
 
 ■ 始め方

@@ -54,7 +54,7 @@ export function WelcomePanel() {
         <a className="entry-link entry-link-main" href="#sign-in">
           ログインする
         </a>
-        <a className="entry-link" href={`${base}about/`}>
+        <a className="entry-link" href={base}>
           kynt-ai のくわしい紹介
         </a>
       </p>
@@ -113,7 +113,7 @@ export function WelcomePanel() {
           「試しのデータを読み込む」を押してから、下の番号と、全員共通のパスワード「
           <code>{testPassword}</code>
           」でログインします。役割を替えるときは、ログアウトして別の番号で入り直します。手順は
-          <a href={`${base}about/#guide`}>役割ごとに5分で試す</a>
+          <a href={`${base}#guide`}>役割ごとに5分で試す</a>
           にあります。
         </p>
         <table>

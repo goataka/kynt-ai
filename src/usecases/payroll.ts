@@ -1,7 +1,9 @@
 import { closingPeriodOf } from "../domain/closing";
 import { isEmployedDuring, type Employee } from "../domain/employee";
 import { annualLeaveTypeId, leaveDaysOf } from "../domain/leave";
+import { storageFullNextStep } from "../data/collection-store";
 import { actorOf } from "./actor";
+import { recordAuditIfRoom } from "./audit";
 import { CloseStage } from "../domain/monthly-close";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
@@ -24,6 +26,11 @@ export type PayrollRow = Readonly<{
   legalHolidayMinutes: number;
   scheduledHolidayMinutes: number;
   annualLeaveDays: number;
+  /**
+   * 労働時間。裁量労働の人の出勤日はみなし時間で数え、ほかの人は実労働と同じ
+   * 賃金台帳の労働時間数（労働基準法施行規則第54条第1項第5号）の元。法令と機能の対応表 L-20、AC-G04
+   */
+  workingMinutes: number;
 }>;
 
 /** CSVの列。見出しと値の取り出し方 */
@@ -41,6 +48,8 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["法定休日", "legalHolidayMinutes"],
     ["所定休日", "scheduledHolidayMinutes"],
     ["有休取得日数", "annualLeaveDays"],
+    // 給与ソフトの取り込みを変えないよう、足す列は最後に置く
+    ["労働時間", "workingMinutes"],
   ];
 
 /** 給与向けの集計を見られる人。人事・労務とシステム管理者。要件 G-03 */
@@ -89,6 +98,7 @@ export function payrollRowsOf(
         annualLeaveDays: leaves
           .filter((leave) => leave.typeId === annualLeaveTypeId)
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
+        workingMinutes: result.workingMinutes,
       };
     });
 }
@@ -155,7 +165,38 @@ export function payrollCsvFileOf(
   return {
     fileName: `kynt-ai-payroll-${month}${unconfirmed}.csv`,
     content: toPayrollCsv(rows),
+    openEmployeeIds: state.openEmployeeIds,
   };
+}
+
+/** 保存の容量がいっぱいで、未確定のまま書き出したことの記録を残せなかった時の知らせ。書き出しはできている。AC-K14 */
+export const unconfirmedExportUnrecordedMessage = `保存の容量がいっぱいのため、給与向けのCSVを未確定のまま書き出したことの記録を残せませんでした。書き出しはできています。${storageFullNextStep()}`;
+
+/**
+ * 給与向けのCSVを書き出す時の、ファイル名と中身
+ * 未確定のまま書き出した時は、誰が、どの月を、締めていない人が何人いる状態で書き出したかを監査ログに残す。AC-G08
+ * 途中の数が給与に使われた時に、後から追えるようにするため。全員を締めた月は残さない
+ * 保存の容量がいっぱいで残せない時も書き出しは止めず、残せなかったことを recorded で返す。AC-K14
+ */
+export function exportPayrollCsv(
+  dependencies: Dependencies,
+  actor: Employee,
+  month: string,
+  options: Readonly<{ unconfirmedAccepted: boolean }> = {
+    unconfirmedAccepted: false,
+  },
+) {
+  const file = payrollCsvFileOf(dependencies, actor, month, options);
+  const open = file.openEmployeeIds;
+  const recorded =
+    open.length === 0 ||
+    recordAuditIfRoom(dependencies, {
+      actorId: actor.id,
+      action: "payroll.exportUnconfirmed",
+      targetId: month,
+      detail: `${month}分を、締めていない人が${open.length}人（${open.join("、")}）いる未確定のまま書き出した`,
+    });
+  return { ...file, recorded };
 }
 
 /** 給与向けのCSV。汎用の形式で出す。給与計算ソフトごとの形式（要件 G-05）は年末の範囲の外 */
