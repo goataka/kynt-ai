@@ -28,7 +28,7 @@ function restoreFormula(cell: string) {
 
 /**
  * 表をCSVにする。表計算ソフトで文字化けしないよう、先頭にBOMを付け、改行はCRLF
- * 暫定：文字コードはUTF-8
+ * 文字コードはUTF-8
  */
 export function toCsv(rows: readonly (readonly (string | number)[])[]) {
   const lines = rows.map((cells) => cells.map(csvCell).join(","));

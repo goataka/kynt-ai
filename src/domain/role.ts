@@ -4,7 +4,7 @@ export const Role = {
   hr: "hr",
   auditor: "auditor",
   admin: "admin",
-  /** 暫定：36協定の上限超過の知らせを受ける経営者 */
+  /** 36協定の上限超過の知らせを受ける経営者（業務要件の回答、0045） */
   executive: "executive",
 } as const;
 

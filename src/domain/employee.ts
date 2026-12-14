@@ -7,7 +7,7 @@ export type Employee = Readonly<{
   name: string;
   department: string;
   managerId: EmployeeId | undefined;
-  /** 上長が不在の時に代わりに承認する人。暫定：上長ごとに1人 */
+  /** 上長が不在の時に代わりに承認する人。上長ごとに1人（業務要件の回答、0045） */
   delegateId: EmployeeId | undefined;
   roles: readonly Role[];
   hireDate: string;
@@ -22,7 +22,7 @@ export type Employee = Readonly<{
   workStyleId: string;
   /**
    * 勤務形態の変更を、適用日つきで残す。要件 B-09
-   * 暫定：適用日は締めの期間の初日に限る。1つの期間の中では勤務形態を変えない
+   * 適用日は締めの期間の初日に限る。1つの期間の中では勤務形態を変えない（AC-B11）
    */
   workStyleChanges?: readonly WorkStyleChange[] | undefined;
 }>;

@@ -14,8 +14,8 @@ import { problemsError, withField } from "./input-field";
 
 /**
  * 従業員の管理。要件 H-01、H-02、画面 S-13
- * 暫定：人事・労務とシステム管理者が登録と変更をできる。削除はせず、退職日で扱う
- * 暫定：システム管理者の権限を付けたり外したりできるのは、システム管理者だけ
+ * 人事・労務とシステム管理者が登録と変更をできる。削除はせず、退職日で扱う
+ * システム管理者の権限を付けたり外したりできるのは、システム管理者だけ
  */
 export class EmployeeRuleError extends Error {}
 
@@ -23,7 +23,7 @@ export function canManageEmployees(actor: Employee) {
   return actor.roles.includes("hr") || actor.roles.includes("admin");
 }
 
-/** 番号は英数字とハイフンだけ。CSVと画面で扱いやすくするため。暫定 */
+/** 番号は英数字とハイフンだけ。CSVと画面で扱いやすくするため */
 const idPattern = /^[A-Za-z0-9-]{1,20}$/;
 
 /** 上長をたどって、自分に戻るか */
@@ -132,7 +132,7 @@ export function employeeProblemsOf(
 
 /**
  * 勤務形態の変更を確かめる。要件 B-09
- * 暫定：適用日は締めの期間の初日に限り、入社日より後。同じ適用日は1つ
+ * 適用日は締めの期間の初日に限り、入社日より後。同じ適用日は1つ。AC-B11
  */
 function workStyleChangeProblemsOf(
   employee: Employee,
@@ -502,8 +502,8 @@ export function parseEmployeeCsv(text: string): Employee[] {
 /**
  * CSVで従業員を一括で登録する。要件 H-02
  * 番号がある人は変更、無い人は登録。1行でも問題があれば1人も登録しない
- * 暫定：パスワードはCSVに入れず、システム管理者がパスワードの画面で発行する
- * 暫定：勤務形態の列は最初の勤務形態。適用日つきの変更は画面で行い、CSVでは変えない
+ * パスワードはCSVに入れず、システム管理者がパスワードの画面で発行する
+ * 勤務形態の列は最初の勤務形態。適用日つきの変更は画面で行い、CSVでは変えない
  */
 export function importEmployees(
   dependencies: Dependencies,
