@@ -84,13 +84,13 @@
 | NF-04 | 公開の切り戻しと障害の時の連絡 | 公開した版に不具合があった時に、前の版に戻す手順と、利用者に知らせる場所と文がある。一度試して確かめる | 手順と文は済み（[切り戻し](../manual/release-procedure.md#切り戻し)、[障害の時の連絡](../manual/release-procedure.md#障害の時の連絡)、PR [#214](https://github.com/goataka/kynt-ai/pull/214)）。一度試すのは初回のリリースの後の12/31 |
 | NF-05 | 監視 | 公開中の画面を定期に開いて主な流れを確かめ、落ちたら知らせが届く。費用はかからない | 済み、PR [#209](https://github.com/goataka/kynt-ai/pull/209) |
 | NF-06 | リリースの手順 | 判定から公開、公開の後の確かめ、リリースノートの版の付け替えまでの手順がある | 済み、[リリースの手順](../manual/release-procedure.md)、PR [#214](https://github.com/goataka/kynt-ai/pull/214) |
-| NF-07 | 承認したものだけを公開する仕組み | 公開は `release` ブランチからだけにし、リリースPRのオーナーのApproveで公開する。開発は main で止まらずに続く。初回のリリースまでに、ワークフロー、ルールセット、設定の手順、リリースの手順がそろう（[背景](../references/0051-release-gate.md)） | ワークフロー、ルールセット、設定の手順、リリースの手順はそろった（PR [#214](https://github.com/goataka/kynt-ai/pull/214)）。初回のリリースの時（12/27から12/28）に、`release` を作り、システム部門に設定を頼む。記録 0051 はオーナーの承認待ち |
+| NF-07 | 承認したものだけを公開する仕組み | 公開は `release` ブランチからだけにし、リリースPRのオーナーのApproveで公開する。開発は main で止まらずに続く。初回のリリースまでに、ワークフロー、ルールセット、設定の手順、リリースの手順がそろう（[背景](../references/0051-release-gate.md)） | ワークフロー、ルールセット、設定の手順、リリースの手順はそろった（PR [#214](https://github.com/goataka/kynt-ai/pull/214)）。初回のリリースの時（12/27から12/28）に、`release` を作り、システム部門に設定を頼む。記録 0051 はオーナーが承認した |
 | NF-08 | 容量の予告 | 保存の容量の8割を超えると、システム管理者に知らせる。データ管理に使っている割合が出る（AC-K19） | 済み、PR [#215](https://github.com/goataka/kynt-ai/pull/215) |
 | NF-09 | 書き出しの促し | 6日書き出していないと、システム管理者に知らせる。書き出しを監査ログに残す（AC-K17、AC-K18） | 済み、PR [#215](https://github.com/goataka/kynt-ai/pull/215) |
 | NF-10 | 画面を出せない時の逃げ道 | 思いがけない不具合や壊れたデータで画面を出せない時に、真っ白にせず、開き直す、データを書き出す、版を添えて報告する、ができる（AC-K20） | 済み、PR [#216](https://github.com/goataka/kynt-ai/pull/216) |
 | NF-11 | ほかのタブの変更を出す | 同じブラウザのほかのタブで保存した変更が、開いているタブにすぐ出る。入れている途中の値は消さない（AC-K21） | 済み、PR [#217](https://github.com/goataka/kynt-ai/pull/217) |
 | NF-12 | 開いたまま日付が変わった時 | 画面を開いたまま日付が変わっても、今日の打刻と押せるボタンが前の日のまま残らない（AC-K22） | 済み、PR [#219](https://github.com/goataka/kynt-ai/pull/219) |
-| NF-13 | 確認用の場所と、開発の失敗の切り離し | main で check が通った版を、公開版とは別の確認用の場所（<https://goataka.github.io/kynt-ai/preview/>）に自動で出し、リリースの前に動かして確かめられる。確認用の版は保存を公開版と分け、公開版のデータに触れない（AC-K30）。main のテスト落ち、確認用の版の不具合、main の deploy.yml の壊れが、公開版（/）と利用者のデータに届かない（[確認用の場所](../manual/release-procedure.md#確認用の場所)） | 済み、PR [#224](https://github.com/goataka/kynt-ai/pull/224)。マージの後の公開で、確認用の場所が出て版が合うことを自動で確かめた。記録 0051 はオーナーの承認待ち |
+| NF-13 | 確認用の場所と、開発の失敗の切り離し | main で check が通った版を、公開版とは別の確認用の場所（<https://goataka.github.io/kynt-ai/preview/>）に自動で出し、リリースの前に動かして確かめられる。確認用の版は保存を公開版と分け、公開版のデータに触れない（AC-K30）。main のテスト落ち、確認用の版の不具合、main の deploy.yml の壊れが、公開版（/）と利用者のデータに届かない（[確認用の場所](../manual/release-procedure.md#確認用の場所)） | 済み、PR [#224](https://github.com/goataka/kynt-ai/pull/224)。マージの後の公開で、確認用の場所が出て版が合うことを自動で確かめた。記録 0051 はオーナーが承認した |
 | 済み | 性能、容量、バックアップ、アクセシビリティ | 30人で3か月のデータでどの画面も1秒以内（[データの量](../references/data-volume.md)）、容量の知らせと戻し方（[運用の手引き](../manual/operations-guide.md)）、アクセシビリティ（Q-04） | 済み |
 | セキュリティ | CSP、依存の脆弱性、秘密の情報 | 定期の確認（[セキュリティ](../security/README.md)）がある。情報セキュリティの作業の流れが受け持つ | 済み、月に1回見る |
 
@@ -141,7 +141,7 @@
 
 - **判定メモの中身**：変更内容、テスト結果、影響範囲、既知の問題、費用の見込み。下書きは[リリース判定メモ](release-decision-memo.md)
 - **判断する人**：オーナー。根拠は[0003](../records/decisions/0003-release-decision.md)
-- **判断の方法**：オーナーがリリースPR（`release` へのPR）をApproveすることが最終判断。Approve の後にAIがマージして公開する。手順は[リリースの手順](../manual/release-procedure.md)。記録 0051 は承認待ち
+- **判断の方法**：オーナーがリリースPR（`release` へのPR）をApproveすることが最終判断。Approve の後にAIがマージして公開する。手順は[リリースの手順](../manual/release-procedure.md)。記録 0051 はオーナーが承認した
 
 ## 進め方
 

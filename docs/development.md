@@ -45,7 +45,7 @@
 - **main への push**：CI の `check` を main でも動かす。通ると `request-preview` が、`release` の上の Deploy に確認用の場所の更新を頼む（`release` が無い間は何もしない）
 - **公開**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
   - 初回のリリースまで：main へのマージで公開する
-  - 初回のリリースの後：`release` ブランチへのリリースPRを、オーナーがApproveしてマージした時だけ公開する。main へのマージは公開されず、開発はそのまま main で続ける。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)
+  - 初回のリリースの後：`release` ブランチへのリリースPRを、オーナーがApproveしてマージした時だけ公開する。main へのマージは公開されず、開発はそのまま main で続ける。背景は記録 0051（承認済み）の[参考資料](references/0051-release-gate.md)
   - 手順：[リリースの手順](manual/release-procedure.md)。切り戻しは、`release` の上で前に公開した版のSHAを入れて手動で動かす
 - **公開の後の確かめ**：[E2E](../.github/workflows/e2e.yml) が、公開した版と同じコミットのテストで公開中の画面を確かめる。公開した版は `version.txt` に書く
 - **確認用の場所**：<https://goataka.github.io/kynt-ai/preview/>。main で `check` が通った版を、公開版とは別に出す（NF-13）。動きと守りは[リリースの手順](manual/release-procedure.md#確認用の場所)
