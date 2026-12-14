@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { login } from "../usecases/auth";
+import { login, loginUnrecordedMessage } from "../usecases/auth";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -17,13 +17,15 @@ export function LoginPanel({ state, onLogin, onError }: Props) {
     const id = employeeId.trim();
     // 前の失敗の知らせは、新しいログインを始めた時に消す。確かめている間と成功した後に、古い知らせを残さない。AC-J04
     onError(undefined);
-    onError(
-      await state.runAsync(async () => {
-        const user = await login(state.dependencies, id, password);
-        setPassword("");
-        onLogin(user.id);
-      }),
-    );
+    let recorded = true;
+    const failure = await state.runAsync(async () => {
+      const result = await login(state.dependencies, id, password);
+      recorded = result.recorded;
+      setPassword("");
+      onLogin(result.employee.id);
+    });
+    // 保存の容量がいっぱいでも、ログインは通し、記録を残せなかったことと次にすることを出す。AC-K14
+    onError(failure ?? (recorded ? undefined : loginUnrecordedMessage));
   };
 
   return (

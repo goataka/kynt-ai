@@ -86,7 +86,7 @@ describe("データの読み込み", () => {
     expect(auditLogs).toEqual(expect.arrayContaining([...sourceLogs]));
     await expect(
       login(dependencies, "E004", testPassword),
-    ).resolves.toMatchObject({ id: "E004" });
+    ).resolves.toMatchObject({ employee: { id: "E004" } });
   });
 
   it("AC-I03 システム管理者でない人は読み込めず、データも監査ログも変えない", async () => {

@@ -3,10 +3,11 @@ import { closingPeriodOf, latestClosingDay } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   canExportPayroll,
+  exportPayrollCsv,
   payrollColumns,
-  payrollCsvFileOf,
   payrollMonthStateOf,
   payrollRowsOf,
+  unconfirmedExportUnrecordedMessage,
 } from "../usecases/payroll";
 import {
   CloseAction,
@@ -44,13 +45,18 @@ export function ClosingPanel({ state, user, onError }: Props) {
   const [confirmingMonth, setConfirmingMonth] = useState<string>();
   const exportCsv = (unconfirmedAccepted: boolean) => {
     setConfirmingMonth(undefined);
+    let recorded = true;
+    const failure = state.run(() => {
+      // 未確定のまま書き出したことは監査ログに残す。AC-G08
+      const file = exportPayrollCsv(state.dependencies, user, month, {
+        unconfirmedAccepted,
+      });
+      recorded = file.recorded;
+      downloadCsv(file.fileName, file.content);
+    });
+    // 保存の容量がいっぱいでも書き出しは通し、記録を残せなかったことを出す。AC-K14
     onError(
-      state.run(() => {
-        const file = payrollCsvFileOf(state.dependencies, user, month, {
-          unconfirmedAccepted,
-        });
-        downloadCsv(file.fileName, file.content);
-      }),
+      failure ?? (recorded ? undefined : unconfirmedExportUnrecordedMessage),
     );
   };
 

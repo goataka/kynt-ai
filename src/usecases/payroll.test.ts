@@ -2,7 +2,9 @@ import { loadTestData } from "../demo/test-data";
 import { CloseAction } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage } from "./monthly-close";
+import { StorageFullError } from "../data/collection-store";
 import {
+  exportPayrollCsv,
   PayrollRuleError,
   payrollCsvFileOf,
   payrollMonthStateOf,
@@ -177,6 +179,77 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
       "2026-12",
     );
     expect(file.fileName).toBe("kynt-ai-payroll-2026-12.csv");
+    expect(file.content).toContain("E004");
+  });
+
+  it("L-20 AC-G08 I-01 未確定のまま書き出すと、誰が、どの月を、締めていない人が何人いる状態で書き出したかを監査ログに残す", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    const open = payrollMonthStateOf(
+      dependencies,
+      "2026-12",
+      payrollRowsOf(dependencies, e002, "2026-12"),
+    ).openEmployeeIds;
+    const logsBefore = dependencies.repositories.auditLogs.list().length;
+
+    const file = exportPayrollCsv(dependencies, e002, "2026-12", {
+      unconfirmedAccepted: true,
+    });
+
+    expect(file).toMatchObject({
+      fileName: "kynt-ai-payroll-2026-12-未確定.csv",
+      recorded: true,
+    });
+    const logs = dependencies.repositories.auditLogs.list();
+    expect(logs).toHaveLength(logsBefore + 1);
+    expect(logs.at(-1)).toMatchObject({
+      actorId: "E002",
+      actorRoles: e002.roles,
+      action: "payroll.exportUnconfirmed",
+      targetId: "2026-12",
+      detail: `2026-12分を、締めていない人が${open.length}人（${open.join("、")}）いる未確定のまま書き出した`,
+    });
+  });
+
+  it("L-20 AC-G08 確かめずに書き出そうとして断った時と、全員を締めた月は、未確定の書き出しの記録を残さない", async () => {
+    const dependencies = await setup("2027-01-05T03:00:00Z");
+    const e002 = find(dependencies, "E002");
+    const exported = () =>
+      dependencies.repositories.auditLogs
+        .list()
+        .filter((log) => log.action === "payroll.exportUnconfirmed");
+
+    expect(() => exportPayrollCsv(dependencies, e002, "2026-12")).toThrow(
+      PayrollRuleError,
+    );
+    closeAll(dependencies, "2026-12");
+    expect(exportPayrollCsv(dependencies, e002, "2026-12")).toMatchObject({
+      fileName: "kynt-ai-payroll-2026-12.csv",
+      recorded: true,
+    });
+    expect(exported()).toEqual([]);
+  });
+
+  it("L-20 AC-G08 AC-K14 保存の容量がいっぱいでも未確定のまま書き出せ、記録を残せなかったことを返す", async () => {
+    const dependencies = await setup();
+    const full: Dependencies = {
+      ...dependencies,
+      repositories: {
+        ...dependencies.repositories,
+        auditLogs: {
+          ...dependencies.repositories.auditLogs,
+          append: () => {
+            throw new StorageFullError();
+          },
+        },
+      },
+    };
+
+    const file = exportPayrollCsv(full, find(full, "E002"), "2026-12", {
+      unconfirmedAccepted: true,
+    });
+
+    expect(file.recorded).toBe(false);
     expect(file.content).toContain("E004");
   });
 
