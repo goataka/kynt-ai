@@ -1556,3 +1556,86 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     expect(invalidFields()).toEqual([screen.getByLabelText("足す休日")]);
   });
 });
+
+describe("1か月単位の変形と36協定の1か月の画面（受け入れ確認3の補強）", () => {
+  /** 試しのデータで、E011 の勤務形態を1か月単位の変形（W91）にして開く */
+  async function renderWithVariable(id: string) {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const repositories = createCollectionRepositories(store);
+    repositories.workStyles.save({
+      id: "W91",
+      name: "変形（店舗）",
+      kind: "variableMonthly",
+      scheduledMinutes: 480,
+      deemedMinutes: 0,
+      patterns: [
+        {
+          id: "L",
+          name: "長い日",
+          startTime: "08:00",
+          endTime: "19:00",
+          breakMinutes: 60,
+        },
+      ],
+    });
+    const e011 = repositories.employees.list().find((e) => e.id === "E011")!;
+    repositories.employees.save({ ...e011, workStyleId: "W91" });
+    render(<App store={store} />);
+    await loginAs(id);
+  }
+
+  it("L-13 AC-B17 上長がシフトの画面で変形の部下を選ぶと、総枠と所定の合計が出て、総枠を超える割り当ては保存しない", async () => {
+    // まだ始まっていない31日の期間にする
+    const month = "2030-01";
+    const dates = Array.from(
+      { length: 18 },
+      (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`,
+    );
+    await renderWithVariable("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: month },
+    });
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E011" },
+    });
+    const note = () =>
+      screen.getByRole("note", { name: "総枠と所定の合計" }).textContent;
+    expect(note()).toBe("総枠177時間8分、選んでいる所定の合計0時間0分。");
+
+    dates.forEach((date) =>
+      fireEvent.change(screen.getByLabelText(`${date}の勤務パターン`), {
+        target: { value: "L" },
+      }),
+    );
+    expect(note()).toBe(
+      "総枠177時間8分、選んでいる所定の合計180時間0分。総枠を超えているので保存できません。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "所定の合計180時間0分が、総枠の177時間8分を超えます（労働基準法第32条の2）。",
+    );
+    expect(screen.queryByText(/のシフトを保存しました/)).toBeNull();
+  });
+
+  it("L-04 AC-F19 20日締めの会社では、36協定の画面の1月分は12月21日から1月20日と出る", async () => {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const { settings } = createCollectionRepositories(store);
+    settings.save({ ...settings.get(), closingDay: 20 });
+    render(<App store={store} />);
+    await loginAs("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-01" },
+    });
+
+    expect(
+      screen.getByText(
+        "36協定の「1か月」は、締めの期間と同じとみなして数えます。2027-01分は2026-12-21から2027-01-20です。",
+      ),
+    ).toBeTruthy();
+  });
+});
