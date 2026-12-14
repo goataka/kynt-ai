@@ -7,7 +7,7 @@ export const errorMessageId = "app-error";
 /** 今、画面の上に出ている誤りの文。欄の印が、消えた誤りや別の誤りのものにならないよう比べる */
 export const ShownErrorContext = createContext<string | undefined>(undefined);
 
-type Marked = Readonly<{ key: string; message: string }>;
+type Marked = Readonly<{ keys: readonly string[]; message: string }>;
 
 type FieldOptions = Readonly<{
   /** 同じ項目の欄が複数ある時の区別。例：承認待ちの申請の番号 */
@@ -29,16 +29,21 @@ export function useFieldErrors() {
     (scope = "") =>
     (failure: Failure | undefined) =>
       setMarked(
-        failure?.field === undefined
+        failure === undefined || failure.fields.length === 0
           ? undefined
-          : { key: `${scope}:${failure.field}`, message: failure.message },
+          : {
+              keys: failure.fields.map((field) => `${scope}:${field}`),
+              message: failure.message,
+            },
       );
+  /** 項目に誤りの印が要るか。欄でない所（一覧の行など）に印を付ける時に使う */
+  const isInvalid = (field: string, scope = "") =>
+    marked !== undefined &&
+    marked.message === shown &&
+    marked.keys.includes(`${scope}:${field}`);
   /** 欄に付ける属性。field は処理の入力の項目の名前 */
   const fieldProps = (field: string, options: FieldOptions = {}) => {
-    const invalid =
-      marked !== undefined &&
-      marked.message === shown &&
-      marked.key === `${options.scope ?? ""}:${field}`;
+    const invalid = isInvalid(field, options.scope);
     const describedBy = [options.hint, invalid ? errorMessageId : undefined]
       .filter((id) => id !== undefined)
       .join(" ");
@@ -47,5 +52,5 @@ export function useFieldErrors() {
       "aria-describedby": describedBy === "" ? undefined : describedBy,
     };
   };
-  return { record, fieldProps };
+  return { record, fieldProps, isInvalid };
 }

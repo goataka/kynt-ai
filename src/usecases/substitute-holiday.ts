@@ -1,0 +1,147 @@
+import { toBusinessDate } from "../domain/business-date";
+import { DayType, dayTypeOf } from "../domain/calendar";
+import type { EmployeeId } from "../domain/employee";
+import {
+  RequestKind,
+  RequestStatus,
+  type AttendanceRequest,
+} from "../domain/request";
+import {
+  compensatoryLeaveFor,
+  holidaySwapsOf,
+  personalDayTypeOf,
+  swapOn,
+  weekWithoutHoliday,
+  type HolidaySwap,
+} from "../domain/substitute-holiday";
+import type { Dependencies } from "./dependencies";
+
+/**
+ * 振替休日と代休の申請の決まり。要件 D-09、受け入れ基準 AC-D08 から AC-D12、AC-D20 から AC-D22
+ * 決まりに合わない時は、画面に出す理由を返す
+ */
+
+const requestsOf = (dependencies: Dependencies, employeeId: EmployeeId) =>
+  dependencies.repositories.requests
+    .list()
+    .filter((r) => r.applicantId === employeeId);
+
+/** その人の日の区分。会社の暦に、承認された振替（と、確かめる振替 extra）を重ねる */
+export function personalDayTypeFor(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  extra: readonly HolidaySwap[] = [],
+) {
+  const { calendar } = dependencies.repositories.settings.get();
+  return personalDayTypeOf(
+    (date) => dayTypeOf(date, calendar),
+    [...holidaySwapsOf(requestsOf(dependencies, employeeId)), ...extra],
+  );
+}
+
+const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+const lateSwapMessage = (holiday: string) =>
+  `振り替える休日（${holiday}）の当日か後には、振替を申請できません。振替は休日の前に決めます。休日に働いた分は、休日出勤を申請してから、代休を申請してください。`;
+
+/** 振り替えた後、どちらの週にも休日が1日以上残るか。労働基準法第35条、受け入れ基準 AC-D20 */
+function weekProblemOf(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  swap: HolidaySwap,
+) {
+  const after = personalDayTypeFor(dependencies, employeeId, [swap]);
+  const week = [swap.holiday, swap.workday]
+    .map((date) => weekWithoutHoliday(date, after))
+    .find((first) => first !== undefined);
+  return week === undefined
+    ? undefined
+    : `振り替えると、${week}から始まる週に休日が1日も無くなります。毎週少なくとも1回の休日が要ります（労働基準法第35条）。`;
+}
+
+export type HolidaySwapInput = Readonly<{
+  applicantId: EmployeeId;
+  targetDate: string;
+  swapDate?: string | undefined;
+}>;
+
+/** 振替の申請の決まり。受け入れ基準 AC-D10、AC-D20 */
+export function holidaySwapProblemOf(
+  dependencies: Dependencies,
+  input: HolidaySwapInput,
+): string | undefined {
+  const { applicantId, targetDate: holiday, swapDate: workday } = input;
+  if (workday === undefined || !isDate(workday)) {
+    return "休みにする出勤日を入れてください。";
+  }
+  if (holiday <= toBusinessDate(dependencies.now())) {
+    return lateSwapMessage(holiday);
+  }
+  const before = personalDayTypeFor(dependencies, applicantId);
+  if (before(holiday) === DayType.workday) {
+    return `${holiday}は休日ではありません。振替は、休日と出勤日を入れ替えます。対象の日に休日を選んでください。`;
+  }
+  if (before(workday) !== DayType.workday) {
+    return `${workday}は出勤日ではありません。休みにする日には出勤日を選んでください。`;
+  }
+  const requests = requestsOf(dependencies, applicantId);
+  const taken = [holiday, workday].find((d) => swapOn(d, requests));
+  if (taken !== undefined) {
+    return `${taken}は、ほかの振替の申請に入っています。`;
+  }
+  return weekProblemOf(dependencies, applicantId, {
+    holiday,
+    workday,
+  });
+}
+
+/** 振替を承認できるか。元の休日の0時より前でないと効かない。受け入れ基準 AC-D10、AC-D20 */
+export function holidaySwapApprovalProblemOf(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+): string | undefined {
+  if (request.targetDate <= toBusinessDate(dependencies.now())) {
+    return `振り替える休日（${request.targetDate}）の0時を過ぎたので、振替を承認できません。差し戻して、休日に働いた分は休日出勤と代休で申請してもらってください。`;
+  }
+  if (request.swapDate === undefined) {
+    return "休みにする出勤日がありません。";
+  }
+  return weekProblemOf(dependencies, request.applicantId, {
+    holiday: request.targetDate,
+    workday: request.swapDate,
+  });
+}
+
+export type CompensatoryLeaveInput = Readonly<{
+  applicantId: EmployeeId;
+  targetDate: string;
+  sourceRequestId?: string | undefined;
+}>;
+
+/**
+ * 代休の申請と承認の決まり。元になる承認された休日出勤1件に、代休は1日まで。受け入れ基準 AC-D11、AC-D12
+ * selfId は承認する時の、その代休の申請
+ */
+export function compensatoryLeaveProblemOf(
+  dependencies: Dependencies,
+  input: CompensatoryLeaveInput,
+  selfId?: string,
+): string | undefined {
+  const requests = requestsOf(dependencies, input.applicantId);
+  const source = requests.find(({ id }) => id === input.sourceRequestId);
+  if (
+    source?.kind !== RequestKind.holidayWork ||
+    source.status !== RequestStatus.approved
+  ) {
+    return "代休の元になる、承認された休日出勤の申請を選んでください。代休は、休日に働いた分の代わりに休む日です。";
+  }
+  const used = compensatoryLeaveFor(source.id, requests);
+  if (used !== undefined && used.id !== selfId) {
+    return `${source.targetDate}の休日出勤には、もう代休（${used.targetDate}）があります。代休は休日出勤1件に1日までです。`;
+  }
+  const typeOf = personalDayTypeFor(dependencies, input.applicantId);
+  if (typeOf(input.targetDate) !== DayType.workday) {
+    return `${input.targetDate}は出勤日ではありません。代休は出勤日に取ります。`;
+  }
+  return undefined;
+}

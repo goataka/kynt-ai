@@ -12,9 +12,11 @@ import {
   importEmployees,
   saveEmployee,
   toEmployeeCsv,
+  workStyleChangeFieldOf,
 } from "../usecases/employees";
 import { downloadCsv } from "./download";
-import type { AppState } from "./useAppState";
+import { errorMessageId, useFieldErrors } from "./field-error";
+import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 
 type Props = Readonly<{
@@ -117,9 +119,10 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             label: `${style.name}（${workStyleKindLabels[style.kind]}）`,
           }))}
           onCancel={() => setEditing(undefined)}
-          onSave={(employee) => {
-            const message = state.run(() =>
-              saveEmployee(state.dependencies, user, employee),
+          onSave={(employee, onFailure) => {
+            const message = state.run(
+              () => saveEmployee(state.dependencies, user, employee),
+              onFailure,
             );
             onError(message);
             if (message === undefined) {
@@ -198,7 +201,8 @@ type FormProps = Readonly<{
   everyone: readonly Employee[];
   styles: readonly { id: string; label: string }[];
   onCancel: () => void;
-  onSave: (employee: Employee) => void;
+  /** onFailure で、誤りのある欄を受け取る */
+  onSave: (employee: Employee, onFailure: OnFailure) => void;
 }>;
 
 function EmployeeForm({
@@ -210,6 +214,7 @@ function EmployeeForm({
   onSave,
 }: FormProps) {
   const [employee, setEmployee] = useState(initial);
+  const { record, fieldProps, isInvalid } = useFieldErrors();
   const others = everyone.filter(({ id }) => id !== initial.id);
   const update = (change: Partial<Employee>) =>
     setEmployee((current) => ({ ...current, ...change }));
@@ -223,7 +228,7 @@ function EmployeeForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ ...employee, id: employee.id.trim() });
+    onSave({ ...employee, id: employee.id.trim() }, record());
   };
 
   return (
@@ -238,8 +243,8 @@ function EmployeeForm({
             value={employee.id}
             disabled={!isNew}
             aria-required="true"
-            aria-describedby="employee-id-hint"
             onChange={(event) => update({ id: event.target.value })}
+            {...fieldProps("id", { hint: "employee-id-hint" })}
           />
         </label>
         <p className="hint" id="employee-id-hint">
@@ -251,6 +256,7 @@ function EmployeeForm({
             value={employee.name}
             aria-required="true"
             onChange={(event) => update({ name: event.target.value })}
+            {...fieldProps("name")}
           />
         </label>
         <label>
@@ -267,6 +273,7 @@ function EmployeeForm({
             onChange={(event) =>
               update({ managerId: optional(event.target.value) })
             }
+            {...fieldProps("managerId")}
           >
             <option value={none}>なし</option>
             {others.map((other) => (
@@ -283,6 +290,7 @@ function EmployeeForm({
             onChange={(event) =>
               update({ delegateId: optional(event.target.value) })
             }
+            {...fieldProps("delegateId")}
           >
             <option value={none}>なし</option>
             {others.map((other) => (
@@ -292,7 +300,8 @@ function EmployeeForm({
             ))}
           </select>
         </label>
-        <fieldset>
+        {/* チェックボックスには枠が出ないため、誤りの時は囲みを太い枠にする */}
+        <fieldset className={isInvalid("roles") ? "invalid-entry" : undefined}>
           <legend>権限（1つ以上）</legend>
           {Object.values(Role).map((role) => (
             <label key={role}>
@@ -300,6 +309,7 @@ function EmployeeForm({
                 type="checkbox"
                 checked={employee.roles.includes(role)}
                 onChange={(event) => toggleRole(role, event.target.checked)}
+                {...fieldProps("roles")}
               />
               {roleLabels[role]}
             </label>
@@ -310,6 +320,7 @@ function EmployeeForm({
           <select
             value={employee.workStyleId}
             onChange={(event) => update({ workStyleId: event.target.value })}
+            {...fieldProps("workStyleId")}
           >
             {styles.map((style) => (
               <option key={style.id} value={style.id}>
@@ -322,6 +333,7 @@ function EmployeeForm({
           changes={employee.workStyleChanges ?? []}
           styles={styles}
           onChange={(workStyleChanges) => update({ workStyleChanges })}
+          isInvalid={(from) => isInvalid(workStyleChangeFieldOf(from))}
         />
         <label>
           入社日（必須）
@@ -330,6 +342,7 @@ function EmployeeForm({
             aria-required="true"
             value={employee.hireDate}
             onChange={(event) => update({ hireDate: event.target.value })}
+            {...fieldProps("hireDate")}
           />
         </label>
         <label>
@@ -340,6 +353,7 @@ function EmployeeForm({
             onChange={(event) =>
               update({ retireDate: optional(event.target.value) })
             }
+            {...fieldProps("retireDate")}
           />
         </label>
         <div className="buttons">
@@ -357,10 +371,17 @@ type ChangesProps = Readonly<{
   changes: readonly WorkStyleChange[];
   styles: readonly { id: string; label: string }[];
   onChange: (changes: readonly WorkStyleChange[]) => void;
+  /** その適用日の変更に誤りがあるか */
+  isInvalid: (from: string) => boolean;
 }>;
 
 /** 勤務形態の変更を適用日つきで足す。要件 B-09。適用日は締めの期間の初日 */
-function WorkStyleChanges({ changes, styles, onChange }: ChangesProps) {
+function WorkStyleChanges({
+  changes,
+  styles,
+  onChange,
+  isInvalid,
+}: ChangesProps) {
   const [from, setFrom] = useState("");
   const [workStyleId, setWorkStyleId] = useState(styles[0]?.id ?? "");
   const labelOf = (id: string) =>
@@ -371,10 +392,17 @@ function WorkStyleChanges({ changes, styles, onChange }: ChangesProps) {
       <legend>勤務形態の変更</legend>
       <ul aria-label="勤務形態の変更">
         {changes.map((change) => (
-          <li key={change.from}>
+          // 足した変更は欄でなく行で出す。誤りの時は行を太い枠で囲み、外すボタンに誤りの文を結び付ける（AC-K11）
+          <li
+            key={change.from}
+            className={isInvalid(change.from) ? "invalid-entry" : undefined}
+          >
             {change.from}から{labelOf(change.workStyleId)}{" "}
             <button
               type="button"
+              aria-describedby={
+                isInvalid(change.from) ? errorMessageId : undefined
+              }
               onClick={() =>
                 onChange(changes.filter((c) => c.from !== change.from))
               }
