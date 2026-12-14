@@ -67,6 +67,51 @@ describe("checkWorkflow", () => {
       "ci.yml:16: run に外から来る値を直接書いている",
     ]);
   });
+
+  it("run に手動の実行の入力（inputs）を直接書いたものを見つける", () => {
+    const text = good.replace(
+      'echo "$TITLE"',
+      'git checkout "${{ inputs.sha }}"',
+    );
+    expect(checkWorkflow("deploy.yml", text)).toEqual([
+      "deploy.yml:16: run に外から来る値を直接書いている",
+    ]);
+  });
+
+  it("with に書いた inputs は run ではないので見逃す", () => {
+    const text = good.replace(
+      "persist-credentials: false",
+      "persist-credentials: false\n          fetch-depth: ${{ inputs.sha == '' && 1 || 0 }}",
+    );
+    expect(checkWorkflow("deploy.yml", text)).toEqual([]);
+  });
+
+  it("先頭の permissions の書き込みを見つける", () => {
+    const text = good.replace("  contents: read\n", "  contents: write\n");
+    expect(checkWorkflow("ci.yml", text)).toEqual([
+      "ci.yml: 先頭の permissions に書き込みがある",
+    ]);
+    const all = good.replace(
+      "permissions:\n  contents: read\n",
+      "permissions: write-all\n",
+    );
+    expect(checkWorkflow("ci.yml", all)).toEqual([
+      "ci.yml: 先頭の permissions に書き込みがある",
+    ]);
+  });
+
+  it("ジョブの permissions で広げた書き込みと、先頭の permissions の注釈は見逃す", () => {
+    const text = good
+      .replace(
+        "  contents: read\n",
+        "  # 書き込みは要るジョブだけ（issues: write）\n  contents: read\n",
+      )
+      .replace(
+        "    runs-on: ubuntu-latest\n",
+        "    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n",
+      );
+    expect(checkWorkflow("monitor.yml", text)).toEqual([]);
+  });
 });
 
 describe("checkHtml", () => {
