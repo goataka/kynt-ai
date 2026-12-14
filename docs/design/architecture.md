@@ -19,8 +19,8 @@
 
 ## 前提
 
-- 業務要件：[業務要件](../requirements/README.md)。状態は暫定
-- 規模：従業員1000名以下の1社。根拠は[0009](../records/decisions/0009-single-company.md)で暫定
+- 業務要件：[業務要件](../requirements/README.md)。状態は確定。根拠は[0045](../records/decisions/0045-business-requirements-answers.md)
+- 規模：従業員1000名以下の1社。1社の自社利用は[0045](../records/decisions/0045-business-requirements-answers.md)で確定。人数は要件 K-01。実証版の制約として、1つのブラウザで使う目安は30名以下で3か月まで（[データの量](../references/data-volume.md)）
 - 費用：使っていない時は月1000円以下。Claudeの利用料は含めない。根拠は[0006](../records/decisions/0006-cost-limit.md)と[0019](../records/decisions/0019-claude-fee-excluded.md)
 - 運用地域：国内のみ
 
@@ -66,7 +66,7 @@ DBを切り替えられるように、画面と業務の計算はDBを直接呼�
 
 ## 認証と権限
 
-- **ログイン**：LocalStorage の間も、簡素なログインを作る。根拠は[0045](../records/decisions/0045-business-requirements-answers.md)。作り方はAIの判断による暫定案
+- **ログイン**：LocalStorage の間も、簡素なログインを作る。根拠は[0045](../records/decisions/0045-business-requirements-answers.md)。作り方はAIの判断
   - 従業員番号とパスワードでログインする
   - パスワードは Web Crypto の PBKDF2 で、従業員ごとのソルトを付けたハッシュにして保存する。平文は保存しない
   - ログイン中の状態は sessionStorage に従業員番号だけを持ち、タブを閉じると切れる

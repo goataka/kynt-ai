@@ -37,7 +37,7 @@ describe("monthlyTimesheetOf", () => {
     expect(result.legalOvertimeMinutes).toBe(0);
   });
 
-  it("勤務形態が見つからない時は、仮の固定時間で計算する", () => {
+  it("勤務形態が見つからない時は、既定の固定時間で計算する", () => {
     const { dependencies } = createTestDependencies("2026-12-01T00:00:00Z");
 
     const { style } = monthlyTimesheetOf(dependencies, employee, "2026-12");

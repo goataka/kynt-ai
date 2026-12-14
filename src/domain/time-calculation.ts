@@ -70,7 +70,7 @@ export type DailyResult = Readonly<{
 /**
  * 出勤からこの時間が過ぎても退勤が無ければ、打刻漏れとする。受け入れ基準 AC-C14
  * 夜勤で0時を過ぎてまだ働いている人に、印を付けないため
- * 暫定：24時間は、長時間の印の16時間（AC-K08）より長く、1回の勤務では届かない長さとして決めた
+ * 24時間は、長時間の印の16時間（AC-K08）より長く、1回の勤務では届かない長さとして決めた
  */
 export const missingClockOutAfterMinutes = 24 * 60;
 
@@ -166,7 +166,7 @@ function requiredBreakMinutes(actualMinutes: number) {
 
 /**
  * 1日の時間を1分単位で計算する。週40時間の分は calculateMonth で足す
- * 暫定：計算の基準は受け入れ基準 AC-C01〜AC-C18 による
+ * 計算の基準は受け入れ基準 AC-C01〜AC-C18 による
  */
 export function calculateDay(input: DayInput): DailyResult {
   const { work, rest } = splitIntervals(input.punches);
@@ -253,7 +253,7 @@ type ScheduledOf = (date: string) => number;
  * 週は日曜から土曜で、変形期間の中の日だけを数える。週の基準を超えた分を、超えた日の法定外に足す
  * 期間の総枠（40時間×暦日数÷7、分未満は切り捨て）を超えた分を、期間の最後の日の法定外に足す
  * 要件 B-07、受け入れ基準 AC-B20、AC-B21、AC-B23
- * 暫定：期間の端の週の按分は、確かめられる一次資料が無い（docs/design/calculation-foundation.md）
+ * 期間の端の週の按分は、一次資料で確かめていない解釈（docs/design/calculation-foundation.md）
  */
 function applyVariableLimits(
   days: readonly DailyResult[],

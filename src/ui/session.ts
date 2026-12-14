@@ -1,6 +1,6 @@
 import type { EmployeeId } from "../domain/employee";
 
-/** ログイン中の人。暫定：タブを閉じるとログアウトする */
+/** ログイン中の人。タブを閉じるとログアウトする（設計の「認証と権限」） */
 export type Session = Readonly<{
   get: () => EmployeeId | undefined;
   set: (employeeId: EmployeeId) => void;
