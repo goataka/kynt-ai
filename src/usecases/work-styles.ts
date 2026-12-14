@@ -9,6 +9,7 @@ import {
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
+import { problemsError, withField } from "./input-field";
 
 /**
  * 勤務形態の管理。要件 B-01 から B-06、画面 S-14
@@ -102,8 +103,11 @@ export function saveWorkStyle(
   }
   const { workStyles, employees, monthlyCloses } = dependencies.repositories;
   if (!idPattern.test(style.id)) {
-    throw new WorkStyleRuleError(
-      "勤務形態の番号は英数字とハイフンで、20文字までにしてください。",
+    throw withField(
+      new WorkStyleRuleError(
+        "勤務形態の番号は英数字とハイフンで、20文字までにしてください。",
+      ),
+      "id",
     );
   }
   const next: WorkStyle = {
@@ -115,7 +119,9 @@ export function saveWorkStyle(
     coreEndTime: style.kind === "flex" ? style.coreEndTime : undefined,
   };
   const problems = workStyleProblemsOf(next);
-  if (problems.length > 0) throw new WorkStyleRuleError(problems.join("\n"));
+  if (problems.length > 0) {
+    throw problemsError((message) => new WorkStyleRuleError(message), problems);
+  }
   const before = workStyles.list().find(({ id }) => id === next.id);
   const users = employees
     .list()

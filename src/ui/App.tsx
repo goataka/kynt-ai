@@ -160,12 +160,16 @@ export function App({ store, session: givenSession }: AppProps) {
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
 
+  const demoNotice = (
+    <p className="notice">
+      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
+    </p>
+  );
+
   const page = (
     <main>
       <h1>kynt-ai 勤怠管理</h1>
-      <p className="notice">
-        実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
-      </p>
+      {user && demoNotice}
       {user ? (
         <p className="about-link">
           <a href={`${import.meta.env.BASE_URL}about/`}>
@@ -181,12 +185,14 @@ export function App({ store, session: givenSession }: AppProps) {
         </p>
       )}
       {!user ? (
-        <>
+        // 入口の「ログインする」から飛ぶ先。実証版の知らせは、データを入れる手前に出す
+        <div id="sign-in" tabIndex={-1}>
+          {demoNotice}
           {employees.length === 0 && (
             <StartPanel state={state} onError={setError} />
           )}
           <LoginPanel state={state} onLogin={signIn} onError={setError} />
-        </>
+        </div>
       ) : (
         <>
           <p className="signed-in">

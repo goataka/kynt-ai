@@ -6,10 +6,10 @@ import {
 } from "../data/local-storage/local-storage-store";
 import type { CollectionStore } from "../data/collection-store";
 import type { Dependencies } from "../usecases/dependencies";
-import { fieldOf } from "../usecases/input-field";
+import { fieldsOf } from "../usecases/input-field";
 
-/** 失敗した時の理由の文と、誤りのある入力の項目 */
-export type Failure = Readonly<{ message: string; field: string | undefined }>;
+/** 失敗した時の理由の文と、誤りのある入力の項目（複数でも可、無ければ空） */
+export type Failure = Readonly<{ message: string; fields: readonly string[] }>;
 
 /** 失敗を受け取る。成功した時は undefined で呼ぶ */
 export type OnFailure = (failure: Failure | undefined) => void;
@@ -58,9 +58,9 @@ export function failureOf(error: unknown): Failure {
   if (!(error instanceof Error) || isBrowserError(error)) {
     // 調べる人のために、元の誤りは開発者向けの表示に残す
     console.error(error);
-    return { message: unexpectedErrorMessage, field: undefined };
+    return { message: unexpectedErrorMessage, fields: [] };
   }
-  return { message: error.message, field: fieldOf(error) };
+  return { message: error.message, fields: fieldsOf(error) };
 }
 
 export function createBrowserStore(): CollectionStore {
