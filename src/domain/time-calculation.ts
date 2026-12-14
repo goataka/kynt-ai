@@ -240,15 +240,23 @@ export const periodFrameMinutesOf = (days: number) =>
   Math.floor((legalWeeklyMinutes * days) / daysPerWeek);
 
 /**
- * 週の基準。40時間と、その週の所定の合計の大きい方（②）。期間の端の週は40時間を日数で按分する
+ * 週の基準。40時間と、その週に特定した所定の合計の大きい方（②）。期間の端の週は40時間を日数で按分する
  * 法定休日に割り当てた所定は合計に入れない。法定休日の労働は第35条の休日労働で、第32条の労働時間ではないため。
  * 入れると週の基準が上がり、ほかの日の法定外が少なく出る。受け入れ基準 AC-B24
+ * 特定した所定（specifiedOf）がある時は、それで数える。振替の前に特定した所定で、振替で区分が変わっても変えない。AC-B26
  */
-function weeklyBaseOf(days: readonly DailyResult[], scheduledOf: ScheduledOf) {
+function weeklyBaseOf(
+  days: readonly DailyResult[],
+  scheduledOf: ScheduledOf,
+  specifiedOf: ScheduledOf | undefined,
+) {
   const prorated = periodFrameMinutesOf(days.length);
-  const scheduled = days
-    .filter((d) => d.dayType !== DayType.legalHoliday)
-    .reduce((total, d) => total + scheduledOf(d.date), 0);
+  const scheduled =
+    specifiedOf === undefined
+      ? days
+          .filter((d) => d.dayType !== DayType.legalHoliday)
+          .reduce((total, d) => total + scheduledOf(d.date), 0)
+      : days.reduce((total, d) => total + specifiedOf(d.date), 0);
   return Math.max(prorated, scheduled);
 }
 
@@ -264,6 +272,7 @@ type ScheduledOf = (date: string) => number;
 function applyVariableLimits(
   days: readonly DailyResult[],
   scheduledOf: ScheduledOf,
+  specifiedOf: ScheduledOf | undefined,
 ) {
   const weeks = new Map<string, DailyResult[]>();
   days.forEach((day) => {
@@ -273,7 +282,7 @@ function applyVariableLimits(
   const bases = new Map(
     [...weeks].map(([week, inWeek]) => [
       week,
-      weeklyBaseOf(inWeek, scheduledOf),
+      weeklyBaseOf(inWeek, scheduledOf, specifiedOf),
     ]),
   );
   const totals = new Map<string, number>();
@@ -329,6 +338,11 @@ export type MonthInput = Readonly<{
   /** その日の勤務形態。シフトの勤務パターンを割り当てた日は、所定がパターンになる。無い時は style */
   styleOn?: ((date: string) => WorkStyle) | undefined;
   dayTypeOf: (date: string) => DayType;
+  /**
+   * 1か月単位の変形の、期間の前に特定したその日の所定。週の基準（②）に使う。法定休日の日は0
+   * 振替で休みにした日も、特定した所定のまま数える（昭63.3.14 基発150号）。無い時は styleOn の所定で、法定休日の日を除いて数える
+   */
+  specifiedMinutesOf?: ((date: string) => number) | undefined;
   punchesOf: (date: string) => readonly Punch[];
   /** 今の時刻。ISO 8601。打刻漏れの印に使う */
   now: string;
@@ -385,6 +399,7 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
     ? applyVariableLimits(
         computed.filter((d) => d.date >= first),
         (date) => (input.styleOn?.(date) ?? input.style).scheduledMinutes,
+        input.specifiedMinutesOf,
       )
     : (usesWeeklyLimit(input.style)
         ? applyWeeklyLimit(computed)
