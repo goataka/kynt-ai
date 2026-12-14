@@ -6,6 +6,7 @@ import {
 import type { Employee } from "../domain/employee";
 import { saveEmployee } from "./employees";
 import { recordPunch } from "./punch";
+import { leaveSummaryOf } from "./leave";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 import { saveWorkStyle, WorkStyleRuleError } from "./work-styles";
@@ -316,5 +317,102 @@ describe("勤務形態の登録と計算（受け入れ基準の補強）", () =
       testWorkStyles.length,
     );
     expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+  });
+});
+
+describe("勤務形態の登録（受け入れ確認2の補強）", () => {
+  const base = {
+    id: "W10",
+    name: "日勤（試し）",
+    kind: "fixed",
+    scheduledMinutes: 480,
+    deemedMinutes: 0,
+    startTime: "09:00",
+    endTime: "18:00",
+    breakMinutes: 60,
+  } as const;
+
+  it.each([
+    ["AC-B02", { scheduledMinutes: 420 }, "合いません"],
+    [
+      "AC-B03",
+      { scheduledMinutes: 481, startTime: undefined, endTime: undefined },
+      "8時間まで",
+    ],
+    [
+      "AC-B04",
+      { scheduledMinutes: 420, endTime: "16:30", breakMinutes: 30 },
+      "休憩を45分以上",
+    ],
+    [
+      "AC-B07",
+      {
+        kind: "discretionary",
+        deemedMinutes: 0,
+        startTime: undefined,
+        endTime: undefined,
+      },
+      "みなし時間",
+    ],
+  ] as const)(
+    "%s B-01 人事が誤った勤務形態を保存しようとすると、理由を出して断り、勤務形態も監査ログも変えない",
+    (_, change, word) => {
+      const dependencies = setup();
+
+      expect(() =>
+        saveWorkStyle(dependencies, byId("E002"), { ...base, ...change }),
+      ).toThrow(word);
+      expect(dependencies.repositories.workStyles.list()).toHaveLength(
+        testWorkStyles.length,
+      );
+      expect(dependencies.repositories.auditLogs.list()).toEqual([]);
+    },
+  );
+
+  it("AC-B13 B-01 J-01 システム管理者も勤務形態を登録でき、監査ログに残る", () => {
+    const dependencies = setup();
+
+    saveWorkStyle(dependencies, byId("E001"), base);
+
+    expect(dependencies.repositories.auditLogs.list()).toMatchObject([
+      { action: "workStyle.create", actorId: "E001", targetId: "W10" },
+    ]);
+  });
+
+  it("AC-B08 AC-C11 B-05 管理監督者 E003 の勤務表は、法定外を計算せず、実労働と深夜は出て、年次有給休暇の残りも出る", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2027-01-05T00:00:00Z",
+    );
+    testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+    testWorkStyles.forEach((w) => dependencies.repositories.workStyles.save(w));
+    // 火曜 2027-01-05 の 9:00〜23:00、休憩 12:00〜13:00（日本の時刻）
+    (
+      [
+        ["clockIn", "2027-01-05T00:00:00Z"],
+        ["breakStart", "2027-01-05T03:00:00Z"],
+        ["breakEnd", "2027-01-05T04:00:00Z"],
+        ["clockOut", "2027-01-05T14:00:00Z"],
+      ] as const
+    ).forEach(([kind, instant]) => {
+      setNow(instant);
+      recordPunch(dependencies, {
+        employeeId: "E003",
+        kind,
+        location: "office",
+      });
+    });
+    setNow("2027-01-06T00:00:00Z");
+    const manager = byId("E003");
+
+    expect(
+      monthlyTimesheetOf(dependencies, manager, "2027-01").result,
+    ).toMatchObject({
+      actualMinutes: 13 * 60,
+      legalOvertimeMinutes: 0,
+      nightMinutes: 60,
+    });
+    expect(
+      leaveSummaryOf(dependencies, manager).balance.remaining,
+    ).toBeGreaterThan(0);
   });
 });

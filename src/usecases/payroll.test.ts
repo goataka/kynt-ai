@@ -129,7 +129,7 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
     });
   };
 
-  it("L-20 AC-G08 締めていない人がいる月は、その人を示し、ファイル名に未確定を付ける", async () => {
+  it("L-20 AC-G08 締めていない人がいる月は、その人を示し、未確定のまま書き出すと確かめた時だけ出して、ファイル名に未確定を付ける", async () => {
     const dependencies = await setup();
     const e002 = find(dependencies, "E002");
     const rows = payrollRowsOf(dependencies, e002, "2026-12");
@@ -137,9 +137,14 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
     expect(
       payrollMonthStateOf(dependencies, "2026-12", rows).openEmployeeIds,
     ).toHaveLength(rows.length);
-    expect(payrollCsvFileOf(dependencies, e002, "2026-12").fileName).toBe(
-      "kynt-ai-payroll-2026-12-未確定.csv",
+    expect(() => payrollCsvFileOf(dependencies, e002, "2026-12")).toThrow(
+      "未確定のまま書き出すことを確かめてから",
     );
+    expect(
+      payrollCsvFileOf(dependencies, e002, "2026-12", {
+        unconfirmedAccepted: true,
+      }).fileName,
+    ).toBe("kynt-ai-payroll-2026-12-未確定.csv");
   });
 
   it("L-20 AC-G08 全員を締めた月は、未確定を付けない", async () => {
@@ -168,7 +173,11 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
     expect(() => payrollCsvFileOf(dependencies, e002, "2026-11")).toThrow(
       /使い始めた日（2026-12-01）より前の月/,
     );
-    expect(() => payrollCsvFileOf(dependencies, e002, "2026-12")).not.toThrow();
+    expect(() =>
+      payrollCsvFileOf(dependencies, e002, "2026-12", {
+        unconfirmedAccepted: true,
+      }),
+    ).not.toThrow();
   });
 
   it("L-20 AC-G09 使い始めた日が集計期間の途中にある月は、その日より前が入っていないことを示す", async () => {

@@ -143,12 +143,16 @@ export function payrollMonthStateOf(
 /**
  * 給与向けのCSVのファイル名と中身
  * 使い始める前の月は、打刻が無く0になるため出さない。AC-G09
- * 締めていない人がいる月は、ファイル名に「未確定」を付ける。AC-G08
+ * 締めていない人がいる月は、未確定であることを利用者が確かめた時（unconfirmedAccepted）だけ出し、ファイル名に「未確定」を付ける。AC-G08
+ * 締める前の月も、警告を出したうえで出せるようにする。製品企画の答え（2026-12-14）
  */
 export function payrollCsvFileOf(
   dependencies: Dependencies,
   actor: Employee,
   month: string,
+  options: Readonly<{ unconfirmedAccepted: boolean }> = {
+    unconfirmedAccepted: false,
+  },
 ) {
   const rows = payrollRowsOf(dependencies, actor, month);
   const state = payrollMonthStateOf(dependencies, month, rows);
@@ -157,7 +161,13 @@ export function payrollCsvFileOf(
       `${month}分は、このシステムを使い始めた日（${state.startedOn}）より前の月です。打刻の記録が無いため、給与向けのCSVは出せません。前の仕組みの集計を使ってください。`,
     );
   }
-  const unconfirmed = state.openEmployeeIds.length > 0 ? "-未確定" : "";
+  const isUnconfirmed = state.openEmployeeIds.length > 0;
+  if (isUnconfirmed && !options.unconfirmedAccepted) {
+    throw new PayrollRuleError(
+      `${month}分は、締めていない人が${state.openEmployeeIds.length}人いて、数が未確定です。未確定のまま書き出すことを確かめてから書き出してください。`,
+    );
+  }
+  const unconfirmed = isUnconfirmed ? "-未確定" : "";
   return {
     fileName: `kynt-ai-payroll-${month}${unconfirmed}.csv`,
     content: toPayrollCsv(rows),

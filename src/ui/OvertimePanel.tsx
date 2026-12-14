@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
+import { closingPeriodOf } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   healthCheckThresholdMinutes,
@@ -45,10 +46,17 @@ export function OvertimePanel({ state, user, onError }: Props) {
     dependencies.repositories.employees.list(),
   );
   const today = toBusinessDate(dependencies.now());
+  // 36協定の1か月は、締めの期間と同じとみなす。製品企画の答え（2026-12-14）。要件 F-02、G-04、受け入れ基準 AC-F19
+  const period = closingPeriodOf(
+    month,
+    dependencies.repositories.settings.get().closingDay,
+  );
   const reports = employees.map((e) =>
     overtimeReportOf(dependencies, e, month, today),
   );
   const canEdit = user.roles.includes("hr") || user.roles.includes("admin");
+  // 月80時間を超えた時間は、本人の知らせと人事・労務の一覧に出し、上長には出さない。知らせを受ける人とそろえる。AC-F07
+  const canSeeHealth = user.roles.includes("hr");
 
   return (
     <section aria-labelledby="overtime-heading">
@@ -61,6 +69,10 @@ export function OvertimePanel({ state, user, onError }: Props) {
           onChange={(event) => setMonth(event.target.value)}
         />
       </label>
+      <p>
+        36協定の「1か月」は、締めの期間と同じとみなして数えます。{month}
+        分は{period.first}から{period.last}です。
+      </p>
       <div className="table-scroll">
         <table>
           <caption>{month}の時間外と休日労働</caption>
@@ -74,7 +86,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
               <th>法定外と法定休日</th>
               <th>2から6か月の平均（最大）</th>
               <th>月の上限を超えた回数</th>
-              <th>週40時間を超えた時間</th>
+              {canSeeHealth && <th>週40時間を超えた時間</th>}
               <th>知らせ</th>
             </tr>
           </thead>
@@ -100,7 +112,9 @@ export function OvertimePanel({ state, user, onError }: Props) {
                   ) : (
                     <td colSpan={6}>管理監督者のため36協定の対象外</td>
                   )}
-                  <td>{formatMinutes(healthExcessMinutes)}</td>
+                  {canSeeHealth && (
+                    <td>{formatMinutes(healthExcessMinutes)}</td>
+                  )}
                   <td>
                     {[
                       ...(status?.alerts ?? []).map((alert) =>
@@ -108,7 +122,8 @@ export function OvertimePanel({ state, user, onError }: Props) {
                           ? `上限超過：${alert.message}`
                           : `予告：${alert.message}`,
                       ),
-                      ...(healthExcessMinutes > healthCheckThresholdMinutes
+                      ...(canSeeHealth &&
+                      healthExcessMinutes > healthCheckThresholdMinutes
                         ? [
                             "月80時間を超えています。本人に超えた時間を知らせています。",
                           ]
