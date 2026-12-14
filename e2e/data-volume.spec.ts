@@ -80,7 +80,7 @@ test("データの量 LocalStorage の上限を測る（K-09、AC-K03）", async
   page,
 }) => {
   test.setTimeout(600_000);
-  await page.goto("./");
+  await page.goto("./app/");
   // 1つのキーに入る最大の文字数を、英数字と日本語で探す
   const limits = await page.evaluate(() => {
     const largest = (char: string) => {
@@ -131,7 +131,7 @@ for (const count of screenCounts) {
     const data = await volumeData(count);
     const last = `試験 ${String(count).padStart(4, "0")}`;
     await at(page, `${volumeMonth}-30T21:00`);
-    await page.goto("./");
+    await page.goto("./app/");
     expect(await store(page, data)).toBeUndefined();
     // 1つずつすぐにログに出す。途中で落ちても、それまでの時間が残る
     const measure = async (label: string, work: () => Promise<unknown>) =>

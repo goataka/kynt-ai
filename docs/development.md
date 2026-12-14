@@ -42,8 +42,8 @@
 
 - **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う
 - **mainへのマージ**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
-- **公開先**：<https://goataka.github.io/kynt-ai/>
-- **紹介ページ**：`public/about/` の静的なページ。ビルドで `dist/about/` にそのまま入り、<https://goataka.github.io/kynt-ai/about/> に出る。外部のフォント、画像、解析のタグは使わない
+- **公開先**：<https://goataka.github.io/kynt-ai/>。トップは製品の紹介（`public/index.html`）、ログインして使う画面は `app/index.html` から作り <https://goataka.github.io/kynt-ai/app/> に出る
+- **紹介ページ**：`public/index.html` の静的なページ。ビルドで `dist/index.html` にそのまま入り、トップ <https://goataka.github.io/kynt-ai/> に出る。CSSと画像は `public/about/` に置く。以前の <https://goataka.github.io/kynt-ai/about/> は、`public/about/index.html` が #guide などの位置を保ってトップへ移す。外部のフォント、画像、解析のタグは使わない
 - **紹介ページの画面の画像**：`public/about/images/` に置く。試しのデータ（架空の会社と人）だけで撮る。撮り直す時は、PR の E2E（[e2e/about-screenshots.spec.ts](../e2e/about-screenshots.spec.ts) と、[e2e/mobile.spec.ts](../e2e/mobile.spec.ts) の打刻の画像）が `test-results/about-images/` に出した画像を、成果物 e2e-report から取り出し、WebP（品質82程度、スマートフォンの画像は幅540px）に縮めて置き換える。CI には日本語のフォントを入れてある
 - **リリース情報のページ**：`public/about/releases/index.html`。リリースノートの「入っている機能」の名前ごとに `data-feature` の項目を置く。食い違うと `pnpm lint:release-info`（`scripts/check-release-info.mjs`）が落ちる
 - **使いやすさの自動の確認**：[e2e/accessibility.spec.ts](../e2e/accessibility.spec.ts) で、ログインの前の画面、紹介ページ、リリース情報を axe（`@axe-core/playwright`、MPL-2.0、開発の時だけ使い、公開するものには入らない）で WCAG 2.1 の A と AA に当てて確かめる。明るい配色と暗い配色の両方で見る。キーボードだけで移れることも確かめる

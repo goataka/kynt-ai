@@ -127,7 +127,7 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
 }) => {
   test.setTimeout(180_000);
   await at(page, `${day}T08:50`);
-  await page.goto("./");
+  await page.goto("./app/");
 
   await test.step("試しのデータを読み込み、従業員がログインする", async () => {
     await tabTo(page.getByRole("button", { name: "試しのデータを読み込む" }));

@@ -24,7 +24,7 @@
 - **何を**：kynt-ai の[実証版 第1版](../release-notes.md#実証版-第1版)。1つのブラウザで役割を切り替えて試す形。根拠は[0037](../records/decisions/0037-year-end-demo-release.md)
 - **どの版**：12/26の凍結で決める main のコミット。12/28に入れる
 - **いつ**：12/29から12/30。オーナーの判断の後に、AIがリリースする
-- **どこへ**：公開の [GitHub Pages](https://goataka.github.io/kynt-ai/)。紹介ページは <https://goataka.github.io/kynt-ai/about/>
+- **どこへ**：公開の [GitHub Pages](https://goataka.github.io/kynt-ai/)。紹介はトップの <https://goataka.github.io/kynt-ai/>、ログインして使う画面は <https://goataka.github.io/kynt-ai/app/>
 - **リリースの意味**：今も main は Pages に自動で公開されている。リリースは、凍結した版を「実証版 第1版」として案内してよいとする判断で、公開の仕組みは変えない
 
 ## 変更内容
