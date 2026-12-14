@@ -609,7 +609,9 @@ describe("申請と承認の画面", () => {
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
     fireEvent.click(screen.getByRole("button", { name: "E004を締める" }));
-    const row = screen.getByRole("row", { name: /E004/ });
+    const row = within(
+      screen.getByRole("table", { name: /分の給与向けの集計/ }),
+    ).getByRole("row", { name: /E004/ });
     expect(within(row).getByText("締め済み")).toBeTruthy();
   });
 
@@ -1542,5 +1544,37 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
       "足す休日の日付を入れてください。",
     );
     expect(invalidFields()).toEqual([screen.getByLabelText("足す休日")]);
+  });
+});
+
+describe("割増賃金の割増の分の画面", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("L-06 AC-C27 人事が締めと出力のタブで1時間あたりの賃金を入れると、その月の割増の分が出る", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T03:00:00Z"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.change(screen.getByLabelText("賃金を入れる従業員"), {
+      target: { value: "E009" },
+    });
+    fireEvent.change(screen.getByLabelText("1時間あたりの賃金（円）"), {
+      target: { value: "2000" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "1時間あたりの賃金を登録する" }),
+    );
+
+    expect(
+      await screen.findByText("E009の1時間あたりの賃金を2000円にしました。"),
+    ).toBeTruthy();
+    const row = within(
+      screen.getByRole("table", { name: "2026-12分の割増賃金の割増の分" }),
+    )
+      .getByText("E009")
+      .closest("tr")!;
+    expect(within(row).getByText("23,900円")).toBeTruthy();
   });
 });

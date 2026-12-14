@@ -1,0 +1,103 @@
+import type { Employee, EmployeeId } from "../domain/employee";
+import {
+  maxHourlyWage,
+  premiumAmountsOf,
+  type PremiumAmounts,
+} from "../domain/premium-wage";
+import { actorOf } from "./actor";
+import { recordAudit } from "./audit";
+import type { Dependencies } from "./dependencies";
+import { canExportPayroll, payrollRowsOf } from "./payroll";
+
+/**
+ * 割増賃金の割増の分の金額。要件 C-06、受け入れ基準 AC-C27 から AC-C29
+ * 給与向けの集計の時間に、人事・労務が入れた1時間あたりの賃金を掛ける
+ */
+
+export class PremiumWageRuleError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PremiumWageRuleError";
+  }
+}
+
+const yen = (value: number | undefined) =>
+  value === undefined ? "なし" : `${value}円`;
+
+/**
+ * 1時間あたりの賃金を入れる。空（undefined）で消す
+ * 給与向けの集計を見られる人（人事・労務とシステム管理者）だけができる。監査ログに前と後を残す。AC-C29、I-01
+ */
+export function recordHourlyWage(
+  dependencies: Dependencies,
+  given: Employee,
+  employeeId: EmployeeId,
+  hourlyWage: number | undefined,
+) {
+  const actor = actorOf(dependencies, given.id, "1時間あたりの賃金を登録");
+  if (!canExportPayroll(actor)) {
+    throw new PremiumWageRuleError(
+      "1時間あたりの賃金を入れられるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  if (
+    hourlyWage !== undefined &&
+    (!Number.isInteger(hourlyWage) ||
+      hourlyWage < 1 ||
+      hourlyWage > maxHourlyWage)
+  ) {
+    throw new PremiumWageRuleError(
+      `1時間あたりの賃金は、1円から${maxHourlyWage}円までの整数で入れてください。`,
+    );
+  }
+  const { employees } = dependencies.repositories;
+  const employee = employees.list().find(({ id }) => id === employeeId);
+  if (!employee) {
+    throw new PremiumWageRuleError(`従業員 ${employeeId} が見つかりません。`);
+  }
+  employees.save({ ...employee, hourlyWage });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "employee.hourlyWage",
+    targetId: employee.id,
+    detail: `${employee.id} 1時間あたりの賃金`,
+    before: yen(employee.hourlyWage),
+    after: yen(hourlyWage),
+  });
+}
+
+export type PremiumWageRow = Readonly<{
+  employeeId: string;
+  name: string;
+  hourlyWage: number | undefined;
+  /** 1時間あたりの賃金が無い人は undefined */
+  amounts: PremiumAmounts | undefined;
+}>;
+
+/** その月の分の、割増の分の金額。給与向けの集計と同じ人と時間を使う */
+export function premiumWageRowsOf(
+  dependencies: Dependencies,
+  given: Employee,
+  month: string,
+): PremiumWageRow[] {
+  const employees = dependencies.repositories.employees.list();
+  return payrollRowsOf(dependencies, given, month).map((row) => {
+    const hourlyWage = employees.find(
+      ({ id }) => id === row.employeeId,
+    )?.hourlyWage;
+    return {
+      employeeId: row.employeeId,
+      name: row.name,
+      hourlyWage,
+      amounts:
+        hourlyWage === undefined
+          ? undefined
+          : premiumAmountsOf(hourlyWage, {
+              overtime: row.legalOvertimeMinutes - row.overSixtyHoursMinutes,
+              overSixtyHours: row.overSixtyHoursMinutes,
+              legalHoliday: row.legalHolidayMinutes,
+              night: row.nightMinutes,
+            }),
+    };
+  });
+}

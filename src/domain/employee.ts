@@ -20,6 +20,11 @@ export type Employee = Readonly<{
    * 適用日は締めの期間の初日に限る。1つの期間の中では勤務形態を変えない（AC-B11）
    */
   workStyleChanges?: readonly WorkStyleChange[] | undefined;
+  /**
+   * 割増賃金の元になる1時間あたりの賃金（円）。人事・労務が入れる。要件 C-06
+   * 公開の実証版では架空の値だけを入れる。CSVには入れない
+   */
+  hourlyWage?: number | undefined;
 }>;
 
 export type WorkStyleChange = Readonly<{ from: string; workStyleId: string }>;
