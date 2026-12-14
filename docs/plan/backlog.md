@@ -84,4 +84,3 @@
 
 - [リリース計画](release-plan.md)
 - [アーキテクチャ](../design/architecture.md)
-- 要件定義書 第2版：claude.ai上の非公開の成果物
