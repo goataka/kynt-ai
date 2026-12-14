@@ -168,7 +168,8 @@ export function App({ store, session: givenSession }: AppProps) {
 
   const demoNotice = (
     <p className="notice">
-      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
+      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。計算の結果は保証せず、法令の判断の助言でもありません。
+      <a href={`${import.meta.env.BASE_URL}#notice`}>ご利用にあたって</a>
     </p>
   );
 
