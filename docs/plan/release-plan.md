@@ -81,10 +81,10 @@
 | NF-01 | 対応するブラウザと端末 | 対応するブラウザと端末を決めて書く。Chrome に加えて Firefox と Safari（WebKit）、iPhone の幅でも、主な流れの画面の自動確認が通る | 済み、PR [#206](https://github.com/goataka/kynt-ai/pull/206) |
 | NF-02 | 版の表記 | 版の付け方を決め、画面とリリース情報に、今の版と作った日を出す。不具合の受け付けで版が分かる | 済み、PR [#207](https://github.com/goataka/kynt-ai/pull/207) |
 | NF-03 | データの扱いと免責の表示 | データはブラウザの中だけに保存し外へ送らないこと、試しの版で保証しないこと、法令の解釈の助言ではないことを、トップと画面から読める | 済み、PR [#212](https://github.com/goataka/kynt-ai/pull/212) |
-| NF-04 | 公開の切り戻しと障害の時の連絡 | 公開した版に不具合があった時に、前の版に戻す手順と、利用者に知らせる場所と文がある。一度試して確かめる | 手順と文は済み（[切り戻し](../manual/release-procedure.md#切り戻し)、[障害の時の連絡](../manual/release-procedure.md#障害の時の連絡)、PR [#PRNUM](https://github.com/goataka/kynt-ai/pull/PRNUM)）。一度試すのは初回のリリースの後の12/31 |
+| NF-04 | 公開の切り戻しと障害の時の連絡 | 公開した版に不具合があった時に、前の版に戻す手順と、利用者に知らせる場所と文がある。一度試して確かめる | 手順と文は済み（[切り戻し](../manual/release-procedure.md#切り戻し)、[障害の時の連絡](../manual/release-procedure.md#障害の時の連絡)、PR [#214](https://github.com/goataka/kynt-ai/pull/214)）。一度試すのは初回のリリースの後の12/31 |
 | NF-05 | 監視 | 公開中の画面を定期に開いて主な流れを確かめ、落ちたら知らせが届く。費用はかからない | 済み、PR [#209](https://github.com/goataka/kynt-ai/pull/209) |
-| NF-06 | リリースの手順 | 判定から公開、公開の後の確かめ、リリースノートの版の付け替えまでの手順がある | 済み、[リリースの手順](../manual/release-procedure.md)、PR [#PRNUM](https://github.com/goataka/kynt-ai/pull/PRNUM) |
-| NF-07 | 承認したものだけを公開する仕組み | 公開は `release` ブランチからだけにし、リリースPRのオーナーのApproveで公開する。開発は main で止まらずに続く。初回のリリースまでに、ワークフロー、ルールセット、設定の手順、リリースの手順がそろう（[背景](../references/0051-release-gate.md)） | ワークフロー、ルールセット、設定の手順、リリースの手順はそろった（PR [#PRNUM](https://github.com/goataka/kynt-ai/pull/PRNUM)）。初回のリリースの時（12/27から12/28）に、`release` を作り、システム部門に設定を頼む。記録 0051 はオーナーの承認待ち |
+| NF-06 | リリースの手順 | 判定から公開、公開の後の確かめ、リリースノートの版の付け替えまでの手順がある | 済み、[リリースの手順](../manual/release-procedure.md)、PR [#214](https://github.com/goataka/kynt-ai/pull/214) |
+| NF-07 | 承認したものだけを公開する仕組み | 公開は `release` ブランチからだけにし、リリースPRのオーナーのApproveで公開する。開発は main で止まらずに続く。初回のリリースまでに、ワークフロー、ルールセット、設定の手順、リリースの手順がそろう（[背景](../references/0051-release-gate.md)） | ワークフロー、ルールセット、設定の手順、リリースの手順はそろった（PR [#214](https://github.com/goataka/kynt-ai/pull/214)）。初回のリリースの時（12/27から12/28）に、`release` を作り、システム部門に設定を頼む。記録 0051 はオーナーの承認待ち |
 | 済み | 性能、容量、バックアップ、アクセシビリティ | 30人で3か月のデータでどの画面も1秒以内（[データの量](../references/data-volume.md)）、容量の知らせと戻し方（[運用の手引き](../manual/operations-guide.md)）、アクセシビリティ（Q-04） | 済み |
 | セキュリティ | CSP、依存の脆弱性、秘密の情報 | 定期の確認（[セキュリティ](../security/README.md)）がある。情報セキュリティの作業の流れが受け持つ | 済み、月に1回見る |
 
