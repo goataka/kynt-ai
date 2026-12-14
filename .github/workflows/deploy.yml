@@ -1,9 +1,21 @@
 name: Deploy to GitHub Pages
 
+# 公開の動き。手順は docs/manual/release-procedure.md
+# - release ブランチが無い間：main への push で main の版を公開する（初回のリリースまで）
+# - release ブランチがある時：release への push（リリースPRのマージ）でだけ公開する。main への push では公開しない
+# - 切り戻し：release の上で手動で動かし、前に公開した版のコミットのSHAを入れる。release の first-parent の履歴にある版だけを公開し直す
+# 背景は docs/references/0051-release-gate.md（記録 0051 は承認待ち）
+
 on:
   push:
-    branches: [main]
+    branches: [main, release]
   workflow_dispatch:
+    inputs:
+      sha:
+        description: 切り戻しで公開し直す版のコミットのSHA（40文字）。release の上で動かす時だけ使える。空なら今のブランチの先頭を公開する
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -13,13 +25,109 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # どの版を公開するかを決める。公開しない時は deploy を false にする
+  decide:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+      sha: ${{ steps.decide.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # 切り戻しの時は、前に公開した版かを release の履歴で確かめる
+          fetch-depth: ${{ inputs.sha == '' && 1 || 0 }}
+      - id: decide
+        name: 公開する版を決める
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.sha }}
+          ROLLBACK_SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          publish() {
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "sha=$1" >> "$GITHUB_OUTPUT"
+            echo "公開する版：$1"
+          }
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+          if [ "$REF_TYPE" != "branch" ]; then
+            fail "公開はブランチの上でだけ動かす"
+          fi
+          case "$REF_NAME" in
+            release)
+              if [ -z "$ROLLBACK_SHA" ]; then
+                publish "$HEAD_SHA"
+                exit 0
+              fi
+              if [[ ! "$ROLLBACK_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+                fail "切り戻しの版は、40文字のコミットのSHA（小文字）で入れる"
+              fi
+              # release の first-parent の履歴は、リリースPRのマージで公開してきた版の並び。それ以外の版は出さない
+              # pipefail の下で grep -q が先に終わると rev-list が SIGPIPE で失敗するため、履歴を変数に入れてから探す
+              history="$(git rev-list --first-parent "$HEAD_SHA")"
+              if ! grep -Fqx "$ROLLBACK_SHA" <<<"$history"; then
+                fail "$ROLLBACK_SHA は release の first-parent の履歴に無い。前に公開した版ではないため公開しない。新しい内容はリリースPRで出す"
+              fi
+              echo "::notice::切り戻し：前に公開した版 $ROLLBACK_SHA を公開し直す"
+              publish "$ROLLBACK_SHA"
+              ;;
+            main)
+              if [ -n "$ROLLBACK_SHA" ]; then
+                fail "切り戻しは release の上で動かす"
+              fi
+              # 0 は release がある、2 は無い。それ以外は確かめられなかったので、公開しないで止める
+              status=0
+              git ls-remote --exit-code origin refs/heads/release > /dev/null || status=$?
+              case "$status" in
+                0)
+                  echo "::notice::release ブランチがあるため、main からは公開しない。公開はリリースPRで release に入れてから"
+                  echo "deploy=false" >> "$GITHUB_OUTPUT"
+                  ;;
+                2)
+                  publish "$HEAD_SHA"
+                  ;;
+                *)
+                  fail "release ブランチがあるかを確かめられなかった（git ls-remote の終わりの値 $status）"
+                  ;;
+              esac
+              ;;
+            *)
+              fail "公開は release か、release が無い間の main からだけ"
+              ;;
+          esac
+
+  build:
+    needs: decide
+    if: needs.decide.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # 動かしたブランチの先頭を取り出し、切り戻しの時は確かめてから公開する版に移る
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ inputs.sha == '' && 1 || 0 }}
+      - name: 公開する版に移る
+        env:
+          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$DEPLOY_SHA" = "$(git rev-parse HEAD)" ]; then
+            exit 0
+          fi
+          # decide の確かめに頼らず、ここでも first-parent の履歴にある版かを確かめる
+          history="$(git rev-list --first-parent HEAD)"
+          if ! grep -Fqx "$DEPLOY_SHA" <<<"$history"; then
+            echo "::error::$DEPLOY_SHA は動かしたブランチの first-parent の履歴に無い"
+            exit 1
+          fi
+          git checkout -q --detach "$DEPLOY_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -27,16 +135,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
-      - run: pnpm build
+      # 画面の下に出すコミットの目印（vite.config.ts）は GITHUB_SHA を読む。切り戻しの時も公開する版のコミットにする
+      - name: 作る
+        env:
+          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
+        run: GITHUB_SHA="$DEPLOY_SHA" pnpm build
       # 公開の後の画面の自動確認が、どの版が公開されているかを確かめるために使う
       - name: 版の目印を書く
-        run: echo "$GITHUB_SHA" > dist/version.txt
+        env:
+          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
+        run: echo "$DEPLOY_SHA" > dist/version.txt
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
 
   deploy:
-    needs: build
+    needs: [decide, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -48,3 +162,13 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      # 公開の後の画面の自動確認（e2e.yml）が、公開した版と同じコミットのテストで確かめるために読む
+      - name: 公開した版を残す
+        env:
+          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
+        run: echo "$DEPLOY_SHA" > "$RUNNER_TEMP/deployed-version.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deployed-version
+          path: ${{ runner.temp }}/deployed-version.txt
+          retention-days: 7
