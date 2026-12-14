@@ -57,6 +57,18 @@
 - **検索エンジン**：画面と紹介ページに noindex を付け、検索結果に出ないようにする
 - **CSP**：画面と紹介ページに Content Security Policy と referrer の meta を付け、外部への送信と外部の読み込みをブラウザに止めさせる。画面はビルドの時だけ付け（開発用の起動はスクリプトを差し込むため）、設定は [vite.config.ts](../vite.config.ts) にある
 
+## 監視
+
+公開中の画面が動いているかを、毎日自動で確かめます（NF-05）。
+
+- **仕組み**：[監視](../.github/workflows/monitor.yml)が毎日 6:00（日本時間）に <https://goataka.github.io/kynt-ai/> を開き、紹介ページ、ログイン、打刻、申請と承認の流れを Chrome で確かめる。手動でも動かせる
+- **知らせ**：落ちると「監視:」で始まる Issue を開く。リポジトリを見ている人に GitHub の知らせが届く。開いたままの時は、続きをコメントで足す。戻ると、戻ったことを書いて閉じる
+- **落ちた時にすること**：Issue の実行の結果（monitor-report）で、落ちた画面と画像を見る。GitHub Pages の障害か、公開した版の不具合かを分ける。公開した版の不具合なら、直す PR を出すか、前の版に戻す（[切り戻し](manual/release-procedure.md#切り戻し)）
+- **費用**：公開リポジトリの GitHub Actions は無料
+- **止まる時**：GitHub は、リポジトリに60日動きが無いと、定期の実行を止める。止まったら Actions の画面で有効に戻す
+- **公開の後の確かめ**：公開した直後は、[E2E](../.github/workflows/e2e.yml)が公開中の画面で全部の流れを確かめる。監視は、その間の日に Pages が落ちていないかを見る
+- **確かめる版**：監視も E2E も、公開中の版（`version.txt`）と同じコミットのテストを使う。初回のリリースの後は main と公開中の版が違うため
+
 ## 依存の更新
 
 - **待機日数**：公開から7日経過した版だけを使う。pnpm は [pnpm-workspace.yaml](../pnpm-workspace.yaml)、Dependabot は [dependabot.yml](../.github/dependabot.yml) で設定する
