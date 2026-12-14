@@ -512,12 +512,15 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴は、今のまま残す
-  const incoming = parseEmployeeCsv(csv).map((employee) => ({
-    ...employee,
-    workStyleChanges: current.find(({ id }) => id === employee.id)
-      ?.workStyleChanges,
-  }));
+  // CSVに無い勤務形態の変更の履歴と18歳になる日は、今のまま残す。要件 F-08
+  const incoming = parseEmployeeCsv(csv).map((employee) => {
+    const kept = current.find(({ id }) => id === employee.id);
+    return {
+      ...employee,
+      workStyleChanges: kept?.workStyleChanges,
+      adultDate: kept?.adultDate,
+    };
+  });
   saveEmployees(dependencies, actor, incoming);
   const updated = incoming.filter(({ id }) => existing.has(id)).length;
   return { created: incoming.length - updated, updated };

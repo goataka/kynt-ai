@@ -206,6 +206,24 @@ describe("従業員のCSV", () => {
     expect(list.find((e) => e.id === "E004")?.retireDate).toBe("2027-03-31");
   });
 
+  it("F-08 CSVで読み込み直しても、CSVに無い18歳になる日は消さない", () => {
+    const { dependencies } = setup();
+    const e004 = byId("E004");
+    dependencies.repositories.employees.save({
+      ...e004,
+      adultDate: "2027-05-01",
+    });
+    const csv = [
+      "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日",
+      "E004,試験 三郎,開発,E003,,従業員,W01,2024-04-01,",
+    ].join("\r\n");
+
+    importEmployees(dependencies, byId("E002"), csv);
+
+    const list = dependencies.repositories.employees.list();
+    expect(list.find((e) => e.id === "E004")?.adultDate).toBe("2027-05-01");
+  });
+
   it("AC-H08 H-02 1行でも問題があれば1人も登録しない", () => {
     const { dependencies } = setup();
     const before = dependencies.repositories.employees.list().length;
