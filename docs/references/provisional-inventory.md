@@ -92,7 +92,7 @@
 | docs/requirements/acceptance-criteria.md | 打刻漏れの24時間（AC-C14） | A | 確定の書き方にした |
 | docs/requirements/acceptance-criteria.md | 「実証版は出勤率を計算せず」 | A | 「年末の範囲では」と範囲の事実として書いた |
 | docs/requirements/acceptance-criteria.md | 年5日の知らせの時期と、消えた日数を管理簿に出すこと | A | 確定の書き方にし、3か月前の理由を添えた |
-| docs/requirements/acceptance-criteria.md | 年休の残りを2つ並べて出すこと（AC-E28） | A | どちらの数も隠さない側として確定にした |
+| docs/requirements/acceptance-criteria.md | 年休の残りを2つ並べて出すこと（AC-E28） | A | 製品企画の答え（2026-12-14、提案どおり）で確定した |
 | docs/requirements/acceptance-criteria.md | 年休を取った日の出勤率は出典で確かめてから足す | A | 出勤率の判定を作る時に確かめる、と範囲に結び付けた |
 | docs/requirements/acceptance-criteria.md | AC-B11 の「（暫定）」 | A | 外した |
 | docs/requirements/acceptance-criteria.md | 適用日、祝日の範囲、曜日の決まり（AC-H14） | A | 確定の書き方にし、適用日を期間の初日に限る理由を添えた |
