@@ -29,7 +29,7 @@ import type { Dependencies } from "./dependencies";
 
 /**
  * 休暇の申請から取得の記録を作る
- * 暫定：種類の無い古い休暇の申請は、年次有給休暇の全日として扱う
+ * 種類の無い古い休暇の申請は、年次有給休暇の全日として扱う（種類を足す前のデータのため）
  */
 export function takenLeaveOf(request: AttendanceRequest): TakenLeave[] {
   if (request.kind !== RequestKind.leave) return [];

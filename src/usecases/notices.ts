@@ -70,7 +70,7 @@ function leaveNotices(
 
 /**
  * 打刻漏れの知らせ。本人、承認者、人事・労務に。AC-C14
- * 暫定：今日が入る月の分と、その前の月の分を見る。それより前は勤務表で確かめる
+ * 今日が入る月の分と、その前の月の分を見る。それより前は勤務表で確かめる（知らせを軽く保つため）
  */
 function missingClockOutNotices(
   dependencies: Dependencies,

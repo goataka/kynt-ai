@@ -45,6 +45,13 @@ describe("画面に出す誤りの文（使いやすさの見直し2）", () => 
     expect(unexpectedErrorMessage).not.toMatch(/[A-Za-z]/);
   });
 
+  it("AC-K12 K-05 思わぬ誤りの文は、変更を元に戻したことと、開き直して試すことを伝える", () => {
+    expect(unexpectedErrorMessage).toContain("この操作の変更は元に戻しました");
+    expect(unexpectedErrorMessage).toContain(
+      "画面を開き直して、もう一度試してください",
+    );
+  });
+
   it("このシステムの誤りの文は、そのまま出す", () => {
     expect(failureOf(new Error("JSONに足りないデータがあります。"))).toEqual({
       message: "JSONに足りないデータがあります。",

@@ -13,7 +13,7 @@ export type CompanySettings = Readonly<{
   /** 36協定の上限と特別条項。要件 F-01 */
   overtimeAgreement: OvertimeAgreement;
   /**
-   * 暫定：このシステムを使い始めた日。これより前に終わった年5日の期間は、記録が無いので判定しない
+   * このシステムを使い始めた日。これより前に終わった年5日の期間は、記録が無いので判定しない
    * 無い時はすべての期間を判定する
    */
   startedOn?: string | undefined;
@@ -24,14 +24,14 @@ export type CompanySettings = Readonly<{
 export const companySettingsId = "company";
 
 /**
- * 暫定：設定が無い時の値。日曜を法定休日、土曜と祝日と年末年始を所定休日とする
+ * 設定が無い時の値。日曜を法定休日、土曜と祝日と年末年始を所定休日とする
  * 祝日は内閣府の「国民の祝日」による。2027年の春分の日（3月21日）と秋分の日（9月23日）は、国立天文台が2026-02-02に発表した令和9年暦要項による
  * 2027-03-21 の春分の日は日曜のため、翌日の 2027-03-22 が振替休日になる
  */
 export const defaultCompanySettings: CompanySettings = {
   id: companySettingsId,
   overtimeAgreement: defaultOvertimeAgreement,
-  /** 暫定：年次有給休暇のほかは、よくある特別休暇を置く */
+  /** 年次有給休暇のほかは、よくある特別休暇を置く */
   leaveTypes: [
     { id: annualLeaveTypeId, name: "年次有給休暇", paid: true },
     { id: "bereavement", name: "慶弔休暇", paid: true },
