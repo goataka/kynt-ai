@@ -22,6 +22,7 @@ import { saveClosingDay } from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { PremiumWageSection } from "./PremiumWageSection";
 
 type Props = Readonly<{
   state: AppState;
@@ -150,6 +151,12 @@ export function ClosingPanel({ state, user, onError }: Props) {
           </tbody>
         </table>
       </div>
+      <PremiumWageSection
+        state={state}
+        user={user}
+        month={month}
+        onError={onError}
+      />
     </section>
   );
 }
