@@ -55,7 +55,7 @@ function snapshotOutside(prefix: string) {
 beforeEach(() => localStorage.clear());
 
 describe("版ごとに分けた保存先", () => {
-  it("AC-K24 NF-13 公開版の接頭辞は今まで通りで、確認用の接頭辞は公開版の接頭辞で始まらない", () => {
+  it("AC-K25 NF-13 公開版の接頭辞は今まで通りで、確認用の接頭辞は公開版の接頭辞で始まらない", () => {
     expect(releaseKeyPrefix).toBe("kynt-ai:");
     expect(previewKeyPrefix.startsWith(releaseKeyPrefix)).toBe(false);
     expect(releaseKeyPrefix.startsWith(previewKeyPrefix)).toBe(false);
@@ -63,7 +63,7 @@ describe("版ごとに分けた保存先", () => {
     expect(appKeyPrefix).toBe(releaseKeyPrefix);
   });
 
-  it("AC-K24 NF-13 キーに接頭辞を付けて読み書きし、数と並びは自分のキーだけにする", () => {
+  it("AC-K25 NF-13 キーに接頭辞を付けて読み書きし、数と並びは自分のキーだけにする", () => {
     seedReleaseData();
     const preview = scopedStorage(localStorage, previewKeyPrefix);
     preview.setItem("v3:punches", "[]");
@@ -75,7 +75,7 @@ describe("版ごとに分けた保存先", () => {
     expect(preview.getItem("v3:employees")).toBeNull();
   });
 
-  it("AC-K24 NF-13 すべて消すのは自分のキーだけで、公開版とほかのページのキーは残す", () => {
+  it("AC-K25 NF-13 すべて消すのは自分のキーだけで、公開版とほかのページのキーは残す", () => {
     seedReleaseData();
     const before = snapshotOutside(previewKeyPrefix);
     const preview = scopedStorage(localStorage, previewKeyPrefix);
@@ -88,7 +88,7 @@ describe("版ごとに分けた保存先", () => {
     expect(snapshotOutside(previewKeyPrefix)).toEqual(before);
   });
 
-  it("AC-K24 NF-13 確認用の版の保存、移行、書き出し、すべて消すは、確認用の接頭辞の外のキーを読まず、書かず、消さない", () => {
+  it("AC-K25 NF-13 確認用の版の保存、移行、書き出し、すべて消すは、確認用の接頭辞の外のキーを読まず、書かず、消さない", () => {
     seedReleaseData();
     // 前の版の形の公開版のデータもあると、移行が公開版のデータを拾わないかも確かめられる
     localStorage.setItem(
@@ -116,7 +116,7 @@ describe("版ごとに分けた保存先", () => {
     expect(snapshotOutside(previewKeyPrefix)).toEqual(before);
   });
 
-  it("AC-K24 NF-13 公開版の保存先も、確認用のキーを読まず、書かず、消さない", () => {
+  it("AC-K25 NF-13 公開版の保存先も、確認用のキーを読まず、書かず、消さない", () => {
     localStorage.setItem("kynt-ai-preview:v3:employees", "[{}]");
     localStorage.setItem("kynt-ai-preview:v1:employees", "[{}]");
     const { storage, calls } = recordingStorage();
@@ -133,7 +133,7 @@ describe("版ごとに分けた保存先", () => {
     expect(localStorage.getItem("kynt-ai-preview:v1:employees")).toBe("[{}]");
   });
 
-  it("AC-K21 AC-K24 NF-13 ほかのタブの変更は、自分の接頭辞のキーと、すべて消した時だけを合図にする", () => {
+  it("AC-K21 AC-K25 NF-13 ほかのタブの変更は、自分の接頭辞のキーと、すべて消した時だけを合図にする", () => {
     expect(isOwnStorageKey("kynt-ai:v3:punches", releaseKeyPrefix)).toBe(true);
     expect(
       isOwnStorageKey("kynt-ai-preview:v3:punches", releaseKeyPrefix),

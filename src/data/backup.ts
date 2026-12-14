@@ -89,6 +89,45 @@ function parseJson(json: string): unknown {
   }
 }
 
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * 1件の形が、画面で読める最低限の形か。どれも項目の集まり（オブジェクト）で、文字の id を持つ
+ * 監査ログは、id の無いものを足さずに読み込む（AC-I03）ので、ここでは見ない
+ */
+function isReadableItem(name: CollectionName, item: unknown) {
+  if (name === CollectionName.auditLogs) return true;
+  return isObject(item) && typeof item.id === "string";
+}
+
+/**
+ * 形の崩れた項目があれば、何件目かを日本語で返す。読み込むと画面を出せなくなるため、書く前に断る。AC-K24
+ * 壊れたファイルや手で直したファイルを読み込んだ時に、今のデータを残すため
+ */
+function brokenItemIn(collections: Collections) {
+  for (const name of collectionNames) {
+    const index = collections[name].findIndex(
+      (item) => !isReadableItem(name, item),
+    );
+    if (index >= 0) return `${collectionLabels[name]}の${index + 1}件目`;
+  }
+  return undefined;
+}
+
+const collectionLabels: Readonly<Record<CollectionName, string>> = {
+  employees: "従業員",
+  punches: "打刻",
+  auditLogs: "監査ログ",
+  requests: "申請",
+  workStyles: "勤務形態",
+  settings: "会社の設定",
+  credentials: "パスワード",
+  monthlyRecords: "月の合計",
+  monthlyCloses: "月の締め",
+  shiftAssignments: "シフト",
+};
+
 /**
  * 書き出したJSONを読み込み、今のデータを置き換える
  * 監査ログだけは置き換えず、今の監査ログを残したまま、無いものを後ろに足す（AC-I03）
@@ -105,6 +144,12 @@ export function importBackup(
   const collections = migrate(parsed.collections, parsed.schemaVersion);
   if (!isComplete(collections)) {
     throw new Error("JSONに足りないデータがあります。");
+  }
+  const broken = brokenItemIn(collections);
+  if (broken !== undefined) {
+    throw new Error(
+      `JSONの${broken}の形が崩れているため、読み込みませんでした。今のデータは変わっていません。データ管理の「JSONで書き出す」で作ったファイルを、手で直さずに選んでください。`,
+    );
   }
   const { merged, addedCount } = mergeAuditLogs(
     store.read(CollectionName.auditLogs),
