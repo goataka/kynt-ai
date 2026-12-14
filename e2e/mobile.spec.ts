@@ -40,7 +40,7 @@ test("AC-K06 スマートフォンの幅で、打刻、勤務表、申請、承�
 test("紹介ページは、スマートフォンの幅で横に動かさずに読める", async ({
   page,
 }) => {
-  await page.goto("./about/");
+  await page.goto("./");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expectNoSideScroll(page);
 });
@@ -51,7 +51,7 @@ test("リリース情報とログインの前の画面は、スマートフォ�
   await page.goto("./about/releases/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expectNoSideScroll(page);
-  await page.goto("./");
+  await page.goto("./app/");
   await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
   await expectNoSideScroll(page);
 });

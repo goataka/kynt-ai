@@ -24,6 +24,7 @@ import {
   type LeaveDetail,
 } from "../domain/leave";
 import { compensatorySourcesOf } from "../domain/substitute-holiday";
+import { pastSwapDayNoteOf } from "../usecases/substitute-holiday";
 import { leaveSummaryOf } from "../usecases/leave";
 import { submitRequest, withdrawRequest } from "../usecases/requests";
 import type { AppState } from "./useAppState";
@@ -97,6 +98,13 @@ export function RequestPanel({ state, user, onError }: Props) {
     .list()
     .filter((r) => r.applicantId === user.id);
   const sources = compensatorySourcesOf(mine);
+  const pastSwapDayNote = isSwap
+    ? pastSwapDayNoteOf(dependencies, {
+        applicantId: user.id,
+        targetDate,
+        swapDate,
+      })
+    : undefined;
   const sourceDateOf = (id: string | undefined) =>
     mine.find((r) => r.id === id)?.targetDate ?? "";
 
@@ -175,6 +183,11 @@ export function RequestPanel({ state, user, onError }: Props) {
                 required
               />
             </label>
+            {pastSwapDayNote && (
+              <p role="note" aria-label="休みにする日の注意">
+                {pastSwapDayNote}
+              </p>
+            )}
           </fieldset>
         )}
         {isCompensatory && (

@@ -732,7 +732,7 @@ describe("申請と承認の画面", () => {
     render(<App store={createMemoryStore()} />);
 
     const link = screen.getByRole("link", { name: "kynt-ai のくわしい紹介" });
-    expect(link.getAttribute("href")).toMatch(/about\/$/);
+    expect(link.getAttribute("href")).toBe(import.meta.env.BASE_URL);
   });
 
   it("ログインの前に、誰の困りごとを解くか、AIに任せる流れ、始め方、試しのデータへの道が出る", () => {
@@ -763,7 +763,9 @@ describe("申請と承認の画面", () => {
       name: "役割ごとに5分で試す",
       hidden: true,
     });
-    expect(guide.getAttribute("href")).toMatch(/about\/#guide$/);
+    expect(guide.getAttribute("href")).toBe(
+      `${import.meta.env.BASE_URL}#guide`,
+    );
     const accounts = within(welcome).getByRole("table", {
       name: /役割ごとの番号/,
       hidden: true,
@@ -1664,5 +1666,60 @@ describe("1か月単位の変形と36協定の1か月の画面（受け入れ確
         "36協定の「1か月」は、締めの期間と同じとみなして数えます。2027-01分は2026-12-21から2027-01-20です。",
       ),
     ).toBeTruthy();
+  });
+  it("L-13 AC-B25 シフトの画面で法定休日に勤務パターンを割り当てると、その日は法定休日の労働として数えると出る", async () => {
+    // 2030-01-06 は日曜（法定休日）、07 は月曜
+    await renderWithVariable("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2030-01" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E011" },
+    });
+    const noteOn = (date: string) =>
+      screen.queryByRole("note", { name: `${date}の法定休日の注意` });
+    expect(noteOn("2030-01-06")).toBeNull();
+
+    ["2030-01-06", "2030-01-07"].forEach((date) =>
+      fireEvent.change(screen.getByLabelText(`${date}の勤務パターン`), {
+        target: { value: "L" },
+      }),
+    );
+
+    expect(noteOn("2030-01-06")?.textContent).toBe(
+      "この日は法定休日です。この日に働いた時間は、法定休日の労働として数えます（労働基準法第35条）。",
+    );
+    expect(noteOn("2030-01-07")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+    await screen.findByText(
+      /2030-01のシフトを保存しました（2日を変えました）。/,
+    );
+  });
+
+  it("L-16 AC-D23 振替の申請で、休みにする日に今日を選ぶと、その日が法定休日になり働いた時間は法定休日の労働になると出る", async () => {
+    const today = toBusinessDate(new Date());
+    const sunday = addDays(today, 7 - weekdayOf(today));
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "holidaySwap" },
+    });
+    fireEvent.change(screen.getByLabelText("出勤日にする休日"), {
+      target: { value: sunday },
+    });
+    const note = () =>
+      screen.queryByRole("note", { name: "休みにする日の注意" });
+
+    fireEvent.change(screen.getByLabelText("休みにする出勤日"), {
+      target: { value: addDays(today, 1) },
+    });
+    expect(note()).toBeNull();
+    fireEvent.change(screen.getByLabelText("休みにする出勤日"), {
+      target: { value: today },
+    });
+    expect(note()?.textContent).toBe(
+      `休みにする日（${today}）は今日か過ぎた日です。承認されると、この日は法定休日になり、この日に働いた時間は法定休日の労働として数えます。`,
+    );
   });
 });

@@ -177,9 +177,7 @@ export function App({ store, session: givenSession }: AppProps) {
       {user && demoNotice}
       {user ? (
         <p className="about-link">
-          <a href={`${import.meta.env.BASE_URL}about/`}>
-            kynt-ai の紹介と試し方
-          </a>
+          <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
         </p>
       ) : (
         <WelcomePanel />

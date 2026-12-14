@@ -17,7 +17,7 @@
 
 ## 実証版とは
 
-- **開く場所**：<https://goataka.github.io/kynt-ai/>。紹介ページは <https://goataka.github.io/kynt-ai/about/>
+- **開く場所**：<https://goataka.github.io/kynt-ai/app/>。製品の紹介はトップの <https://goataka.github.io/kynt-ai/>
 - **使い方**：1つのブラウザで、従業員、上長、人事・労務、監査、システム管理者、経営者の従業員にログインし直して使う
 - **データ**：そのブラウザの LocalStorage に保存する。サーバーには送らない
 - **試しのデータ**：架空の会社「試験株式会社」の11人と、2026年12月の勤怠。実在の個人の勤怠は入れない

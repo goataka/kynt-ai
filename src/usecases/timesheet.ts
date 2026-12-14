@@ -2,10 +2,13 @@ import { workStyleIdOn, type Employee } from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
 import {
+  patternScheduledMinutesOf,
   WorkStyleKind,
   usesPatterns,
   type WorkStyle,
 } from "../domain/work-style";
+import { DayType, dayTypeOf } from "../domain/calendar";
+import { holidaySwapsOf } from "../domain/substitute-holiday";
 import { styleWithPattern, variableDayTypeOf } from "../domain/shift";
 import { closingPeriodOf, isWithin } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
@@ -71,16 +74,39 @@ export function monthlyTimesheetOf(
   const style = workStyleOf(dependencies, employee, period.first);
   const patternOn = (date: string) =>
     shiftPatternOn(dependencies, employee, style, date);
+  const isVariable = style.kind === WorkStyleKind.variableMonthly;
+  // 1か月単位の変形で振替で休みにした日は、割り当てがあっても休日として計算する。所定は0。要件 B-07、D-09、AC-B26
+  const swappedHolidays = new Set(
+    holidaySwapsOf(
+      dependencies.repositories.requests
+        .list()
+        .filter((r) => r.applicantId === employee.id),
+    ).map(({ workday }) => workday),
+  );
+  const workingPatternOn = (date: string) =>
+    isVariable && swappedHolidays.has(date) ? undefined : patternOn(date);
   const styleOn = (date: string) => {
-    const pattern = patternOn(date);
+    const pattern = workingPatternOn(date);
     // 1か月単位の変形は、割り当ての無い日の所定を0にする。要件 B-07
-    if (!pattern && style.kind === WorkStyleKind.variableMonthly) {
+    if (!pattern && isVariable) {
       return unassignedVariableStyle(style);
     }
     return styleWithPattern(style, pattern);
   };
   // 振替のある人は、会社の暦に承認された振替を重ねる。要件 D-09
   const calendarDayTypeOf = personalDayTypeFor(dependencies, employee.id);
+  const { calendar } = dependencies.repositories.settings.get();
+  /**
+   * 1か月単位の変形の週の基準に使う、期間の前に特定した所定。振替で区分が変わっても変えない
+   * 会社の暦の法定休日に割り当てた所定は入れない（AC-B24）。昭63.3.14 基発150号、AC-B26
+   */
+  const specifiedMinutesOf = (date: string) => {
+    const pattern = patternOn(date);
+    return pattern === undefined ||
+      dayTypeOf(date, calendar) === DayType.legalHoliday
+      ? 0
+      : patternScheduledMinutesOf(pattern);
+  };
   const punchesByDate = groupByWorkDate(
     effectivePunchesOf(dependencies, employee.id),
   );
@@ -89,13 +115,13 @@ export function monthlyTimesheetOf(
     period,
     style,
     styleOn,
-    dayTypeOf:
-      style.kind === WorkStyleKind.variableMonthly
-        ? variableDayTypeOf(
-            calendarDayTypeOf,
-            (date) => patternOn(date) !== undefined,
-          )
-        : calendarDayTypeOf,
+    dayTypeOf: isVariable
+      ? variableDayTypeOf(
+          calendarDayTypeOf,
+          (date) => workingPatternOn(date) !== undefined,
+        )
+      : calendarDayTypeOf,
+    specifiedMinutesOf: isVariable ? specifiedMinutesOf : undefined,
     punchesOf: (date) => punchesByDate.get(date) ?? [],
     now: dependencies.now().toISOString(),
   });

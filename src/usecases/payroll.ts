@@ -26,6 +26,11 @@ export type PayrollRow = Readonly<{
   legalHolidayMinutes: number;
   scheduledHolidayMinutes: number;
   annualLeaveDays: number;
+  /**
+   * 労働時間。裁量労働の人の出勤日はみなし時間で数え、ほかの人は実労働と同じ
+   * 賃金台帳の労働時間数（労働基準法施行規則第54条第1項第5号）の元。法令と機能の対応表 L-20、AC-G04
+   */
+  workingMinutes: number;
 }>;
 
 /** CSVの列。見出しと値の取り出し方 */
@@ -43,6 +48,8 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["法定休日", "legalHolidayMinutes"],
     ["所定休日", "scheduledHolidayMinutes"],
     ["有休取得日数", "annualLeaveDays"],
+    // 給与ソフトの取り込みを変えないよう、足す列は最後に置く
+    ["労働時間", "workingMinutes"],
   ];
 
 /** 給与向けの集計を見られる人。人事・労務とシステム管理者。要件 G-03 */
@@ -91,6 +98,7 @@ export function payrollRowsOf(
         annualLeaveDays: leaves
           .filter((leave) => leave.typeId === annualLeaveTypeId)
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
+        workingMinutes: result.workingMinutes,
       };
     });
 }

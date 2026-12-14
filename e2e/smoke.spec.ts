@@ -5,7 +5,7 @@ test.describe("公開した画面の基本の流れ", () => {
   test("AC-K01 AC-K07 初めて開くと、試しのデータか空で始めるかを選べ、実証版の表示が出る", async ({
     page,
   }) => {
-    await page.goto("./");
+    await page.goto("./app/");
     await expect(page).toHaveTitle(/kynt-ai/);
     await expect(
       page.getByRole("button", { name: "試しのデータを読み込む" }),
@@ -19,7 +19,7 @@ test.describe("公開した画面の基本の流れ", () => {
   test("AC-K01 空で始めて最初のシステム管理者でログインできる", async ({
     page,
   }) => {
-    await page.goto("./");
+    await page.goto("./app/");
     await page.getByLabel("管理者の番号（必須）", { exact: true }).fill("A001");
     await page
       .getByLabel("管理者の氏名（必須）", { exact: true })
@@ -75,7 +75,7 @@ test.describe("公開した画面の基本の流れ", () => {
     await page.close();
 
     const reopened = await context.newPage();
-    await reopened.goto("./");
+    await reopened.goto("./app/");
     await expect(
       reopened.getByRole("heading", { name: "ログイン" }),
     ).toBeVisible();
@@ -147,7 +147,7 @@ test.describe("公開した画面の基本の流れ", () => {
 
     const other = await browser.newContext();
     const fresh = await other.newPage();
-    await fresh.goto("./");
+    await fresh.goto("./app/");
     await fresh
       .getByLabel("管理者の番号（必須）", { exact: true })
       .fill("A001");
