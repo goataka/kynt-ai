@@ -59,7 +59,7 @@ const log = (browser: string, lines: readonly string[]) =>
     ].join("\n"),
   );
 
-test("上限の想定 30人で3か月のデータが入り、残りの容量を測る（QA-01、K-09）", async ({
+test("上限の想定 30人で3か月のデータが入るかと、ブラウザの容量の上限を測る（QA-01、K-09）", async ({
   page,
   browserName,
 }) => {
@@ -67,9 +67,9 @@ test("上限の想定 30人で3か月のデータが入り、残りの容量を�
   const data = await upperLimitData();
   const size = storageSizeOf(data, storageKey);
   await page.goto("./app/");
-  expect(await store(page, data)).toBeUndefined();
-  // 入れたあとに、もう1つのキーにあと何文字入るかを探す。上限の合計は、入れた分と残りの和
-  const remaining = await page.evaluate(() => {
+  // 空の時に、1つのキーに入る最大の文字数を探す。ブラウザごとの上限の目安になる
+  const limit = await page.evaluate(() => {
+    localStorage.clear();
     let low = 0;
     let high = 1 << 24;
     while (low < high) {
@@ -82,12 +82,15 @@ test("上限の想定 30人で3か月のデータが入り、残りの容量を�
       }
       localStorage.removeItem("kynt-ai:probe");
     }
-    return low;
+    return low + "kynt-ai:probe".length;
   });
+  const failed = await store(page, data);
   log(browserName, [
-    `文字数${size.characters} 残り${remaining} 合計${size.characters + remaining + "kynt-ai:probe".length}`,
+    `上限${limit} データの文字数${size.characters} ${failed ? `入らない（${failed}）` : "入った"}`,
   ]);
   await page.evaluate(() => localStorage.clear());
+  // 上限の想定が入らないブラウザは、上限の8割に収まる量を目安に示す（docs/references/data-volume.md）
+  expect(failed).toBeUndefined();
 });
 
 test("上限の想定 30人で3か月のデータで、打刻、月の集計、承認の一覧、CSVの時間を測る（QA-01、K-01）", async ({
@@ -159,11 +162,16 @@ test("上限の想定 30人で3か月のデータで、打刻、月の集計、�
     await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
     await download;
   });
+  // 監査ログは今月の分を出して開く。3か月分は開始日を変えて出す
   // ログインと、未確定のまま書き出した分（AC-G08）の監査ログが2件増える
-  const shown = `${(data.auditLogs as unknown[]).length + 2}件`;
-  await measure(`監査ログを開く（${shown}）`, async () => {
+  const all = `${(data.auditLogs as unknown[]).length + 2}件`;
+  await measure("監査ログを開く（今月）", async () => {
     await openTab(page, "監査ログ");
-    await expect(page.getByText(shown, { exact: true })).toBeVisible(limit);
+    await expect(page.getByText(/^\d+件$/)).toBeVisible(limit);
+  });
+  await measure(`監査ログを3か月分にする（${all}）`, async () => {
+    await page.getByLabel("開始日").fill("2026-09-01");
+    await expect(page.getByText(all, { exact: true })).toBeVisible(limit);
   });
   await measure("監査ログをCSVで書き出す", async () => {
     const download = page.waitForEvent("download", limit);
