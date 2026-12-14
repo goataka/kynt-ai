@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import {
   createLocalStorageStore,
@@ -68,8 +68,23 @@ export function createBrowserStore(): CollectionStore {
   return createLocalStorageStore(window.localStorage);
 }
 
+/** このアプリが保存に使うキーか。キーが無い（すべて消した）時も当たる */
+export function isAppStorageKey(key: string | null) {
+  return key === null || key.startsWith("kynt-ai:");
+}
+
 export function useAppState(store: CollectionStore): AppState {
   const [revision, setRevision] = useState(0);
+  // ほかのタブで保存したデータが変わったら、この画面も読み直す。要件 K-15、受け入れ基準 AC-K21
+  // revision は増やさない。revision で作り直す入力の欄があり、ほかのタブの変更で、入れている途中の値を消さないため
+  const [, setExternalChanges] = useState(0);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (isAppStorageKey(event.key)) setExternalChanges((count) => count + 1);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const dependencies = useMemo<Dependencies>(
     () => ({
       repositories: createCollectionRepositories(store),

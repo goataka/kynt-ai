@@ -1,6 +1,10 @@
 import { RequestRuleError } from "../usecases/requests";
 import { withField, withFields } from "../usecases/input-field";
-import { failureOf, unexpectedErrorMessage } from "./useAppState";
+import {
+  failureOf,
+  isAppStorageKey,
+  unexpectedErrorMessage,
+} from "./useAppState";
 
 describe("画面に出す誤りの文（使いやすさの見直し2）", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -57,5 +61,13 @@ describe("画面に出す誤りの文（使いやすさの見直し2）", () => 
       message: "JSONに足りないデータがあります。",
       fields: [],
     });
+  });
+});
+
+describe("ほかのタブの変更", () => {
+  it("AC-K21 このアプリの保存のキーと、すべて消した時だけを、読み直す合図にする", () => {
+    expect(isAppStorageKey("kynt-ai:v3:punches")).toBe(true);
+    expect(isAppStorageKey(null)).toBe(true);
+    expect(isAppStorageKey("other-app:settings")).toBe(false);
   });
 });
