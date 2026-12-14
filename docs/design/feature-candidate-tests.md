@@ -113,7 +113,7 @@
 
 ## まとめて承認（D-10）
 
-置き場所：src/domain/approval.test.ts、src/ui/App.test.tsx
+置き場所：src/usecases/requests.test.ts、src/ui/App.test.tsx
 
 | テストの名前 | 前提と操作 | 確かめること |
 | --- | --- | --- |

@@ -10,7 +10,11 @@ import {
   changeCloseStage,
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
-import { decideRequest, type Decision } from "../usecases/requests";
+import {
+  approveRequests,
+  decideRequest,
+  type Decision,
+} from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 
@@ -50,6 +54,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     {},
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
+  const [selected, setSelected] = useState<readonly string[]>([]);
   const { record, fieldProps } = useFieldErrors();
   const employees = state.dependencies.repositories.employees.list();
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
@@ -91,6 +96,29 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
   };
 
+  // 承認待ちに残っているものだけを選んだとして数える。承認や取り消しで消えた申請は外す
+  const chosen = selected.filter((id) => pending.some((r) => r.id === id));
+  const toggle = (requestId: string, checked: boolean) =>
+    setSelected(
+      checked
+        ? [...chosen, requestId]
+        : chosen.filter((id) => id !== requestId),
+    );
+  // まとめて承認する。要件 D-10、受け入れ基準 AC-D13。差し戻しはまとめてできない
+  const approveChosen = () => {
+    let count = 0;
+    const error = state.run(() => {
+      count = approveRequests(state.dependencies, user.id, chosen);
+    });
+    onError(error);
+    if (error === undefined) {
+      setSelected([]);
+      setStatus(`${count}件の申請を承認しました。`);
+    } else {
+      setStatus(undefined);
+    }
+  };
+
   return (
     <section aria-labelledby="approval-heading">
       <h2 id="approval-heading">承認</h2>
@@ -103,6 +131,17 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               {nameOf(r.applicantId)}：{describe(r)}
               {r.reason && `（理由：${r.reason}）`}
             </p>
+            {pending.length > 1 && (
+              <label>
+                <input
+                  type="checkbox"
+                  aria-describedby={`request-${r.id}`}
+                  checked={chosen.includes(r.id)}
+                  onChange={(e) => toggle(r.id, e.target.checked)}
+                />
+                まとめて承認に選ぶ
+              </label>
+            )}
             <label>
               コメント（差し戻す時は必須）
               <input
@@ -130,6 +169,19 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
+      {pending.length > 1 && (
+        <p>
+          <button
+            type="button"
+            disabled={chosen.length === 0}
+            onClick={approveChosen}
+          >
+            選んだ申請をまとめて承認する（{chosen.length}件）
+          </button>
+          <br />
+          差し戻しは理由が要るので、1件ずつ行います。
+        </p>
+      )}
       <h3>月の確定</h3>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
       <ul aria-label="承認待ちの月の確定">

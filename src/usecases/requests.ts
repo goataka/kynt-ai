@@ -385,7 +385,8 @@ export type DecideInput = Readonly<{
   comment: string;
 }>;
 
-export function decideRequest(dependencies: Dependencies, input: DecideInput) {
+/** 承認と差し戻しができるかを確かめ、対象の申請を返す。保存はしない */
+function checkDecision(dependencies: Dependencies, input: DecideInput) {
   const { repositories } = dependencies;
   // 退職した上長や、見つからない人は承認も差し戻しもできない。要件 J-01、H-01
   actorOf(dependencies, input.deciderId, "承認や差し戻しを");
@@ -415,7 +416,16 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     }
     assertApprovable(dependencies, request);
   }
-  repositories.requests.save({
+  return request;
+}
+
+/** 決めた結果を保存し、監査ログに残す */
+function saveDecision(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+  input: DecideInput,
+) {
+  dependencies.repositories.requests.save({
     ...request,
     status: input.decision,
     deciderId: input.deciderId,
@@ -431,4 +441,48 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     after: requestStatusLabels[input.decision],
     reason: input.comment,
   });
+}
+
+export function decideRequest(dependencies: Dependencies, input: DecideInput) {
+  saveDecision(dependencies, checkDecision(dependencies, input), input);
+}
+
+/**
+ * 選んだ申請をまとめて承認する。要件 D-10、受け入れ基準 AC-D13
+ * 先にすべてを確かめ、1件でも承認できなければ、どれも承認しない。監査ログは1件ずつ残す
+ * 差し戻しは理由が要るので、まとめてはできない（D-05）
+ */
+export function approveRequests(
+  dependencies: Dependencies,
+  deciderId: string,
+  requestIds: readonly string[],
+) {
+  const ids = [...new Set(requestIds)];
+  if (ids.length === 0) {
+    throw new RequestRuleError("まとめて承認する申請を選んでください。");
+  }
+  const checked = ids.map((requestId) => {
+    const input: DecideInput = {
+      requestId,
+      deciderId,
+      decision: RequestStatus.approved,
+      comment: "",
+    };
+    try {
+      return { input, request: checkDecision(dependencies, input) };
+    } catch (error) {
+      const request = dependencies.repositories.requests
+        .list()
+        .find(({ id }) => id === requestId);
+      const name = request ? describeRequest(request) : requestId;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new RequestRuleError(
+        `${name} の申請は承認できません。${message}まとめて承認はどれも行っていません。`,
+      );
+    }
+  });
+  checked.forEach(({ input, request }) =>
+    saveDecision(dependencies, request, input),
+  );
+  return checked.length;
 }
