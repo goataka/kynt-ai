@@ -341,6 +341,16 @@ export type MonthlyResult = Readonly<{
   nightMinutes: number;
   legalHolidayMinutes: number;
   scheduledHolidayMinutes: number;
+  /** フレックスの人の、清算期間の総枠と、今までの総労働と残り。フレックスでない人には無い。要件 C-08 */
+  flexFrame: FlexFrame | undefined;
+}>;
+
+/** フレックスの清算期間の総枠と、今までの総労働（法定休日の分を除く）、総枠までの残り、超えた時間 */
+export type FlexFrame = Readonly<{
+  frameMinutes: number;
+  workedMinutes: number;
+  remainingMinutes: number;
+  excessMinutes: number;
 }>;
 
 function datesBetween(first: string, last: string): string[] {
@@ -350,14 +360,28 @@ function datesBetween(first: string, last: string): string[] {
 const sum = (days: readonly DailyResult[], pick: (d: DailyResult) => number) =>
   days.reduce((total, day) => total + pick(day), 0);
 
-/** フレックスは、月の総労働が法定の総枠を超えた分を法定外とする */
-function flexExcessOf(input: MonthInput, days: readonly DailyResult[]) {
-  if (input.style.kind !== WorkStyleKind.flex) return 0;
-  const limit = Math.floor(
+/**
+ * フレックスは、月の総労働が法定の総枠を超えた分を法定外とする
+ * 総枠は40時間×清算期間の暦日数÷7を、分未満で切り捨てる。第32条の3、受け入れ基準 AC-C18、AC-C23、AC-C24
+ */
+function flexFrameOf(
+  input: MonthInput,
+  days: readonly DailyResult[],
+): FlexFrame | undefined {
+  if (input.style.kind !== WorkStyleKind.flex) return undefined;
+  const frameMinutes = Math.floor(
     (legalWeeklyMinutes * daysOf(periodOf(input))) / daysPerWeek,
   );
-  const worked = sum(days, (d) => d.workingMinutes - d.legalHolidayMinutes);
-  return Math.max(0, worked - limit);
+  const workedMinutes = sum(
+    days,
+    (d) => d.workingMinutes - d.legalHolidayMinutes,
+  );
+  return {
+    frameMinutes,
+    workedMinutes,
+    remainingMinutes: Math.max(0, frameMinutes - workedMinutes),
+    excessMinutes: Math.max(0, workedMinutes - frameMinutes),
+  };
 }
 
 const periodOf = (input: MonthInput) =>
@@ -384,8 +408,9 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
         ? applyWeeklyLimit(computed)
         : computed
       ).filter((d) => d.date >= first);
+  const flexFrame = flexFrameOf(input, days);
   const legalOvertimeMinutes =
-    sum(days, (d) => d.legalOvertimeMinutes) + flexExcessOf(input, days);
+    sum(days, (d) => d.legalOvertimeMinutes) + (flexFrame?.excessMinutes ?? 0);
   return {
     month: input.month,
     days,
@@ -401,5 +426,6 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
     nightMinutes: sum(days, (d) => d.nightMinutes),
     legalHolidayMinutes: sum(days, (d) => d.legalHolidayMinutes),
     scheduledHolidayMinutes: sum(days, (d) => d.scheduledHolidayMinutes),
+    flexFrame,
   };
 }

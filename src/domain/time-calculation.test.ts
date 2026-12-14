@@ -670,3 +670,60 @@ describe("L-01 所定外と法定外の重なり", () => {
     expect(month.scheduledExcessMinutes).toBe(0);
   });
 });
+
+describe("L-08 フレックスの総枠までの残り（C-08）", () => {
+  /** month の1日から days 日、9時から17時まで30分休んで、7時間30分ずつ働く */
+  const flexMonth = (month: string, days: number) => {
+    const dates = Array.from(
+      { length: days },
+      (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`,
+    );
+    return calculateMonth({
+      month,
+      style: style("flex"),
+      dayTypeOf: () => DayType.workday,
+      punchesOf: (date) =>
+        dates.includes(date)
+          ? shiftOf(date, "09:00", "17:00", ["12:00", "12:30"])
+          : [],
+      now: "2027-05-01T00:00:00+09:00",
+    });
+  };
+
+  it("L-08 AC-C23 31日の月の総枠と総労働と残りを出す", () => {
+    // 20日 × 7時間30分 = 150時間
+    expect(flexMonth("2027-03", 20).flexFrame).toEqual({
+      frameMinutes: 177 * 60 + 8,
+      workedMinutes: 150 * 60,
+      remainingMinutes: 27 * 60 + 8,
+      excessMinutes: 0,
+    });
+  });
+
+  it("L-08 AC-C23 30日の月の総枠は171時間25分", () => {
+    expect(flexMonth("2027-04", 1).flexFrame?.frameMinutes).toBe(171 * 60 + 25);
+  });
+
+  it("L-08 AC-C24 総枠を超えたら残りは0で、超えた時間を法定外として出す", () => {
+    // 24日 × 7時間30分 = 180時間
+    const result = flexMonth("2027-03", 24);
+
+    expect(result.flexFrame).toMatchObject({
+      remainingMinutes: 0,
+      excessMinutes: 2 * 60 + 52,
+    });
+    expect(result.legalOvertimeMinutes).toBe(2 * 60 + 52);
+  });
+
+  it("AC-C24 フレックスでない人には出さない", () => {
+    const result = calculateMonth({
+      month: "2027-03",
+      style: style("fixed"),
+      dayTypeOf: () => DayType.workday,
+      punchesOf: () => [],
+      now: "2027-05-01T00:00:00+09:00",
+    });
+
+    expect(result.flexFrame).toBeUndefined();
+  });
+});

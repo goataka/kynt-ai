@@ -221,6 +221,24 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dt>年休の承認済みの予定を引いた残り</dt>
         <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
+      {result.flexFrame && (
+        <>
+          <h3>フレックスの総枠</h3>
+          <p className="hint">
+            清算期間の法定の総枠（40時間×期間の日数÷7）と、今までの総労働（法定休日の分を除く）です。総枠を超えた時間は法定外になります。
+          </p>
+          <dl className="totals" aria-label="フレックスの総枠">
+            <dt>総枠</dt>
+            <dd>{formatMinutes(result.flexFrame.frameMinutes)}</dd>
+            <dt>総労働（今まで）</dt>
+            <dd>{formatMinutes(result.flexFrame.workedMinutes)}</dd>
+            <dt>総枠までの残り</dt>
+            <dd>{formatMinutes(result.flexFrame.remainingMinutes)}</dd>
+            <dt>総枠を超えた時間</dt>
+            <dd>{formatMinutes(result.flexFrame.excessMinutes)}</dd>
+          </dl>
+        </>
+      )}
       <details>
         <summary>打刻の履歴</summary>
         <p>

@@ -977,6 +977,20 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(within(row).getByText("コアタイム 10:00から15:00")).toBeTruthy();
   });
 
+  it("L-08 AC-C23 AC-C24 フレックスの E005 の勤務表に総枠と残りが出て、固定時間の E004 には出ない", async () => {
+    await renderWithDemoData("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const frame = screen.getByLabelText("フレックスの総枠");
+    const valueOf = (term: string) =>
+      within(frame).getByText(term).nextElementSibling?.textContent;
+    expect(valueOf("総枠")).toMatch(/^\d+:\d{2}$/);
+    expect(valueOf("総枠までの残り")).toMatch(/^\d+:\d{2}$/);
+
+    await switchUser("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(screen.queryByLabelText("フレックスの総枠")).toBeNull();
+  });
+
   it("AC-B08 AC-E28 管理監督者の勤務表に、年次有給休暇の今日の時点の残りと、承認済みの予定を引いた残りが出る", async () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
