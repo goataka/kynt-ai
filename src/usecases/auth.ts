@@ -21,7 +21,7 @@ export class LoginFailedError extends RecordedFailure {
 
 export class PasswordRuleError extends Error {}
 
-/** 暫定：パスワードの長さの下限 */
+/** パスワードの長さの下限 */
 export const minimumPasswordLength = 8;
 const iterations = 100_000;
 const saltBytes = 16;
@@ -89,7 +89,7 @@ export function loggableLoginId(employeeId: string) {
 
 /**
  * 番号とパスワードを確かめ、ログインした従業員を返す。成功も失敗も監査ログに残す
- * 退職日を過ぎた人はログインできない。暫定：入社日の前はログインできる（準備のため）
+ * 退職日を過ぎた人はログインできない。入社日の前はログインできる（準備のため）
  */
 export async function login(
   dependencies: Dependencies,
@@ -236,7 +236,7 @@ export type FirstAdmin = Readonly<{
 
 /**
  * 空で始める時に、最初のシステム管理者を作る。従業員が1人もいない時だけ使える
- * 暫定：所属は空。勤務形態が1つも無ければ、よく使う勤務形態を入れ、管理者は固定時間にする
+ * 所属は空。勤務形態が1つも無ければ、よく使う勤務形態を入れ、管理者は固定時間にする
  */
 export async function createFirstAdmin(
   dependencies: Dependencies,
