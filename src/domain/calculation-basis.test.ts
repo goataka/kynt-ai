@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { calculationBasisOf } from "./calculation-basis";
+import { WorkStyleKind, type WorkStyle } from "./work-style";
+
+const styleOf = (kind: WorkStyleKind, deemedMinutes = 0): WorkStyle => ({
+  id: "W99",
+  name: "試しの勤務形態",
+  kind,
+  scheduledMinutes: 480,
+  deemedMinutes,
+});
+
+const basisOf = (kind: WorkStyleKind, deemedMinutes = 0) =>
+  calculationBasisOf({
+    style: styleOf(kind, deemedMinutes),
+    legalHolidayWeekday: 0,
+    frameMinutes: 177 * 60 + 8,
+  });
+
+const find = (kind: WorkStyleKind, item: string, deemedMinutes = 0) => {
+  const found = basisOf(kind, deemedMinutes).find((b) => b.item === item);
+  if (!found) throw new Error(`${item} がありません`);
+  return found;
+};
+
+describe("勤務表の時間の数え方と根拠", () => {
+  it("AC-C30 勤務表の時間の列と合計のすべてに、数え方と根拠を出す", () => {
+    for (const kind of Object.values(WorkStyleKind)) {
+      const basis = basisOf(kind);
+      expect(basis.map((b) => b.item)).toEqual([
+        "実労働",
+        "休憩",
+        "所定外",
+        "法定外",
+        "うち60時間超",
+        "深夜",
+        "法定休日",
+        "所定休日",
+      ]);
+      for (const { rule, law } of basis) {
+        expect(rule).not.toBe("");
+        expect(law).not.toBe("");
+      }
+    }
+  });
+
+  it("AC-C31 固定時間の法定外は、1日8時間と週40時間で、第32条を示す", () => {
+    const basis = find(WorkStyleKind.fixed, "法定外");
+    expect(basis.rule).toContain("1日8時間と週40時間");
+    expect(basis.law).toContain("第32条");
+    expect(basis.matrixIds).toEqual(["L-01"]);
+  });
+
+  it("AC-C31 フレックスの法定外は、期間の総枠で数え、総枠の時間と第32条の3を示す", () => {
+    const basis = find(WorkStyleKind.flex, "法定外");
+    expect(basis.rule).toContain("総枠の177時間8分");
+    expect(basis.rule).toContain("1日や1週では数えません");
+    expect(basis.law).toContain("第32条の3");
+  });
+
+  it("AC-C31 1か月単位の変形の法定外は、日、週、期間の3つの基準で数える", () => {
+    const basis = find(WorkStyleKind.variableMonthly, "法定外");
+    expect(basis.rule).toContain("その日の所定の長い方");
+    expect(basis.rule).toContain("総枠の177時間8分");
+    expect(basis.law).toContain("第32条の2");
+  });
+
+  it("AC-C31 裁量労働の法定外は、みなし時間で数える", () => {
+    const basis = find(WorkStyleKind.discretionary, "法定外", 540);
+    expect(basis.rule).toContain("みなし時間の9時間");
+    expect(basis.law).toContain("第38条の3");
+  });
+
+  it("AC-C31 管理監督者は、法定外と休日を数えないが、深夜は数える", () => {
+    for (const item of ["法定外", "うち60時間超", "法定休日", "所定休日"]) {
+      expect(find(WorkStyleKind.manager, item).law).toBe("労働基準法第41条");
+    }
+    expect(find(WorkStyleKind.manager, "深夜").rule).toContain(
+      "管理監督者も数えます",
+    );
+    expect(find(WorkStyleKind.manager, "休憩").rule).toContain(
+      "印を出しません",
+    );
+  });
+
+  it("AC-C32 法定休日は、会社の設定の曜日を示す", () => {
+    const basis = calculationBasisOf({
+      style: styleOf(WorkStyleKind.fixed),
+      legalHolidayWeekday: 6,
+      frameMinutes: 0,
+    }).find((b) => b.item === "法定休日");
+    expect(basis?.rule).toContain("毎週土曜日");
+  });
+
+  it("AC-C32 実労働は丸めないことを、通達とともに示す", () => {
+    const basis = find(WorkStyleKind.shift, "実労働");
+    expect(basis.rule).toContain("丸めはしません");
+    expect(basis.law).toContain("基発150号");
+  });
+
+  it("所定外は、所定を使う勤務形態だけで数える", () => {
+    expect(find(WorkStyleKind.fixed, "所定外").rule).toContain("所定を超え");
+    expect(find(WorkStyleKind.flex, "所定外").rule).toContain(
+      "所定外は数えません",
+    );
+  });
+});
