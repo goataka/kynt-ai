@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dayTypeLabels } from "../domain/calendar";
+import { DayType, dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
@@ -112,6 +112,13 @@ export function ShiftPanel({ state, user, onError }: Props) {
   );
 }
 
+/**
+ * 法定休日に勤務パターンを割り当てた時の説明。割り当ては、予定した休日出勤のためにできる（AI の判断 2026-12-14）
+ * その日の労働は第35条の休日労働として数え、1か月単位の変形の週の基準に入れない。受け入れ基準 AC-B24、AC-B25
+ */
+export const legalHolidayAssignmentNote =
+  "この日は法定休日です。この日に働いた時間は、法定休日の労働として数えます（労働基準法第35条）。";
+
 const hoursOf = (minutes: number) =>
   `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 
@@ -211,6 +218,16 @@ function ShiftMonthForm({
                       </option>
                     ))}
                   </select>
+                  {dayTypeOf(date) === DayType.legalHoliday &&
+                    (patternIds[date] ?? "") !== "" && (
+                      <p
+                        className="hint"
+                        role="note"
+                        aria-label={`${date}の法定休日の注意`}
+                      >
+                        {legalHolidayAssignmentNote}
+                      </p>
+                    )}
                 </td>
               </tr>
             ))}

@@ -22,7 +22,7 @@ const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
 describe("L-20 給与向けのCSV 要件 G-03", () => {
-  it("AC-G04 列は決めた12列で、時間は分の整数", async () => {
+  it("L-20 AC-G04 列は決めた13列で、時間は分の整数", async () => {
     const dependencies = await setup();
     const csv = toPayrollCsv(
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
@@ -31,7 +31,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     expect(header).toBe(
-      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数",
+      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間",
     );
     const e004 = lines.find((line) => line.startsWith("E004,"))!;
     const { result } = monthlyTimesheetOf(
@@ -61,6 +61,31 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
             .slice(3, 11)
             .every((cell) => /^\d+$/.test(cell)),
         ),
+    ).toBe(true);
+  });
+
+  it("L-20 AC-G04 最後の列の労働時間は、裁量労働の人はみなし時間で数え、ほかの人は実労働と同じ。前の12列は変えない", async () => {
+    const dependencies = await setup();
+    const csv = toPayrollCsv(
+      payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
+    );
+    const lines = csv.replace("﻿", "").split("\r\n").slice(1);
+    const cellsOf = (id: string) =>
+      lines.find((line) => line.startsWith(`${id},`))!.split(",");
+    const resultOf = (id: string) =>
+      monthlyTimesheetOf(dependencies, find(dependencies, id), "2026-12")
+        .result;
+
+    // E006 は裁量労働（みなし9時間）
+    const discretionary = resultOf("E006");
+    expect(discretionary.workingMinutes).not.toBe(discretionary.actualMinutes);
+    expect(cellsOf("E006")[4]).toBe(String(discretionary.actualMinutes));
+    expect(cellsOf("E006")[12]).toBe(String(discretionary.workingMinutes));
+    // E004 は固定時間
+    expect(cellsOf("E004")[12]).toBe(cellsOf("E004")[4]);
+    expect(cellsOf("E004")[12]).toBe(String(resultOf("E004").actualMinutes));
+    expect(
+      lines.filter((line) => line !== "").every((line) => /,\d+$/.test(line)),
     ).toBe(true);
   });
 
@@ -96,6 +121,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
         legalHolidayMinutes: 0,
         scheduledHolidayMinutes: 0,
         annualLeaveDays: 0,
+        workingMinutes: 0,
       },
     ]);
     expect(csv).toContain('X1,"試し, ""太郎""",2026-12');

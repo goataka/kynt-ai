@@ -1,6 +1,8 @@
 import { testEmployees, testWorkStyles } from "../demo/test-data";
 import type { Employee } from "../domain/employee";
 import { DayType } from "../domain/calendar";
+import type { PunchKind } from "../domain/punch";
+import { RequestKind } from "../domain/request";
 import { OvertimeAlertKind } from "../domain/overtime-agreement";
 import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
 import {
@@ -10,6 +12,7 @@ import {
   ShiftRuleError,
 } from "./shifts";
 import { noticesFor } from "./notices";
+import { decideRequest, submitRequest } from "./requests";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
@@ -425,5 +428,192 @@ describe("1か月単位の変形の勤務パターンの時間を変える（受
     expect(() =>
       saveWorkStyle(dependencies, byId("E002"), longer(exact, "M68", "10:07")),
     ).not.toThrow();
+  });
+});
+
+/*
+ * 1か月単位の変形の人の振替。期間が始まった後も振替できる（AI の判断、2026-12-14）
+ * 振替で所定の無い日や週40時間（または特定した週の所定）を超えた分は法定外（昭63.3.14 基発150号）
+ * 12月13日が日曜（法定休日）、19日が土曜（所定休日）。月曜から金曜に勤務パターンを割り当てる
+ */
+describe("1か月単位の変形の人の法定休日の割り当てと振替（AC-B25、AC-B26）", () => {
+  const withEight: WorkStyle = {
+    ...variable,
+    patterns: [
+      ...(variable.patterns ?? []),
+      {
+        id: "D",
+        name: "8時間",
+        startTime: "09:00",
+        endTime: "18:00",
+        breakMinutes: 60,
+      },
+    ],
+  };
+
+  /** 日本の時刻で from から to まで、12時から1時間休んで働く */
+  function work(
+    dependencies: ReturnType<typeof setup>["dependencies"],
+    date: string,
+    from = "09:00",
+    to = "18:00",
+  ) {
+    const punches: [PunchKind, string][] = [
+      ["clockIn", from],
+      ["breakStart", "12:00"],
+      ["breakEnd", "13:00"],
+      ["clockOut", to],
+    ];
+    punches.forEach(([kind, time]) =>
+      dependencies.repositories.punches.append({
+        id: `E011-${date}-${kind}`,
+        employeeId: "E011",
+        kind,
+        location: "office",
+        punchedAt: new Date(`${date}T${time}:00+09:00`).toISOString(),
+      }),
+    );
+  }
+
+  /** 期間の前に割り当て、期間が始まった後（12月10日）に振替を申請し、11日に承認する */
+  function setupSwap(
+    patternIds: Readonly<Record<string, string>>,
+    holiday: string,
+    workday: string,
+  ) {
+    const context = setup();
+    const { dependencies, setNow } = context;
+    dependencies.repositories.workStyles.save(withEight);
+    saveShiftMonth(dependencies, byId("E008"), {
+      employeeId: "E011",
+      month: "2026-12",
+      patternIds,
+    });
+    setNow("2026-12-10T00:00:00Z");
+    const request = submitRequest(dependencies, {
+      applicantId: "E011",
+      kind: RequestKind.holidaySwap,
+      targetDate: holiday,
+      swapDate: workday,
+      reason: "",
+      correctedPunch: undefined,
+    });
+    setNow("2026-12-11T00:00:00Z");
+    decideRequest(dependencies, {
+      requestId: request.id,
+      deciderId: "E008",
+      decision: "approved",
+      comment: "",
+    });
+    return context;
+  }
+
+  function weekOf(context: ReturnType<typeof setup>) {
+    context.setNow("2027-01-05T00:00:00Z");
+    const { result } = monthlyTimesheetOf(
+      context.dependencies,
+      context.target,
+      "2026-12",
+    );
+    const days = result.days.filter(
+      (d) => d.date >= "2026-12-13" && d.date <= "2026-12-19",
+    );
+    const dayOf = (date: string) => days.find((d) => d.date === date)!;
+    const overtime = days.reduce((t, d) => t + d.legalOvertimeMinutes, 0);
+    return { dayOf, overtime };
+  }
+
+  const weekdays = ["14", "15", "16", "17", "18"].map((d) => `2026-12-${d}`);
+  const allEight = Object.fromEntries(weekdays.map((date) => [date, "D"]));
+
+  it("L-13 AC-B25 法定休日にも勤務パターンを割り当てられ、その日の8時間は法定休日の時間で、週の基準に入れない", () => {
+    const context = setup();
+    context.dependencies.repositories.workStyles.save(withEight);
+    expect(
+      saveShiftMonth(context.dependencies, byId("E008"), {
+        employeeId: "E011",
+        month: "2026-12",
+        patternIds: { ...allEight, "2026-12-13": "D" },
+      }),
+    ).toBe(6);
+    ["13", "14", "15", "16", "17", "18", "19"].forEach((d) =>
+      work(context.dependencies, `2026-12-${d}`),
+    );
+
+    const { dayOf, overtime } = weekOf(context);
+
+    expect(dayOf("2026-12-13")).toMatchObject({
+      dayType: DayType.legalHoliday,
+      legalHolidayMinutes: 480,
+      legalOvertimeMinutes: 0,
+    });
+    expect(dayOf("2026-12-19").legalOvertimeMinutes).toBe(480);
+    expect(overtime).toBe(480);
+  });
+
+  it("L-13 L-16 AC-B26 期間が始まった後も振替でき、週40時間を超えた8時間が法定外。元の法定休日は休日労働にしない", () => {
+    const context = setupSwap(allEight, "2026-12-13", "2026-12-16");
+    ["13", "14", "15", "17", "18", "19"].forEach((d) =>
+      work(context.dependencies, `2026-12-${d}`),
+    );
+
+    const { dayOf, overtime } = weekOf(context);
+
+    expect(dayOf("2026-12-13")).toMatchObject({
+      dayType: DayType.workday,
+      legalHolidayMinutes: 0,
+    });
+    expect(dayOf("2026-12-16").dayType).toBe(DayType.legalHoliday);
+    expect(overtime).toBe(480);
+    expect(dayOf("2026-12-19").legalOvertimeMinutes).toBe(480);
+  });
+
+  it("L-13 L-16 AC-B26 振替で出勤日にした所定の無い日は、8時間を超えた分が法定外", () => {
+    const context = setupSwap(allEight, "2026-12-13", "2026-12-16");
+    work(context.dependencies, "2026-12-13", "08:00", "19:00");
+    ["14", "15", "17", "18"].forEach((d) =>
+      work(context.dependencies, `2026-12-${d}`),
+    );
+
+    const { dayOf, overtime } = weekOf(context);
+
+    expect(dayOf("2026-12-13").legalOvertimeMinutes).toBe(120);
+    expect(overtime).toBe(120);
+  });
+
+  it("L-13 L-16 AC-B26 特定した週の所定が44時間なら、振替の後もその44時間を超えた分が法定外", () => {
+    const context = setupSwap(
+      { ...allEight, "2026-12-14": "L", "2026-12-15": "L" },
+      "2026-12-13",
+      "2026-12-16",
+    );
+    work(context.dependencies, "2026-12-13");
+    work(context.dependencies, "2026-12-14", "08:00", "19:00");
+    work(context.dependencies, "2026-12-15", "08:00", "19:00");
+    ["17", "18", "19"].forEach((d) =>
+      work(context.dependencies, `2026-12-${d}`),
+    );
+
+    const { overtime, dayOf } = weekOf(context);
+
+    // 働いたのは52時間。特定した週の所定44時間を超えた8時間が法定外
+    expect(overtime).toBe(480);
+    expect(dayOf("2026-12-19").legalOvertimeMinutes).toBe(480);
+  });
+
+  it("L-13 L-16 AC-B26 所定休日と入れ替えて休みにした日は、割り当てがあっても所定休日で、働いた時間は所定休日の時間", () => {
+    const context = setupSwap(allEight, "2026-12-19", "2026-12-16");
+    [...weekdays, "2026-12-19"].forEach((date) =>
+      work(context.dependencies, date),
+    );
+
+    const { dayOf, overtime } = weekOf(context);
+
+    expect(dayOf("2026-12-19").dayType).toBe(DayType.workday);
+    expect(dayOf("2026-12-16")).toMatchObject({
+      dayType: DayType.scheduledHoliday,
+      scheduledHolidayMinutes: 480,
+    });
+    expect(overtime).toBe(480);
   });
 });

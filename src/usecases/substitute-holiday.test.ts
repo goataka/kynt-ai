@@ -17,6 +17,7 @@ import {
   submitRequest,
   type SubmitInput,
 } from "./requests";
+import { pastSwapDayNoteOf } from "./substitute-holiday";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 
@@ -467,5 +468,51 @@ describe("振替と代休の基準の条件（受け入れ確認3の補強）", 
       context.dependencies.repositories.requests.list().find((r) => r.id === id)
         ?.status,
     ).toBe("pending");
+  });
+});
+
+/*
+ * 休みにする日に今日か過ぎた日を選べる（オーナーの答え 2026-12-14「今のまま選べる」）
+ * 今日は12月10日（木）。元の休日は13日（日、法定休日）か12日（土、所定休日）
+ */
+describe("L-16 休みにする日が今日か過ぎた日の振替（AC-D23）", () => {
+  it("L-16 AC-D23 休みにする日が今日か過ぎた日なら、その日が元の休日の区分になり、働いた時間はその休日の労働になると説明する。明日からは説明しない", () => {
+    const { dependencies } = setup();
+    const noteOf = (swapDate: string, targetDate = "2026-12-13") =>
+      pastSwapDayNoteOf(dependencies, {
+        applicantId: employee.id,
+        targetDate,
+        swapDate,
+      });
+
+    expect(noteOf("2026-12-09")).toBe(
+      "休みにする日（2026-12-09）は今日か過ぎた日です。承認されると、この日は法定休日になり、この日に働いた時間は法定休日の労働として数えます。",
+    );
+    expect(noteOf("2026-12-10")).toMatch(/2026-12-10）は今日か過ぎた日です/);
+    expect(noteOf("2026-12-10", "2026-12-12")).toMatch(
+      /この日は所定休日になり、この日に働いた時間は所定休日の労働/,
+    );
+    expect(noteOf("2026-12-11")).toBeUndefined();
+    expect(noteOf("")).toBeUndefined();
+  });
+
+  it("L-16 AC-D23 過ぎた日を休みにする振替も申請と承認ができ、その日に働いた8時間は法定休日の時間になる（第35条）", () => {
+    const context = setup();
+    work(context, "2026-12-09");
+    submitAndApprove(
+      context,
+      { swapDate: "2026-12-09" },
+      "2026-12-10",
+      "2026-12-11",
+    );
+
+    const { dayOf } = timesheetOf(context);
+
+    expect(dayOf("2026-12-09")).toMatchObject({
+      dayType: DayType.legalHoliday,
+      legalHolidayMinutes: 480,
+      legalOvertimeMinutes: 0,
+    });
+    expect(dayOf("2026-12-13").dayType).toBe(DayType.workday);
   });
 });

@@ -1,5 +1,5 @@
 import { toBusinessDate } from "../domain/business-date";
-import { DayType, dayTypeOf } from "../domain/calendar";
+import { DayType, dayTypeLabels, dayTypeOf } from "../domain/calendar";
 import type { EmployeeId } from "../domain/employee";
 import {
   RequestKind,
@@ -93,6 +93,24 @@ export function holidaySwapProblemOf(
     holiday,
     workday,
   });
+}
+
+/**
+ * 休みにする日が今日か過ぎた日の時に、振替の申請の画面に出す説明。そうした日も選べる（オーナーの答え 2026-12-14）
+ * 承認されると、その日は元の休日の区分になり、その日に働いた時間は休日の労働として数える
+ * 元の休日が法定休日なら法定休日の労働（労働基準法第35条、昭23.4.19 基収1397号）。受け入れ基準 AC-D23
+ */
+export function pastSwapDayNoteOf(
+  dependencies: Dependencies,
+  input: HolidaySwapInput,
+): string | undefined {
+  const { applicantId, targetDate: holiday, swapDate: workday } = input;
+  if (workday === undefined || !isDate(workday)) return undefined;
+  if (workday > toBusinessDate(dependencies.now())) return undefined;
+  const holidayType = personalDayTypeFor(dependencies, applicantId)(holiday);
+  const label =
+    holidayType === DayType.workday ? "休日" : dayTypeLabels[holidayType];
+  return `休みにする日（${workday}）は今日か過ぎた日です。承認されると、この日は${label}になり、この日に働いた時間は${label}の労働として数えます。`;
 }
 
 /** 振替を承認できるか。元の休日の0時より前でないと効かない。受け入れ基準 AC-D10、AC-D20 */
