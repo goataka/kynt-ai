@@ -30,6 +30,7 @@ import { submitRequest, withdrawRequest } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { useFieldErrors } from "./field-error";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -79,7 +80,7 @@ export function RequestPanel({ state, user, onError }: Props) {
   const [plannedRestMinutes, setPlannedRestMinutes] = useState("0");
   const [swapDate, setSwapDate] = useState("");
   const [sourceRequestId, setSourceRequestId] = useState("");
-  const [status, setStatus] = useState<string | undefined>(undefined);
+  const [status, setStatus] = useStatusMessage();
   const { record, fieldProps } = useFieldErrors();
   const isCorrection = kind === RequestKind.punchCorrection;
   const isWork =
@@ -366,7 +367,7 @@ export function RequestPanel({ state, user, onError }: Props) {
         </label>
         <button type="submit">申請する</button>
       </form>
-      {status && <p role="status">{status}</p>}
+      <StatusMessage shown={status} />
       <h3>自分の申請</h3>
       <ul aria-label="自分の申請">
         {mine.map((r) => (

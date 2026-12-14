@@ -5,12 +5,16 @@ import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import { saveCalendar, saveLeaveTypes } from "../usecases/settings";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
 }>;
+
+type FormProps = Props &
+  Readonly<{ onDone: (message: string | undefined) => void }>;
 
 /** 休日と休暇の種類を見られる人。要件 H-03、E-05、画面 S-15 */
 export const canSeeCompany = (user: Employee) =>
@@ -26,29 +30,46 @@ const weekdays: readonly { day: Weekday; label: string }[] = [
   { day: 6, label: "土曜" },
 ];
 
+const labelOf = (day: number) =>
+  weekdays.find((weekday) => weekday.day === day)?.label ?? "";
+
 export function CompanyPanel({ state, user, onError }: Props) {
+  // 保存が済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
+  const [status, setStatus] = useStatusMessage();
   return (
     <section aria-labelledby="company-heading">
       <h2 id="company-heading">休日と休暇の種類</h2>
-      <CalendarForm state={state} user={user} onError={onError} />
-      <LeaveTypesForm state={state} user={user} onError={onError} />
+      <CalendarForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
+      <LeaveTypesForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
+      <StatusMessage shown={status} />
     </section>
   );
 }
 
-function CalendarForm({ state, user, onError }: Props) {
+function CalendarForm({ state, user, onError, onDone }: FormProps) {
   const { calendar } = state.dependencies.repositories.settings.get();
   const [newHoliday, setNewHoliday] = useState("");
   const [year, setYear] = useState(
     state.dependencies.now().getFullYear().toString(),
   );
   const { record, fieldProps } = useFieldErrors();
-  const save = (next: CompanyCalendar) => {
+  const save = (next: CompanyCalendar, done: string) => {
     const message = state.run(
       () => saveCalendar(state.dependencies, user, next),
       record(),
     );
     onError(message);
+    onDone(message === undefined ? done : undefined);
     return message === undefined;
   };
   const shown = calendar.holidays.filter((date) => date.startsWith(year));
@@ -64,10 +85,13 @@ function CalendarForm({ state, user, onError }: Props) {
         <select
           value={calendar.legalHolidayWeekday}
           onChange={(event) =>
-            save({
-              ...calendar,
-              legalHolidayWeekday: Number(event.target.value) as Weekday,
-            })
+            save(
+              {
+                ...calendar,
+                legalHolidayWeekday: Number(event.target.value) as Weekday,
+              },
+              `法定休日を${labelOf(Number(event.target.value))}にしました。`,
+            )
           }
         >
           {weekdays.map(({ day, label }) => (
@@ -87,14 +111,19 @@ function CalendarForm({ state, user, onError }: Props) {
                 type="checkbox"
                 checked={calendar.scheduledHolidayWeekdays.includes(day)}
                 onChange={(event) =>
-                  save({
-                    ...calendar,
-                    scheduledHolidayWeekdays: event.target.checked
-                      ? [...calendar.scheduledHolidayWeekdays, day]
-                      : calendar.scheduledHolidayWeekdays.filter(
-                          (current) => current !== day,
-                        ),
-                  })
+                  save(
+                    {
+                      ...calendar,
+                      scheduledHolidayWeekdays: event.target.checked
+                        ? [...calendar.scheduledHolidayWeekdays, day]
+                        : calendar.scheduledHolidayWeekdays.filter(
+                            (current) => current !== day,
+                          ),
+                    },
+                    event.target.checked
+                      ? `${label}を所定休日にしました。`
+                      : `${label}を所定休日から外しました。`,
+                  )
                 }
               />
               {label}
@@ -116,7 +145,10 @@ function CalendarForm({ state, user, onError }: Props) {
             return;
           }
           if (
-            save({ ...calendar, holidays: [...calendar.holidays, newHoliday] })
+            save(
+              { ...calendar, holidays: [...calendar.holidays, newHoliday] },
+              `${newHoliday}を休日に足しました。`,
+            )
           ) {
             setNewHoliday("");
           }
@@ -150,10 +182,13 @@ function CalendarForm({ state, user, onError }: Props) {
             <button
               type="button"
               onClick={() =>
-                save({
-                  ...calendar,
-                  holidays: calendar.holidays.filter((d) => d !== date),
-                })
+                save(
+                  {
+                    ...calendar,
+                    holidays: calendar.holidays.filter((d) => d !== date),
+                  },
+                  `${date}を休日から外しました。`,
+                )
               }
             >
               {date}を外す
@@ -166,17 +201,18 @@ function CalendarForm({ state, user, onError }: Props) {
   );
 }
 
-function LeaveTypesForm({ state, user, onError }: Props) {
+function LeaveTypesForm({ state, user, onError, onDone }: FormProps) {
   const { leaveTypes } = state.dependencies.repositories.settings.get();
   const [name, setName] = useState("");
   const [paid, setPaid] = useState(true);
   const { record, fieldProps } = useFieldErrors();
-  const save = (next: readonly LeaveType[]) => {
+  const save = (next: readonly LeaveType[], done: string) => {
     const message = state.run(
       () => saveLeaveTypes(state.dependencies, user, next),
       record(),
     );
     onError(message);
+    onDone(message === undefined ? done : undefined);
     return message === undefined;
   };
 
@@ -191,7 +227,10 @@ function LeaveTypesForm({ state, user, onError }: Props) {
               <button
                 type="button"
                 onClick={() =>
-                  save(leaveTypes.filter(({ id }) => id !== type.id))
+                  save(
+                    leaveTypes.filter(({ id }) => id !== type.id),
+                    `${type.name}を外しました。`,
+                  )
                 }
               >
                 {type.name}を外す
@@ -205,10 +244,13 @@ function LeaveTypesForm({ state, user, onError }: Props) {
           event.preventDefault();
           // 断られた時は、入れた名前を残して直せるようにする
           if (
-            save([
-              ...leaveTypes,
-              { id: state.dependencies.createId(), name, paid },
-            ])
+            save(
+              [
+                ...leaveTypes,
+                { id: state.dependencies.createId(), name, paid },
+              ],
+              `${name}を足しました。`,
+            )
           ) {
             setName("");
           }

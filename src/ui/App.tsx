@@ -145,6 +145,35 @@ export function App({
       setUserId(undefined);
     }
   }, [session, userId, signedIn]);
+  // 押したボタンが消えるなどで、キーボードと読み上げの位置が無くなった時は、中の画面の見出しへ戻す
+  // 戻さないと、位置がページの先頭に飛び、続きの操作まで Tab を押し直すことになる。WCAG 2.4.3、受け入れ基準 AC-K32
+  const lastFocused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const remember = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement) {
+        lastFocused.current = event.target;
+      }
+    };
+    const restore = () => {
+      const last = lastFocused.current;
+      if (!last || last.isConnected) return;
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
+      const heading = panel.querySelector<HTMLElement>("h2");
+      if (!heading) return;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    };
+    const observer = new MutationObserver(restore);
+    observer.observe(panel, { childList: true, subtree: true });
+    panel.addEventListener("focusin", remember);
+    return () => {
+      observer.disconnect();
+      panel.removeEventListener("focusin", remember);
+    };
+  }, [signedIn]);
   const signIn = (employeeId: string) => {
     session.set(employeeId);
     setUserId(employeeId);

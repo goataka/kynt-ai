@@ -7,6 +7,7 @@ import {
 } from "../usecases/auth";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
   state: AppState;
@@ -17,12 +18,13 @@ type Props = Readonly<{
 export function PasswordPanel({ state, user, onError }: Props) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const [done, setDone] = useState(false);
+  // 済んだ知らせは、読み上げが拾えるよう画面に1つだけ置き、発行の欄と分け合う。AC-K31
+  const [status, setStatus] = useStatusMessage();
   const { record, fieldProps } = useFieldErrors();
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setDone(false);
+    setStatus(undefined);
     const message = await state.runAsync(
       () => changePassword(state.dependencies, user.id, current, next),
       record(),
@@ -31,7 +33,7 @@ export function PasswordPanel({ state, user, onError }: Props) {
     if (message === undefined) {
       setCurrent("");
       setNext("");
-      setDone(true);
+      setStatus("パスワードを変えました。");
     }
   };
 
@@ -61,28 +63,37 @@ export function PasswordPanel({ state, user, onError }: Props) {
         </label>
         <button type="submit">変える</button>
       </form>
-      {done && <p role="status">パスワードを変えました。</p>}
       <p className="hint">
         実証版のため、パスワードはこのブラウザの中にハッシュで保存します。ほかのサービスで使っているパスワードは使わないでください。
       </p>
       {user.roles.includes("admin") && (
-        <ResetPasswordForm state={state} user={user} onError={onError} />
+        <ResetPasswordForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
       )}
+      <StatusMessage shown={status} />
     </section>
   );
 }
 
 /** システム管理者が、従業員のパスワードを発行または再設定する */
-function ResetPasswordForm({ state, user, onError }: Props) {
+function ResetPasswordForm({
+  state,
+  user,
+  onError,
+  onDone,
+}: Props & Readonly<{ onDone: (message: string | undefined) => void }>) {
   const employees = state.dependencies.repositories.employees.list();
   const [targetId, setTargetId] = useState(employees[0]?.id ?? "");
   const [password, setPassword] = useState("");
-  const [doneFor, setDoneFor] = useState<string>();
   const { record, fieldProps } = useFieldErrors();
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setDoneFor(undefined);
+    onDone(undefined);
     const message = await state.runAsync(
       () => resetPassword(state.dependencies, user.id, targetId, password),
       record(),
@@ -90,7 +101,7 @@ function ResetPasswordForm({ state, user, onError }: Props) {
     onError(message);
     if (message === undefined) {
       setPassword("");
-      setDoneFor(targetId);
+      onDone(`${targetId} のパスワードを発行しました。`);
     }
   };
 
@@ -121,7 +132,6 @@ function ResetPasswordForm({ state, user, onError }: Props) {
         />
       </label>
       <button type="submit">発行する</button>
-      {doneFor && <p role="status">{doneFor} のパスワードを発行しました。</p>}
     </form>
   );
 }

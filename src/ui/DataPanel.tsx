@@ -9,6 +9,7 @@ import {
   resetToTestData,
 } from "../usecases/data-management";
 import { downloadText } from "./download";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { percentOf } from "./storage-notice";
 import type { AppState } from "./useAppState";
 
@@ -20,6 +21,8 @@ type Props = Readonly<{
 }>;
 
 export function DataPanel({ state, user, onError, storageUsage }: Props) {
+  // 書き出しと読み込みが済んだことを、読み上げにも知らせる。AC-K31
+  const [status, setStatus] = useStatusMessage();
   const exportJson = () => {
     let recorded = true;
     const failure = state.run(() => {
@@ -32,6 +35,7 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
       );
     });
     onError(failure ?? (recorded ? undefined : exportUnrecordedMessage));
+    setStatus(failure === undefined ? "JSONを書き出しました。" : undefined);
   };
 
   const importJson = async (input: HTMLInputElement) => {
@@ -44,10 +48,12 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
     input.value = "";
     if (!confirmed) return;
     const json = await file.text();
-    onError(
-      state.run(() =>
-        importData(state.dependencies, state.store, user.id, json),
-      ),
+    const failure = state.run(() =>
+      importData(state.dependencies, state.store, user.id, json),
+    );
+    onError(failure);
+    setStatus(
+      failure === undefined ? `「${file.name}」を読み込みました。` : undefined,
     );
   };
 
@@ -56,10 +62,12 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
       "今のデータを消し、試しのデータに置き換えます。監査ログは消さずに残します。よろしいですか。",
     );
     if (!confirmed) return;
-    onError(
-      await state.runAsync(() =>
-        resetToTestData(state.dependencies, state.store, user.id),
-      ),
+    const failure = await state.runAsync(() =>
+      resetToTestData(state.dependencies, state.store, user.id),
+    );
+    onError(failure);
+    setStatus(
+      failure === undefined ? "試しのデータに置き換えました。" : undefined,
     );
   };
 
@@ -89,6 +97,7 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
       <button type="button" onClick={() => void resetData()}>
         試しのデータで置き換える
       </button>
+      <StatusMessage shown={status} />
     </section>
   );
 }
