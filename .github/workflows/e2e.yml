@@ -4,6 +4,9 @@ name: E2E
 # 対応するブラウザの確かめに、Firefox と Safari（WebKit）でも主な流れを通す（NF-01）
 # - PR：手元で作った版を開く
 # - 公開の後：GitHub Pages の URL を開き、公開した画面が動くことを確かめる
+#   テストは公開した版と同じコミットのものを使う（切り戻しで前の版を公開し直した時も）
+#   公開した版は、Deploy の成果物 deployed-version から読む。成果物が無い時（release がある時の main への push）は公開していないので確かめない
+# - 手動：今公開している版（version.txt）と同じコミットのテストで、公開中の画面を確かめる
 # 公開リポジトリの GitHub Actions は無料なので、費用はかからない
 
 on:
@@ -21,17 +24,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 公開の後と手動の時に、確かめる版（公開した版のコミット）を決める。PR では動かない
+  # workflow_run は、このリポジトリの Deploy が push か手動で動いた時だけ受ける（PR で動いた同じ名前のワークフローは受けない）
+  target:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/deploy.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Deploy の動きの成果物（公開した版）を読む
+      actions: read
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
+    steps:
+      - id: target
+        name: 確かめる版を決める
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SITE_URL: https://goataka.github.io/kynt-ai/
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_run" ]; then
+            count=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "deployed-version")] | length')
+            if [ "$count" = "0" ]; then
+              echo "::notice::この Deploy の動きは公開していない（release ブランチがある時の main への push など）。確かめは要らない"
+              exit 0
+            fi
+            gh run download "$RUN_ID" -R "$REPO" -n deployed-version -D "$RUNNER_TEMP/deployed"
+            sha=$(cat "$RUNNER_TEMP/deployed/deployed-version.txt")
+          else
+            sha=$(curl -fsS "${SITE_URL}version.txt?t=$(date +%s)")
+          fi
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::公開した版の目印がコミットのSHAの形でない"
+            exit 1
+          fi
+          echo "確かめる版：$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   e2e:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: target
+    # PR では target が動かないので、always ではなく !cancelled() で e2e を動かす
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'pull_request' ||
+      (needs.target.result == 'success' && needs.target.outputs.sha != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       # 公開の後と手動の時は、公開中の画面を確かめる
       E2E_BASE_URL: ${{ github.event_name != 'pull_request' && 'https://goataka.github.io/kynt-ai/' || '' }}
     steps:
+      # 公開の後と手動の時は、公開した版のコミットを取り出す。PR では空なので、PR の版になる
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.target.outputs.sha }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -48,11 +104,11 @@ jobs:
         run: pnpm exec playwright install --with-deps firefox webkit
       - if: github.event_name == 'pull_request'
         run: pnpm build
-      # 公開の直後は、前の版がまだ配られていることがある。確かめる版が配られるまで待つ
+      # 公開の直後は、前の版がまだ配られていることがある。確かめる版（公開した版）が配られるまで待つ
       - if: github.event_name != 'pull_request'
         name: 確かめる版が公開されるまで待つ
         env:
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          EXPECTED_SHA: ${{ needs.target.outputs.sha }}
         run: |
           for i in $(seq 1 40); do
             served=$(curl -fsS "${E2E_BASE_URL}version.txt?t=$(date +%s)" || true)

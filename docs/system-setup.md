@@ -33,8 +33,8 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 2. リポジトリを非公開で作り、履歴を push する
 3. General の設定をする
 4. goabot を共同作業者に足し、Actions の設定をする
-5. ルールセットを取り込む
-6. Pages の公開元を決める
+5. ルールセットを取り込む（`release` のルールセットは、`release` ブランチがある時だけ）
+6. Pages の公開元を決める（`release` ブランチがある時は、公開してよいブランチも）
 7. Advanced Security を有効にする
 8. Discussions のカテゴリを作る
 9. claude.ai の GitHub の接続を goabot にする
@@ -78,9 +78,12 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **PR を作れる人**：Features の「Pull requests」の作れる人の項目：Collaborators only
   - 理由：外部の人のPRを、AIが誤ってマージする入口をなくす。共通ルールの設定条件の2
   - 状態：未済（同上）
-- **マージの方式**：Pull Requests の「Allow merge commits」：オフ、「Allow squash merging」：オン、「Allow rebase merging」：オフ
+- **マージの方式**：Pull Requests の「Allow merge commits」：オフ（初回のリリースからは、下の「リリースPRのマージコミット」のとおりオン）、「Allow squash merging」：オン、「Allow rebase merging」：オフ
   - 理由：履歴を PR ごとに1つのコミットにする。共通ルールの設定条件の3
   - 状態：済
+- **リリースPRのマージコミット**：Pull Requests の「Allow merge commits」：オン。Default commit message は既定のまま
+  - 理由：`release` へのリリースPRをマージコミットでマージする。スカッシュにすると main と `release` の履歴が分かれ、次のリリースPRで衝突が起きやすい。main は [main のルールセット](../.github/rulesets/main.json)でスカッシュだけのままにする。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)、手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
+  - 状態：未済（初回のリリースの時に頼む。それまではオフのまま）
 - **スカッシュのメッセージ**：「Allow squash merging」の Default commit message：Pull request title
   - 理由：コミットの題名を PR の題名とそろえる。共通ルールの設定条件の4
   - 状態：済
@@ -118,6 +121,10 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 理由：意思決定の記録の承認をオーナーだけにする（[0041](records/decisions/0041-owner-approval-for-decisions-folder.md)、[0042](records/decisions/0042-codeowners-under-owner-approval.md)）。CI が通らないとマージできないようにする（[脅威の洗い出し](security/threat-model.md)）
   - 承認の対象：[.github/CODEOWNERS](../.github/CODEOWNERS) にあり、リポジトリと一緒に戻るので画面の設定は要らない
   - 状態：済（2026-12-13 18:30 に取り込み。必須のチェックは 2026-12-13 の依頼のあとに足された）
+- **release のルールセットを取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/release.json](../.github/rulesets/release.json)
+  - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は1件、push で古い承認を取り消す、最後に push した人と別の人の承認を求める、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`。例外なし
+  - 理由：公開を、オーナーがApproveしたリリースPRだけにする。AIのPRは goabot が push するので、承認できるのはオーナーだけになる。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)
+  - 状態：未済（初回のリリースの時に頼む。`release` を作った後に取り込む）
 
 ## 6. Pages
 
@@ -125,6 +132,9 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 理由：main へのマージで [Deploy](../.github/workflows/deploy.yml) が <https://goataka.github.io/kynt-ai/> に公開する。根拠は[0021](records/decisions/0021-github-pages-and-switchable-db.md)、[0023](records/decisions/0023-pages-repository.md)
   - Custom domain：なし
   - 状態：済（2026-12-13 18:30。Pages の設定は通信の設定で読めないため、デプロイの成功で確かめた）
+- **公開してよいブランチ**：Settings → Environments → github-pages → Deployment branches and tags：「Selected branches and tags」を選び、「Add deployment branch or tag rule」で Ref type：Branch、Name pattern：`release` を足す。main など、ほかのブランチの規則があれば消す
+  - 理由：初回のリリースの後は、[Deploy](../.github/workflows/deploy.yml) が `release` からだけ公開する。環境でも `release` だけにし、main や作業のブランチから手動で動かしても公開できないようにする。手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
+  - 状態：未済（初回のリリースの時に頼む。それまでは今のまま main から公開する）
 
 ## 7. Advanced Security
 
@@ -168,6 +178,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 
 ## 10. 読み直し
 
-- **AI が確かめる**：リポジトリの設定、ルールセット、Private vulnerability reporting、goabot の権限、Pages のデプロイ、CodeQL の動き
+- **AI が確かめる**：リポジトリの設定（マージコミットを含む）、ルールセット（main と release）、Private vulnerability reporting、goabot の権限、Pages のデプロイ、CodeQL の動き
+- **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう
 - **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
 - **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効を確かめる。チェックリストの SEC-08 で GitHub のセキュリティの設定を見る
