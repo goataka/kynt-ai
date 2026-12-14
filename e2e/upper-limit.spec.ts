@@ -121,7 +121,7 @@ test("上限の想定 30人で3か月のデータが入るかと、ブラウザ�
   expect(failed).toBeUndefined();
 });
 
-test("上限の想定 30人で3か月のデータで、打刻、月の集計、承認の一覧、CSVの時間を測る（QA-01、K-01）", async ({
+test("AC-K26 上限の想定 30人で3か月のデータで、打刻、月の集計、承認の一覧、CSVの時間を測り、どれも3秒以内に終わる（QA-01、K-19）", async ({
   page,
   browserName,
 }) => {
@@ -134,10 +134,14 @@ test("上限の想定 30人で3か月のデータで、打刻、月の集計、�
   await page.goto("./app/");
   expect(await store(page, data)).toBeUndefined();
   // 1つずつすぐにログに出す。途中で落ちても、それまでの時間が残る
+  // 3秒を超えた操作は最後にまとめて落とす。CI で一番遅い操作は約1.2秒（docs/references/data-volume.md）
+  const slow: string[] = [];
   const measure = async (label: string, work: () => Promise<unknown>) => {
     const start = Date.now();
     await work();
-    log(browserName, [`${label} ${Date.now() - start}ms`]);
+    const elapsed = Date.now() - start;
+    log(browserName, [`${label} ${elapsed}ms`]);
+    if (elapsed > 3_000) slow.push(`${label} ${elapsed}ms`);
   };
 
   await measure("開く", async () => {
@@ -256,4 +260,5 @@ test("上限の想定 30人で3か月のデータで、打刻、月の集計、�
     ).toBeVisible(limit);
   });
   await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(slow).toEqual([]);
 });
