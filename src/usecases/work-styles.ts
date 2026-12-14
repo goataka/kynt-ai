@@ -1,5 +1,10 @@
-import type { Employee } from "../domain/employee";
+import { toBusinessDate } from "../domain/business-date";
+import { closingPeriodOf, daysOf, monthOfDate } from "../domain/closing";
+import { workStyleIdOn, type Employee } from "../domain/employee";
+import { periodFrameMinutesOf } from "../domain/time-calculation";
 import {
+  WorkStyleKind,
+  patternScheduledMinutesOf,
   weeklyWorkDaysOf,
   workStyleKindLabels,
   usesPatterns,
@@ -63,17 +68,85 @@ const patternTimesOf = (style: WorkStyle) =>
     ]),
   );
 
-/** 割り当てに使っている勤務パターンが、残っていて時間が変わらないか */
-const changesAssignedPattern = (before: WorkStyle, after: WorkStyle) => {
-  const timesOf = (style: WorkStyle, id: string) =>
-    patternTimesOf({
-      ...style,
-      patterns: style.patterns?.filter((p) => p.id === id),
-    });
-  return (before.patterns ?? []).some(
-    ({ id }) => timesOf(before, id) !== timesOf(after, id),
+/** その勤務パターンの時間。無ければ空の配列の文字 */
+const patternTimesById = (style: WorkStyle, id: string) =>
+  patternTimesOf({
+    ...style,
+    patterns: style.patterns?.filter((p) => p.id === id),
+  });
+
+/** 前からある勤務パターンのうち、時間が変わるか、外したもの */
+const changedPatternsOf = (before: WorkStyle, after: WorkStyle) =>
+  (before.patterns ?? []).filter(
+    ({ id }) => patternTimesById(before, id) !== patternTimesById(after, id),
   );
-};
+
+/** 割り当てに使っている勤務パターンが、残っていて時間が変わらないか */
+const changesAssignedPattern = (before: WorkStyle, after: WorkStyle) =>
+  changedPatternsOf(before, after).length > 0;
+
+const hoursOf = (minutes: number) =>
+  `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
+
+/**
+ * 1か月単位の変形の勤務パターンの時間を変えると、そのパターンを割り当てた日の所定が変わる
+ * 割り当ての変更と同じに、変形期間が始まった後の変更と、総枠を超える変更を断る
+ * 要件 B-07、受け入れ基準 AC-B17、AC-B18、法令と機能の対応表の L-13（第32条の2、昭63.1.1 基発1号）
+ * 外したパターンは、割り当てに使っていれば別に断る
+ */
+function assertVariableSchedulesKept(
+  dependencies: Dependencies,
+  before: WorkStyle | undefined,
+  next: WorkStyle,
+  users: readonly Employee[],
+) {
+  if (before?.kind !== WorkStyleKind.variableMonthly) return;
+  const keptIds = new Set((next.patterns ?? []).map(({ id }) => id));
+  const changed = changedPatternsOf(before, next).filter(({ id }) =>
+    keptIds.has(id),
+  );
+  if (changed.length === 0) return;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const today = toBusinessDate(dependencies.now());
+  const minutesOf = (patternId: string) => {
+    const pattern = next.patterns?.find(({ id }) => id === patternId);
+    return pattern ? patternScheduledMinutesOf(pattern) : 0;
+  };
+  users.forEach((employee) => {
+    const assignments =
+      dependencies.repositories.shiftAssignments.listByEmployee(employee.id);
+    const months = new Set(
+      assignments
+        .filter(({ patternId }) => changed.some(({ id }) => id === patternId))
+        .map(({ date }) => monthOfDate(date, closingDay)),
+    );
+    months.forEach((month) => {
+      const period = closingPeriodOf(month, closingDay);
+      if (workStyleIdOn(employee, period.first) !== next.id) return;
+      const inPeriod = assignments.filter(
+        ({ date }) => period.first <= date && date <= period.last,
+      );
+      const pattern = changed.find(({ id }) =>
+        inPeriod.some(({ patternId }) => patternId === id),
+      );
+      if (today >= period.first) {
+        throw new WorkStyleRuleError(
+          `勤務パターン「${pattern?.name ?? ""}」は、始まった変形期間（${period.first}から${period.last}）に割り当てているので、時間を変えられません（労働基準法第32条の2）。新しい勤務パターンを足して、次の期間から割り当ててください。`,
+        );
+      }
+      const total = inPeriod.reduce(
+        (sum, { patternId }) => sum + minutesOf(patternId),
+        0,
+      );
+      const frame = periodFrameMinutesOf(daysOf(period));
+      if (total > frame) {
+        throw new WorkStyleRuleError(
+          `勤務パターン「${pattern?.name ?? ""}」の時間を変えると、${employee.name}さんの変形期間（${period.first}から${period.last}）の所定の合計${hoursOf(total)}が、総枠の${hoursOf(frame)}を超えます（労働基準法第32条の2）。`,
+        );
+      }
+    });
+  });
+}
 
 const affectsCalculation = (before: WorkStyle, after: WorkStyle) =>
   before.kind !== after.kind ||
@@ -123,14 +196,14 @@ export function saveWorkStyle(
     throw problemsError((message) => new WorkStyleRuleError(message), problems);
   }
   const before = workStyles.list().find(({ id }) => id === next.id);
-  const users = employees
+  const userEmployees = employees
     .list()
     .filter(
       (e) =>
         e.workStyleId === next.id ||
         (e.workStyleChanges ?? []).some((c) => c.workStyleId === next.id),
-    )
-    .map(({ id }) => id);
+    );
+  const users = userEmployees.map(({ id }) => id);
   if (before && affectsCalculation(before, next)) {
     const closed = monthlyCloses
       .list()
@@ -159,6 +232,7 @@ export function saveWorkStyle(
       `勤務パターン「${removedInUse.name}」はシフトに割り当てているので外せません。`,
     );
   }
+  assertVariableSchedulesKept(dependencies, before, next, userEmployees);
   workStyles.save(next);
   recordAudit(dependencies, {
     actorId: actor.id,
