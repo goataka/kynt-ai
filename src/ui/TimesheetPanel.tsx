@@ -27,6 +27,7 @@ import {
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import { CalculationBasisList } from "./CalculationBasisList";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -221,6 +222,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dt>年休の承認済みの予定を引いた残り</dt>
         <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
+      <CalculationBasisList state={state} style={style} period={period} />
       <details>
         <summary>打刻の履歴</summary>
         <p>
