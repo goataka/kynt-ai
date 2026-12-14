@@ -49,11 +49,35 @@ export type TakenLeave = Readonly<{
   unit: LeaveUnit;
 }>;
 
+/**
+ * 基準日の前の期間の出勤率。人事・労務が数えて入れる。要件 E-11、受け入れ基準 AC-E10、AC-E11
+ * 全労働日から、所定休日に働いた日、会社の都合の休業の日などを除く
+ * 業務上の傷病の休業、育児休業、介護休業、産前産後の休業、年次有給休暇の日は出勤に数える（第39条第10項、昭22.9.13 発基17号）
+ */
+export type AttendanceRate = Readonly<{
+  /** どの基準日の付与の出勤率か。YYYY-MM-DD */
+  grantDate: string;
+  /** 全労働日 */
+  workDays: number;
+  /** 出勤した日（出勤とみなす日を含む） */
+  attendedDays: number;
+}>;
+
+/** 出勤率が8割未満か。割り算の誤差を避けて整数で比べる。第39条第1項 */
+export const isBelowEightyPercent = (rate: AttendanceRate) =>
+  rate.attendedDays * 10 < rate.workDays * 8;
+
+/** 出勤率を百分率で。小数点以下は切り捨て。画面に出す時に使う */
+export const attendancePercentOf = (rate: AttendanceRate) =>
+  Math.floor((rate.attendedDays * 100) / rate.workDays);
+
 export type AnnualLeaveGrant = Readonly<{
   grantDate: string;
   days: number;
   /** 比例付与の表で付与した。第39条第3項 */
   proportional?: boolean;
+  /** 出勤率が8割未満で、この基準日には付与しなかった。days は0。第39条第1項、第2項 */
+  belowAttendance?: AttendanceRate;
   /** この日から使えない。付与の日から2年 */
   expiresOn: string;
 }>;
@@ -121,12 +145,14 @@ export function addMonths(date: string, months: number) {
 /**
  * 入社日から、その日までに付与される年次有給休暇
  * 付与日数は、基準日の週の所定（scheduleOn）で決める。週の所定が無い時は通常の付与
- * 暫定：出勤率8割以上を満たすものとして数える。出勤率の計算は後で作る
+ * 人事・労務が入れた出勤率（attendanceOn）が8割未満の基準日には付与しない。勤続の年数は数え続けるので、次の基準日の日数は変わらない
+ * 出勤率が入っていない基準日は、8割を満たすものとして付与する（法令より少なく付与しない側）
  */
 export function annualLeaveGrants(
   hireDate: string,
   until: string,
   scheduleOn?: (date: string) => WeeklySchedule | undefined,
+  attendanceOn?: (grantDate: string) => AttendanceRate | undefined,
 ): AnnualLeaveGrant[] {
   const grants: AnnualLeaveGrant[] = [];
   for (let index = 0; ; index += 1) {
@@ -136,10 +162,13 @@ export function annualLeaveGrants(
     const grantDate = addMonths(hireDate, months);
     if (grantDate > until) return grants;
     const { days, proportional } = grantDaysOf(index, scheduleOn?.(grantDate));
+    const rate = attendanceOn?.(grantDate);
+    const below = rate !== undefined && isBelowEightyPercent(rate);
     grants.push({
       grantDate,
-      days,
+      days: below ? 0 : days,
       ...(proportional ? { proportional } : {}),
+      ...(below ? { belowAttendance: rate } : {}),
       expiresOn: addMonths(grantDate, 2 * monthsPerYear),
     });
   }

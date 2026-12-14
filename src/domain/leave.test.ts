@@ -59,6 +59,40 @@ describe("L-11 annualLeaveGrants 第39条第1項、第2項", () => {
   });
 });
 
+describe("L-11 annualLeaveGrants の出勤率8割 第39条第1項、第2項", () => {
+  const rate = (grantDate: string, workDays: number, attendedDays: number) =>
+    ({ grantDate, workDays, attendedDays }) as const;
+
+  it("AC-E10 出勤率が8割未満の基準日には付与せず、次の基準日は勤続どおりの日数", () => {
+    const grants = annualLeaveGrants(
+      "2024-04-01",
+      "2026-10-01",
+      undefined,
+      (date) => (date === "2025-10-01" ? rate(date, 245, 184) : undefined),
+    );
+
+    expect(grants.map((g) => [g.grantDate, g.days])).toEqual([
+      ["2024-10-01", 10],
+      ["2025-10-01", 0],
+      ["2026-10-01", 12],
+    ]);
+    expect(grants[1]?.belowAttendance).toEqual(rate("2025-10-01", 245, 184));
+  });
+
+  it("AC-E10 ちょうど8割は付与する。入れていない基準日も付与する", () => {
+    const grants = annualLeaveGrants(
+      "2026-04-01",
+      "2026-10-01",
+      undefined,
+      (date) => rate(date, 245, 196),
+    );
+
+    expect(grants).toEqual([
+      { grantDate: "2026-10-01", days: 10, expiresOn: "2028-10-01" },
+    ]);
+  });
+});
+
 describe("L-14 annualLeaveGrants の比例付与 第39条第3項", () => {
   const weekly = (days: number, minutes: number) => (): WeeklySchedule => ({
     days,

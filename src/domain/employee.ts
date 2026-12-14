@@ -1,3 +1,4 @@
+import type { AttendanceRate } from "./leave";
 import type { Role } from "./role";
 
 export type EmployeeId = string;
@@ -20,6 +21,8 @@ export type Employee = Readonly<{
    * 暫定：適用日は締めの期間の初日に限る。1つの期間の中では勤務形態を変えない
    */
   workStyleChanges?: readonly WorkStyleChange[] | undefined;
+  /** 人事・労務が入れた、基準日ごとの出勤率。要件 E-11 */
+  attendanceRates?: readonly AttendanceRate[] | undefined;
 }>;
 
 export type WorkStyleChange = Readonly<{ from: string; workStyleId: string }>;

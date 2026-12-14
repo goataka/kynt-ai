@@ -496,6 +496,7 @@ export function parseEmployeeCsv(text: string): Employee[] {
  * 番号がある人は変更、無い人は登録。1行でも問題があれば1人も登録しない
  * 暫定：パスワードはCSVに入れず、システム管理者がパスワードの画面で発行する
  * 暫定：勤務形態の列は最初の勤務形態。適用日つきの変更は画面で行い、CSVでは変えない
+ * 基準日ごとの出勤率は、休暇の画面で入れ、CSVでは変えない
  */
 export function importEmployees(
   dependencies: Dependencies,
@@ -504,12 +505,17 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴は、今のまま残す
-  const incoming = parseEmployeeCsv(csv).map((employee) => ({
-    ...employee,
-    workStyleChanges: current.find(({ id }) => id === employee.id)
-      ?.workStyleChanges,
-  }));
+  // CSVに無い勤務形態の変更の履歴と、基準日ごとの出勤率は、今のまま残す
+  const incoming = parseEmployeeCsv(csv).map((employee) => {
+    const before = current.find(({ id }) => id === employee.id);
+    return {
+      ...employee,
+      workStyleChanges: before?.workStyleChanges,
+      ...(before?.attendanceRates
+        ? { attendanceRates: before.attendanceRates }
+        : {}),
+    };
+  });
   saveEmployees(dependencies, actor, incoming);
   const updated = incoming.filter(({ id }) => existing.has(id)).length;
   return { created: incoming.length - updated, updated };
