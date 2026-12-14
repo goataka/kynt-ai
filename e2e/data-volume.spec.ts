@@ -194,7 +194,7 @@ for (const count of screenCounts) {
     });
     // ログインと、未確定のまま書き出した分（AC-G08）の監査ログが2件増える
     const shown = `${(data.auditLogs as unknown[]).length + 2}件`;
-    await measure(`監査ログを開く（${shown}を表に出す）`, async () => {
+    await measure(`監査ログを開く（${shown}、表は500件まで）`, async () => {
       await openTab(page, "監査ログ");
       await expect(page.getByText(shown, { exact: true })).toBeVisible(limit);
     });
