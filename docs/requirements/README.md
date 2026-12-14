@@ -4,7 +4,7 @@
 状態は**確定**です。
 一般的な国内の中小企業を想定した案を、オーナーの回答で確定させました。
 根拠は[0020](../records/decisions/0020-provisional-business-requirements.md)と[0045](../records/decisions/0045-business-requirements-answers.md)です。
-画面、受け入れ基準、試しのデータは、AIの判断による暫定案です。
+画面、受け入れ基準、試しのデータは、AIの判断で決めました。
 
 ## 目次
 
