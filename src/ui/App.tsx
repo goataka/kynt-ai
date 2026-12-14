@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
-import { approverIdsFor } from "../domain/approval";
+import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { hasRetiredBy, type Employee } from "../domain/employee";
 import { logout } from "../usecases/auth";
@@ -26,6 +26,7 @@ import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
 import { canSeeCompany, CompanyPanel } from "./CompanyPanel";
 import { DataPanel } from "./DataPanel";
+import { errorMessageId, ShownErrorContext } from "./field-error";
 import { canSeeEmployees, EmployeesPanel } from "./EmployeesPanel";
 import { RequestPanel } from "./RequestPanel";
 import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
@@ -80,7 +81,7 @@ function canOpen(
   if (tab === Tab.approval) {
     return (
       employees.some((e) =>
-        approverIdsFor(e.id, employees, today).includes(user.id),
+        deciderIdsFor(e.id, employees, today).includes(user.id),
       ) || canApproveAnyClose(user, employees, today)
     );
   }
@@ -159,12 +160,16 @@ export function App({ store, session: givenSession }: AppProps) {
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
 
-  return (
+  const demoNotice = (
+    <p className="notice">
+      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
+    </p>
+  );
+
+  const page = (
     <main>
       <h1>kynt-ai 勤怠管理</h1>
-      <p className="notice">
-        実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。
-      </p>
+      {user && demoNotice}
       {user ? (
         <p className="about-link">
           <a href={`${import.meta.env.BASE_URL}about/`}>
@@ -175,17 +180,19 @@ export function App({ store, session: givenSession }: AppProps) {
         <WelcomePanel />
       )}
       {error && (
-        <p role="alert" ref={alertRef} tabIndex={-1}>
+        <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
           {error}
         </p>
       )}
       {!user ? (
-        <>
+        // 入口の「ログインする」から飛ぶ先。実証版の知らせは、データを入れる手前に出す
+        <div id="sign-in" tabIndex={-1}>
+          {demoNotice}
           {employees.length === 0 && (
             <StartPanel state={state} onError={setError} />
           )}
           <LoginPanel state={state} onLogin={signIn} onError={setError} />
-        </>
+        </div>
       ) : (
         <>
           <p className="signed-in">
@@ -257,5 +264,11 @@ export function App({ store, session: givenSession }: AppProps) {
         </>
       )}
     </main>
+  );
+  // 誤りのある欄の印を、今出ている誤りの文と合わせるため、文を画面の中に渡す
+  return (
+    <ShownErrorContext.Provider value={error}>
+      {page}
+    </ShownErrorContext.Provider>
   );
 }

@@ -2,15 +2,18 @@ import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
+  patternFieldOf,
   patternScheduledMinutesOf,
   weeklyWorkDaysOf,
   WorkStyleKind,
   workStyleKindLabels,
+  usesPatterns,
   type ShiftPattern,
   type WorkStyle,
 } from "../domain/work-style";
 import { canManageWorkStyles, saveWorkStyle } from "../usecases/work-styles";
-import type { AppState } from "./useAppState";
+import { useFieldErrors } from "./field-error";
+import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 
 type Props = Readonly<{
@@ -21,7 +24,7 @@ type Props = Readonly<{
 
 /** 一覧に出す始業と終業、勤務パターン、コアタイム */
 function timesOf(style: WorkStyle) {
-  if (style.kind === WorkStyleKind.shift && style.patterns?.length) {
+  if (usesPatterns(style.kind) && style.patterns?.length) {
     return `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
   }
   if (style.kind === WorkStyleKind.flex) {
@@ -72,9 +75,10 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
           initial={editing.style}
           isNew={editing.isNew}
           onCancel={() => setEditing(undefined)}
-          onSave={(style) => {
-            const message = state.run(() =>
-              saveWorkStyle(state.dependencies, user, style),
+          onSave={(style, onFailure) => {
+            const message = state.run(
+              () => saveWorkStyle(state.dependencies, user, style),
+              onFailure,
             );
             onError(message);
             if (message === undefined) {
@@ -141,7 +145,8 @@ type FormProps = Readonly<{
   initial: WorkStyle;
   isNew: boolean;
   onCancel: () => void;
-  onSave: (style: WorkStyle) => void;
+  /** onFailure で、誤りのある欄を受け取る */
+  onSave: (style: WorkStyle, onFailure: OnFailure) => void;
 }>;
 
 const toNumber = (value: string) => (value === "" ? 0 : Number(value));
@@ -157,11 +162,12 @@ function nextPatternId(patterns: readonly ShiftPattern[]) {
 
 function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
   const [style, setStyle] = useState(initial);
+  const { record, fieldProps } = useFieldErrors();
   const update = (change: Partial<WorkStyle>) =>
     setStyle((current) => ({ ...current, ...change }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ ...style, id: style.id.trim() });
+    onSave({ ...style, id: style.id.trim() }, record());
   };
 
   return (
@@ -169,18 +175,25 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
       <fieldset>
         <legend>{isNew ? "新しい勤務形態" : `${initial.id}を変える`}</legend>
         <label>
-          勤務形態の番号
+          勤務形態の番号（必須）
           <input
             value={style.id}
             disabled={!isNew}
+            aria-required="true"
             onChange={(event) => update({ id: event.target.value })}
+            {...fieldProps("id", { hint: "work-style-id-hint" })}
           />
         </label>
+        <p className="hint" id="work-style-id-hint">
+          英数字とハイフンで20文字まで。例：W90。後から変えられません。
+        </p>
         <label>
-          勤務形態の名前
+          勤務形態の名前（必須）
           <input
             value={style.name}
+            aria-required="true"
             onChange={(event) => update({ name: event.target.value })}
+            {...fieldProps("name")}
           />
         </label>
         <label>
@@ -190,6 +203,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             onChange={(event) =>
               update({ kind: event.target.value as WorkStyleKind })
             }
+            {...fieldProps("kind")}
           >
             {Object.values(WorkStyleKind).map((kind) => (
               <option key={kind} value={kind}>
@@ -208,8 +222,12 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             onChange={(event) =>
               update({ scheduledMinutes: toNumber(event.target.value) })
             }
+            {...fieldProps("scheduledMinutes", { hint: "minutes-hint" })}
           />
         </label>
+        <p className="hint" id="minutes-hint">
+          時間は分で入れます。例：8時間は480、7時間30分は450。
+        </p>
         <label>
           週の所定労働日数
           <input
@@ -217,10 +235,10 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             min={1}
             max={7}
             value={weeklyWorkDaysOf(style)}
-            aria-describedby="weekly-days-hint"
             onChange={(event) =>
               update({ weeklyWorkDays: toNumber(event.target.value) })
             }
+            {...fieldProps("weeklyWorkDays", { hint: "weekly-days-hint" })}
           />
         </label>
         <p className="hint" id="weekly-days-hint">
@@ -236,13 +254,15 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
               onChange={(event) =>
                 update({ deemedMinutes: toNumber(event.target.value) })
               }
+              {...fieldProps("deemedMinutes", { hint: "minutes-hint" })}
             />
           </label>
         )}
-        {style.kind === WorkStyleKind.shift && (
+        {usesPatterns(style.kind) && (
           <PatternsEditor
             patterns={style.patterns ?? []}
             onChange={(patterns) => update({ patterns })}
+            fieldProps={fieldProps}
           />
         )}
         {style.kind === WorkStyleKind.flex && (
@@ -256,6 +276,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
                 onChange={(event) =>
                   update({ coreStartTime: optional(event.target.value) })
                 }
+                {...fieldProps("coreStartTime")}
               />
             </label>
             <label>
@@ -266,6 +287,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
                 onChange={(event) =>
                   update({ coreEndTime: optional(event.target.value) })
                 }
+                {...fieldProps("coreEndTime")}
               />
             </label>
           </fieldset>
@@ -278,6 +300,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             onChange={(event) =>
               update({ startTime: optional(event.target.value) })
             }
+            {...fieldProps("startTime")}
           />
         </label>
         <label>
@@ -288,6 +311,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             onChange={(event) =>
               update({ endTime: optional(event.target.value) })
             }
+            {...fieldProps("endTime")}
           />
         </label>
         <label>
@@ -299,6 +323,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             onChange={(event) =>
               update({ breakMinutes: toNumber(event.target.value) })
             }
+            {...fieldProps("breakMinutes", { hint: "minutes-hint" })}
           />
         </label>
         <div className="buttons">
@@ -315,10 +340,11 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
 type PatternsProps = Readonly<{
   patterns: readonly ShiftPattern[];
   onChange: (patterns: readonly ShiftPattern[]) => void;
+  fieldProps: ReturnType<typeof useFieldErrors>["fieldProps"];
 }>;
 
 /** シフトの勤務パターンを足し、変え、外す。要件 B-02、受け入れ基準 AC-B05 */
-function PatternsEditor({ patterns, onChange }: PatternsProps) {
+function PatternsEditor({ patterns, onChange, fieldProps }: PatternsProps) {
   const change = (index: number, patch: Partial<ShiftPattern>) =>
     onChange(
       patterns.map((pattern, i) =>
@@ -340,6 +366,7 @@ function PatternsEditor({ patterns, onChange }: PatternsProps) {
             <input
               value={pattern.name}
               onChange={(event) => change(index, { name: event.target.value })}
+              {...fieldProps(patternFieldOf(pattern.id, "name"))}
             />
           </label>
           <label>
@@ -350,6 +377,7 @@ function PatternsEditor({ patterns, onChange }: PatternsProps) {
               onChange={(event) =>
                 change(index, { startTime: event.target.value })
               }
+              {...fieldProps(patternFieldOf(pattern.id, "startTime"))}
             />
           </label>
           <label>
@@ -360,6 +388,7 @@ function PatternsEditor({ patterns, onChange }: PatternsProps) {
               onChange={(event) =>
                 change(index, { endTime: event.target.value })
               }
+              {...fieldProps(patternFieldOf(pattern.id, "endTime"))}
             />
           </label>
           <label>
@@ -371,6 +400,7 @@ function PatternsEditor({ patterns, onChange }: PatternsProps) {
               onChange={(event) =>
                 change(index, { breakMinutes: toNumber(event.target.value) })
               }
+              {...fieldProps(patternFieldOf(pattern.id, "breakMinutes"))}
             />
           </label>
           <p>

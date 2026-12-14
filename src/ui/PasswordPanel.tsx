@@ -6,6 +6,7 @@ import {
   resetPassword,
 } from "../usecases/auth";
 import type { AppState } from "./useAppState";
+import { useFieldErrors } from "./field-error";
 
 type Props = Readonly<{
   state: AppState;
@@ -17,12 +18,14 @@ export function PasswordPanel({ state, user, onError }: Props) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [done, setDone] = useState(false);
+  const { record, fieldProps } = useFieldErrors();
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setDone(false);
-    const message = await state.runAsync(() =>
-      changePassword(state.dependencies, user.id, current, next),
+    const message = await state.runAsync(
+      () => changePassword(state.dependencies, user.id, current, next),
+      record(),
     );
     onError(message);
     if (message === undefined) {
@@ -43,6 +46,7 @@ export function PasswordPanel({ state, user, onError }: Props) {
             value={current}
             autoComplete="current-password"
             onChange={(event) => setCurrent(event.target.value)}
+            {...fieldProps("current")}
           />
         </label>
         <label>
@@ -52,6 +56,7 @@ export function PasswordPanel({ state, user, onError }: Props) {
             value={next}
             autoComplete="new-password"
             onChange={(event) => setNext(event.target.value)}
+            {...fieldProps("next")}
           />
         </label>
         <button type="submit">変える</button>
@@ -73,12 +78,14 @@ function ResetPasswordForm({ state, user, onError }: Props) {
   const [targetId, setTargetId] = useState(employees[0]?.id ?? "");
   const [password, setPassword] = useState("");
   const [doneFor, setDoneFor] = useState<string>();
+  const { record, fieldProps } = useFieldErrors();
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setDoneFor(undefined);
-    const message = await state.runAsync(() =>
-      resetPassword(state.dependencies, user.id, targetId, password),
+    const message = await state.runAsync(
+      () => resetPassword(state.dependencies, user.id, targetId, password),
+      record(),
     );
     onError(message);
     if (message === undefined) {
@@ -110,6 +117,7 @@ function ResetPasswordForm({ state, user, onError }: Props) {
           value={password}
           autoComplete="new-password"
           onChange={(event) => setPassword(event.target.value)}
+          {...fieldProps("password")}
         />
       </label>
       <button type="submit">発行する</button>

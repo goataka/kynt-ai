@@ -161,3 +161,15 @@ describe("バックアップ", () => {
     expect(target.read("auditLogs")).toEqual([log("x")]);
   });
 });
+
+describe("JSONとして読めないファイル（使いやすさの見直し2）", () => {
+  it("AC-K12 K-05 JSONでないファイルは、ブラウザの英語の誤りではなく、日本語で選び直すファイルを示す", () => {
+    const target = createMemoryStore();
+    target.write("employees", [{ id: "e1" }]);
+
+    expect(() => importBackup(target, "番号,氏名\nE001,試験 一郎")).toThrow(
+      "kynt-ai で書き出したJSONではありません。データ管理の「JSONで書き出す」で作ったファイルを選んでください。",
+    );
+    expect(target.read("employees")).toEqual([{ id: "e1" }]);
+  });
+});

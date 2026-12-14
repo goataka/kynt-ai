@@ -205,6 +205,40 @@ test("休暇 半日の年休を申請して上長が承認すると、予定を�
   });
 });
 
+test("月80時間 週40時間を超えた時間が80時間を超えた人の時間は、36協定の画面で人事に出て、上長には出ない（AC-F07 L-41）", async ({
+  page,
+}) => {
+  // 試しのデータの E004 の2026年3月は、週40時間を超えた時間が90時間。上長は E003
+  await at(page, "2026-12-25T09:00");
+  await openWithTestData(page);
+  const march = (viewer: string) =>
+    test.step(`${viewer} が36協定の画面で2026年3月を開く`, async () => {
+      await openTab(page, "36協定");
+      await page.getByLabel("月", { exact: true }).fill("2026-03");
+    });
+  const table = () =>
+    page.getByRole("table", { name: "2026-03の時間外と休日労働" });
+
+  await login(page, "E002");
+  await march("人事の E002");
+  await expect(
+    table().getByRole("columnheader", { name: "週40時間を超えた時間" }),
+  ).toBeVisible();
+  await expect(tableRow(table(), "E004")).toContainText(
+    "月80時間を超えています",
+  );
+
+  await switchUser(page, "E003");
+  await march("上長の E003");
+  await expect(tableRow(table(), "E004")).toBeVisible();
+  await expect(
+    table().getByRole("columnheader", { name: "週40時間を超えた時間" }),
+  ).toHaveCount(0);
+  await expect(tableRow(table(), "E004")).not.toContainText(
+    "月80時間を超えています",
+  );
+});
+
 test("36協定 時間外が月45時間に近づいた人の予告が、本人、上長、代理承認者、人事に出て、ほかの人には出ない。月が変わっても、その人の前の月を締めるまで出る（AC-F01 AC-F17 L-04）", async ({
   page,
 }) => {
@@ -421,7 +455,7 @@ test("締めの期間 締めた月があると締め日は変えられず理由�
     ).toBeVisible();
   });
 
-  await test.step("締めと出力も1月分が出て、締めていない人の数と未確定であることが出て、CSVのファイル名に未確定が付く（AC-G07 AC-G08 L-20）", async () => {
+  await test.step("締めと出力も1月分が出て、締めていない人の数と未確定であることが出て、押すと警告し、確かめて書き出したCSVのファイル名に未確定が付く（AC-G07 AC-G08 L-20）", async () => {
     await openTab(page, "締めと出力");
     await expect(page.getByLabel("対象月")).toHaveValue("2027-01");
     await expect(
@@ -434,6 +468,10 @@ test("締めの期間 締めた月があると締め日は変えられず理由�
     );
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "2027-01分は、まだ締めていない人が11人います",
+    );
+    await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
     expect((await downloading).suggestedFilename()).toBe(
       "kynt-ai-payroll-2027-01-未確定.csv",
     );
@@ -481,7 +519,7 @@ test("退職した上長 上長は退職日の当日まで部下の申請を承�
     await page.getByLabel("パスワード", { exact: true }).fill(testPassword);
     await page.getByRole("button", { name: "ログイン" }).click();
     await expect(page.getByRole("alert")).toHaveText(
-      "番号かパスワードが違います。",
+      "従業員番号かパスワードが違います。",
     );
   });
 
