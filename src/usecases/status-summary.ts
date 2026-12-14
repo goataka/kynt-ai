@@ -9,6 +9,7 @@ import {
 import { healthCheckThresholdMinutes } from "../domain/overtime-agreement";
 import type { Role } from "../domain/role";
 import {
+  StatusItemKind,
   summarizeStatus,
   type PersonStatus,
   type StatusSummary,
@@ -16,7 +17,11 @@ import {
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
 import { closeStageOf } from "./monthly-close";
-import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
+import {
+  canSeeHealthExcess,
+  monthlyOvertimeOf,
+  overtimeReportOf,
+} from "./overtime";
 import { monthlyTimesheetOf } from "./timesheet";
 
 /** 全員の状況を見られる権限。要件 M-01 */
@@ -104,16 +109,26 @@ function personStatusOf(
   };
 }
 
-/** ログインした人が見られる人の、その月の状況の一覧。要件 M-01 */
+/**
+ * ログインした人が見られる人の、その月の状況の一覧。要件 M-01
+ * 月80時間超の項目は、人事・労務にだけ出す。上長と経営者には、件数も当てはまる人も出さない。AC-F07、AC-M01
+ */
 export function statusSummaryOf(
   dependencies: Dependencies,
   user: Employee,
   month: string,
 ): StatusSummary {
   const today = toBusinessDate(dependencies.now());
-  return summarizeStatus(
+  const summary = summarizeStatus(
     statusTargetsOf(dependencies, user, month).map((e) =>
       personStatusOf(dependencies, e, month, today),
     ),
   );
+  if (canSeeHealthExcess(user)) return summary;
+  return {
+    ...summary,
+    items: summary.items.filter(
+      (item) => item.kind !== StatusItemKind.healthOver80,
+    ),
+  };
 }

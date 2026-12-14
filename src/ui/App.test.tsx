@@ -177,6 +177,45 @@ describe("App", () => {
     expect(punches()).toEqual(before);
   });
 
+  it("AC-K14 AC-K03 保存の容量がいっぱいでもログインでき、記録を残せなかったことと次にすることを出し、データ管理を開ける", async () => {
+    const inner = createMemoryStore();
+    let full = false;
+    const store: CollectionStore = {
+      ...inner,
+      write: (name, items) => {
+        if (full && name === "auditLogs") throw new StorageFullError();
+        inner.write(name, items);
+      },
+    };
+    render(<App store={store} />);
+    await loadDemo();
+    const logs = () => createCollectionRepositories(inner).auditLogs.list();
+    const before = logs();
+    full = true;
+
+    await loginAs("E001");
+
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /ログインの記録を残せませんでした。ログインはできています。それまでのデータは消えていません。.*「JSONで書き出す」.*「容量が満ちた時」/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+    expect(screen.getByRole("button", { name: "JSONで書き出す" })).toBeTruthy();
+
+    // ほかの操作は、今までどおり保存できなかったことを出し、元に戻す
+    fireEvent.click(screen.getByRole("button", { name: "打刻" }));
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /保存できませんでした。この操作の変更は元に戻しました。それまでのデータは消えていません。/,
+    );
+
+    logoutNow();
+    expect(screen.getByRole("heading", { name: "ログイン" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /ログアウトの記録を残せませんでした。ログアウトはできています。/,
+    );
+    expect(logs()).toEqual(before);
+  });
+
   it("AC-J04 I-01 画面でログインに失敗しても、失敗したことは監査ログに残る", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);

@@ -7,7 +7,7 @@ import {
   type OvertimeAgreement,
 } from "../domain/overtime-agreement";
 import { currentMonthOf } from "../usecases/monthly-close";
-import { overtimeReportOf } from "../usecases/overtime";
+import { canSeeHealthExcess, overtimeReportOf } from "../usecases/overtime";
 import { saveOvertimeAgreement } from "../usecases/settings";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
@@ -56,7 +56,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
   );
   const canEdit = user.roles.includes("hr") || user.roles.includes("admin");
   // 月80時間を超えた時間は、本人の知らせと人事・労務の一覧に出し、上長には出さない。知らせを受ける人とそろえる。AC-F07
-  const canSeeHealth = user.roles.includes("hr");
+  const canSeeHealth = canSeeHealthExcess(user);
 
   return (
     <section aria-labelledby="overtime-heading">

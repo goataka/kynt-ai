@@ -36,6 +36,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "monthlyClose.reopen": "締めの解除",
   overtimeAgreementChanged: "36協定の変更",
   closingDayChanged: "締め日の変更",
+  "payroll.exportUnconfirmed": "未確定の給与向けのCSVの書き出し",
   login: "ログイン",
   loginFailed: "ログインの失敗",
   logout: "ログアウト",
