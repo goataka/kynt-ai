@@ -237,7 +237,7 @@ h3 {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -276,7 +276,7 @@ h3 {
 
 .features {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
   gap: 1rem;
   margin: 1.5rem 0 0;
 }
@@ -299,7 +299,7 @@ h3 {
 
 .points {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
   gap: 1.5rem;
 }
 
@@ -397,7 +397,7 @@ thead th {
 
 .quick-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
   gap: 0.75rem;
   margin: 1.5rem 0;
   padding: 0;
@@ -444,7 +444,7 @@ thead th {
 
 .screens {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   gap: 1.5rem;
   margin: 1.5rem 0 0;
 }
@@ -498,7 +498,7 @@ thead th {
 
 .releases {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
   gap: 1rem;
   margin: 0.75rem 0 0;
   padding: 0;
@@ -606,7 +606,7 @@ main:focus {
 /* 役割ごとに5分で試す手順。役割ごとに、こんな人に、アカウント、手順、画像を並べる */
 .guides {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   gap: 1.5rem;
   margin: 1.5rem 0 1rem;
 }

@@ -47,8 +47,6 @@ test.describe("画面を拡大した時の幅（WCAG 1.4.10、QA-08）", () => {
     test(`${target.name}は、320ピクセルの幅で横にはみ出さない`, async ({
       page,
     }) => {
-      // 紹介ページは 4 ピクセルはみ出す。紹介ページの担当で直すまで止めておく（QA-08）
-      test.fixme(target.name === "紹介ページ", "紹介ページが4ピクセルはみ出す");
       await page.goto(target.path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(
