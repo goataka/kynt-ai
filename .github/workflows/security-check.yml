@@ -117,15 +117,32 @@ jobs:
         run: node scripts/check-security.mjs codeowners
 
       - id: sec06_ruleset
-        name: SEC-06 main のルールセットが有効で、CIの成功を求める
+        name: SEC-06 main と release のルールセットが有効で、CIの成功を求める
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           active=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name == "main-protection" and .enforcement == "active")] | length')
           test "$active" = "1"
           checks=$(gh api "repos/$REPO/rules/branches/main" --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
+          for name in check gitleaks e2e; do
+            grep -qx "$name" <<< "$checks"
+          done
+          # 初回のリリースで release を作った後は、release のルールセットも確かめる（docs/manual/release-procedure.md）
+          status=0
+          git ls-remote --exit-code "https://github.com/$REPO.git" refs/heads/release > /dev/null || status=$?
+          if [ "$status" = "2" ]; then
+            echo "release ブランチが無いので、release のルールセットは確かめない"
+            exit 0
+          fi
+          test "$status" = "0"
+          active=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name == "release-protection" and .enforcement == "active")] | length')
+          test "$active" = "1"
+          rules=$(gh api "repos/$REPO/rules/branches/release")
+          jq -e '[.[] | select(.type == "pull_request") | .parameters | select(.required_approving_review_count >= 1 and .require_last_push_approval == true)] | length > 0' <<< "$rules" > /dev/null
+          checks=$(jq -r '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' <<< "$rules")
           for name in check gitleaks e2e; do
             grep -qx "$name" <<< "$checks"
           done

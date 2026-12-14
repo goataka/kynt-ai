@@ -14,7 +14,7 @@ const outside = sha("f");
 
 /**
  * 決める処理に渡す、外の様子
- * @param {{ release?: boolean, served?: Record<string, string | undefined | (string | undefined)[]>, recorded?: string }} [world]
+ * @param {{ release?: boolean, releaseHistory?: string[], served?: Record<string, string | undefined | (string | undefined)[]>, recorded?: string }} [world]
  */
 function depsOf(world = {}) {
   const reads = { "version.txt": 0, "preview/version.txt": 0 };
@@ -24,7 +24,8 @@ function depsOf(world = {}) {
     firstParent: async (ref) => {
       if (ref === "origin/main") return [m3, m2, m1];
       // HEAD は動かしたブランチ。main の上なら main の履歴
-      return world.release === false ? [m3, m2, m1] : [r3, r2, r1];
+      if (world.release === false) return [m3, m2, m1];
+      return world.releaseHistory ?? [r3, r2, r1];
     },
     readServed: async (path) => {
       const value = world.served?.[path];
@@ -242,6 +243,64 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
           depsOf().deps,
         ),
       ).rejects.toThrow(/一緒に/);
+    });
+  });
+
+  // 初回のリリースの時の切り替え（docs/manual/release-procedure.md）
+  // release は、main から公開している版 m2 から作る。release の first-parent の履歴は main の m2 までと同じ
+  describe("初回の切り替えの直後（release を main の公開中の版から作った時）", () => {
+    const releaseHistory = [m2, m1];
+
+    it("AC-K27 release を作った最初の push で、/ は同じ版を公開し直し、/preview/ は今の確認用の版のまま", async () => {
+      const { deps } = depsOf({
+        releaseHistory,
+        served: { "version.txt": m2, "preview/version.txt": m2 },
+      });
+      await expect(
+        decide(input("release", { headSha: m2 }), deps),
+      ).resolves.toEqual({
+        deploy: true,
+        siteSha: m2,
+        previewSha: m2,
+        previewFallbackSha: "",
+      });
+    });
+
+    it("AC-K27 作った直後の確認用の更新で、main から公開した / の版をそのまま使う", async () => {
+      const { deps } = depsOf({
+        releaseHistory,
+        served: { "version.txt": m2, "preview/version.txt": m2 },
+        recorded: m2,
+      });
+      await expect(
+        decide(input("release", { headSha: m2, previewSha: m3 }), deps),
+      ).resolves.toEqual({
+        deploy: true,
+        siteSha: m2,
+        previewSha: m3,
+        previewFallbackSha: m2,
+      });
+    });
+
+    it("AC-K27 作る間に main から新しい版が公開されていたら、確認用の更新は / を変えないよう公開しないで止める", async () => {
+      const { deps } = depsOf({
+        releaseHistory,
+        served: { "version.txt": m3, "preview/version.txt": m3 },
+        recorded: m3,
+      });
+      await expect(
+        decide(input("release", { headSha: m2, previewSha: m3 }), deps),
+      ).rejects.toThrow(/release の first-parent の履歴に無い/);
+    });
+
+    it("AC-K27 作る間に main から新しい版が公開されていても、release への公開は release の先頭に戻す", async () => {
+      const { deps } = depsOf({
+        releaseHistory,
+        served: { "version.txt": m3, "preview/version.txt": m3 },
+      });
+      expect(
+        (await decide(input("release", { headSha: m2 }), deps)).siteSha,
+      ).toBe(m2);
     });
   });
 
