@@ -55,6 +55,14 @@ async function renderWithDemoData(id = "E010") {
 }
 
 describe("App", () => {
+  it("AC-K15 ログインの前から、画面のいちばん下に版と作った日を出す", () => {
+    render(<App store={createMemoryStore()} />);
+    const label = screen.getByText(/^版 \d+\.\d+\.\d+（/);
+    expect(label.textContent).toMatch(
+      /^版 \d+\.\d+\.\d+（\d{4}-\d{2}-\d{2} 作成、.+）$/,
+    );
+  });
+
   it("AC-K01 空で始めると、最初のシステム管理者でログインできる", async () => {
     render(<App store={createMemoryStore()} />);
     fireEvent.change(screen.getByLabelText("管理者の番号（必須）"), {

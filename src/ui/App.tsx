@@ -18,6 +18,7 @@ import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
 import { LoginPanel } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
+import { buildInfo, versionLabel } from "./version";
 import { StartPanel } from "./StartPanel";
 import { StatusPanel } from "./StatusPanel";
 import { canSeeStatusSummary } from "../usecases/status-summary";
@@ -272,6 +273,9 @@ export function App({ store, session: givenSession }: AppProps) {
   return (
     <ShownErrorContext.Provider value={error}>
       {page}
+      <footer className="app-footer">
+        <p className="hint">{versionLabel(buildInfo)}</p>
+      </footer>
     </ShownErrorContext.Provider>
   );
 }

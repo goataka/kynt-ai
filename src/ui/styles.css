@@ -98,6 +98,13 @@ td {
   align-items: center;
 }
 
+/* 画面のいちばん下の版。不具合の報告に書いてもらう。NF-02 */
+.app-footer {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 0 1rem 1rem;
+}
+
 .hint {
   color: #555;
   font-size: 0.9rem;
