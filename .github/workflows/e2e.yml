@@ -1,6 +1,7 @@
 name: E2E
 
 # 画面の自動確認。実際のブラウザ（Ubuntu に入っている Chrome）で主な流れを確かめる
+# 対応するブラウザの確かめに、Firefox と Safari（WebKit）でも主な流れを通す（NF-01）
 # - PR：手元で作った版を開く
 # - 公開の後：GitHub Pages の URL を開き、公開した画面が動くことを確かめる
 # 公開リポジトリの GitHub Actions は無料なので、費用はかからない
@@ -23,7 +24,7 @@ jobs:
   e2e:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       # 公開の後と手動の時は、公開中の画面を確かめる
       E2E_BASE_URL: ${{ github.event_name != 'pull_request' && 'https://goataka.github.io/kynt-ai/' || '' }}
@@ -42,6 +43,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      # 対応するブラウザ（NF-01）の確かめに使う。Chrome は Ubuntu に入っているものを使う
+      - name: Firefox と Safari（WebKit）を入れる
+        run: pnpm exec playwright install --with-deps firefox webkit
       - if: github.event_name == 'pull_request'
         run: pnpm build
       # 公開の直後は、前の版がまだ配られていることがある。確かめる版が配られるまで待つ
