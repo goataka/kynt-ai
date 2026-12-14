@@ -4,6 +4,7 @@ import {
   storageKey,
   toStoredJson,
 } from "../src/data/local-storage/local-storage-store";
+import { releaseKeyPrefix } from "../src/data/local-storage/browser-storage";
 import { createCredential } from "../src/usecases/auth";
 import {
   createVolumeData,
@@ -12,6 +13,10 @@ import {
   type VolumeCollections,
 } from "../src/testing/volume-data";
 import { at, login, openTab } from "./helpers";
+
+/** 公開版の保存のキー。画面は、この接頭辞の付いたキーを読む（browser-storage.ts） */
+const releaseKey = (name: CollectionName) =>
+  `${releaseKeyPrefix}${storageKey(name)}`;
 
 /**
  * 実証版の上限の想定（30人で3か月）。対応するブラウザ（Chrome、Firefox、Safari）で、
@@ -49,7 +54,7 @@ async function store(page: Page, data: VolumeCollections) {
       return undefined;
     },
     Object.values(CollectionName).map(
-      (name) => [storageKey(name), toStoredJson(data[name])] as const,
+      (name) => [releaseKey(name), toStoredJson(data[name])] as const,
     ),
   );
 }
@@ -68,7 +73,7 @@ test("上限の想定 30人で3か月のデータが入るかと、ブラウザ�
 }) => {
   test.setTimeout(300_000);
   const data = await upperLimitData();
-  const size = storageSizeOf(data, storageKey);
+  const size = storageSizeOf(data, releaseKey);
   await page.goto("./app/");
   // 空の時に、1つのキーに入る最大の文字数を探す。ブラウザごとの上限の目安になる
   const limit = await page.evaluate(() => {
@@ -111,7 +116,7 @@ test("上限の想定 30人で3か月のデータが入るかと、ブラウザ�
           }
         };
         return `置き換えただけ${attempt(replaced)} 作り直し${attempt(decoded)}`;
-      }, storageKey("auditLogs"));
+      }, releaseKey("auditLogs"));
   log(browserName, [
     `上限${limit} データの文字数${size.characters} ${failed ? `入らない（${failed}）` : "入った"}`,
     `監査ログの書き直し ${rewrite}`,

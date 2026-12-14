@@ -7,7 +7,8 @@ export type Session = Readonly<{
   clear: () => void;
 }>;
 
-const sessionKey = "kynt-ai:session";
+// 接頭辞は browser-storage.ts の appSessionStorage が付ける。公開版のキーは今まで通り kynt-ai:session
+const sessionKey = "session";
 
 export function createStorageSession(storage: Storage): Session {
   return {

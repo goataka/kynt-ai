@@ -4,8 +4,12 @@ import {
   StorageFullError,
   storageKey,
 } from "./local-storage-store";
+import { releaseKeyPrefix, scopedStorage } from "./browser-storage";
 
 beforeEach(() => localStorage.clear());
+
+/** 公開版の接頭辞のキーだけを扱う保存先。画面と同じく、これを通して移す */
+const app = () => scopedStorage(localStorage, releaseKeyPrefix);
 
 describe("前の版の保存データの移行", () => {
   it("AC-K05 版1のデータを今の版の形に移し、前の版のキーを消す", () => {
@@ -15,9 +19,9 @@ describe("前の版の保存データの移行", () => {
     );
     localStorage.setItem("kynt-ai:v1:punches", JSON.stringify([{ id: "p1" }]));
 
-    expect(migrateStorage(localStorage)).toBe(1);
+    expect(migrateStorage(app())).toBe(1);
 
-    const store = createLocalStorageStore(localStorage);
+    const store = createLocalStorageStore(app());
     expect(store.read("employees")).toEqual([{ id: "e1" }]);
     expect(store.read("punches")).toEqual([{ id: "p1" }]);
     expect(store.read("monthlyCloses")).toEqual([]);
@@ -31,9 +35,9 @@ describe("前の版の保存データの移行", () => {
       JSON.stringify([{ id: "c1" }]),
     );
 
-    expect(migrateStorage(localStorage)).toBe(2);
+    expect(migrateStorage(app())).toBe(2);
 
-    const store = createLocalStorageStore(localStorage);
+    const store = createLocalStorageStore(app());
     expect(store.read("monthlyCloses")).toEqual([{ id: "c1" }]);
     expect(store.read("shiftAssignments")).toEqual([]);
     expect(localStorage.getItem("kynt-ai:v2:monthlyCloses")).toBeNull();
@@ -44,10 +48,10 @@ describe("前の版の保存データの移行", () => {
       "kynt-ai:v1:employees",
       JSON.stringify([{ id: "old" }]),
     );
-    createLocalStorageStore(localStorage).write("employees", [{ id: "new" }]);
+    createLocalStorageStore(app()).write("employees", [{ id: "new" }]);
 
-    expect(migrateStorage(localStorage)).toBeUndefined();
-    expect(createLocalStorageStore(localStorage).read("employees")).toEqual([
+    expect(migrateStorage(app())).toBeUndefined();
+    expect(createLocalStorageStore(app()).read("employees")).toEqual([
       { id: "new" },
     ]);
   });
@@ -67,22 +71,24 @@ describe("前の版の保存データの移行", () => {
       removeItem: (key: string) => localStorage.removeItem(key),
       clear: () => localStorage.clear(),
       setItem: (key: string, value: string) => {
-        if (key === storageKey("punches")) {
+        if (key === `${releaseKeyPrefix}${storageKey("punches")}`) {
           throw new DOMException("full", "QuotaExceededError");
         }
         localStorage.setItem(key, value);
       },
     } as Storage;
 
-    expect(() => migrateStorage(full)).toThrow(StorageFullError);
+    expect(() => migrateStorage(scopedStorage(full, releaseKeyPrefix))).toThrow(
+      StorageFullError,
+    );
 
-    expect(localStorage.getItem(storageKey("employees"))).toBeNull();
+    expect(app().getItem(storageKey("employees"))).toBeNull();
     expect(localStorage.getItem("kynt-ai:v1:employees")).not.toBeNull();
     expect(localStorage.getItem("kynt-ai:v1:punches")).not.toBeNull();
   });
 
   it("保存データが無ければ何もしない", () => {
-    expect(migrateStorage(localStorage)).toBeUndefined();
+    expect(migrateStorage(app())).toBeUndefined();
     expect(localStorage.length).toBe(0);
   });
 });

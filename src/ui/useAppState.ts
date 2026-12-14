@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import {
+  appLocalStorage,
+  isOwnStorageKey,
+} from "../data/local-storage/browser-storage";
+import {
   createLocalStorageStore,
   migrateStorage,
 } from "../data/local-storage/local-storage-store";
@@ -65,13 +69,14 @@ export function failureOf(error: unknown): Failure {
 }
 
 export function createBrowserStore(): CollectionStore {
-  migrateStorage(window.localStorage);
-  return createLocalStorageStore(window.localStorage);
+  const storage = appLocalStorage();
+  migrateStorage(storage);
+  return createLocalStorageStore(storage);
 }
 
-/** このアプリが保存に使うキーか。キーが無い（すべて消した）時も当たる */
+/** この版が保存に使うキーか。キーが無い（すべて消した）時も当たる。公開版と確認用の版は、互いの変更では読み直さない */
 export function isAppStorageKey(key: string | null) {
-  return key === null || key.startsWith("kynt-ai:");
+  return isOwnStorageKey(key);
 }
 
 export function useAppState(store: CollectionStore): AppState {

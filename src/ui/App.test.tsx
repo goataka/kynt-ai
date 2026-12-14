@@ -12,6 +12,10 @@ import {
   storageKey,
   StorageFullError,
 } from "../data/local-storage/local-storage-store";
+import {
+  releaseKeyPrefix,
+  scopedStorage,
+} from "../data/local-storage/browser-storage";
 import { createMemoryStore } from "../data/memory/memory-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
@@ -61,7 +65,8 @@ async function renderWithDemoData(id = "E010") {
 describe("App", () => {
   it("AC-K21 ほかのタブで保存したデータが変わると、開いている画面も読み直す。入れている途中の値は消さない", async () => {
     localStorage.clear();
-    render(<App store={createLocalStorageStore(localStorage)} />);
+    const appStorage = scopedStorage(localStorage, releaseKeyPrefix);
+    render(<App store={createLocalStorageStore(appStorage)} />);
     await loadDemo();
     await loginAs("E010");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
@@ -69,16 +74,27 @@ describe("App", () => {
     fireEvent.change(reason, { target: { value: "入れている途中" } });
     // ほかのタブで氏名を変えた
     const other = createCollectionRepositories(
-      createLocalStorageStore(localStorage),
+      createLocalStorageStore(appStorage),
     );
     const me = other.employees.list().find(({ id }) => id === "E010");
     if (!me) throw new Error("E010 がいない");
     other.employees.save({ ...me, name: "ほかのタブ 変更" });
     expect(screen.queryByText(/ほかのタブ 変更（/)).toBeNull();
 
+    // 確認用の版（/preview/）のタブの変更では読み直さない
     fireEvent(
       window,
-      new StorageEvent("storage", { key: storageKey("employees") }),
+      new StorageEvent("storage", {
+        key: `kynt-ai-preview:${storageKey("employees")}`,
+      }),
+    );
+    expect(screen.queryByText(/ほかのタブ 変更（/)).toBeNull();
+
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: `${releaseKeyPrefix}${storageKey("employees")}`,
+      }),
     );
 
     expect(await screen.findByText(/ほかのタブ 変更（/)).toBeTruthy();

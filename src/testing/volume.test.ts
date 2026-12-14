@@ -5,6 +5,7 @@ import {
   createLocalStorageStore,
   storageKey,
 } from "../data/local-storage/local-storage-store";
+import { releaseKeyPrefix } from "../data/local-storage/browser-storage";
 import { toBusinessDate } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import { searchAuditLogs, toAuditCsv } from "../usecases/audit-view";
@@ -26,6 +27,10 @@ import {
   volumeMonth,
   volumeNow,
 } from "./volume-data";
+
+/** 公開版の保存のキー。画面は、この接頭辞の付いたキーを読む（browser-storage.ts） */
+const releaseKey = (name: CollectionName) =>
+  `${releaseKeyPrefix}${storageKey(name)}`;
 
 /**
  * データの量。人数ごとに、LocalStorage に置いた時の大きさと、主なユースケースの時間を測り、ログに出す
@@ -91,7 +96,7 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
         "2026-10-01T00:00:00.000Z",
       );
       const data = createVolumeData(count, credential);
-      const size = storageSizeOf(data, storageKey);
+      const size = storageSizeOf(data, releaseKey);
 
       const { store, dependencies } = prepare(data);
       const admin = (data.employees as Employee[])[0] as Employee;
@@ -183,7 +188,7 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
       months: 3,
       monthEnd: true,
     });
-    const size = storageSizeOf(data, storageKey);
+    const size = storageSizeOf(data, releaseKey);
     const { store, dependencies } = prepare(data);
     const everyone = data.employees as Employee[];
     const admin = everyone[0] as Employee;

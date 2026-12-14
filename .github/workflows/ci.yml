@@ -1,13 +1,17 @@
 name: CI
 
+# PRごとの確かめ。main への push でも同じ確かめをし、通ったら確認用の場所（/preview/）の更新を頼む（NF-13）
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
+# main への push は、新しい push が来たら前の確かめを止める。確認用には新しい方を出す
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,3 +32,53 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # 確認用の版（/preview/）も作れること、確認用として作られていること（帯、置き場所、保存のキー）を確かめる
+      - name: 確認用の版を作って確かめる
+        run: |
+          pnpm build:preview
+          node scripts/deploy/check-preview-build.mjs dist/preview
+          node scripts/check-security.mjs dist dist
+
+  # main で check が通ったら、release の上の Deploy に確認用の場所の更新を頼む
+  # 公開の中身を決めるのは、いつも release の上の承認済みの deploy.yml。main の deploy.yml を壊しても / には届かない
+  # release が無い間は、main への push の Deploy が / と /preview/ をまとめて出すので、ここでは何もしない
+  request-preview:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'goataka/kynt-ai'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Deploy を動かす。読むのは Deploy の動きの一覧だけ
+      actions: write
+    steps:
+      - name: release の上の Deploy に確認用の更新を頼む
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MAIN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # 0 は release がある、2 は無い。それ以外は確かめられなかったので止める
+          status=0
+          git ls-remote --exit-code "https://github.com/$REPO.git" refs/heads/release > /dev/null || status=$?
+          case "$status" in
+            0) ;;
+            2)
+              echo "::notice::release ブランチが無い間は、main への push の Deploy が /preview/ も出す"
+              exit 0
+              ;;
+            *)
+              echo "::error::release ブランチがあるかを確かめられなかった（git ls-remote の終わりの値 $status）"
+              exit 1
+              ;;
+          esac
+          # 待っている公開（リリースPRのマージや切り戻し）を、確認用の更新が取り消さないようにする
+          # 同じ group の待ちは新しいものに置き換わるため。確認用は次に main の check が通った時に更新する
+          active=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=release&per_page=30" \
+            --jq '[.workflow_runs[] | select(.status != "completed") | select(.display_title != "確認用の更新")] | length')
+          if [ "$active" != "0" ]; then
+            echo "::notice::release の上で公開が動いているか待っているため、今回は確認用の更新を頼まない"
+            exit 0
+          fi
+          gh workflow run deploy.yml -R "$REPO" --ref release -f preview_sha="$MAIN_SHA"
+          echo "::notice::確認用の場所（/preview/）を $MAIN_SHA にするよう、release の上の Deploy に頼んだ"

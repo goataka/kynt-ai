@@ -10,6 +10,7 @@ import {
   storageKey,
   toStoredJson,
 } from "./local-storage-store";
+import { releaseKeyPrefix, scopedStorage } from "./browser-storage";
 
 beforeEach(() => localStorage.clear());
 
@@ -37,8 +38,13 @@ function storageFullAt(fullKey: string): Storage {
 }
 
 describe("LocalStorage の保存先", () => {
-  it("製品の接頭辞と保存の形の版をキーに付ける", () => {
-    expect(storageKey("punches")).toBe("kynt-ai:v3:punches");
+  it("保存の形の版をキーに付ける。製品の接頭辞は版ごとの保存先が付ける", () => {
+    expect(storageKey("punches")).toBe("v3:punches");
+    createLocalStorageStore(
+      scopedStorage(localStorage, releaseKeyPrefix),
+    ).write("punches", []);
+    // 公開版のキーは今まで通り。公開済みのデータをそのまま読む
+    expect(localStorage.getItem("kynt-ai:v3:punches")).toBe("[]");
   });
 
   it("AC-K03 容量を超えた時は StorageFullError にし、保存できなかったことと書き出しを知らせる", () => {
