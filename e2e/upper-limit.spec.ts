@@ -116,7 +116,7 @@ test("上限の想定 30人で3か月のデータが入るかと、ブラウザ�
           }
         };
         return `置き換えただけ${attempt(replaced)} 作り直し${attempt(decoded)}`;
-      }, storageKey("auditLogs"));
+      }, releaseKey("auditLogs"));
   log(browserName, [
     `上限${limit} データの文字数${size.characters} ${failed ? `入らない（${failed}）` : "入った"}`,
     `監査ログの書き直し ${rewrite}`,
