@@ -83,11 +83,24 @@ jobs:
       # 公開の後と手動の時は、公開中の画面を確かめる
       E2E_BASE_URL: ${{ github.event_name != 'pull_request' && 'https://goataka.github.io/kynt-ai/' || '' }}
     steps:
-      # 公開の後と手動の時は、公開した版のコミットを取り出す。PR では空なので、PR の版になる
+      # 公開の後と手動の時は、main と release の履歴を取り出し、公開した版に移る
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.target.outputs.sha }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+      - if: github.event_name != 'pull_request'
+        name: 公開した版に移る
+        env:
+          TARGET_SHA: ${{ needs.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # main か release の履歴にある版だけを取り出す。PR などのコミットは取り出さない
+          if ! git merge-base --is-ancestor "$TARGET_SHA" origin/main 2> /dev/null &&
+            ! git merge-base --is-ancestor "$TARGET_SHA" origin/release 2> /dev/null; then
+            echo "::error::$TARGET_SHA は main にも release にも無い"
+            exit 1
+          fi
+          git checkout -q --detach "$TARGET_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

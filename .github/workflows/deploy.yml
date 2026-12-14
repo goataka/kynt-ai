@@ -106,10 +106,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # 動かしたブランチの先頭を取り出し、切り戻しの時は確かめてから公開する版に移る
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.decide.outputs.sha }}
+          fetch-depth: ${{ inputs.sha == '' && 1 || 0 }}
+      - name: 公開する版に移る
+        env:
+          DEPLOY_SHA: ${{ needs.decide.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$DEPLOY_SHA" = "$(git rev-parse HEAD)" ]; then
+            exit 0
+          fi
+          # decide の確かめに頼らず、ここでも first-parent の履歴にある版かを確かめる
+          if ! git rev-list --first-parent HEAD | grep -Fqx "$DEPLOY_SHA"; then
+            echo "::error::$DEPLOY_SHA は動かしたブランチの first-parent の履歴に無い"
+            exit 1
+          fi
+          git checkout -q --detach "$DEPLOY_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

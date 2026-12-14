@@ -26,7 +26,7 @@ jobs:
     env:
       E2E_BASE_URL: https://goataka.github.io/kynt-ai/
     steps:
-      # 初回のリリースの後は main と公開中の版が違うので、公開中の版と同じコミットのテストで確かめる
+      # 初回のリリースの後は main と公開中の版が違うので、公開中の版と同じコミットのテストで確かめる（docs/development.md の「確かめる版」）
       # version.txt が読めない時は、公開中の画面が開けないので、ここで落ちて知らせる
       - id: served
         name: 公開中の版を読む
@@ -41,7 +41,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ steps.served.outputs.sha }}
+          fetch-depth: 0
+      # main か release の履歴にある版だけを取り出す
+      - name: 公開中の版に移る
+        env:
+          SERVED_SHA: ${{ steps.served.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$SERVED_SHA" origin/main 2> /dev/null &&
+            ! git merge-base --is-ancestor "$SERVED_SHA" origin/release 2> /dev/null; then
+            echo "::error::公開中の版 $SERVED_SHA は main にも release にも無い"
+            exit 1
+          fi
+          git checkout -q --detach "$SERVED_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
