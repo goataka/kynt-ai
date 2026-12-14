@@ -54,6 +54,7 @@ const legalWeeklyMinutes = 40 * 60;
 /**
  * 月末の法定外の見込み。今日がその月の期間の中にある時だけ出す。要件 F-07
  * 出勤日は会社のカレンダーの出勤日。シフトの人も会社のカレンダーで数える（見込みは目安で、月の途中では先の割り当てが無いことが多いため）
+ * 1か月単位の変形の人は、割り当てで決めた出勤日で数える。割り当ては期間の前に決まっているため（AC-B27）
  */
 export function monthEndForecastFor(
   dependencies: Dependencies,
