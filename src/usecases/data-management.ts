@@ -1,8 +1,12 @@
-import type { CollectionStore } from "../data/collection-store";
-import { importBackup } from "../data/backup";
+import {
+  storageFullNextStep,
+  type CollectionStore,
+} from "../data/collection-store";
+import { exportBackup, importBackup } from "../data/backup";
 import { loadTestData } from "../demo/test-data";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { actorOf } from "./actor";
+import { recordAuditIfRoom } from "./audit";
 import type { Dependencies } from "./dependencies";
 
 export class DataManagementError extends Error {}
@@ -12,10 +16,14 @@ const dataTargetId = "data";
 
 /** データの読み込みと置き換えは、システム管理者だけができる。権限は保存されている値で確かめる */
 function adminOf(dependencies: Dependencies, actorId: EmployeeId): Employee {
-  const actor = actorOf(dependencies, actorId, "データを読み込み、置き換え");
+  const actor = actorOf(
+    dependencies,
+    actorId,
+    "データを書き出し、読み込み、置き換え",
+  );
   if (!actor.roles.includes("admin")) {
     throw new DataManagementError(
-      "データの読み込みと置き換えは、システム管理者だけができます。",
+      "データの書き出し、読み込み、置き換えは、システム管理者だけができます。",
     );
   }
   return actor;
@@ -79,4 +87,69 @@ export async function resetToTestData(
     "data.reset",
     "試しのデータで置き換えた",
   );
+}
+
+/** 保存の容量がいっぱいで、書き出したことの記録を残せなかった時の知らせ。書き出しはできている。AC-K14 */
+export const exportUnrecordedMessage = `保存の容量がいっぱいのため、データを書き出したことの記録を残せませんでした。書き出しはできています。${storageFullNextStep()}`;
+
+/**
+ * 今のデータをすべて書き出す。誰がいつ書き出したかを監査ログに残す。要件 I-01、AC-K17
+ * 全員の勤怠を持ち出す操作なので、後から追えるようにする。書き出しを促す知らせ（AC-K18）も、この記録から最後に書き出した日時を知る
+ * 書き出しの記録を、書き出すファイルにも入れる。保存の容量がいっぱいで残せない時も書き出しは止めず、残せなかったことを recorded で返す。AC-K14
+ */
+export function exportData(
+  dependencies: Dependencies,
+  store: CollectionStore,
+  actorId: EmployeeId,
+) {
+  const actor = adminOf(dependencies, actorId);
+  const recorded = recordAuditIfRoom(dependencies, {
+    actorId: actor.id,
+    actorRoles: actor.roles,
+    action: "data.export",
+    targetId: dataTargetId,
+    detail: "すべてのデータをJSONで書き出した",
+  });
+  return { backup: exportBackup(store, dependencies.now()), recorded };
+}
+
+/** 手元にこの時点のデータのファイルがあると言える操作。書き出し、読み込み、試しのデータへの置き換え */
+const backedUpActions = new Set(["data.export", "data.import", "data.reset"]);
+
+/** 最後に書き出した（読み込んだ、試しのデータに置き換えた）日時。一度も無ければ undefined */
+export function lastBackedUpAt(dependencies: Dependencies): string | undefined {
+  return dependencies.repositories.auditLogs
+    .list()
+    .filter((log) => backedUpActions.has(log.action))
+    .map((log) => log.occurredAt)
+    .sort()
+    .at(-1);
+}
+
+/** 書き出しを促すまでの日数。Safari は7日間操作の無いサイトのデータを消すため、それより前に促す */
+export const backupReminderDays = 6;
+
+/**
+ * システム管理者に、書き出しを促す知らせ。AC-K18
+ * 最後に書き出した（読み込んだ、試しのデータに置き換えた）日時から、6日たったら出す
+ * 一度もしていない時は、データを使い始めた日時（いちばん古い監査ログ）から数える。使い始めた直後には出さない
+ */
+export function backupReminderFor(
+  dependencies: Dependencies,
+  user: Employee,
+): string | undefined {
+  if (!user.roles.includes("admin")) return undefined;
+  const logs = dependencies.repositories.auditLogs.list();
+  const backedUp = lastBackedUpAt(dependencies);
+  const since = backedUp ?? logs.map((log) => log.occurredAt).sort()[0];
+  if (since === undefined) return undefined;
+  const days = Math.floor(
+    (dependencies.now().getTime() - new Date(since).getTime()) / 86_400_000,
+  );
+  if (days < backupReminderDays) return undefined;
+  const what =
+    backedUp === undefined
+      ? `データを使い始めてから${days}日、一度も書き出していません。`
+      : `最後に書き出してから${days}日たちました。`;
+  return `${what}データはこのブラウザの中にだけあり、消えると戻せません。Safari は7日間使わないとデータを消します。データ管理で「JSONで書き出す」を押してください。`;
 }
