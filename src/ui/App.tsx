@@ -4,7 +4,7 @@ import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { hasRetiredBy, type Employee } from "../domain/employee";
-import { logout } from "../usecases/auth";
+import { logout, logoutUnrecordedMessage } from "../usecases/auth";
 import {
   canApproveAnyClose,
   closesAwaitingApproval,
@@ -141,7 +141,12 @@ export function App({ store, session: givenSession }: AppProps) {
     setTab(Tab.punch);
   };
   const signOut = (employee: Employee) => {
-    setError(state.run(() => logout(state.dependencies, employee.id)));
+    let recorded = true;
+    const failure = state.run(() => {
+      recorded = logout(state.dependencies, employee.id);
+    });
+    // 保存の容量がいっぱいでも、ログアウトは通し、記録を残せなかったことを出す。AC-K14
+    setError(failure ?? (recorded ? undefined : logoutUnrecordedMessage));
     session.clear();
     setUserId(undefined);
   };
@@ -172,9 +177,7 @@ export function App({ store, session: givenSession }: AppProps) {
       {user && demoNotice}
       {user ? (
         <p className="about-link">
-          <a href={`${import.meta.env.BASE_URL}about/`}>
-            kynt-ai の紹介と試し方
-          </a>
+          <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
         </p>
       ) : (
         <WelcomePanel />

@@ -70,7 +70,7 @@ export type DailyResult = Readonly<{
 /**
  * 出勤からこの時間が過ぎても退勤が無ければ、打刻漏れとする。受け入れ基準 AC-C14
  * 夜勤で0時を過ぎてまだ働いている人に、印を付けないため
- * 暫定：24時間は、長時間の印の16時間（AC-K08）より長く、1回の勤務では届かない長さとして決めた
+ * 24時間は、長時間の印の16時間（AC-K08）より長く、1回の勤務では届かない長さとして決めた
  */
 export const missingClockOutAfterMinutes = 24 * 60;
 
@@ -166,7 +166,7 @@ function requiredBreakMinutes(actualMinutes: number) {
 
 /**
  * 1日の時間を1分単位で計算する。週40時間の分は calculateMonth で足す
- * 暫定：計算の基準は受け入れ基準 AC-C01〜AC-C18 による
+ * 計算の基準は受け入れ基準 AC-C01〜AC-C18 による
  */
 export function calculateDay(input: DayInput): DailyResult {
   const { work, rest } = splitIntervals(input.punches);
@@ -239,10 +239,24 @@ function applyWeeklyLimit(days: readonly DailyResult[]) {
 export const periodFrameMinutesOf = (days: number) =>
   Math.floor((legalWeeklyMinutes * days) / daysPerWeek);
 
-/** 週の基準。40時間と、その週の所定の合計の大きい方（②）。期間の端の週は40時間を日数で按分する */
-function weeklyBaseOf(days: readonly DailyResult[], scheduledOf: ScheduledOf) {
+/**
+ * 週の基準。40時間と、その週に特定した所定の合計の大きい方（②）。期間の端の週は40時間を日数で按分する
+ * 法定休日に割り当てた所定は合計に入れない。法定休日の労働は第35条の休日労働で、第32条の労働時間ではないため。
+ * 入れると週の基準が上がり、ほかの日の法定外が少なく出る。受け入れ基準 AC-B24
+ * 特定した所定（specifiedOf）がある時は、それで数える。振替の前に特定した所定で、振替で区分が変わっても変えない。AC-B26
+ */
+function weeklyBaseOf(
+  days: readonly DailyResult[],
+  scheduledOf: ScheduledOf,
+  specifiedOf: ScheduledOf | undefined,
+) {
   const prorated = periodFrameMinutesOf(days.length);
-  const scheduled = days.reduce((total, d) => total + scheduledOf(d.date), 0);
+  const scheduled =
+    specifiedOf === undefined
+      ? days
+          .filter((d) => d.dayType !== DayType.legalHoliday)
+          .reduce((total, d) => total + scheduledOf(d.date), 0)
+      : days.reduce((total, d) => total + specifiedOf(d.date), 0);
   return Math.max(prorated, scheduled);
 }
 
@@ -253,11 +267,12 @@ type ScheduledOf = (date: string) => number;
  * 週は日曜から土曜で、変形期間の中の日だけを数える。週の基準を超えた分を、超えた日の法定外に足す
  * 期間の総枠（40時間×暦日数÷7、分未満は切り捨て）を超えた分を、期間の最後の日の法定外に足す
  * 要件 B-07、受け入れ基準 AC-B20、AC-B21、AC-B23
- * 暫定：期間の端の週の按分は、確かめられる一次資料が無い（docs/design/calculation-foundation.md）
+ * 期間の端の週の按分は、一次資料で確かめていない解釈（docs/design/calculation-foundation.md）
  */
 function applyVariableLimits(
   days: readonly DailyResult[],
   scheduledOf: ScheduledOf,
+  specifiedOf: ScheduledOf | undefined,
 ) {
   const weeks = new Map<string, DailyResult[]>();
   days.forEach((day) => {
@@ -267,7 +282,7 @@ function applyVariableLimits(
   const bases = new Map(
     [...weeks].map(([week, inWeek]) => [
       week,
-      weeklyBaseOf(inWeek, scheduledOf),
+      weeklyBaseOf(inWeek, scheduledOf, specifiedOf),
     ]),
   );
   const totals = new Map<string, number>();
@@ -323,6 +338,11 @@ export type MonthInput = Readonly<{
   /** その日の勤務形態。シフトの勤務パターンを割り当てた日は、所定がパターンになる。無い時は style */
   styleOn?: ((date: string) => WorkStyle) | undefined;
   dayTypeOf: (date: string) => DayType;
+  /**
+   * 1か月単位の変形の、期間の前に特定したその日の所定。週の基準（②）に使う。法定休日の日は0
+   * 振替で休みにした日も、特定した所定のまま数える（昭63.3.14 基発150号）。無い時は styleOn の所定で、法定休日の日を除いて数える
+   */
+  specifiedMinutesOf?: ((date: string) => number) | undefined;
   punchesOf: (date: string) => readonly Punch[];
   /** 今の時刻。ISO 8601。打刻漏れの印に使う */
   now: string;
@@ -379,6 +399,7 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
     ? applyVariableLimits(
         computed.filter((d) => d.date >= first),
         (date) => (input.styleOn?.(date) ?? input.style).scheduledMinutes,
+        input.specifiedMinutesOf,
       )
     : (usesWeeklyLimit(input.style)
         ? applyWeeklyLimit(computed)

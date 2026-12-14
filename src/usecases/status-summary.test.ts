@@ -134,3 +134,56 @@ describe("AC-M03 所属ごとの時間", () => {
     ]);
   });
 });
+
+describe("L-41 AC-F07 AC-M01 月80時間超は、状況の一覧でも人事・労務にだけ出す", () => {
+  /** E011（上長は E008）の10月に、週40時間を超えた時間が約90時間になる合計を入れる。31日の枠は177時間8分 */
+  async function withLongMonth() {
+    const { dependencies } = await setup();
+    dependencies.repositories.monthlyRecords.save({
+      id: "E011-2026-10",
+      employeeId: "E011",
+      month: "2026-10",
+      legalOvertimeMinutes: 80 * 60,
+      legalHolidayMinutes: 0,
+      workingMinutes: (177 + 90) * 60,
+    });
+    return dependencies;
+  }
+  const healthItem = (dependencies: Dependencies, viewerId: string) =>
+    statusSummaryOf(
+      dependencies,
+      find(dependencies, viewerId),
+      "2026-10",
+    ).items.find((i) => i.kind === "healthOver80");
+
+  it("L-41 AC-F07 AC-M01 人事・労務には、月80時間超の件数と当てはまる人が出る", async () => {
+    const dependencies = await withLongMonth();
+    const item = healthItem(dependencies, "E002");
+    // 試しのデータの E003（管理監督者）も、10月は90時間を超える
+    expect(item?.count).toBe(2);
+    expect(idsOf(item?.people ?? [])).toEqual(["E003", "E011"]);
+  });
+
+  it("L-41 AC-F07 AC-M02 上長、代理承認者、経営者とシステム管理者には、月80時間超の項目そのものを出さない", async () => {
+    const dependencies = await withLongMonth();
+    // E008 は E011 の上長、E003 は代理承認者、E001 は経営者とシステム管理者
+    expect(targetIds(dependencies, "E008")).toContain("E011");
+    for (const viewerId of ["E008", "E003", "E001"]) {
+      expect(healthItem(dependencies, viewerId)).toBeUndefined();
+    }
+    // ほかの項目は今までどおり出る
+    expect(
+      statusSummaryOf(
+        dependencies,
+        find(dependencies, "E008"),
+        "2026-10",
+      ).items.map((i) => i.kind),
+    ).toEqual([
+      "pendingRequests",
+      "missingClockOut",
+      "overtimeWarning",
+      "overtimeExceeded",
+      "fiveDaysShort",
+    ]);
+  });
+});

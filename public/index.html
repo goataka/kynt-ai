@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <!-- 外部の読み込みと送信を止める。根拠：docs/security/README.md -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="description"
+      content="kynt-ai（キンタイ）は、AIが運用し、自社に合わせて変えてくれる勤怠管理です。困りごとや要望を伝えると、AIが製品を変え、理由と根拠の条項と承認を記録に残します。登録なし、費用なしでブラウザだけで試せます。"
+    />
+    <!-- SNSなどで共有した時の表示。画像は試しのデータ（架空の会社と人）で撮った画面から作る -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="kynt-ai（キンタイ）" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta
+      property="og:title"
+      content="kynt-ai（キンタイ） | AIが運用し、自社に合わせて変える勤怠管理"
+    />
+    <meta
+      property="og:description"
+      content="kynt-ai（キンタイ）は、AIが運用し、自社に合わせて変えてくれる勤怠管理です。困りごとや要望を伝えると、AIが製品を変え、理由と根拠の条項と承認を記録に残します。登録なし、費用なしでブラウザだけで試せます。"
+    />
+    <meta property="og:url" content="https://goataka.github.io/kynt-ai/" />
+    <meta
+      property="og:image"
+      content="https://goataka.github.io/kynt-ai/about/images/og.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="kynt-ai の紹介の画像。「AIが運用し、自社に合わせて変える勤怠管理」の文と、勤務表の画面の例"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>
+      kynt-ai（キンタイ） | AIが運用し、自社に合わせて変える勤怠管理
+    </title>
+    <link rel="stylesheet" href="about/about.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">本文へ移る</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <p class="logo">kynt-ai <span class="logo-kana">キンタイ</span></p>
+        <nav class="header-nav" aria-label="ページ">
+          <a href="#guide">5分で試す</a>
+          <a href="about/releases/">リリース情報</a>
+          <a class="button button-small" href="app/">使ってみる</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="wrap">
+          <p class="eyebrow">従業員31名から1000名の会社のための勤怠管理</p>
+          <h1 id="hero-heading">
+            AIが運用し、<br />
+            自社に合わせて変える勤怠管理。
+          </h1>
+          <p class="lead">
+            kynt-ai（キンタイ）は、打刻、申請と承認、36協定の見張り、年次有給休暇、月の締め、給与向けのCSVまでを1つにまとめた勤怠管理です。法改正への対応や、設定では表せないルール、使っていて困ったことは、伝えればAIが引き受けて製品を変えます。何をなぜ変えたかは、根拠の条項と承認とともに記録でたどれます。登録も費用も要らず、ブラウザで開けば架空の会社のデータですぐに試せます。
+          </p>
+          <div class="actions">
+            <a class="button" href="app/">使ってみる</a>
+            <a class="button button-ghost" href="#guide">役割ごとに5分で試す</a>
+          </div>
+          <ul class="quick-facts" aria-label="試す前に知っておくこと">
+            <li>
+              <strong>登録なし、無料<span class="sr-only">：</span></strong
+              >ブラウザで開くだけ
+            </li>
+            <li>
+              <strong>架空の11人分<span class="sr-only">：</span></strong
+              >12月の勤怠が入ったデータで試せる
+            </li>
+            <li>
+              <strong>法令との対応表つき<span class="sr-only">：</span></strong
+              >条項ごとに出典と確認日を公開
+            </li>
+          </ul>
+          <div
+            class="demo-note"
+            role="note"
+            aria-labelledby="demo-note-heading"
+          >
+            <p id="demo-note-heading" class="demo-note-title">実証版です</p>
+            <p>
+              データはお使いのブラウザの中にだけ保存され、サーバーには送られません。試しのデータ（架空の会社と人）で使い、実在の人の氏名や勤怠は入れないでください。本番の運用にはまだ使えません。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-labelledby="aim-heading">
+        <div class="wrap">
+          <h2 id="aim-heading">AIが運用し、自社に合わせて変える</h2>
+          <p class="section-lead">
+            勤怠の仕組みの運用と改善は、AIが受け持ちます。設定の手間や、仕組みを自社に合わせる費用をかけずに、伝えて確かめるだけで使い続けられることを目指しています。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <caption>
+                利用者がすることと、AIがすること
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">利用者がすること</th>
+                  <th scope="col">AIがすること</th>
+                  <th scope="col">確かめ方</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">使っていて困ったことを伝える</th>
+                  <td>原因を調べ、直すか、使い方を返します</td>
+                  <td>返事と、変更の記録で見ます</td>
+                </tr>
+                <tr>
+                  <th scope="row">設定では表せないルールや要望を伝える</th>
+                  <td>
+                    変更の案を作り、評価方法で順位を付け、作って確かめてから公開します
+                  </td>
+                  <td>リリース情報と、変更の記録で見ます</td>
+                </tr>
+                <tr>
+                  <th scope="row">何もしない</th>
+                  <td>
+                    法改正を見張って対応し、法令への準拠を定期的に監査します
+                  </td>
+                  <td>法令と機能の対応表の確認日で見ます</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            AIが決めたことと人が承認したことは分けて記録し、費用やリリースのように会社の判断が要る変更だけ、人が承認します。困りごとや要望は<a
+              href="https://github.com/goataka/kynt-ai/discussions"
+              >Discussions</a
+            >で受け付けています。この製品自身も、この流れで作られ、運用されています。
+          </p>
+          <p class="small">
+            就業規則など自社のルールを伝えると設定にすること、会社ごとに仕組みを分けて変えること、サーバーで動かすことは、これから足す形です。今の実証版では、みなさんの声で1つの製品を変えています。打刻の機器や電話でのサポートが要る会社には、今ある勤怠管理のサービスのほうが向いています。
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="who-heading">
+        <div class="wrap">
+          <h2 id="who-heading">こんな困りごとはありませんか</h2>
+          <p class="section-lead">
+            使う人ごとに、よくある困りごとと、kynt-ai でできることを並べました。
+          </p>
+          <ul class="cards">
+            <li class="card">
+              <p class="card-role">経営者</p>
+              <p class="card-problem">
+                長時間労働、36協定の上限、年5日の年休などの法令違反に、起きるまで気づけない。
+              </p>
+              <p class="card-answer">
+                上限の8割で予告し、超えたら経営者の画面にも知らせます。年5日の取得の知らせも、本人、上長、人事に出ます。
+              </p>
+            </li>
+            <li class="card">
+              <p class="card-role">経営者</p>
+              <p class="card-problem">
+                多様な働き方を認めたいが、勤怠のルールと計算が追いつかない。
+              </p>
+              <p class="card-answer">
+                固定時間、短時間、シフト、フレックス、裁量労働、管理監督者を、それぞれの決まりで計算します。
+              </p>
+            </li>
+            <li class="card">
+              <p class="card-role">人事・労務</p>
+              <p class="card-problem">
+                月末の集計と給与計算への受け渡しが手作業で、締めが遅れ、誤りも出る。年休と年5日の取得も表計算で追っている。
+              </p>
+              <p class="card-answer">
+                1分単位で日ごとに自動で計算し、3段階で締めて、給与計算向けのCSVを書き出します。年休の付与、残日数、管理簿も画面で見られます。
+              </p>
+            </li>
+            <li class="card">
+              <p class="card-role">上長</p>
+              <p class="card-problem">
+                部下の申請が溜まり、承認が漏れたり遅れたりする。部下の残業が上限に近いことにも気づきにくい。
+              </p>
+              <p class="card-answer">
+                承認待ちの件数がタブに出て、代理承認者も承認できます。部下の勤務表と36協定の状況も見られます。
+              </p>
+            </li>
+            <li class="card">
+              <p class="card-role">従業員</p>
+              <p class="card-problem">
+                打刻と申請に手間がかかり、打刻を忘れたり、後から直したりする。
+              </p>
+              <p class="card-answer">
+                スマートフォンからも打刻でき、今の状態で押せるボタンだけが押せます。打刻漏れには勤務表で印が付き、申請のタブから打刻修正を申請できます。
+              </p>
+            </li>
+            <li class="card">
+              <p class="card-role">監査</p>
+              <p class="card-problem">誰がいつ何をしたかを追えない。</p>
+              <p class="card-answer">
+                打刻、申請、承認、締め、設定の変更を、変更前と変更後と理由つきで残します。画面には記録を直す操作も消す操作もありません。
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-labelledby="features-heading">
+        <div class="wrap">
+          <h2 id="features-heading">できること</h2>
+          <p class="section-lead">
+            実証版
+            第1版に入っている機能です。どれも試しのデータですぐに確かめられます。
+          </p>
+          <dl class="features">
+            <div class="feature">
+              <dt>打刻</dt>
+              <dd>
+                出勤、休憩、退勤を、パソコンとスマートフォンのブラウザから。出社、テレワーク、直行直帰を選べます。元の打刻は消さずに残します。
+                <span class="for"
+                  >役立つ人：従業員、シフト・短時間で働く人</span
+                >
+              </dd>
+            </div>
+            <div class="feature">
+              <dt>勤務表と自動の計算</dt>
+              <dd>
+                実労働、所定外、法定外、深夜、休日、月60時間超を1分単位で計算し、丸めません。打刻漏れ、休憩不足、16時間を超える長時間、申請と実績の違いに印を付けます。
+                <span class="for">役立つ人：人事・労務、財務、従業員</span>
+              </dd>
+            </div>
+            <div class="feature">
+              <dt>申請と承認</dt>
+              <dd>
+                残業、休日出勤、打刻修正、休暇、テレワーク、直行直帰。直属の上長が承認し、代理承認者も承認できます。上長も代理承認者もいない人の申請は、人事・労務かシステム管理者が承認します。差し戻しには理由が要ります。
+                <span class="for">役立つ人：従業員、上長</span>
+              </dd>
+            </div>
+            <div class="feature">
+              <dt>年次有給休暇</dt>
+              <dd>
+                入社日と勤続年数からの付与、全日と半日の取得、2年の時効、年5日の取得の知らせ、管理簿まで扱います。
+                <span class="for">役立つ人：人事・労務、従業員</span>
+              </dd>
+            </div>
+            <div class="feature">
+              <dt>36協定の見張り</dt>
+              <dd>
+                月45時間と年360時間、特別条項の年720時間、月100時間未満、2から6か月の平均80時間、月45時間超の回数を見張り、本人、上長、人事、経営者に知らせます。
+                <span class="for">役立つ人：経営者、人事・労務、上長</span>
+              </dd>
+            </div>
+            <div class="feature">
+              <dt>いろいろな働き方</dt>
+              <dd>
+                固定時間、短時間、シフト（夜勤を含む）、フレックス（清算期間1か月）、裁量労働、管理監督者に対応します。
+                <span class="for">役立つ人：経営者、人事・労務</span>
+              </dd>
+            </div>
+            <div class="feature">
+              <dt>月の締めと給与向けのCSV</dt>
+              <dd>
+                本人の確定、上長の承認、人事の締めの3段階。締めた月は打刻も申請もできなくなります。集計は給与計算ソフト向けのCSVで書き出します。締めていない人がいる月は、未確定であることを確かめてから書き出します。
+                <span class="for">役立つ人：人事・労務、財務</span>
+              </dd>
+            </div>
+            <div class="feature">
+              <dt>監査ログ</dt>
+              <dd>
+                打刻、申請、承認、締め、設定の変更、ログインを残し、期間と人で検索してCSVで書き出せます。
+                <span class="for">役立つ人：監査、システム管理者</span>
+              </dd>
+            </div>
+          </dl>
+          <p class="more-link">
+            <a href="about/releases/"
+              >すべての機能と、誰の困りごとがどう楽になるか（リリース情報）</a
+            >
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="screens-heading">
+        <div class="wrap">
+          <h2 id="screens-heading">画面の例</h2>
+          <p class="section-lead">
+            試しのデータ（架空の会社と人）を読み込み、2026年12月18日の時点で撮った画面です。
+          </p>
+          <div class="screens">
+            <figure class="screen screen-phone">
+              <img
+                src="about/images/punch-phone.webp"
+                width="540"
+                height="1099"
+                loading="lazy"
+                alt="スマートフォンの打刻の画面。働く場所を選び、出勤のボタンだけが押せる。上に打刻漏れの知らせが出ている"
+              />
+              <figcaption>
+                <strong>従業員：スマートフォンで打刻</strong
+                >今の状態で押せるボタンだけが押せます
+              </figcaption>
+            </figure>
+            <figure class="screen">
+              <img
+                src="about/images/timesheet.webp"
+                width="880"
+                height="820"
+                loading="lazy"
+                alt="勤務表の画面。日ごとに出勤、退勤、休憩、実労働、法定外、深夜の時間と、残業の申請が無いことの印が並ぶ"
+              />
+              <figcaption>
+                <strong>従業員：勤務表</strong
+                >実労働、法定外、深夜を1分単位で自動で計算します
+              </figcaption>
+            </figure>
+            <figure class="screen">
+              <img
+                src="about/images/approval.webp"
+                width="880"
+                height="820"
+                loading="lazy"
+                alt="上長の承認の画面。部下の打刻修正の申請と月の確定が並び、承認と差し戻しのボタンがある。上に打刻漏れと36協定の上限に近い知らせが出ている"
+              />
+              <figcaption>
+                <strong>上長：承認</strong
+                >申請と月の確定を承認し、差し戻すときは理由を書きます
+              </figcaption>
+            </figure>
+            <figure class="screen">
+              <img
+                src="about/images/overtime.webp"
+                width="880"
+                height="820"
+                loading="lazy"
+                alt="36協定の状況の画面。従業員ごとに月の法定外、対象期間の法定外、2から6か月の平均、月の上限を超えた回数が並ぶ"
+              />
+              <figcaption>
+                <strong>人事・労務：36協定の状況</strong
+                >月と年の上限、平均、回数を人ごとに見ます
+              </figcaption>
+            </figure>
+            <figure class="screen">
+              <img
+                src="about/images/closing.webp"
+                width="880"
+                height="820"
+                loading="lazy"
+                alt="月の締めと給与向けの出力の画面。締め日、対象月、給与向けのCSVを書き出すボタンと、従業員ごとの集計の表がある"
+              />
+              <figcaption>
+                <strong>人事・労務：締めと出力</strong
+                >月の集計を確かめ、給与向けのCSVを書き出します
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-labelledby="why-heading">
+        <div class="wrap">
+          <h2 id="why-heading">安心して試せる理由</h2>
+          <ul class="points">
+            <li class="point">
+              <h3>登録なし、費用なし</h3>
+              <p>
+                アカウントの登録も、支払いも要りません。ブラウザで開くだけで、架空の会社「試験株式会社」の11人と2026年12月の勤怠を読み込めます。
+              </p>
+            </li>
+            <li class="point">
+              <h3>法令と照らし合わせて作る</h3>
+              <p>
+                労働基準法と、労働時間の把握の指針などの条項ごとに、機能との対応表を作っています。厚生労働省の資料を出典にし、確かめた日を書いて、毎月と各リリースの前に見直します。実証版で扱わない制度（変形労働時間制など）は、画面と文書に「範囲の外」と書いています。
+              </p>
+              <p>
+                <a
+                  href="https://github.com/goataka/kynt-ai/blob/main/docs/compliance/legal-matrix.md"
+                  >法令と機能の対応表を見る</a
+                >
+              </p>
+            </li>
+            <li class="point">
+              <h3>AIが運用し、記録をすべて公開</h3>
+              <p>
+                設計、開発、テスト、運用はAIが担い、人は経営者や利用者の立場で関わっています。決めたことと作業の記録は、AIの判断か人の指示かを分けて残し、ソースコードとともに公開リポジトリで誰でも読めます。ライセンスは
+                MIT です。
+              </p>
+              <p>
+                <a href="https://github.com/goataka/kynt-ai"
+                  >公開リポジトリを見る</a
+                >
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="try" aria-labelledby="try-heading">
+        <div class="wrap">
+          <h2 id="try-heading">試し方</h2>
+          <ol class="steps">
+            <li>
+              <a href="app/">実証版</a
+              >を開きます。「はじめに」の画面が出たら「試しのデータを読み込む」を押します。前に試したことがあり、ログインの画面が出たら、そのまま次へ進みます。
+            </li>
+            <li>
+              下の表の従業員番号と、全員共通の試し用のパスワード「<code>kynt-demo</code>」でログインします。
+            </li>
+            <li>
+              役割を替えるときは、画面の上の「ログアウト」を押し、別の従業員番号でログインし直します。
+            </li>
+          </ol>
+          <p class="small">
+            試しのデータは2026年12月の勤怠です。勤務表は今月を開くので、ほかの月に試すときは月を2026年12月に替えてください。
+          </p>
+          <div
+            class="table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="役割ごとの試しのアカウントの表"
+          >
+            <table>
+              <caption>
+                役割ごとの試しのアカウント（人と会社はすべて架空です）
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">試したい役割</th>
+                  <th scope="col">従業員番号</th>
+                  <th scope="col">まず見るところ</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">従業員</th>
+                  <td><code>E004</code></td>
+                  <td>打刻、勤務表の残業と深夜、申請、休暇</td>
+                </tr>
+                <tr>
+                  <th scope="row">上長</th>
+                  <td><code>E003</code></td>
+                  <td>承認待ちの申請、部下の勤務表、36協定</td>
+                </tr>
+                <tr>
+                  <th scope="row">人事・労務</th>
+                  <td><code>E002</code></td>
+                  <td>締めと出力、従業員、勤務形態、休日と休暇</td>
+                </tr>
+                <tr>
+                  <th scope="row">監査</th>
+                  <td><code>E010</code></td>
+                  <td>監査ログの検索と書き出し</td>
+                </tr>
+                <tr>
+                  <th scope="row">システム管理者</th>
+                  <td><code>E001</code></td>
+                  <td>データ管理、パスワードの発行、36協定</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="small">
+            試し用のパスワードは公開している値です。ほかで使っているパスワードは入れないでください。最初からやり直すときは、システム管理者（E001）のデータ管理のタブで「試しのデータで置き換える」を押します。
+          </p>
+          <p class="small">
+            画面ごとの操作は<a
+              href="https://github.com/goataka/kynt-ai/blob/main/docs/manual/feature-reference.md"
+              >機能リファレンス</a
+            >に、入っている機能と既知の制約は<a
+              href="https://github.com/goataka/kynt-ai/blob/main/docs/release-notes.md"
+              >リリースノート</a
+            >にあります。
+          </p>
+          <p class="small">
+            どこから見ればよいか迷うときは、<a href="#guide"
+              >役割ごとに5分で試す</a
+            >の手順に沿って進めてください。
+          </p>
+          <div class="actions">
+            <a class="button" href="app/">使ってみる</a>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="section section-alt"
+        id="guide"
+        aria-labelledby="guide-heading"
+      >
+        <div class="wrap">
+          <h2 id="guide-heading">役割ごとに5分で試す</h2>
+          <p class="section-lead">
+            自分の立場で何が楽になるかを、5分ほどで確かめる手順です。従業員、上長、人事・労務の順に試すと、申請から承認、月の締めまでが1つにつながります。どの役割も、パスワードは「<code>kynt-demo</code>」です。
+          </p>
+          <div class="guides">
+            <article class="guide" aria-labelledby="guide-employee-heading">
+              <h3 id="guide-employee-heading">
+                従業員：打刻して、残業を申請する
+              </h3>
+              <p class="guide-who">
+                <strong>こんな人に<span class="sr-only">：</span></strong
+                >打刻と申請を、迷わず短い時間で済ませたい人
+              </p>
+              <p class="guide-account">
+                試しのアカウント：<code>E004</code>（試験 三郎）
+              </p>
+              <ol class="steps">
+                <li>
+                  <a href="app/">実証版</a
+                  >を開き、「試しのデータを読み込む」を押してから、E004
+                  でログインします。
+                </li>
+                <li>
+                  「打刻」のタブで「出勤」を押します。今の状態で押せるボタンだけが押せ、「今日の打刻」に時刻が残ります。
+                </li>
+                <li>
+                  「勤務表」のタブで、月を2026年12月にします。12月1日の法定外や12月2日の深夜の時間が1分単位で計算され、残業の申請が無い日には印が付きます。
+                </li>
+                <li>
+                  「申請」のタブで、申請の種類を「残業」のまま、予定の時間と理由を入れて「申請する」を押します。下の「自分の申請」に承認待ちで載ります。
+                </li>
+              </ol>
+              <figure class="screen">
+                <img
+                  src="about/images/guide-employee.webp"
+                  width="880"
+                  height="820"
+                  loading="lazy"
+                  alt="申請の画面。残業の申請を出した後で、下の自分の申請の一覧に、今出した残業の申請が承認待ちで載っている"
+                />
+                <figcaption>残業を申請した後の画面</figcaption>
+              </figure>
+            </article>
+            <article class="guide" aria-labelledby="guide-manager-heading">
+              <h3 id="guide-manager-heading">
+                上長：承認して、部下の状況を見る
+              </h3>
+              <p class="guide-who">
+                <strong>こんな人に<span class="sr-only">：</span></strong
+                >部下の申請の漏れや働きすぎに、月末より前に気づきたい人
+              </p>
+              <p class="guide-account">
+                試しのアカウント：<code>E003</code>（試験 次郎）
+              </p>
+              <ol class="steps">
+                <li>画面の上の「ログアウト」を押し、E003 でログインします。</li>
+                <li>
+                  「承認」のタブで、試験
+                  三郎さんの打刻修正（12月17日の退勤）の「承認する」を押します。従業員の手順で出した残業の申請も、ここに届いています。
+                </li>
+                <li>
+                  同じタブの「月の確定」で、試験
+                  四郎さんの2026-11分の「月の確定を承認する」を押します。これで人事・労務が11月を締められます。
+                </li>
+                <li>
+                  「状況」のタブで、月を2026年12月にします。承認待ちの申請、打刻漏れ、36協定の予告などの件数と当てはまる部下が、報告を待たずに1つの表で見られます。
+                </li>
+              </ol>
+              <figure class="screen">
+                <img
+                  src="about/images/guide-manager.webp"
+                  width="880"
+                  height="785"
+                  loading="lazy"
+                  alt="上長の状況の一覧の画面。2026年12月の、承認する部下の気をつけることが、項目ごとの件数と当てはまる人の表で並ぶ"
+                />
+                <figcaption>上長が見る状況の一覧</figcaption>
+              </figure>
+            </article>
+            <article class="guide" aria-labelledby="guide-hr-heading">
+              <h3 id="guide-hr-heading">
+                人事・労務：36協定を見て、月を締める
+              </h3>
+              <p class="guide-who">
+                <strong>こんな人に<span class="sr-only">：</span></strong
+                >締めと法令の確かめを、表計算の手作業から減らしたい人
+              </p>
+              <p class="guide-account">
+                試しのアカウント：<code>E002</code>（試験 花子）
+              </p>
+              <ol class="steps">
+                <li>ログアウトし、E002 でログインします。</li>
+                <li>
+                  「状況」のタブで月を2026年12月にすると、「36協定の予告」に試験
+                  竹さんが載っています。「36協定」のタブで、同じ月の時間外と休日労働を人ごとに確かめます。
+                </li>
+                <li>
+                  「締めと出力」のタブで対象月を2026年11月にし、「E005を締める」を押します（上長の手順の後で押せます）。続けて対象月を2026年12月に戻し、「給与向けのCSVを書き出す」を押します。12月はまだ締めていない人がいるので、未確定であることの警告が出ます。「未確定のまま書き出す」を押すと、ファイル名に「未確定」が付いて書き出されます。11月は、試しのデータで使い始めた日より前の月なので、CSVは出せません。
+                </li>
+                <li>
+                  「勤務形態」のタブで「W02を変える」を押し、週の所定労働日数を3にして保存します。「休暇」のタブの年次有給休暇の管理簿で、週3日になった試験
+                  桜さんの付与が、10日から「5日（比例付与）」に変わります。
+                </li>
+              </ol>
+              <figure class="screen">
+                <img
+                  src="about/images/guide-hr.webp"
+                  width="880"
+                  height="334"
+                  loading="lazy"
+                  alt="年次有給休暇の管理簿の一部。試験 桜さんの基準日2026-10-01の付与日数が「5日（比例付与）」になり、半休2回の取得日が並ぶ。前後に試験 五郎さんと試験 六郎さんの20日の付与の行がある"
+                />
+                <figcaption>比例付与に変わった年次有給休暇の管理簿</figcaption>
+              </figure>
+            </article>
+          </div>
+          <p class="small">
+            試したデータを最初の状態に戻すときは、システム管理者（E001）でログインし、データ管理のタブで「試しのデータで置き換える」を押します。
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="limits-heading">
+        <div class="wrap">
+          <h2 id="limits-heading">実証版でできないこと</h2>
+          <p class="section-lead">
+            いまは、1つのブラウザで役割を替えながら試すための版です。次のことは、データを外部に保存する版で対応する予定です。
+          </p>
+          <ul class="limits">
+            <li>
+              別々のパソコンやブラウザの間での申請と承認。データはブラウザごとに分かれます
+            </li>
+            <li>
+              改ざんできない打刻の時刻と記録。時刻はお使いのブラウザの時計によります
+            </li>
+            <li>勤怠の記録の5年の保存と、1000名分のデータの保存</li>
+            <li>
+              割増賃金の金額の計算、変形労働時間制、時間単位の年休、多段階の承認、メールでの知らせ
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section
+        class="section section-alt"
+        id="faq"
+        aria-labelledby="faq-heading"
+      >
+        <div class="wrap">
+          <h2 id="faq-heading">よくある質問</h2>
+          <p>使う前によく迷う点を、使う人ごとの困りごとから選んでいます。</p>
+          <div class="faq">
+            <details>
+              <summary>試すのに何を用意すればよいですか</summary>
+              <p>
+                パソコンかスマートフォンのブラウザだけです。登録やインストールはありません。<a
+                  href="app/"
+                  >実証版</a
+                >を開いて「試しのデータを読み込む」を押し、試し用の従業員番号と、全員共通のパスワード「<code>kynt-demo</code>」でログインします。何から試すか迷うときは、<a
+                  href="#guide"
+                  >役割ごとに5分で試す</a
+                >手順をご覧ください。
+              </p>
+            </details>
+            <details>
+              <summary>入れたデータはどこに保存されますか</summary>
+              <p>
+                お使いの端末のブラウザの中（LocalStorage）にだけ保存され、サーバーには送られません。そのため、別のパソコン、スマートフォン、ブラウザからは見えず、複数の人で同じデータを使うこともできません。ブラウザのデータを消すと、入れたデータも消えます。システム管理者は、データ管理のタブでJSONのファイルに書き出したり、読み込んだりできます。
+              </p>
+            </details>
+            <details>
+              <summary>費用はかかりますか</summary>
+              <p>
+                実証版を試すのに費用はかかりません。登録や支払いの情報の入力もありません。画面はGitHub
+                Pagesから配っているだけで、データを預かるサーバーはありません。
+              </p>
+            </details>
+            <details>
+              <summary>本番の勤怠管理に使えますか</summary>
+              <p>
+                まだ使えません。データが1つのブラウザの中にしか無く、打刻の時刻もブラウザの時計によるためです。勤怠の記録の5年の保存もできず、ログインも試し用の簡素なものです。本番で使うには、データを外部に保存する版が要ります。
+              </p>
+            </details>
+            <details>
+              <summary>日本の労働法に準拠していますか</summary>
+              <p>
+                労働基準法と労働時間の把握の指針などを条項ごとに機能と結び付けた<a
+                  href="https://github.com/goataka/kynt-ai/blob/main/docs/compliance/legal-matrix.md"
+                  >法令と機能の対応表</a
+                >を作り、毎月とリリースの前に<a
+                  href="https://github.com/goataka/kynt-ai/tree/main/docs/compliance/audits"
+                  >確かめた結果</a
+                >を公開しています。ただし、実証版では満たせない項目や、後に回した制度（変形労働時間制など）もあり、対応表にそう書いています。会社ごとの就業規則や労使協定への当てはめは、社会保険労務士などの専門家に確かめてください。
+              </p>
+            </details>
+            <details>
+              <summary>法令への対応は、どこを見れば確かめられますか</summary>
+              <p>
+                <a
+                  href="https://github.com/goataka/kynt-ai/blob/main/docs/compliance/legal-matrix.md"
+                  >法令と機能の対応表</a
+                >で、法令の条項ごとに、対応する要件、テストで確かめる受け入れ基準、対応の状態（設計で対応、実証版の制約、後に回す）と、読んだ出典を見られます。画面では、人事・労務（E002）でログインすると、36協定のタブで人ごとの法定外の時間、月末の見込み、上限を超えた回数を、休暇のタブの管理簿で年休の付与と取得を見られます。
+              </p>
+            </details>
+            <details>
+              <summary>試したデータを最初の状態に戻せますか</summary>
+              <p>
+                戻せます。システム管理者（E001）でログインし、データ管理のタブで「試しのデータで置き換える」を押します。今のデータは消え、監査ログは残ります。今のデータを残したいときは、先に「JSONで書き出す」を押してください。
+              </p>
+            </details>
+            <details>
+              <summary>実在の社員のデータを入れてもよいですか</summary>
+              <p>
+                入れないでください。実証版は公開の場で試すための版です。架空の試しのデータか、作った架空の人で試してください。
+              </p>
+            </details>
+            <details>
+              <summary>スマートフォンでも使えますか</summary>
+              <p>
+                はい。スマートフォンの幅でも、打刻、勤務表、申請、承認が使えます。ただし、データはそのスマートフォンのブラウザの中にだけ入ります。
+              </p>
+            </details>
+            <details>
+              <summary>給与ソフトとつなげられますか</summary>
+              <p>
+                月の締めのあとに、給与向けの集計をCSVで書き出せます。特定の給与ソフトの形式に合わせた出力や、自動の連携はまだありません。
+              </p>
+            </details>
+            <details>
+              <summary>不具合や要望はどこに伝えればよいですか</summary>
+              <p>
+                <a href="https://github.com/goataka/kynt-ai/discussions"
+                  >GitHubのリポジトリのDiscussions</a
+                >の「不具合の報告」か「要望」に書いてください。書くにはGitHubのアカウントが要ります。Discussionsは誰でも読めるので、実在の人や会社の情報、書き出したJSONのファイルは貼らないでください。必ず返事をしたり、要望のとおりに作ったりする約束はできません。
+              </p>
+            </details>
+            <details>
+              <summary>誰が作っていますか</summary>
+              <p>
+                設計、開発、テスト、運用はAIが担い、決めたことと行った作業の記録をすべて<a
+                  href="https://github.com/goataka/kynt-ai"
+                  >GitHubのリポジトリ</a
+                >で公開しています。
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>
+          kynt-ai（キンタイ）は、勤怠管理システムをAIが自律的に構築・運用するプロジェクトです。
+        </p>
+        <p>
+          <a href="https://github.com/goataka/kynt-ai">GitHub のリポジトリ</a>
+          ・
+          <a href="https://github.com/goataka/kynt-ai/blob/main/LICENSE"
+            >MIT License</a
+          >
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

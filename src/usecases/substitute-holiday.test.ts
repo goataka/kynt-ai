@@ -17,6 +17,7 @@ import {
   submitRequest,
   type SubmitInput,
 } from "./requests";
+import { pastSwapDayNoteOf } from "./substitute-holiday";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 
@@ -102,6 +103,10 @@ function timesheetOf(
     result.days.filter((d) => d.date >= from && d.date <= to);
   return { result, dayOf, weekOf };
 }
+
+/** 振替の申請が遅い時の理由。当日か後には申請できず、代休を勧める */
+const lateSwapPattern =
+  /当日か後には、振替を申請できません。.*代休を申請してください/;
 
 const sumOf = (
   days: readonly DailyResult[],
@@ -386,5 +391,128 @@ describe("L-16 代休（D-09）", () => {
         }),
       ),
     ).toThrow(RequestRuleError);
+  });
+});
+
+describe("振替と代休の基準の条件（受け入れ確認3の補強）", () => {
+  /** E011 の月を締めた記録を入れる */
+  const close = ({ dependencies }: Setup, month: string) =>
+    dependencies.repositories.monthlyCloses.save({
+      id: `E011-${month}`,
+      employeeId: "E011",
+      month,
+      stage: "closed",
+      updatedAt: jst("2026-12-10", "09:00"),
+      updatedBy: "E002",
+    });
+
+  it("L-16 AC-D10 元の休日の後の日にも、振替は申請できず、代休を勧める", () => {
+    const context = setup(jst("2026-12-14", "09:00"));
+
+    expect(() =>
+      submitRequest(context.dependencies, input({ swapDate: "2026-12-16" })),
+    ).toThrow(lateSwapPattern);
+  });
+
+  it("L-16 AC-D22 元の休日が締めた月にある振替は申請できず、理由を出す", () => {
+    const context = setup();
+    close(context, "2026-12");
+
+    expect(() =>
+      submitRequest(
+        context.dependencies,
+        input({ targetDate: "2026-12-27", swapDate: "2027-01-06" }),
+      ),
+    ).toThrow("2026-12-27は締めた月に入るので、変えられません。");
+  });
+
+  it("L-16 AC-D22 代休の日が締めた月にある代休は申請できず、理由を出す", () => {
+    const context = setup();
+    const source = submitAndApprove(
+      context,
+      { kind: RequestKind.holidayWork, plannedMinutes: 480 },
+      "2026-12-11",
+      "2026-12-12",
+    );
+    close(context, "2026-12");
+
+    expect(() =>
+      submitRequest(
+        context.dependencies,
+        input({
+          kind: RequestKind.compensatoryLeave,
+          targetDate: "2026-12-17",
+          sourceRequestId: source.id,
+        }),
+      ),
+    ).toThrow("2026-12-17は締めた月に入るので、変えられません。");
+  });
+
+  it("L-16 AC-D22 申請の後に休みにする日の月が締められたら、振替は承認できない", () => {
+    const context = setup();
+    const { id } = submitRequest(
+      context.dependencies,
+      input({ targetDate: "2027-01-03", swapDate: "2026-12-24" }),
+    );
+    close(context, "2026-12");
+
+    expect(() =>
+      decideRequest(context.dependencies, {
+        requestId: id,
+        deciderId: "E008",
+        decision: "approved",
+        comment: "",
+      }),
+    ).toThrow(CloseRuleError);
+    expect(
+      context.dependencies.repositories.requests.list().find((r) => r.id === id)
+        ?.status,
+    ).toBe("pending");
+  });
+});
+
+/*
+ * 休みにする日に今日か過ぎた日を選べる（オーナーの答え 2026-12-14「今のまま選べる」）
+ * 今日は12月10日（木）。元の休日は13日（日、法定休日）か12日（土、所定休日）
+ */
+describe("L-16 休みにする日が今日か過ぎた日の振替（AC-D23）", () => {
+  it("L-16 AC-D23 休みにする日が今日か過ぎた日なら、その日が元の休日の区分になり、働いた時間はその休日の労働になると説明する。明日からは説明しない", () => {
+    const { dependencies } = setup();
+    const noteOf = (swapDate: string, targetDate = "2026-12-13") =>
+      pastSwapDayNoteOf(dependencies, {
+        applicantId: employee.id,
+        targetDate,
+        swapDate,
+      });
+
+    expect(noteOf("2026-12-09")).toBe(
+      "休みにする日（2026-12-09）は今日か過ぎた日です。承認されると、この日は法定休日になり、この日に働いた時間は法定休日の労働として数えます。",
+    );
+    expect(noteOf("2026-12-10")).toMatch(/2026-12-10）は今日か過ぎた日です/);
+    expect(noteOf("2026-12-10", "2026-12-12")).toMatch(
+      /この日は所定休日になり、この日に働いた時間は所定休日の労働/,
+    );
+    expect(noteOf("2026-12-11")).toBeUndefined();
+    expect(noteOf("")).toBeUndefined();
+  });
+
+  it("L-16 AC-D23 過ぎた日を休みにする振替も申請と承認ができ、その日に働いた8時間は法定休日の時間になる（第35条）", () => {
+    const context = setup();
+    work(context, "2026-12-09");
+    submitAndApprove(
+      context,
+      { swapDate: "2026-12-09" },
+      "2026-12-10",
+      "2026-12-11",
+    );
+
+    const { dayOf } = timesheetOf(context);
+
+    expect(dayOf("2026-12-09")).toMatchObject({
+      dayType: DayType.legalHoliday,
+      legalHolidayMinutes: 480,
+      legalOvertimeMinutes: 0,
+    });
+    expect(dayOf("2026-12-13").dayType).toBe(DayType.workday);
   });
 });

@@ -161,14 +161,31 @@ describe("L-13 1か月単位の変形の法定外（B-07）", () => {
     dates(1, 30)
       .filter((d) => dayTypeOf(d, calendar) === DayType.workday)
       .forEach((d) => (plan[d] = { scheduled: 480, actual: 480 }));
-    plan["2026-12-31"] = { actual: 120 };
+    plan["2026-12-31"] = { scheduled: 60, actual: 120 };
     const { result, dayOf } = monthOf(plan);
 
     expect(Object.keys(plan)).toHaveLength(23);
     expect(result.workingMinutes).toBe(10680);
     expect(minutes(dayOf("2026-12-31"))).toEqual({
       legalOvertime: 52,
-      scheduledExcess: 68,
+      scheduledExcess: 8,
+    });
+    expect(result.legalOvertimeMinutes).toBe(52);
+  });
+
+  it("L-13 AC-B21 AC-B27 割り当ての無い平日は所定休日。総枠を超えた分はその日の法定外にし、所定外は無い", () => {
+    const plan: Record<string, { scheduled?: number; actual: number }> = {};
+    dates(1, 30)
+      .filter((d) => dayTypeOf(d, calendar) === DayType.workday)
+      .forEach((d) => (plan[d] = { scheduled: 480, actual: 480 }));
+    plan["2026-12-31"] = { actual: 120 };
+    const { result, dayOf } = monthOf(plan);
+
+    expect(dayOf("2026-12-31")).toMatchObject({
+      dayType: DayType.scheduledHoliday,
+      scheduledHolidayMinutes: 120,
+      legalOvertimeMinutes: 52,
+      scheduledExcessMinutes: 0,
     });
     expect(result.legalOvertimeMinutes).toBe(52);
   });
@@ -230,5 +247,24 @@ describe("L-13 1か月単位の変形の法定外（B-07）", () => {
 
     expect(dayOf("2026-12-05").dayType).toBe(DayType.scheduledHoliday);
     expect(dayOf("2026-12-05").scheduledHolidayMinutes).toBe(240);
+  });
+
+  it("L-13 L-03 AC-B24 法定休日に割り当てた所定は、週の基準に入れない。法定休日の労働は休日労働のまま", () => {
+    const plan: Record<string, { scheduled?: number; actual: number }> = {
+      "2026-12-06": { scheduled: 480, actual: 480 },
+      "2026-12-12": { actual: 480 },
+    };
+    dates(7, 11).forEach((d) => (plan[d] = { scheduled: 480, actual: 480 }));
+    const { dayOf } = monthOf(plan);
+    const overtimeOf = dates(6, 12).reduce(
+      (total, d) => total + dayOf(d).legalOvertimeMinutes,
+      0,
+    );
+
+    expect(dayOf("2026-12-06").dayType).toBe(DayType.legalHoliday);
+    expect(dayOf("2026-12-06").legalHolidayMinutes).toBe(480);
+    expect(dayOf("2026-12-06").legalOvertimeMinutes).toBe(0);
+    expect(dayOf("2026-12-12").legalOvertimeMinutes).toBe(480);
+    expect(overtimeOf).toBe(480);
   });
 });

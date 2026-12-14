@@ -14,6 +14,13 @@ import { WorkStyleKind } from "../domain/work-style";
 import type { Dependencies } from "./dependencies";
 import { monthlyTimesheetOf, workStyleOf } from "./timesheet";
 
+/**
+ * 月80時間を超えた時間と、その印を、ほかの人について見られる人。人事・労務だけ。要件 F-06、受け入れ基準 AC-F07、AC-M01
+ * 健康に関わる情報なので、知らせを受ける人（本人と人事・労務）にそろえ、上長、経営者、システム管理者には出さない
+ * 36協定の画面、状況の一覧のどちらもこれで決める
+ */
+export const canSeeHealthExcess = (user: Employee) => user.roles.includes("hr");
+
 /** その月の時間。移行した月の合計があればそれを、無ければ打刻から計算する */
 export function monthlyOvertimeOf(
   dependencies: Dependencies,
@@ -46,7 +53,8 @@ const legalWeeklyMinutes = 40 * 60;
 
 /**
  * 月末の法定外の見込み。今日がその月の期間の中にある時だけ出す。要件 F-07
- * 出勤日は会社のカレンダーの出勤日。暫定：シフトの人も会社のカレンダーで数える
+ * 出勤日は会社のカレンダーの出勤日。シフトの人も会社のカレンダーで数える（見込みは目安で、月の途中では先の割り当てが無いことが多いため）
+ * 1か月単位の変形の人は、割り当てで決めた出勤日で数える。割り当ては期間の前に決まっているため（AC-B27）
  */
 export function monthEndForecastFor(
   dependencies: Dependencies,

@@ -1,6 +1,11 @@
 import { toBusinessDate } from "../domain/business-date";
-import { DayType, dayTypeOf } from "../domain/calendar";
-import type { EmployeeId } from "../domain/employee";
+import { DayType, dayTypeLabels, dayTypeOf } from "../domain/calendar";
+import { closingPeriodOf, monthOfDate } from "../domain/closing";
+import {
+  workStyleIdOn,
+  type Employee,
+  type EmployeeId,
+} from "../domain/employee";
 import {
   RequestKind,
   RequestStatus,
@@ -14,10 +19,12 @@ import {
   weekWithoutHoliday,
   type HolidaySwap,
 } from "../domain/substitute-holiday";
+import { variableDayTypeOf } from "../domain/shift";
+import { WorkStyleKind } from "../domain/work-style";
 import type { Dependencies } from "./dependencies";
 
 /**
- * 振替休日と代休の申請の決まり。要件 D-09、受け入れ基準 AC-D08 から AC-D12、AC-D20 から AC-D22
+ * 振替休日と代休の申請の決まり。要件 D-09、受け入れ基準 AC-D08 から AC-D12、AC-D20 から AC-D22、AC-B27
  * 決まりに合わない時は、画面に出す理由を返す
  */
 
@@ -26,15 +33,68 @@ const requestsOf = (dependencies: Dependencies, employeeId: EmployeeId) =>
     .list()
     .filter((r) => r.applicantId === employeeId);
 
-/** その人の日の区分。会社の暦に、承認された振替（と、確かめる振替 extra）を重ねる */
+export type ScheduleOptions = Readonly<{
+  /** 勤務表は、計算するその人で見る。無ければ登録された人 */
+  employee?: Employee | undefined;
+  /** 割り当てがあるか。シフトの画面では、保存する前の選んでいる割り当てで見る */
+  assignedOf?: ((date: string) => boolean) | undefined;
+}>;
+
+/**
+ * その人の、振替の前の日の区分。要件 B-07、D-09
+ * 1か月単位の変形の人は、会社の暦にシフトの割り当てを重ねる（variableDayTypeOf）。ほかの人は会社の暦のまま
+ * 勤務形態は、その日を含む締めの期間の初日のもの（勤務形態の変更は期間の初日から）
+ */
+function scheduleDayTypeFor(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  { employee: given, assignedOf }: ScheduleOptions,
+) {
+  const { repositories } = dependencies;
+  const { calendar, closingDay } = repositories.settings.get();
+  const calendarDayTypeOf = (date: string) => dayTypeOf(date, calendar);
+  const employee =
+    given ?? repositories.employees.list().find(({ id }) => id === employeeId);
+  if (employee === undefined) return calendarDayTypeOf;
+  const variableStyles = new Map(
+    repositories.workStyles
+      .list()
+      .filter(({ kind }) => kind === WorkStyleKind.variableMonthly)
+      .map((style) => [style.id, style]),
+  );
+  const assignments = new Map(
+    repositories.shiftAssignments
+      .listByEmployee(employeeId)
+      .map(({ date, patternId }) => [date, patternId]),
+  );
+  return (date: string) => {
+    const { first } = closingPeriodOf(
+      monthOfDate(date, closingDay),
+      closingDay,
+    );
+    const style = variableStyles.get(workStyleIdOn(employee, first));
+    if (style === undefined) return calendarDayTypeOf(date);
+    // 割り当ては、勤務形態にある勤務パターンのものだけ数える（勤務表の所定と同じ）
+    const isAssigned =
+      assignedOf ??
+      ((d: string) =>
+        (style.patterns ?? []).some(({ id }) => id === assignments.get(d)));
+    return variableDayTypeOf(calendarDayTypeOf, isAssigned)(date);
+  };
+}
+
+/**
+ * その人の日の区分。振替の前の区分（scheduleDayTypeFor）に、承認された振替（と、確かめる振替 extra）を重ねる
+ * 振替の判定と勤務表の計算で同じ区分を使う。要件 B-07、D-09、AC-B27
+ */
 export function personalDayTypeFor(
   dependencies: Dependencies,
   employeeId: EmployeeId,
   extra: readonly HolidaySwap[] = [],
+  options: ScheduleOptions = {},
 ) {
-  const { calendar } = dependencies.repositories.settings.get();
   return personalDayTypeOf(
-    (date) => dayTypeOf(date, calendar),
+    scheduleDayTypeFor(dependencies, employeeId, options),
     [...holidaySwapsOf(requestsOf(dependencies, employeeId)), ...extra],
   );
 }
@@ -93,6 +153,24 @@ export function holidaySwapProblemOf(
     holiday,
     workday,
   });
+}
+
+/**
+ * 休みにする日が今日か過ぎた日の時に、振替の申請の画面に出す説明。そうした日も選べる（オーナーの答え 2026-12-14）
+ * 承認されると、その日は元の休日の区分になり、その日に働いた時間は休日の労働として数える
+ * 元の休日が法定休日なら法定休日の労働（労働基準法第35条、昭23.4.19 基収1397号）。受け入れ基準 AC-D23
+ */
+export function pastSwapDayNoteOf(
+  dependencies: Dependencies,
+  input: HolidaySwapInput,
+): string | undefined {
+  const { applicantId, targetDate: holiday, swapDate: workday } = input;
+  if (workday === undefined || !isDate(workday)) return undefined;
+  if (workday > toBusinessDate(dependencies.now())) return undefined;
+  const holidayType = personalDayTypeFor(dependencies, applicantId)(holiday);
+  const label =
+    holidayType === DayType.workday ? "休日" : dayTypeLabels[holidayType];
+  return `休みにする日（${workday}）は今日か過ぎた日です。承認されると、この日は${label}になり、この日に働いた時間は${label}の労働として数えます。`;
 }
 
 /** 振替を承認できるか。元の休日の0時より前でないと効かない。受け入れ基準 AC-D10、AC-D20 */

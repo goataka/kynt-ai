@@ -23,7 +23,7 @@ export type Punch = Readonly<{
   employeeId: EmployeeId;
   kind: PunchKind;
   location: WorkLocation;
-  /** 打刻した時刻。ISO 8601。実証版ではブラウザの時計による */
+  /** 打刻した時刻。ISO 8601。実証版の制約：ブラウザの時計による */
   punchedAt: string;
 }>;
 

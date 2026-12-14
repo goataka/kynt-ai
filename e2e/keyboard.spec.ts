@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { at, testPassword } from "./helpers";
 
 /**
- * キーボードだけで主な流れができるかの確認（リリース計画 Q-04）
+ * キーボードだけで主な流れができるかの確認（要件 K-10、受け入れ基準 AC-K13、リリース計画 Q-04）
  * マウスを使わず、Tab で移り、Enter か Space で押す。選ぶ欄は矢印キー、文字と時刻は打って入れる
  * ログイン、出勤と退勤の打刻、打刻修正の申請、上長の承認、月の締め、ログアウトまでを通す
  * 移った先ごとに、フォーカスの位置が枠（outline）で見えることも確かめる
@@ -122,12 +122,12 @@ async function punchByKeyboard(page: Page, kind: string, key: string) {
   ).toBeFocused();
 }
 
-test("キーボードだけで、ログインから打刻、打刻修正の申請と承認、月の締め、ログアウトまでできる（AC-K09）", async ({
+test("キーボードだけで、ログインから打刻、打刻修正の申請と承認、月の締め、ログアウトまでできる（AC-K13 K-10 AC-K09）", async ({
   page,
 }) => {
   test.setTimeout(180_000);
   await at(page, `${day}T08:50`);
-  await page.goto("./");
+  await page.goto("./app/");
 
   await test.step("試しのデータを読み込み、従業員がログインする", async () => {
     await tabTo(page.getByRole("button", { name: "試しのデータを読み込む" }));

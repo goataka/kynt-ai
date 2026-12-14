@@ -2,7 +2,9 @@ import { loadTestData } from "../demo/test-data";
 import { CloseAction } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage } from "./monthly-close";
+import { StorageFullError } from "../data/collection-store";
 import {
+  exportPayrollCsv,
   PayrollRuleError,
   payrollCsvFileOf,
   payrollMonthStateOf,
@@ -22,7 +24,7 @@ const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
 describe("L-20 給与向けのCSV 要件 G-03", () => {
-  it("AC-G04 列は決めた12列で、時間は分の整数", async () => {
+  it("L-20 AC-G04 列は決めた13列で、時間は分の整数", async () => {
     const dependencies = await setup();
     const csv = toPayrollCsv(
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
@@ -31,7 +33,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     expect(header).toBe(
-      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数",
+      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間",
     );
     const e004 = lines.find((line) => line.startsWith("E004,"))!;
     const { result } = monthlyTimesheetOf(
@@ -61,6 +63,31 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
             .slice(3, 11)
             .every((cell) => /^\d+$/.test(cell)),
         ),
+    ).toBe(true);
+  });
+
+  it("L-20 AC-G04 最後の列の労働時間は、裁量労働の人はみなし時間で数え、ほかの人は実労働と同じ。前の12列は変えない", async () => {
+    const dependencies = await setup();
+    const csv = toPayrollCsv(
+      payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
+    );
+    const lines = csv.replace("﻿", "").split("\r\n").slice(1);
+    const cellsOf = (id: string) =>
+      lines.find((line) => line.startsWith(`${id},`))!.split(",");
+    const resultOf = (id: string) =>
+      monthlyTimesheetOf(dependencies, find(dependencies, id), "2026-12")
+        .result;
+
+    // E006 は裁量労働（みなし9時間）
+    const discretionary = resultOf("E006");
+    expect(discretionary.workingMinutes).not.toBe(discretionary.actualMinutes);
+    expect(cellsOf("E006")[4]).toBe(String(discretionary.actualMinutes));
+    expect(cellsOf("E006")[12]).toBe(String(discretionary.workingMinutes));
+    // E004 は固定時間
+    expect(cellsOf("E004")[12]).toBe(cellsOf("E004")[4]);
+    expect(cellsOf("E004")[12]).toBe(String(resultOf("E004").actualMinutes));
+    expect(
+      lines.filter((line) => line !== "").every((line) => /,\d+$/.test(line)),
     ).toBe(true);
   });
 
@@ -96,6 +123,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
         legalHolidayMinutes: 0,
         scheduledHolidayMinutes: 0,
         annualLeaveDays: 0,
+        workingMinutes: 0,
       },
     ]);
     expect(csv).toContain('X1,"試し, ""太郎""",2026-12');
@@ -151,6 +179,77 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
       "2026-12",
     );
     expect(file.fileName).toBe("kynt-ai-payroll-2026-12.csv");
+    expect(file.content).toContain("E004");
+  });
+
+  it("L-20 AC-G08 I-01 未確定のまま書き出すと、誰が、どの月を、締めていない人が何人いる状態で書き出したかを監査ログに残す", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    const open = payrollMonthStateOf(
+      dependencies,
+      "2026-12",
+      payrollRowsOf(dependencies, e002, "2026-12"),
+    ).openEmployeeIds;
+    const logsBefore = dependencies.repositories.auditLogs.list().length;
+
+    const file = exportPayrollCsv(dependencies, e002, "2026-12", {
+      unconfirmedAccepted: true,
+    });
+
+    expect(file).toMatchObject({
+      fileName: "kynt-ai-payroll-2026-12-未確定.csv",
+      recorded: true,
+    });
+    const logs = dependencies.repositories.auditLogs.list();
+    expect(logs).toHaveLength(logsBefore + 1);
+    expect(logs.at(-1)).toMatchObject({
+      actorId: "E002",
+      actorRoles: e002.roles,
+      action: "payroll.exportUnconfirmed",
+      targetId: "2026-12",
+      detail: `2026-12分を、締めていない人が${open.length}人（${open.join("、")}）いる未確定のまま書き出した`,
+    });
+  });
+
+  it("L-20 AC-G08 確かめずに書き出そうとして断った時と、全員を締めた月は、未確定の書き出しの記録を残さない", async () => {
+    const dependencies = await setup("2027-01-05T03:00:00Z");
+    const e002 = find(dependencies, "E002");
+    const exported = () =>
+      dependencies.repositories.auditLogs
+        .list()
+        .filter((log) => log.action === "payroll.exportUnconfirmed");
+
+    expect(() => exportPayrollCsv(dependencies, e002, "2026-12")).toThrow(
+      PayrollRuleError,
+    );
+    closeAll(dependencies, "2026-12");
+    expect(exportPayrollCsv(dependencies, e002, "2026-12")).toMatchObject({
+      fileName: "kynt-ai-payroll-2026-12.csv",
+      recorded: true,
+    });
+    expect(exported()).toEqual([]);
+  });
+
+  it("L-20 AC-G08 AC-K14 保存の容量がいっぱいでも未確定のまま書き出せ、記録を残せなかったことを返す", async () => {
+    const dependencies = await setup();
+    const full: Dependencies = {
+      ...dependencies,
+      repositories: {
+        ...dependencies.repositories,
+        auditLogs: {
+          ...dependencies.repositories.auditLogs,
+          append: () => {
+            throw new StorageFullError();
+          },
+        },
+      },
+    };
+
+    const file = exportPayrollCsv(full, find(full, "E002"), "2026-12", {
+      unconfirmedAccepted: true,
+    });
+
+    expect(file.recorded).toBe(false);
     expect(file.content).toContain("E004");
   });
 
