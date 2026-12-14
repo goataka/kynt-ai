@@ -77,6 +77,18 @@ export type ImportResult = Readonly<{
   addedAuditLogs: number;
 }>;
 
+const notBackupMessage =
+  "kynt-ai で書き出したJSONではありません。データ管理の「JSONで書き出す」で作ったファイルを選んでください。";
+
+/** JSONとして読めない時も、ブラウザの英語の誤りではなく、日本語で理由を出す。要件 K-05 */
+function parseJson(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    throw new Error(notBackupMessage);
+  }
+}
+
 /**
  * 書き出したJSONを読み込み、今のデータを置き換える
  * 監査ログだけは置き換えず、今の監査ログを残したまま、無いものを後ろに足す（AC-I03）
@@ -86,9 +98,9 @@ export function importBackup(
   store: CollectionStore,
   json: string,
 ): ImportResult {
-  const parsed: unknown = JSON.parse(json);
+  const parsed = parseJson(json);
   if (!isStoredBackup(parsed)) {
-    throw new Error("kynt-ai で書き出したJSONではありません。");
+    throw new Error(notBackupMessage);
   }
   const collections = migrate(parsed.collections, parsed.schemaVersion);
   if (!isComplete(collections)) {

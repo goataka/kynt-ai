@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import { dayTypeLabels } from "../domain/calendar";
+import { dayNoteLabels, dayNoteOf } from "../domain/substitute-holiday";
 import type { Employee } from "../domain/employee";
 import {
   annualLeaveTypeId,
@@ -11,7 +12,7 @@ import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { flagsOf } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
-import { WorkStyleKind, workStyleKindLabels } from "../domain/work-style";
+import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
 import {
   CloseAction,
@@ -61,7 +62,16 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     requests,
     history,
   } = monthlyTimesheetOf(state.dependencies, target, month);
-  const isShift = style.kind === WorkStyleKind.shift;
+  const isShift = usesPatterns(style.kind);
+  // 振替と代休の印は、別の月の日と入れ替えたものもあるので、その人の申請すべてから探す。要件 D-09
+  const allRequests = state.dependencies.repositories.requests
+    .list()
+    .filter((r) => r.applicantId === target.id);
+  const dayTypeLabelOf = (day: (typeof result.days)[number]) => {
+    const note = dayNoteOf(day.date, allRequests);
+    const label = dayTypeLabels[day.dayType];
+    return note === undefined ? label : `${label}（${dayNoteLabels[note]}）`;
+  };
   const shiftLabelOf = (date: string) => {
     const pattern = patternOn(date);
     return pattern ? patternLabelOf(pattern) : "";
@@ -163,7 +173,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             {result.days.map((day) => (
               <tr key={day.date}>
                 <td>{day.date}</td>
-                <td>{dayTypeLabels[day.dayType]}</td>
+                <td>{dayTypeLabelOf(day)}</td>
                 {isShift && <td>{shiftLabelOf(day.date)}</td>}
                 <td>{timeOf(day.date, PunchKind.clockIn, "first")}</td>
                 <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>

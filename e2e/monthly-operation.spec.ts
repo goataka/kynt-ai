@@ -237,8 +237,10 @@ test("基本の運用 登録から打刻、申請と承認、休暇、締め、�
 
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
+    // 試しのデータのほかの人は締めていないので、未確定であることを警告し、確かめてから書き出す。ファイル名に未確定が付く（AC-G08）
+    await expect(page.getByRole("alert")).toContainText("まだ締めていない人が");
+    await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
     const download = await downloading;
-    // 試しのデータのほかの人は締めていないので、ファイル名に未確定が付く（AC-G08）
     expect(download.suggestedFilename()).toBe(
       "kynt-ai-payroll-2026-12-未確定.csv",
     );
