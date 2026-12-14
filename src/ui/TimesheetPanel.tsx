@@ -11,6 +11,7 @@ import {
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { flagsOf } from "../domain/attendance-flags";
+import { isMinorOn, minorWorkProblemsOf } from "../domain/minor-worker";
 import { patternLabelOf } from "../domain/shift";
 import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
@@ -188,6 +189,9 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                   {[
                     ...leaveLabelsOf(day.date),
                     ...flagsOf(day, styleOn(day.date), requests, today),
+                    ...(isMinorOn(target, day.date)
+                      ? minorWorkProblemsOf(day).map((p) => `18歳未満の${p}`)
+                      : []),
                   ].join("、")}
                 </td>
               </tr>

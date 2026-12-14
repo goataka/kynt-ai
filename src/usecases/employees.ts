@@ -91,6 +91,11 @@ export function employeeProblemsOf(
       );
     }
   }
+  if (employee.adultDate !== undefined && !isDateText(employee.adultDate)) {
+    problems.push(
+      inputProblem("18歳になる日は年-月-日で入れてください。", "adultDate"),
+    );
+  }
   if (!workStyles.some(({ id }) => id === employee.workStyleId)) {
     problems.push(inputProblem("勤務形態を選んでください。", "workStyleId"));
   }
@@ -203,6 +208,9 @@ function describe(employee: Employee | undefined) {
     `勤務形態の変更 ${describeChanges(employee) || "なし"}`,
     `入社 ${employee.hireDate}`,
     `退職 ${employee.retireDate ?? "なし"}`,
+    ...(employee.adultDate === undefined
+      ? []
+      : [`18歳になる日 ${employee.adultDate}`]),
   ].join("、");
 }
 
@@ -504,12 +512,15 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴は、今のまま残す
-  const incoming = parseEmployeeCsv(csv).map((employee) => ({
-    ...employee,
-    workStyleChanges: current.find(({ id }) => id === employee.id)
-      ?.workStyleChanges,
-  }));
+  // CSVに無い勤務形態の変更の履歴と18歳になる日は、今のまま残す。要件 F-08
+  const incoming = parseEmployeeCsv(csv).map((employee) => {
+    const kept = current.find(({ id }) => id === employee.id);
+    return {
+      ...employee,
+      workStyleChanges: kept?.workStyleChanges,
+      adultDate: kept?.adultDate,
+    };
+  });
   saveEmployees(dependencies, actor, incoming);
   const updated = incoming.filter(({ id }) => existing.has(id)).length;
   return { created: incoming.length - updated, updated };
