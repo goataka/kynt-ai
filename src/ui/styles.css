@@ -99,6 +99,11 @@ td {
 }
 
 /* 画面のいちばん下の版。不具合の報告に書いてもらう。NF-02 */
+/* 画面を出せない時の誤りの文。長い文も画面の幅で折り返す。AC-K20 */
+.rescue pre {
+  white-space: pre-wrap;
+}
+
 .app-footer {
   max-width: 48rem;
   margin: 0 auto;
