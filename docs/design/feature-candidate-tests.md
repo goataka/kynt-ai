@@ -79,7 +79,7 @@
 
 ## 勤務間インターバル（C-07）
 
-置き場所：src/domain/attendance-flags.test.ts、src/domain/company-settings.test.ts（新規）、src/ui/App.test.tsx
+置き場所：src/domain/rest-interval.test.ts（新規）、src/usecases/company-settings.test.ts、src/ui/App.test.tsx
 
 | テストの名前 | 前提と操作 | 確かめること |
 | --- | --- | --- |

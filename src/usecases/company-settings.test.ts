@@ -3,7 +3,13 @@ import { defaultCompanySettings } from "../domain/company-settings";
 import { annualLeaveTypeId } from "../domain/leave";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import { createMemoryStore } from "../data/memory/memory-store";
-import { saveCalendar, saveLeaveTypes, SettingsRuleError } from "./settings";
+import {
+  saveCalendar,
+  saveLeaveTypes,
+  saveRestInterval,
+  SettingsRuleError,
+} from "./settings";
+import { restIntervalOf } from "../domain/rest-interval";
 import { recordPunch } from "./punch";
 import { submitRequest } from "./requests";
 import { createTestDependencies } from "./test-dependencies";
@@ -347,5 +353,46 @@ describe("休日と休暇の種類（受け入れ基準の補強）", () => {
     });
     expect(log?.before).not.toContain("リフレッシュ休暇");
     expect(log?.after).toContain("リフレッシュ休暇（有給）");
+  });
+});
+
+describe("勤務間インターバル（C-07）", () => {
+  it("AC-C22 L-50 人事が休息の時間を11時間から9時間に変えると、変更前と変更後が監査ログに残る", () => {
+    const dependencies = setup();
+
+    saveRestInterval(dependencies, byId("E002"), 9 * 60);
+
+    expect(restIntervalOf(dependencies.repositories.settings.get())).toBe(
+      9 * 60,
+    );
+    expect(dependencies.repositories.auditLogs.list()).toMatchObject([
+      {
+        action: "restIntervalChanged",
+        before: "11時間",
+        after: "9時間",
+      },
+    ]);
+  });
+
+  it("AC-C21 L-50 0にすると使わないと監査ログに残る", () => {
+    const dependencies = setup();
+
+    saveRestInterval(dependencies, byId("E002"), 0);
+
+    expect(dependencies.repositories.auditLogs.list()).toMatchObject([
+      { action: "restIntervalChanged", after: "使わない" },
+    ]);
+  });
+
+  it("C-07 従業員と上長は休息の時間を変えられず、範囲の外の値も入れられない", () => {
+    const dependencies = setup();
+
+    expect(() => saveRestInterval(dependencies, byId("E003"), 9 * 60)).toThrow(
+      SettingsRuleError,
+    );
+    expect(() => saveRestInterval(dependencies, byId("E002"), 25 * 60)).toThrow(
+      "0時間から24時間",
+    );
+    expect(dependencies.repositories.auditLogs.list()).toEqual([]);
   });
 });

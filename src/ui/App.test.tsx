@@ -855,6 +855,52 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("L-50 AC-C20 AC-C21 C-07 休息が足りない日に勤務表で印が付き、人事が休息の時間を9時間にすると消える", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    // 試しのデータの E010 には12月の打刻が無い。おととい22:00退勤、きのう8:00出勤にする
+    const dayMs = 24 * 60 * 60 * 1000;
+    const before = toBusinessDate(new Date(Date.now() - 2 * dayMs));
+    const yesterday = toBusinessDate(new Date(Date.now() - dayMs));
+    const { punches } = createCollectionRepositories(store);
+    [
+      ["clockIn", `${before}T13:00:00+09:00`],
+      ["clockOut", `${before}T22:00:00+09:00`],
+      ["clockIn", `${yesterday}T08:00:00+09:00`],
+      ["clockOut", `${yesterday}T17:00:00+09:00`],
+    ].forEach(([kind, at], index) =>
+      punches.append({
+        id: `AC-C20-${index}`,
+        employeeId: "E010",
+        kind: kind as "clockIn" | "clockOut",
+        location: "office",
+        punchedAt: new Date(at!).toISOString(),
+      }),
+    );
+    const openTimesheet = () => {
+      fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+      fireEvent.change(screen.getByLabelText("月"), {
+        target: { value: yesterday.slice(0, 7) },
+      });
+    };
+
+    await loginAs("E010");
+    openTimesheet();
+    expect(screen.getByText(/休息不足（10:00）/)).toBeTruthy();
+
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.change(screen.getByLabelText("休息の時間（時間）"), {
+      target: { value: "9" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休息の時間を決める" }));
+
+    await switchUser("E010");
+    openTimesheet();
+    expect(screen.queryByText(/休息不足/)).toBeNull();
+  });
+
   it("AC-B09 AC-B10 B-01 B-09 人事が勤務形態を足し、従業員に適用日を付けて変更を足せる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
@@ -992,7 +1038,7 @@ describe("シフトとフレックスと管理監督者の画面", () => {
 });
 
 describe("実証版の範囲の外の表示", () => {
-  it("L-13 L-14 L-16 L-24 L-42 L-50 L-51 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
+  it("L-13 L-14 L-16 L-24 L-42 L-51 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
     await renderWithDemoData("E004");
     const items = within(
       screen.getByRole("list", { name: "実証版の範囲の外の法令の項目" }),
@@ -1003,7 +1049,6 @@ describe("実証版の範囲の外の表示", () => {
       "労働基準法第35条",
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
-      "労働時間等設定改善法第2条",
       "育児・介護休業法",
     ]);
   });
