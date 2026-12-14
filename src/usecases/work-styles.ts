@@ -1,6 +1,7 @@
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, daysOf, monthOfDate } from "../domain/closing";
 import { workStyleIdOn, type Employee } from "../domain/employee";
+import { flexSettlementMonthsOf } from "../domain/flex-settlement";
 import { periodFrameMinutesOf } from "../domain/time-calculation";
 import {
   WorkStyleKind,
@@ -43,6 +44,9 @@ function describe(style: WorkStyle | undefined) {
       : "",
     style.coreStartTime && style.coreEndTime
       ? `コアタイム ${style.coreStartTime}から${style.coreEndTime}`
+      : "",
+    flexSettlementMonthsOf(style) > 1
+      ? `清算期間 ${flexSettlementMonthsOf(style)}か月（${style.flexSettlementStartMonth ?? ""}から）`
       : "",
     (style.patterns ?? []).length > 0
       ? `勤務パターン ${(style.patterns ?? [])
@@ -153,6 +157,8 @@ const affectsCalculation = (before: WorkStyle, after: WorkStyle) =>
   before.scheduledMinutes !== after.scheduledMinutes ||
   before.deemedMinutes !== after.deemedMinutes ||
   weeklyWorkDaysOf(before) !== weeklyWorkDaysOf(after) ||
+  flexSettlementMonthsOf(before) !== flexSettlementMonthsOf(after) ||
+  before.flexSettlementStartMonth !== after.flexSettlementStartMonth ||
   changesAssignedPattern(before, after);
 
 /**
@@ -190,6 +196,14 @@ export function saveWorkStyle(
     patterns: usesPatterns(style.kind) ? style.patterns : undefined,
     coreStartTime: style.kind === "flex" ? style.coreStartTime : undefined,
     coreEndTime: style.kind === "flex" ? style.coreEndTime : undefined,
+    flexSettlementMonths:
+      style.kind === "flex" && (style.flexSettlementMonths ?? 1) !== 1
+        ? style.flexSettlementMonths
+        : undefined,
+    flexSettlementStartMonth:
+      style.kind === "flex" && (style.flexSettlementMonths ?? 1) !== 1
+        ? style.flexSettlementStartMonth
+        : undefined,
   };
   const problems = workStyleProblemsOf(next);
   if (problems.length > 0) {

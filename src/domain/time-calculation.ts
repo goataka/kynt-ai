@@ -1,5 +1,6 @@
 import { closingPeriodOf, daysOf, type Period } from "./closing";
 import { DayType, weekStartOf, addDays } from "./calendar";
+import { flexMonthExcessOf, type FlexSettlement } from "./flex-settlement";
 import { nightWindowsAround } from "./night";
 import { PunchKind, type Punch } from "./punch";
 import { WorkStyleKind, type WorkStyle } from "./work-style";
@@ -316,6 +317,8 @@ function withoutPeriodOverlap(days: readonly DailyResult[], excess: number) {
 }
 
 export type MonthInput = Readonly<{
+  /** 清算期間が1か月を超えるフレックスの、この月の位置と前の月までの実績。無い時は清算期間1か月 */
+  flexSettlement?: FlexSettlement | undefined;
   month: string;
   /** その月の分の集計期間。無い時は月の1日から末日。要件 G-04 */
   period?: Period | undefined;
@@ -350,14 +353,27 @@ function datesBetween(first: string, last: string): string[] {
 const sum = (days: readonly DailyResult[], pick: (d: DailyResult) => number) =>
   days.reduce((total, day) => total + pick(day), 0);
 
-/** フレックスは、月の総労働が法定の総枠を超えた分を法定外とする */
+/** フレックスの総労働。法定休日の分は除く */
+export const flexWorkedMinutesOf = (days: readonly DailyResult[]) =>
+  sum(days, (d) => d.workingMinutes - d.legalHolidayMinutes);
+
+/**
+ * フレックスは、月の総労働が法定の総枠を超えた分を法定外とする
+ * 清算期間が1か月を超える時は、週平均50時間と期間の総枠で数える（flex-settlement.ts）
+ */
 function flexExcessOf(input: MonthInput, days: readonly DailyResult[]) {
   if (input.style.kind !== WorkStyleKind.flex) return 0;
-  const limit = Math.floor(
-    (legalWeeklyMinutes * daysOf(periodOf(input))) / daysPerWeek,
-  );
-  const worked = sum(days, (d) => d.workingMinutes - d.legalHolidayMinutes);
-  return Math.max(0, worked - limit);
+  const worked = flexWorkedMinutesOf(days);
+  const monthDays = daysOf(periodOf(input));
+  if (input.flexSettlement) {
+    return flexMonthExcessOf(
+      input.flexSettlement,
+      worked,
+      monthDays,
+      periodFrameMinutesOf,
+    );
+  }
+  return Math.max(0, worked - periodFrameMinutesOf(monthDays));
 }
 
 const periodOf = (input: MonthInput) =>
