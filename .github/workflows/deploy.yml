@@ -8,7 +8,7 @@ name: Deploy to GitHub Pages
 #   - 切り戻し（sha）：release の first-parent の履歴にある前の版を / に公開し直す。/preview/ は今のまま
 #   - 確認用の更新（preview_sha）：main で check が通ると ci.yml が動かす。/preview/ を main の版にし、/ は今公開している版のまま
 # - / が作れない時は公開しない。/preview/ が作れない時は、今の確認用の版で作り直し、それも無理なら「作れなかった」ページにして、/ は公開する
-# 版の決め方は scripts/deploy/decide.mjs。背景は docs/references/0051-release-gate.md（記録 0051 は承認待ち）
+# 版の決め方は scripts/deploy/decide.mjs。背景は docs/references/0051-release-gate.md（記録 0051 はオーナーが承認した）
 
 # ci.yml は、名前が「確認用の更新」でない公開が動いている間は、確認用の更新を頼まない（待っている公開を取り消さないため）
 run-name: >-

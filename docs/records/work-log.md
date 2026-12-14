@@ -373,3 +373,9 @@
 - 21:14 オーナー（財務部門として）の指示：「トークン消化がかなり速いです。もっと効率的にできるように検討してください。可能であれば、どの作業にどの程度の時間とトークンを使ったかを記録して、削減できるように努めてください。」
 - 21:20 AI、開発：上の指示を受け、[Agent.md](../../Agent.md) に費用の節約の決まりを足し、作業ごとの時間と使用量を残す [usage-log.md](usage-log.md) を作った（PR [#237](https://github.com/goataka/kynt-ai/pull/237)）。計画に無い作業を自分から足すのはやめ、足すのはリリースに必須なものだけにする（コーディネーターの指示）。トークンの数はこのthreadから取れないため、ツール呼び出しの回数を目安として書く（AIの判断）
 - 21:22 AI、開発：QA-08 を区切った（PR [#236](https://github.com/goataka/kynt-ai/pull/236)）。WCAG 2.2 AA の自動の検査は違反なし。320 ピクセルの幅ではアプリは問題なく、紹介ページが 4 ピクセル横にはみ出した。紹介ページは紹介ページの担当の受け持ちのため、その検査だけ止めて担当へ渡す（AIの判断）。財務部門の指示とコーディネーターの指示を受け、直しには進まずここで止めた
+
+## 2026-12-15
+
+- 01:42 AI、PM：オーナーが PR [#178](https://github.com/goataka/kynt-ai/pull/178)（記録 0049、0050、0051）を 2026-12-14 21:17 に Approve し、同じ時刻にマージされた。承認の後の直しとして、Agent.md に 0050 の例外と 0051 の公開の仕組みを書き、手順書、計画、判定メモ、ワークフローの「承認待ち」を承認済みに直した。0049 の範囲の文書は PR [#182](https://github.com/goataka/kynt-ai/pull/182) で直す。出どころ：オーナーの承認
+- 01:42 AI、システム部門の窓口：オーナーが 21:43 に、Advanced Security の4つ（Dependabot alerts、Dependabot security updates、Secret Protection、Push protection）、Actions の2つ（フォークのPRのワークフローの承認、ワークフローの権限）、Interaction limits（Limit to repository collaborators、6 months）を設定した。設定の手順書の状態を済にし、Issue と PR を作れる人は Features ではなく Interaction limits で絞る手順に直した。オーナーの言葉（2026-12-14 21:43）「2以外は設定しました。２は該当項目がありません。」
+- 01:42 AI、セキュリティ：お願いの2（CodeQL の知らせを False positive で閉じる）は要らなくなった。PR [#235](https://github.com/goataka/kynt-ai/pull/235) で原因のキャッシュを外し、そのマージの後の CodeQL（actions、javascript-typescript）が成功したため、知らせは自動で閉じたと見ている。goabot は Code scanning の知らせを読めないので、閉じたことそのものは確かめていない。出どころ：AIの判断

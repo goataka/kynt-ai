@@ -72,17 +72,15 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **Discussions**：Features の「Discussions」：オン
   - 理由：不具合の報告と要望の受け口にする。オーナーの指示（2026-12-14 08:17）
   - 状態：済
-- **Issue を作れる人**：Features の「Issues」の下にある「Creation allowed by」：Collaborators only
-  - 理由：外部の人の受け口は Discussions にしたので、Issue は開発の課題だけに使う。外部の人の書き込みでAIに指示を混ぜられる入口と、個人情報を書かれる場所を減らす。共通ルールの設定条件の2
-  - 状態：未済（2026-12-14 にオーナーが、誰でも作れそうだと気づいた。2026-12-12 20:13 の記録は非公開のときのもの）
-- **PR を作れる人**：Features の「Pull requests」の作れる人の項目：Collaborators only
-  - 理由：外部の人のPRを、AIが誤ってマージする入口をなくす。共通ルールの設定条件の2
-  - 状態：未済（同上）
+- **Issue と PR を作れる人**：Settings → Moderation options → Interaction limits の「Limit to repository collaborators」、期間「6 months」
+  - 理由：外部の人の受け口は Discussions にしたので、Issue と PR は開発に使う。外部の人の書き込みでAIに指示を混ぜられる入口と、個人情報を書かれる場所を減らし、外部の人のPRをAIが誤ってマージする入口をなくす。共通ルールの設定条件の2。Features には作れる人を絞る項目が無いため、この設定を使う
+  - 期限：6か月で切れる。切れる前に同じ値で設定し直す
+  - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 - **マージの方式**：Pull Requests の「Allow merge commits」：オフ（初回のリリースからは、下の「リリースPRのマージコミット」のとおりオン）、「Allow squash merging」：オン、「Allow rebase merging」：オフ
   - 理由：履歴を PR ごとに1つのコミットにする。共通ルールの設定条件の3
   - 状態：済
 - **リリースPRのマージコミット**：Pull Requests の「Allow merge commits」：オン。Default commit message は既定のまま
-  - 理由：`release` へのリリースPRをマージコミットでマージする。スカッシュにすると main と `release` の履歴が分かれ、次のリリースPRで衝突が起きやすい。main は [main のルールセット](../.github/rulesets/main.json)でスカッシュだけのままにする。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)、手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
+  - 理由：`release` へのリリースPRをマージコミットでマージする。スカッシュにすると main と `release` の履歴が分かれ、次のリリースPRで衝突が起きやすい。main は [main のルールセット](../.github/rulesets/main.json)でスカッシュだけのままにする。背景は記録 0051（承認済み）の[参考資料](references/0051-release-gate.md)、手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
   - 状態：未済（初回のリリースの時に頼む。それまではオフのまま）
 - **スカッシュのメッセージ**：「Allow squash merging」の Default commit message：Pull request title
   - 理由：コミットの題名を PR の題名とそろえる。共通ルールの設定条件の4
@@ -109,10 +107,10 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 
 - **フォークのPRのワークフロー**：「Approval for running fork pull request workflows from contributors」：Require approval for all external contributors、「Save」
   - 理由：外部の人のPRでは、そのPRで書き換えたワークフローがそのまま動く。トークンは読み取りだけで秘密は渡らないが、毎回中身を確かめてから動かす。既定は初めての人だけ承認が要る
-  - 状態：確かめられない（Actions の設定は goabot の通信の設定で読めない）
+  - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 - **ワークフローの権限**：「Workflow permissions」：contents と packages の読み取りだけ（既定）、「Allow GitHub Actions to create and approve pull requests」：オフ（既定）
   - 理由：ワークフローが書き込んだり、PRを承認したりできないようにする。ワークフローごとの権限は各ファイルでも最小にしている
-  - 状態：確かめられない（個人のアカウントのリポジトリの既定のまま変えていない）
+  - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 
 ## 5. ルールセット
 
@@ -123,7 +121,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 状態：済（2026-12-13 18:30 に取り込み。必須のチェックは 2026-12-13 の依頼のあとに足された）
 - **release のルールセットを取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/release.json](../.github/rulesets/release.json)
   - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は1件、push で古い承認を取り消す、最後に push した人と別の人の承認を求める、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`。例外なし
-  - 理由：公開を、オーナーがApproveしたリリースPRだけにする。AIのPRは goabot が push するので、承認できるのはオーナーだけになる。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は記録 0051（承認待ち）の[参考資料](references/0051-release-gate.md)
+  - 理由：公開を、オーナーがApproveしたリリースPRだけにする。AIのPRは goabot が push するので、承認できるのはオーナーだけになる。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は記録 0051（承認済み）の[参考資料](references/0051-release-gate.md)
   - 状態：未済（初回のリリースの時に頼む。`release` を作った後に取り込む）
 
 ## 6. Pages
@@ -150,16 +148,16 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 状態：済
 - **Dependabot alerts**：「Enable」
   - 理由：使っている部品の脆弱性を知る
-  - 状態：確かめられない
+  - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 - **Dependabot security updates**：「Enable」
   - 理由：脆弱性を直す PR を自動で作る。版の更新は [dependabot.yml](../.github/dependabot.yml) にあるので画面の設定は要らない
-  - 状態：確かめられない
+  - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 - **CodeQL analysis**：Code scanning の「Set up」→「Default」→「Enable CodeQL」
   - 理由：コードの脆弱性を PR ごとに調べる
   - 状態：済（2026-12-13 22:20 から PR ごとに動いている）
 - **Secret Protection**：「Enable」、その下の「Push protection」：「Enable」
   - 理由：秘密情報の push を GitHub の側でも止める。根拠は[情報セキュリティ規定](security/README.md)
-  - 状態：確かめられない
+  - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 
 ## 8. Discussions のカテゴリ
 

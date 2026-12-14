@@ -33,3 +33,5 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-14 | 21:15 | 21:22 | 使用量の記録の形づくり | 追加機能 | - | 目安：ツール呼び出し 8回、CIの待ち 1回 | [#237](https://github.com/goataka/kynt-ai/pull/237) | これより前の作業は記録を始める前のため、時間と使用量は残っていない |
 | 2026-12-14 | 21:08 | 21:22 | QA-08 WCAG 2.2 と狭い幅の確認 | 追加機能 | - | 目安：ツール呼び出し 約20回、CIの待ち 3回 | [#236](https://github.com/goataka/kynt-ai/pull/236) | main との食い違いの直しで CI を2回回した |
+| 2026-12-14 | 20:43 | 21:20 | リリースの仕組みの続き（作業記録、判定メモ、検証のシナリオ、切り替えの机上の確かめ） | 開発 | - | 目安：ツール呼び出し 約60回、サブエージェント 3回、CIの待ち 約8回 | [#228](https://github.com/goataka/kynt-ai/pull/228)、[#230](https://github.com/goataka/kynt-ai/pull/230)、[#231](https://github.com/goataka/kynt-ai/pull/231)、[#233](https://github.com/goataka/kynt-ai/pull/233)、[#234](https://github.com/goataka/kynt-ai/pull/234)、[#235](https://github.com/goataka/kynt-ai/pull/235)、[#238](https://github.com/goataka/kynt-ai/pull/238) | 判定メモ、シナリオ、机上の確かめをサブエージェント3つに任せた分が多い。財務部門の依頼の後は多用しない |
+| 2026-12-15 | 01:40 | | #178 の承認の後の直しと設定済みの記録 | 開発 | - | 目安：ツール呼び出し 約15回、CIの待ち 1回 | このPR | |

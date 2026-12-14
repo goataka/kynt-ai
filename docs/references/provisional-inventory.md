@@ -159,7 +159,7 @@
 | メインのチャットで質問中（AC-F17） | 締めていない前の期間の月80時間超の知らせ | B | AIの判断で決めた（オーナーの方針 2026-12-14）。締めたかどうかによらず、期間が終わってから14日まで出す（AC-F17） |
 | docs/acceptance/2026-12-14-2.md（AC-F07、M-01） | 状況の一覧で月80時間超を上長に出すか | B | AIの判断で決めた（オーナーの方針 2026-12-14）。健康の情報を守るため、人事・労務にだけ出す（AC-F07、AC-M01） |
 | メインのチャットで質問中（アクセシビリティ Q-04） | キーボードだけの操作を要件にするか | B | AIの判断で決めた（オーナーの方針 2026-12-14）。要件 K-10 と基準 AC-K13 に足した |
-| docs/requirements/requirements-list.md、release-scope.md、acceptance-criteria.md（年末の候補の基準） | 「候補」を年末の範囲に入れるか | B | オーナーの承認待ち（[#178](https://github.com/goataka/kynt-ai/pull/178) の記録 0049）。変えていない |
+| docs/requirements/requirements-list.md、release-scope.md、acceptance-criteria.md（年末の候補の基準） | 「候補」を年末の範囲に入れるか | B | オーナーが記録 0049 で承認した（[#178](https://github.com/goataka/kynt-ai/pull/178)）。範囲の文書は [#182](https://github.com/goataka/kynt-ai/pull/182) で直す |
 
 ## 製品企画への質問
 
