@@ -25,6 +25,8 @@ import {
   currentMonthOf,
 } from "../usecases/monthly-close";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
+import { monthlyTardinessOf } from "../usecases/tardiness";
+import { noTardiness, tardinessLabelsOf } from "../domain/tardiness";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
@@ -51,6 +53,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const [targetId, setTargetId] = useState(user.id);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
+  const timesheet = monthlyTimesheetOf(state.dependencies, target, month);
   const {
     style,
     styleOn,
@@ -61,7 +64,13 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     leaves,
     requests,
     history,
-  } = monthlyTimesheetOf(state.dependencies, target, month);
+  } = timesheet;
+  const tardiness = monthlyTardinessOf(
+    state.dependencies,
+    target,
+    month,
+    timesheet,
+  );
   const isShift = usesPatterns(style.kind);
   // 振替と代休の印は、別の月の日と入れ替えたものもあるので、その人の申請すべてから探す。要件 D-09
   const allRequests = state.dependencies.repositories.requests
@@ -187,6 +196,9 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                 <td>
                   {[
                     ...leaveLabelsOf(day.date),
+                    ...tardinessLabelsOf(
+                      tardiness.days.get(day.date) ?? noTardiness,
+                    ),
                     ...flagsOf(day, styleOn(day.date), requests, today),
                   ].join("、")}
                 </td>
@@ -214,6 +226,16 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
         <dt>所定休日</dt>
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
+        <dt>遅刻</dt>
+        <dd>
+          {tardiness.totals.lateCount}回（{tardiness.totals.lateMinutes}分）
+        </dd>
+        <dt>早退</dt>
+        <dd>
+          {tardiness.totals.earlyCount}回（{tardiness.totals.earlyMinutes}分）
+        </dd>
+        <dt>欠勤</dt>
+        <dd>{tardiness.totals.absentDays}日</dd>
         <dt>有休取得日数</dt>
         <dd>{annualLeaveDays}日</dd>
         <dt>年休の今日の時点の残り</dt>

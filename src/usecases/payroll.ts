@@ -6,6 +6,7 @@ import { CloseStage } from "../domain/monthly-close";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 import { closeStageOf } from "./monthly-close";
+import { monthlyTardinessOf } from "./tardiness";
 import { monthlyTimesheetOf } from "./timesheet";
 
 export class PayrollRuleError extends Error {}
@@ -24,6 +25,12 @@ export type PayrollRow = Readonly<{
   legalHolidayMinutes: number;
   scheduledHolidayMinutes: number;
   annualLeaveDays: number;
+  /** 遅刻、早退、欠勤。要件 A-10、受け入れ基準 AC-A07 */
+  lateCount: number;
+  lateMinutes: number;
+  earlyCount: number;
+  earlyMinutes: number;
+  absentDays: number;
 }>;
 
 /** CSVの列。見出しと値の取り出し方 */
@@ -41,6 +48,11 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["法定休日", "legalHolidayMinutes"],
     ["所定休日", "scheduledHolidayMinutes"],
     ["有休取得日数", "annualLeaveDays"],
+    ["遅刻回数", "lateCount"],
+    ["遅刻の時間", "lateMinutes"],
+    ["早退回数", "earlyCount"],
+    ["早退の時間", "earlyMinutes"],
+    ["欠勤日数", "absentDays"],
   ];
 
 /** 給与向けの集計を見られる人。人事・労務とシステム管理者。要件 G-03 */
@@ -69,10 +81,13 @@ export function payrollRowsOf(
     .filter((employee) => isEmployedDuring(employee, period))
     .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((employee) => {
-      const { result, leaves } = monthlyTimesheetOf(
+      const timesheet = monthlyTimesheetOf(dependencies, employee, month);
+      const { result, leaves } = timesheet;
+      const { totals } = monthlyTardinessOf(
         dependencies,
         employee,
         month,
+        timesheet,
       );
       return {
         employeeId: employee.id,
@@ -89,6 +104,7 @@ export function payrollRowsOf(
         annualLeaveDays: leaves
           .filter((leave) => leave.typeId === annualLeaveTypeId)
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
+        ...totals,
       };
     });
 }
