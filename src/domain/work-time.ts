@@ -42,7 +42,7 @@ function sumMinutes(punches: readonly Punch[]) {
 
 /**
  * 1日の働いた時間と休憩の時間を1分単位で計算する。丸めはしない
- * 暫定：日をまたぐ勤務は、出勤した日の勤務として扱う。要件 C-04
+ * 日をまたぐ勤務は、出勤した日の勤務として扱う（昭63.1.1 基発1号の継続勤務の扱い）。要件 C-04
  */
 export function summarizeDay(
   date: string,
