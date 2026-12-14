@@ -8,6 +8,7 @@ import {
   WorkStyleKind,
   workStyleKindLabels,
   usesPatterns,
+  variablePatternMaxMinutes,
   type ShiftPattern,
   type WorkStyle,
 } from "../domain/work-style";
@@ -264,6 +265,11 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             patterns={style.patterns ?? []}
             onChange={(patterns) => update({ patterns })}
             fieldProps={fieldProps}
+            maxHours={
+              style.kind === WorkStyleKind.variableMonthly
+                ? variablePatternMaxMinutes / 60
+                : 8
+            }
           />
         )}
         {style.kind === WorkStyleKind.flex && (
@@ -342,10 +348,17 @@ type PatternsProps = Readonly<{
   patterns: readonly ShiftPattern[];
   onChange: (patterns: readonly ShiftPattern[]) => void;
   fieldProps: ReturnType<typeof useFieldErrors>["fieldProps"];
+  /** 所定労働時間の上限（時間）。シフトは8時間、1か月単位の変形は16時間。要件 B-02、B-07 */
+  maxHours: number;
 }>;
 
 /** シフトの勤務パターンを足し、変え、外す。要件 B-02、受け入れ基準 AC-B05 */
-function PatternsEditor({ patterns, onChange, fieldProps }: PatternsProps) {
+export function PatternsEditor({
+  patterns,
+  onChange,
+  fieldProps,
+  maxHours,
+}: PatternsProps) {
   const change = (index: number, patch: Partial<ShiftPattern>) =>
     onChange(
       patterns.map((pattern, i) =>
@@ -357,7 +370,8 @@ function PatternsEditor({ patterns, onChange, fieldProps }: PatternsProps) {
     <fieldset>
       <legend>勤務パターン</legend>
       <p className="hint">
-        終業が始業より前なら、翌日の終業とします（夜勤）。所定労働時間は、始業から終業までから休憩を引いた時間で、8時間までです。
+        終業が始業より前なら、翌日の終業とします（夜勤）。所定労働時間は、始業から終業までから休憩を引いた時間で、
+        {maxHours}時間までです。
       </p>
       {patterns.map((pattern, index) => (
         <fieldset key={pattern.id}>
