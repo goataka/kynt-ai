@@ -38,6 +38,7 @@ export function takenLeaveOf(request: AttendanceRequest): TakenLeave[] {
       date: request.targetDate,
       typeId: request.leave?.typeId ?? "annual",
       unit: request.leave?.unit ?? LeaveUnit.full,
+      ...(request.designation ? { designated: true } : {}),
     },
   ];
 }

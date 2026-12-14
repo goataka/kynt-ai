@@ -1544,3 +1544,56 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     expect(invalidFields()).toEqual([screen.getByLabelText("足す休日")]);
   });
 });
+
+describe("年次有給休暇の時季指定の画面", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("L-12 AC-E29 人事が休暇のタブで時季を指定すると、管理簿と本人の休暇に時季指定と出る", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    expect(
+      within(
+        screen.getByRole("list", { name: "時季指定で取らせる日数" }),
+      ).getByText(/E007.*あと4日/),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("時季を指定する従業員"), {
+      target: { value: "E007" },
+    });
+    fireEvent.change(screen.getByLabelText("指定する日"), {
+      target: { value: "2027-02-02" },
+    });
+    fireEvent.change(screen.getByLabelText("本人の意見を聞いた日"), {
+      target: { value: "2026-12-14" },
+    });
+    fireEvent.change(screen.getByLabelText("本人の意見"), {
+      target: { value: "2月の初めを希望" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "時季を指定する" }));
+
+    expect(
+      await screen.findByText(
+        "E007の2027-02-02を、年次有給休暇の日に指定しました。",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("table", { name: "年次有給休暇の管理簿" }),
+      ).getByText(/2027-02-02（時季指定）/),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "E007の2027-02-02の指定を取り消す" }),
+    ).toBeTruthy();
+
+    await switchUser("E007");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    expect(
+      within(screen.getByRole("list", { name: "取得した休暇" })).getByText(
+        /2027-02-02.*使用者の時季指定/,
+      ),
+    ).toBeTruthy();
+  });
+});
