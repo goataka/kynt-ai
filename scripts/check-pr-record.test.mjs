@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import {
+  chosenKinds,
+  parseReview,
+  problems,
+  stepLines,
+} from "./check-pr-record.mjs";
+
+const body = (kind, steps, author = "session-a") =>
+  [
+    "## 変更の種類",
+    "",
+    ...["機能", "文書", "記録"].map(
+      (k) => `- [${k === kind ? "x" : " "}] ${k}`,
+    ),
+    "",
+    "## 手順の記録",
+    "",
+    ...steps,
+    "",
+    `作ったセッション：${author}`,
+  ].join("\n");
+
+const docSteps = [
+  "- [x] S5 利用者向けの文書：docs/release-notes.md",
+  "- [x] S6 個人情報と秘密：含めていない",
+  "- [x] S7 作業記録：2026-12-15 20:10 の行",
+];
+
+const review = (fields = {}) => {
+  const f = {
+    役割: "レビュー",
+    レビューしたセッション: "session-b",
+    見たコミット: "abc123",
+    結果: "問題なし",
+    ...fields,
+  };
+  return [
+    "## レビューの記録",
+    ...Object.entries(f).map(([k, v]) => `- ${k}：${v}`),
+  ].join("\n");
+};
+
+const ok = {
+  reviews: [review()],
+  prFiles: ["docs/a.md"],
+  filesSince: () => [],
+};
+
+describe("PRの本文を読む", () => {
+  it("選んだ種類と、手順の印と根拠を読む", () => {
+    const text = body("文書", docSteps);
+    expect(chosenKinds(text)).toEqual(["文書"]);
+    expect(stepLines(text).get("S5")).toEqual({
+      checked: true,
+      evidence: "docs/release-notes.md",
+    });
+  });
+
+  it("レビューの記録を読む", () => {
+    expect(parseReview(review())).toEqual({
+      role: "レビュー",
+      session: "session-b",
+      commit: "abc123",
+      result: "問題なし",
+    });
+    expect(parseReview("LGTM")).toBeUndefined();
+  });
+});
+
+describe("PRの記録の欠け", () => {
+  it("手順と、別のセッションのレビューがそろえば通る", () => {
+    expect(problems({ body: body("文書", docSteps), ...ok })).toEqual([]);
+  });
+
+  it("種類が無い時は落とす", () => {
+    expect(problems({ body: body("無し", docSteps), ...ok })).toEqual([
+      "変更の種類が選ばれていません（PRの本文の「変更の種類」）",
+    ]);
+  });
+
+  it("印の無い手順、根拠の無い手順、理由の無い対象外、無い手順を落とす", () => {
+    const steps = [
+      "- [ ] S5 利用者向けの文書：docs/a.md",
+      "- [x] S6 個人情報と秘密：",
+      "- [x] S7 作業記録：対象外",
+    ];
+    expect(problems({ body: body("機能", steps), ...ok }).slice(0, 7)).toEqual([
+      "S1：手順の記録の行がありません",
+      "S2：手順の記録の行がありません",
+      "S3：手順の記録の行がありません",
+      "S4：手順の記録の行がありません",
+      "S5：印が付いていません",
+      "S6：根拠が書いてありません",
+      "S7：対象外の理由が書いてありません",
+    ]);
+  });
+
+  it("作ったセッションと同じセッションのレビューは通さない", () => {
+    expect(
+      problems({ body: body("文書", docSteps, "session-b"), ...ok }),
+    ).toEqual([
+      "S10：作ったセッションと同じセッションのレビューは、レビューになりません",
+    ]);
+  });
+
+  it("レビューが無い時、直してほしいの時は落とす", () => {
+    expect(
+      problems({ body: body("文書", docSteps), ...ok, reviews: ["LGTM"] }),
+    ).toEqual(["S10：作成とは別のセッションのレビューの記録がありません"]);
+    expect(
+      problems({
+        body: body("文書", docSteps),
+        ...ok,
+        reviews: [review({ 結果: "直してほしい" })],
+      }),
+    ).toEqual(["S10：最後のレビューの結果が「直してほしい」です"]);
+  });
+
+  it("レビューの後にPRのファイルが変わればやり直し。記録だけの変更とほかのPRの変更は除く", () => {
+    const changed = ["docs/a.md", "docs/records/work-log.md", "src/other.ts"];
+    expect(
+      problems({
+        body: body("文書", docSteps),
+        ...ok,
+        prFiles: ["docs/a.md", "docs/records/work-log.md"],
+        filesSince: () => changed,
+      }),
+    ).toEqual([
+      "S10：レビューの後に変わったファイルがあります（docs/a.md）。もう一度のレビューが要ります",
+    ]);
+    expect(
+      problems({
+        body: body("文書", docSteps),
+        ...ok,
+        prFiles: ["docs/records/work-log.md"],
+        filesSince: () => changed,
+      }),
+    ).toEqual([]);
+  });
+
+  it("確かめの仕組みのファイルを変えたPRは、レビューの記録に確かめの変更を求める", () => {
+    const prFiles = [".github/workflows/pr-record.yml", "docs/a.md"];
+    expect(problems({ body: body("文書", docSteps), ...ok, prFiles })).toEqual([
+      "S10：確かめの仕組みのファイル（.github/workflows/pr-record.yml）を変えています。レビューの記録に「- 確かめの変更：緩んでいない」が要ります",
+    ]);
+    expect(
+      problems({
+        body: body("文書", docSteps),
+        ...ok,
+        prFiles,
+        reviews: [review({ 確かめの変更: "緩んでいない" })],
+      }),
+    ).toEqual([]);
+  });
+
+  it("見たコミットが履歴に無ければ落とす", () => {
+    expect(
+      problems({
+        body: body("文書", docSteps),
+        ...ok,
+        filesSince: () => undefined,
+      }),
+    ).toEqual(["S10：見たコミット abc123 がこのPRの履歴にありません"]);
+  });
+
+  it("記録だけの種類はレビューを求めない", () => {
+    const steps = [
+      "- [x] S6 個人情報と秘密：含めていない",
+      "- [x] S7 作業記録：20:10 の行",
+    ];
+    expect(
+      problems({
+        body: body("記録", steps, ""),
+        reviews: [],
+        prFiles: [],
+        filesSince: () => [],
+      }),
+    ).toEqual([]);
+  });
+});

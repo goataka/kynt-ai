@@ -14,6 +14,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - [4. 共同作業者](#4-共同作業者)
 - [4-2. Actions](#4-2-actions)
 - [5. ルールセット](#5-ルールセット)
+- [5-2. PRの記録を必須にする](#5-2-prの記録を必須にする)
 - [6. Pages](#6-pages)
 - [7. Advanced Security](#7-advanced-security)
 - [8. Discussions のカテゴリ](#8-discussions-のカテゴリ)
@@ -125,6 +126,13 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 理由：公開を、オーナーがApproveしたリリースPRだけにする。AIのPRは goabot が push するので、承認できるのはオーナーだけになる。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は記録 0051（承認済み）の[参考資料](references/0051-release-gate.md)
   - 頼む時：AIが `release` を作った直後。取り込むまで `release` は守られていないので、AIは `release` に push しない
   - 状態：未済（初回のリリースの時に頼む。`release` を作った後に取り込む）
+
+## 5-2. PRの記録を必須にする
+
+- **必須のチェックに足す**：Settings → Rules → Rulesets → 既定のブランチのルールセット →「Require status checks to pass」→「Add checks」：`PRの記録` を足す。ほかの必須のチェック `check`、`gitleaks`、`e2e` はそのまま残す
+  - 理由：PRごとに、変更の種類に応じた手順の記録と根拠、作った人と別のレビューの記録がそろっていないと、マージできないようにする。確かめは [PRの記録](../.github/workflows/pr-record.yml) が行い、中身は[開発の手順](process.md#実行の記録と機械の確かめ)にある
+  - 取り込みのファイル：[.github/rulesets/main.json](../.github/rulesets/main.json) にも `PRの記録` を足してある。作り直す時は5の取り込みで一緒に入る
+  - 状態：未済（2026-12-15 に依頼）
 
 ## 6. Pages
 
