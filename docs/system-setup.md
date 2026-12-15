@@ -193,6 +193,6 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 ## 10. 読み直し
 
 - **AI が確かめる**：リポジトリの設定（マージコミットを含む）、ルールセット（main と release）、Private vulnerability reporting、goabot の権限、Pages のデプロイ、CodeQL の動き
-- **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう。あわせて、main で `check` が通った後に、`release` の上で「確認用の更新」の Deploy が動き、確認用の場所が出ることを見る
+- **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう。あわせて、main で `check` が通った後に、`release` の上で「Deploy：確認用の更新」（版 0.1.0 の間は「確認用の更新」）が動き、確認用の場所が出ることを見る
 - **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
 - **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効を確かめる。チェックリストの SEC-08 で GitHub のセキュリティの設定を見る
