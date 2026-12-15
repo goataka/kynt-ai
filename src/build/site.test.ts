@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import {
   basePathOf,
   injectPreviewBanner,
   previewBannerClass,
+  previewBannerCss,
   previewBannerHtml,
+  previewLinkClass,
   siteOf,
 } from "./site";
 
@@ -69,5 +72,16 @@ describe("確認用の帯", () => {
     expect(() =>
       injectPreviewBanner("<p>x</p>", { commit: "a", basePath: "/" }),
     ).toThrow();
+  });
+});
+
+describe("公開版から確認用の版へのリンク", () => {
+  it("AC-K37 紹介ページに確認用の版へのリンクがあり、確認用の版の中では帯の CSS で隠す", () => {
+    const top = readFileSync("public/index.html", "utf8");
+    expect(top).toContain(`<p class="${previewLinkClass}">`);
+    expect(top).toContain('<a href="preview/">');
+    expect(previewBannerCss).toMatch(
+      new RegExp(`\\.${previewLinkClass} \\{\\s*display: none;`),
+    );
   });
 });

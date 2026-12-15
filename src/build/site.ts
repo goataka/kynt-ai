@@ -26,6 +26,9 @@ export function basePathOf(site: Site): string {
 export const previewBannerClass = "kynt-preview-banner";
 
 /** 帯の見た目。CSP で style 属性を使えないため、別のファイルにする */
+/** 公開版の紹介ページから確認用の版へ移るリンクの段落 */
+export const previewLinkClass = "to-preview";
+
 export const previewBannerCssFile = "preview-banner.css";
 
 export const previewBannerCss = `.${previewBannerClass} {
@@ -40,6 +43,10 @@ export const previewBannerCss = `.${previewBannerClass} {
 .${previewBannerClass} p {
   margin: 0;
   max-width: 72rem;
+}
+/* 紹介ページの「開発版を開く」は、確認用の版の中では自分へのリンクになるので隠す */
+.${previewLinkClass} {
+  display: none;
 }
 `;
 
