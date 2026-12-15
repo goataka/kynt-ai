@@ -9,7 +9,7 @@ async function expectNoSideScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test("AC-K06 スマートフォンの幅で、打刻、勤務表、申請、承認が使える", async ({
+test("AC-K06 AC-K25 スマートフォンの幅で、打刻、勤務表、申請、承認が使える", async ({
   page,
 }) => {
   await openWithTestData(page);
