@@ -1,0 +1,96 @@
+name: Downtime probe
+
+# 公開の切り替えで、公開中の画面が開けない時間があるかを測る
+# - 動かす時：公開（release の上の Deploy、リリースPRのマージ）の直前に手動で動かす
+# - 測ること：/ と version.txt を数秒ごとに開き、200 以外が返った回数と最も長く続いた時間、version.txt の版が変わった時刻
+# - 結果：実行の要約に出す。リリースの実行の記録（docs/records/releases/）に写す
+# 手順は docs/development.md の「公開の切り替えの時間を測る」
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 測る時間（分、1 から 30）
+        required: false
+        default: "15"
+      interval:
+        description: 開く間隔（秒、1 から 30）
+        required: false
+        default: "2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: downtime-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      BASE_URL: https://goataka.github.io/kynt-ai/
+      MINUTES: ${{ inputs.minutes }}
+      INTERVAL: ${{ inputs.interval }}
+    steps:
+      - name: 開けるかを測る
+        run: |
+          set -uo pipefail
+          if [[ ! "$MINUTES" =~ ^[0-9]+$ ]] || ((MINUTES < 1 || MINUTES > 30)); then
+            echo "::error::測る時間は 1 から 30 の分で書く"
+            exit 1
+          fi
+          if [[ ! "$INTERVAL" =~ ^[0-9]+$ ]] || ((INTERVAL < 1 || INTERVAL > 30)); then
+            echo "::error::開く間隔は 1 から 30 の秒で書く"
+            exit 1
+          fi
+          end=$(($(date +%s) + MINUTES * 60))
+          total=0
+          failed=0
+          run_start=""
+          longest=0
+          last_sha=""
+          switches=""
+          while (($(date +%s) < end)); do
+            now=$(date +%s)
+            stamp=$(TZ=Asia/Tokyo date '+%H:%M:%S')
+            total=$((total + 1))
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${BASE_URL}?t=${now}" || true)
+            sha=$(curl -fsS --max-time 10 "${BASE_URL}version.txt?t=${now}" 2> /dev/null | head -c 40 || true)
+            if [[ "$code" != "200" ]]; then
+              failed=$((failed + 1))
+              [[ -z "$run_start" ]] && run_start=$now
+              echo "$stamp / が開けない（$code）"
+            elif [[ -n "$run_start" ]]; then
+              span=$((now - run_start))
+              ((span > longest)) && longest=$span
+              echo "$stamp / が戻った（$span 秒）"
+              run_start=""
+            fi
+            if [[ -n "$sha" && "$sha" != "$last_sha" ]]; then
+              if [[ -n "$last_sha" ]]; then
+                switches="${switches}- ${stamp}：${last_sha:0:7} から ${sha:0:7} に変わった"$'\n'
+              fi
+              echo "$stamp 版：$sha"
+              last_sha=$sha
+            fi
+            sleep "$INTERVAL"
+          done
+          if [[ -n "$run_start" ]]; then
+            span=$(($(date +%s) - run_start))
+            ((span > longest)) && longest=$span
+          fi
+          {
+            echo "## 公開の切り替えの時間"
+            echo
+            echo "- 測った時間：${MINUTES} 分、${INTERVAL} 秒ごと、${total} 回"
+            echo "- / が開けなかった回数：${failed} 回"
+            echo "- 最も長く開けなかった時間：${longest} 秒"
+            echo "- 最後の版：${last_sha:-読めない}"
+            echo
+            echo "### 版の変わり目"
+            echo
+            if [[ -n "$switches" ]]; then printf '%s' "$switches"; else echo "- 測った間に変わらなかった"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"

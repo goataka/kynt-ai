@@ -361,7 +361,7 @@ V-01 から V-21 は、2026-12-13 20:06 までの版を、画面の名前と受�
 
 ### V-35 公開、切り戻し、見張り
 
-1. 公開の仕組み（[リリースの手順](manual/release-procedure.md)）のとおり、`release` がある時は、main へ変更が入っても、確認用の場所（/preview/）が更新されても、公開の画面のいちばん下の版と <https://goataka.github.io/kynt-ai/version.txt> が変わらないことを確かめる。確認用の更新では公開の流れ（Actions の Deploy to GitHub Pages）が動くが、/ は今公開している版から作り直す（AC-K27）。`release` を作る前は「確かめられない」とし、理由に「release を作る前」と書く
+1. 公開の仕組み（[リリースの手順](manual/release-procedure.md)）のとおり、`release` がある時は、main へ変更が入っても、確認用の場所（/preview/）が更新されても、公開の画面のいちばん下の版と <https://goataka.github.io/kynt-ai/version.txt> が変わらないことを確かめる。確認用の更新では公開の流れ（Actions の Deploy（公開版と確認用））が動くが、/ は今公開している版から作り直す（AC-K27）。`release` を作る前は「確かめられない」とし、理由に「release を作る前」と書く
 2. 公開の画面の版が、`release` の first-parent の履歴にあるコミット（リリースPRのマージ）で、[リリース情報](release-notes.md)の版と合うことを確かめる（AC-K27）
 3. 切り戻し（AC-K28）は、初回のリリースの後の12/31に一度試す。受け入れの時は、手順とお知らせの文がそろっていることを読んで確かめる
 4. 見張り（AC-K29）は、GitHub の Actions の「Monitor」の毎日の結果が通っていることと、落ちた時に「監視:」で始まる Issue を開く動きが[開発の手引き](development.md#監視)のとおりであることを確かめる
@@ -370,7 +370,7 @@ V-01 から V-21 は、2026-12-13 20:06 までの版を、画面の名前と受�
 
 確認用の場所（/preview/）は、リリースの前の内容を確かめるための場所です。公開版とデータが分かれていることを見るため、このシナリオでは両方を同じウィンドウの別のタブで開きます。入れるのは試しのデータだけにします。
 
-1. 公開版（<https://goataka.github.io/kynt-ai/app/>）のタブで、試しのデータを読み込み、E001 でログインしておく。画面と紹介ページ（<https://goataka.github.io/kynt-ai/>）の上に、確認用の帯も確認用へのリンクも無いことを確かめる（AC-K30）
+1. 公開版（<https://goataka.github.io/kynt-ai/app/>）のタブで、試しのデータを読み込み、E001 でログインしておく。画面と紹介ページ（<https://goataka.github.io/kynt-ai/>）の上に確認用の帯が無く、紹介ページの足元にだけ「開発版（確認用）を開く」があることを確かめる（AC-K30、AC-K37）
 2. 別のタブで確認用の紹介ページ（<https://goataka.github.io/kynt-ai/preview/>）を開き、上に「確認用の版です。」で始まる帯と版が出ることを確かめる。帯の版が <https://goataka.github.io/kynt-ai/preview/version.txt> の先頭の7文字と合うことも確かめる（AC-K30）
 3. 確認用の画面（<https://goataka.github.io/kynt-ai/preview/app/>）を開き、同じ帯が出て、公開版のデータは見えず「はじめに」から始まることを確かめる（AC-K30）
 4. 確認用の画面で、試しのデータを読み込み、E004 でログインして打刻する。続けて E001 でログインし、「データ管理」の「試しのデータで置き換える」を押す
