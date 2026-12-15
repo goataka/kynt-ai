@@ -28,7 +28,7 @@
 - **判断の方法**：オーナーが、凍結した版を `release` ブランチに入れるリリースPRを、PR画面でApproveする。このApproveが最終判断で、AIがマージすると公開される。差し戻す時は Request changes に理由を書く。手順は[リリースの手順](../manual/release-procedure.md)。この仕組みの記録 0051 はオーナーが承認した
 - **公開の前に触れる場所**：[確認用の場所](../manual/release-procedure.md#確認用の場所)（<https://goataka.github.io/kynt-ai/preview/>、画面は <https://goataka.github.io/kynt-ai/preview/app/>）。main で check が通った版が自動で出る。リリースPRの本文に、そこに出ている版を書く。今の確認用の場所の版は `1cef4fa` で、候補とは文と記録だけが違い、画面は同じ。システム部門の設定（Pages の公開してよいブランチ）の後に、候補の版に更新される
 - **どこへ**：公開の [GitHub Pages](https://goataka.github.io/kynt-ai/)。紹介はトップの <https://goataka.github.io/kynt-ai/>、ログインして使う画面は <https://goataka.github.io/kynt-ai/app/>
-- **リリースの意味**：今は `release` ブランチが無く、main が Pages に自動で公開されている（2026-12-15 に確かめた）。リリースは、凍結した版を「実証版 第1版」として案内してよいとする判断。初回のリリースから、公開は `release` ブランチからだけになり、その後の変更もオーナーがApproveしたリリースPRでだけ利用者に届く。main の開発はそのまま続き、確認用の場所にだけ出る
+- **リリースの意味**：2026-12-15 21:17 に、公開中の `1cef4fa` から `release` ブランチを作った。それより後の main のマージは公開されず、公開中の画面は `1cef4fa` のまま。システム部門の設定の後は、`release` からだけ公開する。リリースは、候補の版を「実証版 第1版」として案内してよいとする判断で、オーナーがApproveしたリリースPRでだけ利用者に届く。main の開発はそのまま続き、確認用の場所にだけ出る
 
 ## オーナーが承認した記録
 
