@@ -4,6 +4,7 @@
 // - タグのユースケースと利用者像が、一覧と利用者像にある
 // - ユースケースの利用者像と検証のシナリオの番号が、それぞれの文書にある
 // - 影響する場所のパスが、リポジトリにある
+// - src のファイルが、どこかのユースケースか、全部に影響する場所か、影響を見ない場所に当たる
 // 根拠：オーナーの指示（2026-12-15 19:59）「影響がある場合はシナリオ検証がされるようにしてください。」
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ import {
   readE2eTags,
   readText,
   scenariosPath,
+  unmappedSourceFiles,
   useCasesPath,
 } from "./use-cases.mjs";
 
@@ -38,7 +40,8 @@ export function problems({
   e2eTags,
   files,
 }) {
-  const { useCases, sharedPlaces } = parseUseCases(useCasesMarkdown);
+  const parsed = parseUseCases(useCasesMarkdown);
+  const { useCases, sharedPlaces, ignoredPlaces } = parsed;
   const found = [];
   const ids = new Set(useCases.map((u) => u.id));
   const personas = new Set(
@@ -63,7 +66,15 @@ export function problems({
         found.push(`${u.id}：${v} は検証のシナリオにありません`);
     if (u.places.length === 0) found.push(`${u.id}：影響する場所がありません`);
   }
-  for (const glob of [...useCases.flatMap((u) => u.places), ...sharedPlaces]) {
+  for (const file of unmappedSourceFiles(parsed, files))
+    found.push(
+      `${file}：どのユースケースにも、全部に影響する場所にも、影響を見ない場所にも当たりません`,
+    );
+  for (const glob of [
+    ...useCases.flatMap((u) => u.places),
+    ...sharedPlaces,
+    ...ignoredPlaces,
+  ]) {
     if (!files.some((f) => globToRegExp(glob).test(f)))
       found.push(`影響する場所の ${glob} に当たるファイルがありません`);
   }

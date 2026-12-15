@@ -139,6 +139,21 @@ describe("PRの記録の欠け", () => {
     ).toEqual([]);
   });
 
+  it("確かめの仕組みのファイルを変えたPRは、レビューの記録に確かめの変更を求める", () => {
+    const prFiles = [".github/workflows/pr-record.yml", "docs/a.md"];
+    expect(problems({ body: body("文書", docSteps), ...ok, prFiles })).toEqual([
+      "S10：確かめの仕組みのファイル（.github/workflows/pr-record.yml）を変えています。レビューの記録に「- 確かめの変更：緩んでいない」が要ります",
+    ]);
+    expect(
+      problems({
+        body: body("文書", docSteps),
+        ...ok,
+        prFiles,
+        reviews: [review({ 確かめの変更: "緩んでいない" })],
+      }),
+    ).toEqual([]);
+  });
+
   it("見たコミットが履歴に無ければ落とす", () => {
     expect(
       problems({

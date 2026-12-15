@@ -13,6 +13,10 @@ const markdown = [
   "",
   "- `src/ui/App.tsx`",
   "",
+  "## 影響を見ない場所",
+  "",
+  "- `src/testing/**`",
+  "",
   "## 検証に使う権限と人",
   "",
   "`e2e/not-shared.ts`",
@@ -61,6 +65,20 @@ describe("影響するユースケース", () => {
     expect(result.useCases).toHaveLength(2);
   });
 
+  it("一覧のどこにも当たらない src のファイルが変わると、安全のためすべてになる", () => {
+    const result = affected(markdown, ["src/ui/format.ts"]);
+    expect(result.all).toBe(true);
+    expect(result.unmapped).toEqual(["src/ui/format.ts"]);
+    expect(result.useCases).toHaveLength(2);
+    expect(summary(result)).toContain("src/ui/format.ts");
+  });
+
+  it("影響を見ない場所だけが変わると、無しになる", () => {
+    const result = affected(markdown, ["src/testing/volume.ts"]);
+    expect(result.all).toBe(false);
+    expect(result.useCases).toHaveLength(0);
+  });
+
   it("当たらない時は無しと書き、絞り込みは空にする", () => {
     const result = affected(markdown, ["docs/a.md"]);
     expect(result.grep).toBe("");
@@ -79,6 +97,7 @@ describe("一覧とタグの食い違い", () => {
       "public/about/index.html",
       "src/ui/AuditPanel.tsx",
       "src/ui/App.tsx",
+      "src/testing/volume.ts",
     ],
   };
 
@@ -91,11 +110,17 @@ describe("一覧とタグの食い違い", () => {
       ...base,
       scenariosMarkdown: "| V-01 | a |\n| V-11 | b |",
       e2eTags: [{ file: "e2e/a.spec.ts", tags: ["UC-01", "UC-09", "P-05"] }],
-      files: ["src/ui/AuditPanel.tsx", "src/ui/App.tsx"],
+      files: [
+        "src/ui/AuditPanel.tsx",
+        "src/ui/App.tsx",
+        "src/testing/volume.ts",
+        "src/ui/format.ts",
+      ],
     });
     expect(found).toEqual([
       'UC-02：タグ "@UC-02" の付いた e2e のテストがありません',
       "UC-02：V-27 は検証のシナリオにありません",
+      "src/ui/format.ts：どのユースケースにも、全部に影響する場所にも、影響を見ない場所にも当たりません",
       "影響する場所の public/index.html に当たるファイルがありません",
       "影響する場所の public/about/** に当たるファイルがありません",
       "e2e/a.spec.ts：@UC-09 は一覧にありません",

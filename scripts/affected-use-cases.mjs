@@ -8,13 +8,17 @@ import {
   matches,
   parseUseCases,
   readText,
+  unmappedSourceFiles,
   useCasesPath,
 } from "./use-cases.mjs";
 
-/** 変わったファイルに当たるユースケース。全部に影響する場所なら、すべて */
+/** 変わったファイルに当たるユースケース。全部に影響する場所か、一覧のどこにも当たらない src のファイルなら、すべて */
 export function affected(markdown, files) {
-  const { useCases, sharedPlaces } = parseUseCases(markdown);
-  const all = files.some((f) => matches(f, sharedPlaces));
+  const parsed = parseUseCases(markdown);
+  const { useCases, sharedPlaces } = parsed;
+  const unmapped = unmappedSourceFiles(parsed, files);
+  const all =
+    unmapped.length > 0 || files.some((f) => matches(f, sharedPlaces));
   const hit = all
     ? useCases
     : useCases.filter((u) => files.some((f) => matches(f, u.places)));
@@ -22,22 +26,27 @@ export function affected(markdown, files) {
   // Playwright の --grep に渡す。タグは @UC-01 の形で、@UC-1 と @UC-10 を取り違えないよう終わりも決める
   const grep =
     hit.length === 0 ? "" : `@(${hit.map((u) => u.id).join("|")})\\b`;
-  return { all, useCases: hit, scenarios, grep };
+  return { all, unmapped, useCases: hit, scenarios, grep };
 }
 
-export function summary({ all, useCases, scenarios }) {
+export function summary({ all, unmapped = [], useCases, scenarios }) {
   if (useCases.length === 0) {
     return "## 影響するユースケース\n\n無し。すべてのテストを Chrome で通す。\n";
   }
   return [
     "## 影響するユースケース",
     "",
-    ...(all
+    ...(unmapped.length > 0
       ? [
-          "全部に影響する場所が変わったので、すべてのユースケースに影響がある。",
+          `一覧のどこにも当たらないファイル（${unmapped.join("、")}）が変わったので、安全のため、すべてのユースケースに影響があるとする。`,
           "",
         ]
-      : []),
+      : all
+        ? [
+            "全部に影響する場所が変わったので、すべてのユースケースに影響がある。",
+            "",
+          ]
+        : []),
     "| UC | 利用者像 | 検証のシナリオ |",
     "| --- | --- | --- |",
     ...useCases.map(

@@ -52,6 +52,14 @@ export function stepLines(body) {
 export const authorSession = (body) =>
   body.match(/^作ったセッション：\s*(\S+)/m)?.[1];
 
+/** 変えると確かめが緩むおそれのあるファイル。変えたPRは、レビューの記録に「確かめの変更」を求める */
+export const checkSetupFiles = [
+  /^\.github\/workflows\//,
+  /^\.github\/rulesets\//,
+  /^\.github\/CODEOWNERS$/,
+  /^scripts\/check-pr-record\.mjs$/,
+];
+
 /** レビューのコメントから、レビューの記録を読む */
 export function parseReview(text) {
   if (!/^## レビューの記録/m.test(text ?? "")) return undefined;
@@ -62,6 +70,7 @@ export function parseReview(text) {
     session: field("レビューしたセッション"),
     commit: field("見たコミット"),
     result: field("結果"),
+    checkSetup: field("確かめの変更"),
   };
 }
 
@@ -114,6 +123,14 @@ export function problems({ body, reviews, prFiles, filesSince }) {
   }
   if (latest.result !== "問題なし")
     found.push(`S10：最後のレビューの結果が「${latest.result ?? "無し"}」です`);
+  const setupChanged = prFiles.filter((f) =>
+    checkSetupFiles.some((re) => re.test(f)),
+  );
+  if (setupChanged.length > 0 && latest.checkSetup !== "緩んでいない") {
+    found.push(
+      `S10：確かめの仕組みのファイル（${setupChanged.join("、")}）を変えています。レビューの記録に「- 確かめの変更：緩んでいない」が要ります`,
+    );
+  }
   if (!latest.commit) {
     found.push("S10：見たコミットが書いてありません");
   } else {
@@ -148,9 +165,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repo = process.env.GITHUB_REPOSITORY;
   const number = process.env.PR_NUMBER;
   const [pr] = ghJson(`repos/${repo}/pulls/${number}`);
-  const reviews = ghJson(`repos/${repo}/pulls/${number}/reviews`).map(
-    (r) => r.body,
-  );
+  // 取り消された（DISMISSED）レビューは数えない
+  const reviews = ghJson(`repos/${repo}/pulls/${number}/reviews`)
+    .filter((r) => r.state !== "DISMISSED")
+    .map((r) => r.body);
   const prFiles = ghJson(
     `repos/${repo}/pulls/${number}/files?per_page=100`,
   ).map((f) => f.filename);

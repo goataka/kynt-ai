@@ -25,9 +25,27 @@ export function parseUseCases(markdown) {
       places: codeSpans(places),
     });
   }
-  const shared = markdown.split(/^## 全部に影響する場所$/m)[1] ?? "";
-  const sharedPlaces = codeSpans(shared.split(/^## /m)[0]);
-  return { useCases, sharedPlaces };
+  const listUnder = (title) =>
+    codeSpans(
+      (markdown.split(new RegExp(`^## ${title}$`, "m"))[1] ?? "").split(
+        /^## /m,
+      )[0],
+    );
+  return {
+    useCases,
+    sharedPlaces: listUnder("全部に影響する場所"),
+    ignoredPlaces: listUnder("影響を見ない場所"),
+  };
+}
+
+/** src のファイルで、どのユースケースにも、全部に影響する場所にも、影響を見ない場所にも当たらないもの */
+export function unmappedSourceFiles(parsed, files) {
+  const known = [
+    ...parsed.useCases.flatMap((u) => u.places),
+    ...parsed.sharedPlaces,
+    ...parsed.ignoredPlaces,
+  ];
+  return files.filter((f) => f.startsWith("src/") && !matches(f, known));
 }
 
 /** `*` は1つの階層の中、`**` はその下のすべてに当たる */

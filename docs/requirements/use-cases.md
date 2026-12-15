@@ -13,7 +13,7 @@
 ## 使い方
 
 - **画面の自動確認との結び付け**：e2e のテストに `@UC-xx` と利用者像の `@P-xx` のタグを付ける。1つのユースケースに、タグの付いたテストが1つ以上要る。`pnpm lint` の `lint:use-cases`（[scripts/check-use-cases.mjs](../../scripts/check-use-cases.mjs)）が、タグの無いユースケース、一覧に無いタグ、無いシナリオの番号を見つけると落ちる
-- **影響の決め方**：PRで変わったファイルを「影響する場所」と[全部に影響する場所](#全部に影響する場所)に照らし、当たったユースケースを影響ありとする（[scripts/affected-use-cases.mjs](../../scripts/affected-use-cases.mjs)）
+- **影響の決め方**：PRで変わったファイルを「影響する場所」と[全部に影響する場所](#全部に影響する場所)に照らし、当たったユースケースを影響ありとする（[scripts/affected-use-cases.mjs](../../scripts/affected-use-cases.mjs)）。`src` のファイルで、どのユースケースにも全部に影響する場所にも[影響を見ない場所](#影響を見ない場所)にも当たらないものが変わった時は、安全のためすべてのユースケースに影響ありとする。そのようなファイルがあると `lint:use-cases` も落ちる
 - **影響した時に走るもの**：PRの E2E が、すべてのテストを Chrome で通したうえで、影響するユースケースのタグの付いたテストを Firefox と Safari でも通す。影響するユースケースと検証のシナリオの番号は、E2E の実行の要約（Summary）に出る
 - **手で確かめるシナリオ**：影響するユースケースの検証のシナリオは、リリースの前の検証で必ず通す
 - **足す、変える時**：画面や機能を足すPRで、当たるユースケースの行を直すか足す。新しい利用者や場面なら、[利用者像](personas.md)とこの表と検証のシナリオを同じPRで足す
@@ -46,7 +46,7 @@
 
 ## 全部に影響する場所
 
-ここに当たる変更は、すべてのユースケースに影響ありとします。画面の土台、計算の土台、保存、試しのデータ、e2e の共通の手順、依存するパッケージです。
+ここに当たる変更は、すべてのユースケースに影響ありとします。画面の土台、計算の土台、保存、試しのデータ、e2e の共通の手順、依存するパッケージ、多くの画面で使う部品（表示の形、書き出し、誤りの出し方、版）です。
 
 - `src/ui/App.tsx`
 - `src/ui/useAppState.ts`
@@ -65,6 +65,26 @@
 - `app/index.html`
 - `src/demo/**`
 - `src/data/**`
+- `src/ui/ErrorBoundary.tsx`
+- `src/ui/StatusMessage.tsx`
+- `src/ui/OutOfScope.tsx`
+- `src/ui/download.ts`
+- `src/ui/field-error.ts`
+- `src/ui/format.ts`
+- `src/ui/storage-notice.ts`
+- `src/ui/version.ts`
+- `src/domain/input-problem.ts`
+- `src/domain/out-of-scope.ts`
+- `src/usecases/input-field.ts`
+
+## 影響を見ない場所
+
+テストだけに使うファイルです。画面の動きを変えないので、影響するユースケースを決める時に見ません。
+
+- `**/*.test.ts`
+- `**/*.test.tsx`
+- `src/testing/**`
+- `src/usecases/test-dependencies.ts`
 
 ## 検証に使う権限と人
 
