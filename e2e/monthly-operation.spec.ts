@@ -44,7 +44,7 @@ async function requestCorrection(page: Page, reason: string) {
   await page.getByRole("button", { name: "申請する" }).click();
 }
 
-test("基本の運用 登録から打刻、申請と承認、休暇、締め、給与向けのCSVまで1か月を通す", async ({
+test("AC-K25 基本の運用 登録から打刻、申請と承認、休暇、締め、給与向けのCSVまで1か月を通す", async ({
   page,
 }) => {
   test.setTimeout(180_000);

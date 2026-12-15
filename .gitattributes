@@ -1,0 +1,3 @@
+# 追記だけの記録は、複数の作業が同時に行を足しても、手で食い違いを解かずに済むように、両方の行を残して合わせる
+docs/records/work-log.md merge=union
+docs/records/usage-log.md merge=union
