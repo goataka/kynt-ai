@@ -115,7 +115,7 @@ function brokenItemIn(collections: Collections) {
   return undefined;
 }
 
-const collectionLabels: Readonly<Record<CollectionName, string>> = {
+export const collectionLabels: Readonly<Record<CollectionName, string>> = {
   employees: "従業員",
   punches: "打刻",
   auditLogs: "監査ログ",
@@ -132,10 +132,12 @@ const collectionLabels: Readonly<Record<CollectionName, string>> = {
  * 書き出したJSONを読み込み、今のデータを置き換える
  * 監査ログだけは置き換えず、今の監査ログを残したまま、無いものを後ろに足す（AC-I03）
  * 前の版のJSONは、今の版の形に移行してから読み込む（AC-K05）
+ * guard は、形を確かめた後、書き込む前に呼ぶ。読み込んではいけない時は投げる。投げた時、今のデータは変わらない
  */
 export function importBackup(
   store: CollectionStore,
   json: string,
+  guard: (incoming: Collections) => void = () => {},
 ): ImportResult {
   const parsed = parseJson(json);
   if (!isStoredBackup(parsed)) {
@@ -151,6 +153,7 @@ export function importBackup(
       `JSONの${broken}の形が崩れているため、読み込みませんでした。今のデータは変わっていません。データ管理の「JSONで書き出す」で作ったファイルを、手で直さずに選んでください。`,
     );
   }
+  guard(collections);
   const { merged, addedCount } = mergeAuditLogs(
     store.read(CollectionName.auditLogs),
     collections.auditLogs,
