@@ -1,0 +1,51 @@
+name: Status digest
+
+# 状況の要約。AIが毎日7時と17時の確認で、計画、PR、点検する役割、監視をまとめて読まずに済むようにする
+# - 結果：「状況の要約（自動）」の Issue の本文を書き換える。本文の書き換えでは知らせは届かない
+# - 中身：docs/team-roles.md の「自動の確認」
+# 公開リポジトリの GitHub Actions は無料なので、費用はかからない
+
+on:
+  schedule:
+    # 毎日 6:30 と 16:30（日本時間）。AIの確認の30分前。GitHub の混み具合で遅れることがある
+    - cron: "30 21 * * *"
+    - cron: "30 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: status-digest
+  cancel-in-progress: true
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: 要約を作る
+        run: node scripts/status-digest.mjs > digest.md
+      - name: 要約の Issue を書き換える
+        run: |
+          cat digest.md >> "$GITHUB_STEP_SUMMARY"
+          title="状況の要約（自動）"
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file digest.md
+          else
+            gh issue create --title "$title" --body-file digest.md
+          fi
