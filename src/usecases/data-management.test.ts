@@ -8,10 +8,12 @@ import {
   DataManagementError,
   exportData,
   importData,
+  isDemoData,
   lastBackedUpAt,
   resetToTestData,
 } from "./data-management";
 import type { Dependencies } from "./dependencies";
+import { recordPunch } from "./punch";
 import { createTestDependencies } from "./test-dependencies";
 
 async function setupWithTestData() {
@@ -271,5 +273,113 @@ describe("自社で始め直す", () => {
       DataManagementError,
     );
     expect(store.read("employees")).toBe(before);
+  });
+});
+
+describe("L-21 自社で使い始めた後の記録は消せない", () => {
+  async function setupOwnCompany() {
+    const context = createTestDependencies("2026-12-15T00:00:00Z");
+    await createFirstAdmin(context.dependencies, {
+      companyName: "試し商店",
+      id: "A001",
+      name: "試し 管理",
+      password: "kanri-2026",
+    });
+    return context;
+  }
+
+  it("AC-K35 L-21 自社で登録した後は、消せず、データも監査ログも変えない", async () => {
+    const { dependencies, store } = await setupOwnCompany();
+    const before = store.read("employees");
+    const logs = auditOf(dependencies).length;
+
+    expect(() => clearForOwnCompany(dependencies, store, "A001")).toThrow(
+      DataManagementError,
+    );
+    expect(store.read("employees")).toBe(before);
+    expect(auditOf(dependencies)).toHaveLength(logs);
+  });
+
+  it("AC-I03 L-21 自社で登録した後は、試しのデータで置き換えられない", async () => {
+    const { dependencies, store } = await setupOwnCompany();
+    const before = store.read("employees");
+
+    await expect(resetToTestData(dependencies, store, "A001")).rejects.toThrow(
+      DataManagementError,
+    );
+    expect(store.read("employees")).toBe(before);
+  });
+
+  it("AC-K35 試しのデータの時だけ、試しのデータと分かる", async () => {
+    const own = await setupOwnCompany();
+    const demo = await setupWithTestData();
+
+    expect(isDemoData(own.dependencies)).toBe(false);
+    expect(isDemoData(demo.dependencies)).toBe(true);
+  });
+});
+
+describe("L-21 自社の記録を、読み込みで減らさない", () => {
+  async function setupOwnCompanyWithPunch() {
+    const context = createTestDependencies("2026-12-15T00:00:00Z");
+    await createFirstAdmin(context.dependencies, {
+      companyName: "試し商店",
+      id: "A001",
+      name: "試し 管理",
+      password: "kanri-2026",
+    });
+    recordPunch(context.dependencies, {
+      employeeId: "A001",
+      kind: "clockIn",
+      location: "office",
+    });
+    return context;
+  }
+
+  async function demoBackup() {
+    const source = await setupWithTestData();
+    return JSON.stringify(
+      exportBackup(source.store, new Date("2026-12-15T00:00:00Z")),
+    );
+  }
+
+  it("AC-K36 L-21 自社の打刻がある時は、試しのデータのファイルを読み込まず、データも監査ログも変えない", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    const before = store.read("punches");
+    const logs = auditOf(dependencies).length;
+    const backup = await demoBackup();
+
+    expect(() => importData(dependencies, store, "A001", backup)).toThrow(
+      /試しのデータのファイルは、自社で使い始めた後は読み込めません/,
+    );
+    expect(store.read("punches")).toBe(before);
+    expect(auditOf(dependencies)).toHaveLength(logs);
+  });
+
+  it("AC-K36 L-21 今ある打刻が入っていないファイルは読み込まない", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    const older = exportBackup(store, new Date("2026-12-15T00:00:00Z"));
+    const withoutPunch = JSON.stringify({
+      ...older,
+      collections: { ...older.collections, punches: [] },
+    });
+    const before = store.read("punches");
+
+    expect(() => importData(dependencies, store, "A001", withoutPunch)).toThrow(
+      /今ある打刻の記録が入っていない/,
+    );
+    expect(store.read("punches")).toBe(before);
+  });
+
+  it("AC-K36 今ある記録をすべて含む自社のファイルは読み込める", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    const current = JSON.stringify(
+      exportBackup(store, new Date("2026-12-15T00:00:00Z")),
+    );
+
+    importData(dependencies, store, "A001", current);
+
+    expect(store.read("punches")).toHaveLength(1);
+    expect(auditOf(dependencies).at(-1)?.action).toBe("data.import");
   });
 });

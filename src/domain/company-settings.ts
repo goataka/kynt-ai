@@ -19,6 +19,11 @@ export type CompanySettings = Readonly<{
   startedOn?: string | undefined;
   /** 会社の名前。自社で始める時に登録し、画面の上に出す。無い時は出さない。AC-K33 */
   companyName?: string | undefined;
+  /**
+   * 試しのデータで動いている時だけ true。試しのデータの読み込みで付き、自社の登録では付かない
+   * 自社で使い始めた後の打刻や締めた月は、労働基準法第109条で保存が要る記録なので、消したり置き換えたりできるのはこれが true の時だけ。L-21、AC-K35
+   */
+  demoData?: true | undefined;
   /** 締め日。1日から28日。無い時は月末締め。要件 G-04 */
   closingDay?: number | undefined;
 }>;

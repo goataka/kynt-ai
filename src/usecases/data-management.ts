@@ -3,7 +3,7 @@ import {
   storageFullNextStep,
   type CollectionStore,
 } from "../data/collection-store";
-import { exportBackup, importBackup } from "../data/backup";
+import { collectionLabels, exportBackup, importBackup } from "../data/backup";
 import { loadTestData } from "../demo/test-data";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { actorOf } from "./actor";
@@ -51,6 +51,57 @@ function recordDataAudit(
   });
 }
 
+/** 労働基準法第109条で保存が要る記録の集まり。自社で使い始めた後は、読み込みで減らさない。L-21 */
+const keptCollections = [
+  CollectionName.employees,
+  CollectionName.punches,
+  CollectionName.requests,
+  CollectionName.monthlyRecords,
+  CollectionName.monthlyCloses,
+] as const;
+
+/** 勤怠の記録があるか。従業員だけの時（最初の管理者を登録しただけの時など）は、まだ守る記録が無い */
+const attendanceCollections = keptCollections.filter(
+  (name) => name !== CollectionName.employees,
+);
+
+const idsOf = (items: readonly unknown[]) =>
+  new Set(items.map((item) => (item as { id?: unknown }).id));
+
+/**
+ * 自社で使い始めた後の記録を、読み込みで消さないための確かめ。L-21、AC-K36
+ * 試しのデータの時と、勤怠の記録がまだ無い時は、どのファイルでも読み込める（別のブラウザに移す時など）
+ * 自社の勤怠の記録がある時は、試しのデータのファイルを断り、今ある記録をすべて含むファイルだけを読み込む
+ */
+function keepOwnRecords(
+  store: CollectionStore,
+  incoming: Readonly<Record<CollectionName, readonly unknown[]>>,
+) {
+  const current = (name: CollectionName) => store.read(name);
+  const currentSettings = current(CollectionName.settings)[0] as
+    { demoData?: unknown } | undefined;
+  if (currentSettings?.demoData === true) return;
+  if (attendanceCollections.every((name) => current(name).length === 0)) return;
+  const incomingSettings = incoming.settings[0] as
+    { demoData?: unknown } | undefined;
+  if (incomingSettings?.demoData === true) {
+    throw new DataManagementError(
+      "試しのデータのファイルは、自社で使い始めた後は読み込めません。自社の打刻や締めた月などの記録は、労働基準法第109条で保存が必要なためです。今のデータは変わっていません。",
+    );
+  }
+  const missing = keptCollections.find((name) => {
+    const ids = idsOf(incoming[name]);
+    return current(name).some(
+      (item) => !ids.has((item as { id?: unknown }).id),
+    );
+  });
+  if (missing !== undefined) {
+    throw new DataManagementError(
+      `このファイルには、今ある${collectionLabels[missing]}の記録が入っていないため、読み込みませんでした。労働基準法第109条で保存が必要な記録を減らさないためです。今のデータは変わっていません。今の記録を含む、新しく書き出したファイルを選んでください。`,
+    );
+  }
+}
+
 /**
  * 書き出したJSONを読み込み、今のデータを置き換える
  * それまでの監査ログは残し、読み込みも監査ログに残す。要件 I-01、I-02、AC-I03、AC-K02
@@ -62,7 +113,9 @@ export function importData(
   json: string,
 ) {
   const actor = adminOf(dependencies, actorId);
-  const { exportedAt, addedAuditLogs } = importBackup(store, json);
+  const { exportedAt, addedAuditLogs } = importBackup(store, json, (incoming) =>
+    keepOwnRecords(store, incoming),
+  );
   recordDataAudit(
     dependencies,
     actor,
@@ -71,9 +124,25 @@ export function importData(
   );
 }
 
+/** 試しのデータで動いているか。自社の記録を消す操作は、この時だけできる。L-21、AC-K35 */
+export function isDemoData(dependencies: Dependencies): boolean {
+  return dependencies.repositories.settings.get().demoData === true;
+}
+
+/** 自社で使い始めた後の記録は、保存の期間のあいだ消せないことの知らせ。L-21 */
+export const ownRecordsKeptMessage =
+  "自社で使い始めた後の打刻や締めた月などの記録は、労働基準法第109条で保存が必要なため、消したり試しのデータで置き換えたりできません。";
+
+function requireDemoData(dependencies: Dependencies) {
+  if (!isDemoData(dependencies)) {
+    throw new DataManagementError(ownRecordsKeptMessage);
+  }
+}
+
 /**
  * 今のデータを試しのデータに置き換える
  * それまでの監査ログは残し、置き換えも監査ログに残す。要件 I-01、I-02、AC-I03
+ * 試しのデータの時だけできる。自社の記録は保存の期間のあいだ消さない。L-21
  */
 export async function resetToTestData(
   dependencies: Dependencies,
@@ -81,6 +150,7 @@ export async function resetToTestData(
   actorId: EmployeeId,
 ) {
   const actor = adminOf(dependencies, actorId);
+  requireDemoData(dependencies);
   await loadTestData(store, dependencies.now());
   recordDataAudit(
     dependencies,
@@ -94,6 +164,7 @@ export async function resetToTestData(
  * 試した後に自社で始めるため、監査ログのほかのデータをすべて消す
  * 従業員がいなくなるので、ログインの画面に「はじめに」が出て、会社と最初の管理者を登録できる。AC-K35
  * 監査ログは消さず、消したことも残す
+ * 試しのデータの時だけできる。自社の記録は保存の期間のあいだ消さない。L-21
  */
 export function clearForOwnCompany(
   dependencies: Dependencies,
@@ -101,6 +172,7 @@ export function clearForOwnCompany(
   actorId: EmployeeId,
 ) {
   const actor = adminOf(dependencies, actorId);
+  requireDemoData(dependencies);
   Object.values(CollectionName)
     .filter((name) => name !== CollectionName.auditLogs)
     .forEach((name) => store.write(name, []));

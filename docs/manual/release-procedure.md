@@ -6,6 +6,7 @@ kynt-ai の実証版を、オーナーの承認を受けて公開するまでの
 - **満たす項目**：[リリース計画](../plan/release-plan.md#リリースに要る非機能要件)の NF-04（切り戻しと障害の時の連絡）、NF-06（リリースの手順）、NF-07（承認したものだけを公開する仕組み）、NF-13（確認用の場所と、開発の失敗の切り離し）
 - **背景**：記録 0051（承認済み）。案の比べ方と動きは[参考資料](../references/0051-release-gate.md)
 - **最終判断**：本番リリースの最終判断はオーナーが行う。根拠は[0003](../records/decisions/0003-release-decision.md)
+- **リリース前の手順**：リリースPRを出す前に通す確かめと、その記録は[リリース前の手順](../pre-release.md)にある
 
 ## 目次
 
@@ -23,6 +24,12 @@ kynt-ai の実証版を、オーナーの承認を受けて公開するまでの
 
 - **公開先**：<https://goataka.github.io/kynt-ai/>
 - **公開の動き**：[Deploy](../../.github/workflows/deploy.yml)。テストとビルドの後に GitHub Pages へ出す
+- **実行名**：Actions の一覧では、Deploy（公開版と確認用）の実行が何をしたかで名前を変える。ブランチの名前は実行名にしない
+  - Deploy：公開版の更新：`release` への push（リリースPRのマージ）か、`release` の上の手動の実行。/ を `release` の先頭にする
+  - Deploy：確認用の更新：main で check が通った後に ci.yml が動かす。/preview/ だけを main の版にし、/ は変えない。「Use workflow from」が `release` になるのは、公開してよいブランチを `release` だけにしているため
+  - Deploy：公開版の切り戻し：前の版を / に公開し直す
+  - Deploy：main（公開しない）：main への push。`release` がある時は何も公開しない
+  - 版 0.1.0 の `release` の中では、前の名前（確認用の更新、切り戻し、公開 release）のまま。次のリリースで新しい名前に変わる
 - **初回のリリースまで**：`release` ブランチが無い間は、今まで通り main への push で main の版を公開する
 - **初回のリリースの後**：`release` ブランチがあると、公開は `release` への push（リリースPRのマージ）でだけ行う。main へのマージは利用者に出ない。開発は main で止まらずに続く
 - **切り替え**：Deploy は動くたびに `release` があるかを確かめる。初回のリリースで `release` を作ると、ワークフローを変えずに切り替わる
@@ -71,7 +78,7 @@ kynt-ai の実証版を、オーナーの承認を受けて公開するまでの
 `release` が無い間は、main への push の Deploy が、/ と /preview/ をどちらも main の版で出します。
 
 - **頼まない時**：`release` の上で、確認用の更新でない公開（リリースPRのマージや切り戻し）が動いているか待っている時は、確認用の更新を頼まない。同じ group の待ちは後から来たものに置き換わるため、待っている公開を取り消さないようにする。確認用は、次に main で `check` が通った時に更新される
-- **急いで更新する時**：`gh workflow run deploy.yml --ref release -f preview_sha=<main のSHA（40文字）>`。Actions の画面なら、Deploy to GitHub Pages の「Run workflow」で `release` を選び、確認用の欄に入れる
+- **急いで更新する時**：`gh workflow run deploy.yml --ref release -f preview_sha=<main のSHA（40文字）>`。Actions の画面なら、Deploy（公開版と確認用） の「Run workflow」で `release` を選び、確認用の欄に入れる
 - **release への push と切り戻しの時**：/preview/ は今公開している確認用の版のまま作り直す。作れない時の扱いは確認用の更新と同じ
 
 ### 開発の失敗ごとの守り
@@ -109,7 +116,7 @@ kynt-ai の実証版を、オーナーの承認を受けて公開するまでの
    - この時から：main へのマージは公開されない。開発はそのまま main で続ける
    - 3が済むまで：ルールセットがまだ無いので、`release` に push しない
 3. **システム部門に設定を頼む**：[システム部門の設定手順](../system-setup.md)の「Allow merge commits」、「release のルールセット」、「Pages の公開してよいブランチ」の3つ。役割はシステム部門として頼む。済んだら AI が読める範囲を読み直し、読めないものはオーナーに画面で見てもらい、作業記録に残す
-   - 公開できることを確かめる：`gh workflow run deploy.yml --ref release`（SHA と確認用の欄は空。Actions の画面なら Deploy to GitHub Pages の「Run workflow」で `release` を選ぶ）。Deploy と、その後の E2E の `e2e` が通り、`version.txt` が1のSHAのままであることを見る。公開中の版が1と違っていた時（1から2の間に main の公開が動いた時）も、この公開で `release` の先頭（1の版）に戻る
+   - 公開できることを確かめる：`gh workflow run deploy.yml --ref release`（SHA と確認用の欄は空。Actions の画面なら Deploy（公開版と確認用） の「Run workflow」で `release` を選ぶ）。Deploy と、その後の E2E の `e2e` が通り、`version.txt` が1のSHAのままであることを見る。公開中の版が1と違っていた時（1から2の間に main の公開が動いた時）も、この公開で `release` の先頭（1の版）に戻る
 4. **版を付けて、リリースPRを出す**：[リリースの流れ](#リリースの流れ)のとおり。版を付けるPRは、2の後に main にマージする。リリース候補を作る前に、`git log --oneline origin/release..origin/main` が1行以上あることを確かめる。凍結した版を入れるこのPRのApproveが、初回のリリースの最終判断になる
 
 ## リリースの流れ
@@ -177,7 +184,7 @@ kynt-ai の実証版を、オーナーの承認を受けて公開するまでの
 
 1. **戻す先を選ぶ**：`git fetch origin release` の後、`git log --first-parent --format='%H %cs %s' origin/release` で公開してきた版を並べ、不具合の入る前の版のSHA（40文字）を選ぶ。リリースPRのマージのコミットが、それぞれ公開した版
 2. **データの形を確かめる**：戻す先と今の版で `src/data/migrations.ts` の `schemaVersion` が違う時は、[切り戻しの時のデータ](#切り戻しの時のデータ)のとおり、先に利用者に知らせる
-3. **公開し直す**：Actions → Deploy to GitHub Pages →「Run workflow」で、Use workflow from に `release` を選び、SHAの欄に1のSHAを入れて「Run workflow」を押す。コマンドなら `gh workflow run deploy.yml --ref release -f sha=<SHA>`
+3. **公開し直す**：Actions → Deploy（公開版と確認用） →「Run workflow」で、Use workflow from に `release` を選び、SHAの欄に1のSHAを入れて「Run workflow」を押す。コマンドなら `gh workflow run deploy.yml --ref release -f sha=<SHA>`
 4. **確かめる**：[公開の後の確かめ](#公開の後の確かめ)と同じ。E2E は戻した版のコミットのテストで確かめる
 5. **知らせる**：[障害の時の連絡](#障害の時の連絡)のとおり知らせ、作業記録に残し、オーナーに戻したことと理由を知らせる
 

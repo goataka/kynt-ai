@@ -68,9 +68,13 @@ export function PunchPanel({ state, user, onError }: Props) {
           </button>
         ))}
       </div>
+      <p className="hint">
+        押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
+      </p>
       <h3 ref={todaysHeading} tabIndex={-1}>
         今日の打刻
       </h3>
+      {todays.length === 0 && <p>今日はまだ打刻していません。</p>}
       <ul aria-label="今日の打刻" aria-live="polite">
         {todays.map((p) => (
           <li key={p.id}>
