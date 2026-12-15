@@ -25,10 +25,10 @@ export function basePathOf(site: Site): string {
 /** 確認用の帯の目印。作った版が確認用かを、公開の仕組みもこの目印で確かめる */
 export const previewBannerClass = "kynt-preview-banner";
 
-/** 帯の見た目。CSP で style 属性を使えないため、別のファイルにする */
 /** 公開版の紹介ページから確認用の版へ移るリンクの段落 */
 export const previewLinkClass = "to-preview";
 
+/** 帯の見た目。CSP で style 属性を使えないため、別のファイルにする */
 export const previewBannerCssFile = "preview-banner.css";
 
 export const previewBannerCss = `.${previewBannerClass} {

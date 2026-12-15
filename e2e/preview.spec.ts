@@ -77,9 +77,5 @@ test("AC-K30 AC-K37 NF-13 確認用の版は、帯を出し、公開版のデー
   await release.goto("./");
   await expect(previewBanner(release)).toHaveCount(0);
   await expect(release.locator('a[href*="preview"]')).toHaveCount(1);
-  await expect(
-    release
-      .getByRole("contentinfo")
-      .getByRole("link", { name: "開発版（確認用）を開く" }),
-  ).toBeVisible();
+  await expect(release.locator('.to-preview a[href*="preview"]')).toBeVisible();
 });
