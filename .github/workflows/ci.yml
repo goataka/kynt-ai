@@ -35,7 +35,7 @@ jobs:
           fail-on-severity: high
           comment-summary-in-pr: never
       # サプライチェーン：ワークフローの全部のアクション（中で使うものも含む）が、ロックファイルのコミットに固定されていることを確かめる
-      # 合わない時は、直したロックファイルを実行の要約に出す。AI がそれを .github/workflows/actions.lock に写す
+      # 合わない時は、直したワークフローとロックファイルを実行のログに出す。AI がそれを取り込む
       - name: アクションのロックファイルを確かめる
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,20 +46,13 @@ jobs:
             exit 0
           fi
           gh actions-lock || true
-          {
-            echo "## 直したアクションのロックファイル"
-            echo
-            echo "このまま .github/workflows/actions.lock に入れる。ワークフローの変更があれば一緒に入れる"
-            echo
-            echo '```diff'
-            git diff -- .github/workflows/
-            echo '```'
-            echo
-            echo '```yaml'
-            cat .github/workflows/actions.lock 2> /dev/null || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::.github/workflows/actions.lock がワークフローと合わない。実行の要約の直したロックファイルを入れる"
+          git diff --stat -- .github/workflows/
+          # 直した .github/workflows を、ログから取り出せる形で出す（tar.gz を base64 にしたもの）
+          echo "actions-lock-fix-begin"
+          tar czf - .github/workflows | base64 -w0
+          echo
+          echo "actions-lock-fix-end"
+          echo "::error::.github/workflows/actions.lock がワークフローと合わない。ログの直したワークフローとロックファイルを入れる"
           exit 1
       - run: pnpm install --frozen-lockfile
       # サプライチェーン：依存に、深刻度が高い既知の脆弱性が無いことを確かめる。全部の深刻度は毎月のセキュリティの確認で見る
