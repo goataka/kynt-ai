@@ -1343,6 +1343,38 @@ describe("JSONの読み込みの前の確かめ", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
+  it("AC-K35 L-21 自社で登録した後は、消す操作と置き換える操作が出ず、理由が出る", async () => {
+    render(<App store={createMemoryStore()} />);
+    fireEvent.change(screen.getByLabelText("会社の名前（必須）"), {
+      target: { value: "試し商店" },
+    });
+    fireEvent.change(screen.getByLabelText("管理者の番号（必須）"), {
+      target: { value: "A001" },
+    });
+    fireEvent.change(screen.getByLabelText("管理者の氏名（必須）"), {
+      target: { value: "試し 管理" },
+    });
+    fireEvent.change(screen.getByLabelText(/管理者のパスワード/), {
+      target: { value: "kanri-2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "登録して始める" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "登録して始める" }),
+      ).toBeNull(),
+    );
+    await loginAs("A001", "kanri-2026");
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+
+    expect(
+      screen.queryByRole("button", { name: "データを消して自社で始める" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "試しのデータで置き換える" }),
+    ).toBeNull();
+    expect(screen.getByText(/労働基準法第109条/)).toBeTruthy();
+  });
+
   it("AC-K35 試しのデータを消すと、自社の登録の画面に戻る", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     await renderWithDemoData("E001");

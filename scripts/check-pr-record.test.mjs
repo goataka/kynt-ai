@@ -179,3 +179,109 @@ describe("PRの記録の欠け", () => {
     ).toEqual([]);
   });
 });
+
+describe("リリースPR", () => {
+  const releaseBody = (s11) =>
+    [
+      "## 変更の種類",
+      "",
+      "- [x] リリース",
+      "",
+      "## 手順の記録",
+      "",
+      "- [x] S6 個人情報と秘密：含めていない",
+      `- [x] S11 リリース前の手順：${s11}`,
+      "",
+      "作ったセッション：session-a",
+    ].join("\n");
+
+  it("実行の記録へのリンクと、別のセッションのレビューがあれば通る", () => {
+    expect(
+      problems({
+        ...ok,
+        baseRef: "release",
+        body: releaseBody("docs/records/releases/0.1.0.md"),
+      }),
+    ).toEqual([]);
+  });
+
+  it("実行の記録へのリンクが無いと通らない", () => {
+    expect(
+      problems({ ...ok, baseRef: "release", body: releaseBody("済んだ") }),
+    ).toEqual([
+      "S11：実行の記録（docs/records/releases/版.md）へのリンクがありません",
+    ]);
+  });
+
+  it("レビューが無いと通らない", () => {
+    expect(
+      problems({
+        ...ok,
+        baseRef: "release",
+        reviews: [],
+        body: releaseBody("docs/records/releases/0.1.0.md"),
+      }),
+    ).toEqual(["S10：作成とは別のセッションのレビューの記録がありません"]);
+  });
+});
+
+describe("選んだ種類と中身が合うか", () => {
+  const steps = [
+    "- [x] S6 個人情報と秘密：含めていない",
+    "- [x] S7 作業記録：20:10 の行",
+  ];
+  const kindBody = (kind) =>
+    [
+      "## 変更の種類",
+      "",
+      `- [x] ${kind}`,
+      "",
+      "## 手順の記録",
+      "",
+      ...steps,
+      "- [x] S9 承認の記録だけ：0052 だけ",
+      "- [x] S11 リリース前の手順：docs/records/releases/0.1.0.md",
+      "",
+      "作ったセッション：session-a",
+    ].join("\n");
+
+  it("先が release のPRは「リリース」を選ばないと通らない", () => {
+    expect(
+      problems({ ...ok, body: body("文書", docSteps), baseRef: "release" }),
+    ).toContain("先が release のPRは、変更の種類に「リリース」を選びます");
+  });
+
+  it("先が main のPRは「リリース」を選べない", () => {
+    expect(problems({ ...ok, body: kindBody("リリース") })).toContain(
+      "「リリース」は、先が release のPRだけが選べます",
+    );
+  });
+
+  it("「記録」は作業記録と使用量の記録だけの時に通る", () => {
+    const run = (prFiles) =>
+      problems({
+        body: kindBody("記録"),
+        reviews: [],
+        prFiles,
+        filesSince: () => [],
+      });
+    expect(run(["docs/records/work-log.md"])).toEqual([]);
+    expect(run(["docs/records/work-log.md", "src/ui/App.tsx"])).toEqual([
+      "「記録」は、変えたファイルが docs/records/work-log.md、docs/records/usage-log.md だけの時だけ選べます",
+    ]);
+  });
+
+  it("「承認」は意思決定の記録だけの時に通る", () => {
+    const run = (prFiles) =>
+      problems({
+        body: kindBody("承認"),
+        reviews: [],
+        prFiles,
+        filesSince: () => [],
+      });
+    expect(run(["docs/records/decisions/0052-a.md"])).toEqual([]);
+    expect(run(["docs/records/decisions/0052-a.md", "README.md"])).toEqual([
+      "「承認」は、変えたファイルが docs/records/decisions/ だけの時だけ選べます",
+    ]);
+  });
+});

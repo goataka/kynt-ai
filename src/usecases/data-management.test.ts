@@ -8,6 +8,7 @@ import {
   DataManagementError,
   exportData,
   importData,
+  isDemoData,
   lastBackedUpAt,
   resetToTestData,
 } from "./data-management";
@@ -271,5 +272,48 @@ describe("自社で始め直す", () => {
       DataManagementError,
     );
     expect(store.read("employees")).toBe(before);
+  });
+});
+
+describe("L-21 自社で使い始めた後の記録は消せない", () => {
+  async function setupOwnCompany() {
+    const context = createTestDependencies("2026-12-15T00:00:00Z");
+    await createFirstAdmin(context.dependencies, {
+      companyName: "試し商店",
+      id: "A001",
+      name: "試し 管理",
+      password: "kanri-2026",
+    });
+    return context;
+  }
+
+  it("AC-K35 L-21 自社で登録した後は、消せず、データも監査ログも変えない", async () => {
+    const { dependencies, store } = await setupOwnCompany();
+    const before = store.read("employees");
+    const logs = auditOf(dependencies).length;
+
+    expect(() => clearForOwnCompany(dependencies, store, "A001")).toThrow(
+      DataManagementError,
+    );
+    expect(store.read("employees")).toBe(before);
+    expect(auditOf(dependencies)).toHaveLength(logs);
+  });
+
+  it("AC-I03 L-21 自社で登録した後は、試しのデータで置き換えられない", async () => {
+    const { dependencies, store } = await setupOwnCompany();
+    const before = store.read("employees");
+
+    await expect(resetToTestData(dependencies, store, "A001")).rejects.toThrow(
+      DataManagementError,
+    );
+    expect(store.read("employees")).toBe(before);
+  });
+
+  it("AC-K35 試しのデータの時だけ、試しのデータと分かる", async () => {
+    const own = await setupOwnCompany();
+    const demo = await setupWithTestData();
+
+    expect(isDemoData(own.dependencies)).toBe(false);
+    expect(isDemoData(demo.dependencies)).toBe(true);
   });
 });

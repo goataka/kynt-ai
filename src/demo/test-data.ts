@@ -93,6 +93,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
       {
         ...defaultCompanySettings,
         companyName: "試験株式会社",
+        demoData: true,
         startedOn: testStartedOn,
       },
     ],
