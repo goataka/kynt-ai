@@ -179,3 +179,44 @@ describe("PRの記録の欠け", () => {
     ).toEqual([]);
   });
 });
+
+describe("リリースPR", () => {
+  const releaseBody = (s11) =>
+    [
+      "## 変更の種類",
+      "",
+      "- [x] リリース",
+      "",
+      "## 手順の記録",
+      "",
+      "- [x] S6 個人情報と秘密：含めていない",
+      `- [x] S11 リリース前の手順：${s11}`,
+      "",
+      "作ったセッション：session-a",
+    ].join("\n");
+
+  it("実行の記録へのリンクと、別のセッションのレビューがあれば通る", () => {
+    expect(
+      problems({
+        ...ok,
+        body: releaseBody("docs/records/releases/0.1.0.md"),
+      }),
+    ).toEqual([]);
+  });
+
+  it("実行の記録へのリンクが無いと通らない", () => {
+    expect(problems({ ...ok, body: releaseBody("済んだ") })).toEqual([
+      "S11：実行の記録（docs/records/releases/版.md）へのリンクがありません",
+    ]);
+  });
+
+  it("レビューが無いと通らない", () => {
+    expect(
+      problems({
+        ...ok,
+        reviews: [],
+        body: releaseBody("docs/records/releases/0.1.0.md"),
+      }),
+    ).toEqual(["S10：作成とは別のセッションのレビューの記録がありません"]);
+  });
+});
