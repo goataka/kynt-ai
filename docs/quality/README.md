@@ -74,7 +74,7 @@ ISO/IEC 25010:2023 の製品品質の特性ごとに、目標と測り方を決�
 | 対話性（使いやすさ） | 課題シナリオがすべて成功する。10原則で重い問題が無い。キーボードだけで主な流れができる（AC-K13）。WCAG 2.2 AA の自動の確かめで違反が無い | [使いやすさの見直し](../references/usability-review.md)、axe のE2E |
 | 信頼性 | 容量がいっぱいの時と、画面を出せない時にデータを失わない（AC-K03、AC-K14、AC-K20）。前の版に戻せる（AC-K28） | E2E、[リリースの手順](../manual/release-procedure.md#切り戻し) |
 | セキュリティ | パスワードを PBKDF2（10万回）でだけ保存する。CSP で外への送り先を止める。秘密と個人情報を push しない | 単体テスト、`lint`、`gitleaks`、CodeQL、[チェックリスト](../security/checklist.md) |
-| 保守性 | 型の誤りと Lint の違反が無い。仕組みの層を分ける | `typecheck`、`lint`、[設計](../design/) |
+| 保守性 | 型の誤りと、整形と Markdown とワークフローの Lint の違反が無い。仕組みの層を分ける | `typecheck`、`lint`、[設計](../design/) |
 | 柔軟性 | 古い版のデータを移して読める（AC-K05）。データの置き場所を差し替えられる | 単体テスト |
 | 安全性 | 計算の結果を保証しないことと、法令の判断の助言でないことを読める（AC-K16） | E2E |
 
@@ -88,7 +88,7 @@ ISO/IEC 25010:2023 の製品品質の特性ごとに、目標と測り方を決�
 | 課題シナリオによる使いやすさの評価 | 済 | 2026-12-15。8件すべて成功。[使いやすさの見直し](../references/usability-review.md#5回目課題シナリオと10原則) |
 | 10原則（ヒューリスティック）による評価 | 済 | 2026-12-15。問題2件を直した。同じ記録 |
 | アクセシビリティの自動の確かめ | 済 | axe で WCAG 2.2 AA。キーボードの操作もE2Eで確かめる |
-| 静的解析 | 済 | TypeScript の型、ESLint、CodeQL |
+| 静的解析 | 済 | TypeScript の型（strict）、CodeQL、Markdown と GitHub Actions の lint |
 | 秘密の漏れの確かめ | 済 | gitleaks |
 | 外部の検証（開発しないAIによる探索） | 済 | [検証の手引き](../verification.md)と[検証のシナリオ](../verification-scenarios.md) |
 | 法令の準拠の監査 | 済 | 毎月1日。[準拠の確認](../compliance/README.md) |
