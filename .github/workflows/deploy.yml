@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Deploy（公開版と確認用）
 
 # 公開の動き。手順は docs/manual/release-procedure.md
 # 公開先は2つ。利用者向けの公開版（/）と、リリース前の内容を確かめる確認用の場所（/preview/）。1回の公開で両方をまとめて出す
@@ -10,9 +10,11 @@ name: Deploy to GitHub Pages
 # - / が作れない時は公開しない。/preview/ が作れない時は、今の確認用の版で作り直し、それも無理なら「作れなかった」ページにして、/ は公開する
 # 版の決め方は scripts/deploy/decide.mjs。背景は docs/references/0051-release-gate.md（記録 0051 はオーナーが承認した）
 
-# ci.yml は、名前が「確認用の更新」でない公開が動いている間は、確認用の更新を頼まない（待っている公開を取り消さないため）
+# 実行名は、何を公開したかが一覧で分かるよう「Deploy：」で始める。ブランチの名前は処理の名前にしない
+# ci.yml は、名前が「Deploy：確認用の更新」でない公開が動いている間は、確認用の更新を頼まない（待っている公開を取り消さないため）
+# e2e.yml は、名前が「Deploy：確認用の更新」の時は /preview/ だけを確かめる
 run-name: >-
-  ${{ inputs.preview_sha != '' && '確認用の更新' || (inputs.sha != '' && '切り戻し' || format('公開 {0}', github.ref_name)) }}
+  ${{ inputs.preview_sha != '' && 'Deploy：確認用の更新' || (inputs.sha != '' && 'Deploy：公開版の切り戻し' || (github.ref_name == 'release' && 'Deploy：公開版の更新' || format('Deploy：{0}（公開しない）', github.ref_name))) }}
 
 on:
   push:

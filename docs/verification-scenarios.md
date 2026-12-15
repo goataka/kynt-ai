@@ -361,7 +361,7 @@ V-01 から V-21 は、2026-12-13 20:06 までの版を、画面の名前と受�
 
 ### V-35 公開、切り戻し、見張り
 
-1. 公開の仕組み（[リリースの手順](manual/release-procedure.md)）のとおり、`release` がある時は、main へ変更が入っても、確認用の場所（/preview/）が更新されても、公開の画面のいちばん下の版と <https://goataka.github.io/kynt-ai/version.txt> が変わらないことを確かめる。確認用の更新では公開の流れ（Actions の Deploy to GitHub Pages）が動くが、/ は今公開している版から作り直す（AC-K27）。`release` を作る前は「確かめられない」とし、理由に「release を作る前」と書く
+1. 公開の仕組み（[リリースの手順](manual/release-procedure.md)）のとおり、`release` がある時は、main へ変更が入っても、確認用の場所（/preview/）が更新されても、公開の画面のいちばん下の版と <https://goataka.github.io/kynt-ai/version.txt> が変わらないことを確かめる。確認用の更新では公開の流れ（Actions の Deploy（公開版と確認用））が動くが、/ は今公開している版から作り直す（AC-K27）。`release` を作る前は「確かめられない」とし、理由に「release を作る前」と書く
 2. 公開の画面の版が、`release` の first-parent の履歴にあるコミット（リリースPRのマージ）で、[リリース情報](release-notes.md)の版と合うことを確かめる（AC-K27）
 3. 切り戻し（AC-K28）は、初回のリリースの後の12/31に一度試す。受け入れの時は、手順とお知らせの文がそろっていることを読んで確かめる
 4. 見張り（AC-K29）は、GitHub の Actions の「Monitor」の毎日の結果が通っていることと、落ちた時に「監視:」で始まる Issue を開く動きが[開発の手引き](development.md#監視)のとおりであることを確かめる
