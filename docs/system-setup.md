@@ -114,6 +114,11 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 理由：ワークフローが書き込んだり、PRを承認したりできないようにする。ワークフローごとの権限は各ファイルでも最小にしている
   - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 
+- **ロックファイルを必須にする**：Settings → Actions → Policies →「New policy」：名前「ロックファイル」、「Require lockfile」：オン、「Target workflows」：All workflows、「Enforcement status」：Active、「Create」
+  - 理由：ワークフローで動くアクションを、[.github/workflows/actions.lock](../.github/workflows/actions.lock) に固定したコミットだけにする。中で使うアクションがすり替えられても動かない
+  - 頼む時：次の版のリリースPRのマージの後。`release` に actions.lock が入る前に有効にすると、`release` の上の Deploy がロックファイルが無いため断られる
+  - 状態：未済（次の版の公開の後に頼む）
+
 ## 5. ルールセット
 
 - **取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/main.json](../.github/rulesets/main.json)
