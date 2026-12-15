@@ -10,6 +10,10 @@ import { defineConfig, devices } from "@playwright/test";
 const mainFlows =
   /(smoke|monthly-operation|upper-limit|backup-restore)\.spec\.ts/;
 const mobileFlows = /mobile\.spec\.ts/;
+/** PRで変わったファイルから決めた、影響するユースケースのタグ（scripts/affected-use-cases.mjs）。主な流れのほかに Firefox と Safari でも通す */
+const affectedGrep = process.env.E2E_AFFECTED_GREP
+  ? new RegExp(process.env.E2E_AFFECTED_GREP)
+  : undefined;
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:4173/kynt-ai/";
 const usesLocalBuild = process.env.E2E_BASE_URL === undefined;
 
@@ -51,6 +55,22 @@ export default defineConfig({
       use: { ...devices["iPhone 15"] },
       testMatch: mobileFlows,
     },
+    ...(affectedGrep
+      ? [
+          {
+            name: "Firefox（影響するユースケース）",
+            use: { ...devices["Desktop Firefox"] },
+            grep: affectedGrep,
+            testIgnore: [mainFlows, mobileFlows],
+          },
+          {
+            name: "Safari（影響するユースケース）",
+            use: { ...devices["Desktop Safari"] },
+            grep: affectedGrep,
+            testIgnore: [mainFlows, mobileFlows],
+          },
+        ]
+      : []),
   ],
   ...(usesLocalBuild && {
     webServer: {

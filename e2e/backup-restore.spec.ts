@@ -61,90 +61,94 @@ test.beforeEach(({ page }) => {
   page.on("dialog", (dialog) => void dialog.accept());
 });
 
-test("AC-K02 書き出して、ブラウザのデータを消し、空で始めてから読み込むと、元のデータに戻る（QA-02）", async ({
-  page,
-}) => {
-  const { path, backup } = await exportAfterPunch(page);
+test(
+  "AC-K02 書き出して、ブラウザのデータを消し、空で始めてから読み込むと、元のデータに戻る（QA-02）",
+  { tag: ["@UC-15", "@P-08"] },
+  async ({ page }) => {
+    const { path, backup } = await exportAfterPunch(page);
 
-  // ブラウザのデータが消えた時（Safari の7日の消去など）を、保存を消して開き直すことで作る
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.getByLabel("管理者の番号（必須）", { exact: true }).fill("A001");
-  await page
-    .getByLabel("管理者の氏名（必須）", { exact: true })
-    .fill("試験 管理者");
-  await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
-  await page.getByRole("button", { name: "空で始める" }).click();
-  await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
-  await login(page, "A001", "e2e-admin-pass");
-  await openTab(page, "データ管理");
-  const beforeImport = await storedCollections(page);
-  await page.getByLabel(/JSONを読み込む/).setInputFiles(path);
-  // 読み込んだデータに A001 はいないので、ログインの画面に戻る
-  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+    // ブラウザのデータが消えた時（Safari の7日の消去など）を、保存を消して開き直すことで作る
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.getByLabel("管理者の番号（必須）", { exact: true }).fill("A001");
+    await page
+      .getByLabel("管理者の氏名（必須）", { exact: true })
+      .fill("試験 管理者");
+    await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
+    await page.getByRole("button", { name: "空で始める" }).click();
+    await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
+    await login(page, "A001", "e2e-admin-pass");
+    await openTab(page, "データ管理");
+    const beforeImport = await storedCollections(page);
+    await page.getByLabel(/JSONを読み込む/).setInputFiles(path);
+    // 読み込んだデータに A001 はいないので、ログインの画面に戻る
+    await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
 
-  const restored = await storedCollections(page);
-  for (const [name, items] of Object.entries(backup.collections)) {
-    if (name === "auditLogs") continue;
-    expect(restored[name], name).toEqual(items);
-  }
-  // 監査ログは置き換えず、空で始めた後の記録を残したまま、書き出した分を後ろに足し、読み込みも残す（AC-I03）
-  const logs = restored.auditLogs ?? [];
-  expect(idsOf(logs).slice(0, beforeImport.auditLogs?.length)).toEqual(
-    idsOf(beforeImport.auditLogs ?? []),
-  );
-  expect(idsOf(logs)).toEqual(
-    expect.arrayContaining(idsOf(backup.collections.auditLogs ?? [])),
-  );
-  expect(
-    logs.some(
-      (log) => (log as Readonly<{ action: string }>).action === "data.import",
-    ),
-  ).toBe(true);
+    const restored = await storedCollections(page);
+    for (const [name, items] of Object.entries(backup.collections)) {
+      if (name === "auditLogs") continue;
+      expect(restored[name], name).toEqual(items);
+    }
+    // 監査ログは置き換えず、空で始めた後の記録を残したまま、書き出した分を後ろに足し、読み込みも残す（AC-I03）
+    const logs = restored.auditLogs ?? [];
+    expect(idsOf(logs).slice(0, beforeImport.auditLogs?.length)).toEqual(
+      idsOf(beforeImport.auditLogs ?? []),
+    );
+    expect(idsOf(logs)).toEqual(
+      expect.arrayContaining(idsOf(backup.collections.auditLogs ?? [])),
+    );
+    expect(
+      logs.some(
+        (log) => (log as Readonly<{ action: string }>).action === "data.import",
+      ),
+    ).toBe(true);
 
-  // 書き出す前の打刻も戻っている
-  await login(page, "E001");
-  await expect(
-    page.getByRole("list", { name: "今日の打刻" }).getByText("出勤"),
-  ).toBeVisible();
-});
+    // 書き出す前の打刻も戻っている
+    await login(page, "E001");
+    await expect(
+      page.getByRole("list", { name: "今日の打刻" }).getByText("出勤"),
+    ).toBeVisible();
+  },
+);
 
-test("AC-K12 JSONとして読めないファイルと、形の崩れたファイルは読み込まず、日本語で理由を出し、今のデータを残す（QA-02、AC-K24）", async ({
-  page,
-}) => {
-  const { backup } = await exportAfterPunch(page);
-  const before = await storedCollections(page);
+test(
+  "AC-K12 JSONとして読めないファイルと、形の崩れたファイルは読み込まず、日本語で理由を出し、今のデータを残す（QA-02、AC-K24）",
+  { tag: ["@UC-15", "@P-08"] },
+  async ({ page }) => {
+    const { backup } = await exportAfterPunch(page);
+    const before = await storedCollections(page);
 
-  // 途中で切れたファイル
-  const json = JSON.stringify(backup);
-  await importFile(page, "cut.json", json.slice(0, json.length / 2));
-  await expect(page.getByRole("alert")).toContainText(
-    "kynt-ai で書き出したJSONではありません。",
-  );
-  expect(await storedCollections(page)).toEqual(before);
+    // 途中で切れたファイル
+    const json = JSON.stringify(backup);
+    await importFile(page, "cut.json", json.slice(0, json.length / 2));
+    await expect(page.getByRole("alert")).toContainText(
+      "kynt-ai で書き出したJSONではありません。",
+    );
+    expect(await storedCollections(page)).toEqual(before);
 
-  // JSONとしては読めるが、打刻の1件が崩れたファイル
-  const punches = backup.collections.punches ?? [];
-  await importFile(page, "broken.json", {
-    ...backup,
-    collections: { ...backup.collections, punches: [...punches, 42] },
-  });
-  await expect(page.getByRole("alert")).toContainText(
-    `JSONの打刻の${punches.length + 1}件目の形が崩れているため、読み込みませんでした。今のデータは変わっていません。`,
-  );
-  expect(await storedCollections(page)).toEqual(before);
+    // JSONとしては読めるが、打刻の1件が崩れたファイル
+    const punches = backup.collections.punches ?? [];
+    await importFile(page, "broken.json", {
+      ...backup,
+      collections: { ...backup.collections, punches: [...punches, 42] },
+    });
+    await expect(page.getByRole("alert")).toContainText(
+      `JSONの打刻の${punches.length + 1}件目の形が崩れているため、読み込みませんでした。今のデータは変わっていません。`,
+    );
+    expect(await storedCollections(page)).toEqual(before);
 
-  // 足りない集まりがあるファイル
-  const { requests: _requests, ...missing } = backup.collections;
-  await importFile(page, "missing.json", {
-    ...backup,
-    collections: missing,
-  });
-  await expect(page.getByRole("alert")).toContainText(
-    "JSONに足りないデータがあります。",
-  );
-  expect(await storedCollections(page)).toEqual(before);
-});
+    // 足りない集まりがあるファイル
+    const { requests: _requests, ...missing } = backup.collections;
+    await importFile(page, "missing.json", {
+      ...backup,
+      collections: missing,
+    });
+    await expect(page.getByRole("alert")).toContainText(
+      "JSONに足りないデータがあります。",
+    );
+    expect(await storedCollections(page)).toEqual(before);
+  },
+);
 
 test("AC-K05 前の版で書き出したファイルは移して読み込み、今より新しい版のファイルは読み込まない（QA-02）", async ({
   page,

@@ -103,7 +103,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+          # PR では、元のブランチとの差分から影響するユースケースを決めるため、履歴をすべて取り出す
+          fetch-depth: 0
       - if: github.event_name != 'pull_request'
         name: 公開した版に移る
         env:
@@ -153,9 +154,22 @@ jobs:
           done
           echo "::error::10分待っても $EXPECTED_SHA が公開されなかった"
           exit 1
+      # 変わったファイルから影響するユースケースを決め、実行の要約に出す（docs/requirements/use-cases.md）
+      - if: github.event_name == 'pull_request'
+        id: affected
+        name: 影響するユースケースを決める
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git fetch -q origin "$BASE_REF"
+          git diff --name-only "origin/$BASE_REF...HEAD" | node scripts/affected-use-cases.mjs --github
       - name: 画面の自動確認
+        env:
+          E2E_AFFECTED_GREP: ${{ steps.affected.outputs.grep }}
         run: |
           if [ -z "$E2E_BASE_URL" ]; then unset E2E_BASE_URL; fi
+          if [ -z "$E2E_AFFECTED_GREP" ]; then unset E2E_AFFECTED_GREP; fi
           pnpm e2e
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

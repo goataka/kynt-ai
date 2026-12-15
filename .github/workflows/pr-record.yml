@@ -1,0 +1,46 @@
+name: PRの記録
+
+# PRの本文の「手順の記録」と、作成とは別のセッションのレビューの記録を確かめる（docs/process.md）
+# 欠けていれば落ちる。ルールセットで必須の確かめにすると、落ちたPRはマージできない
+# 確かめる仕組みは、PRの中の版ではなく元のブランチ（main）の版を使い、PRが自分の確かめを緩められないようにする
+# 根拠：オーナーの指示（2026-12-15 20:01）「各対応毎に実行されたか記録を残すようにしてください。それをレビューする人は別の役割として定義して、不正が行われないようにしてください。」
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-record-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: PRの記録
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+      # 元のブランチにまだ確かめの仕組みが無い時（仕組みを入れるPR）だけ、PRの版を使う
+      - name: 元のブランチに無ければPRの版を使う
+        if: hashFiles('scripts/check-pr-record.mjs') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: 手順の記録とレビューの記録を確かめる
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/check-pr-record.mjs

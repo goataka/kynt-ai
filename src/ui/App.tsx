@@ -55,6 +55,10 @@ const Tab = {
 } as const;
 type Tab = (typeof Tab)[keyof typeof Tab];
 
+// アプリの中から使い方を引けるようにする（10原則の「ヘルプと文書」）
+const featureReferenceUrl =
+  "https://github.com/goataka/kynt-ai/blob/main/docs/manual/feature-reference.md";
+
 const tabLabels: Readonly<Record<Tab, string>> = {
   punch: "打刻",
   timesheet: "勤務表",
@@ -218,6 +222,8 @@ export function App({
       {user ? (
         <p className="about-link">
           <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
+          {"・"}
+          <a href={featureReferenceUrl}>画面ごとの使い方（機能リファレンス）</a>
         </p>
       ) : (
         <WelcomePanel />
