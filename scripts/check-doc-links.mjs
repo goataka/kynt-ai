@@ -21,7 +21,6 @@ export function slugify(heading) {
   return heading
     .trim()
     .toLowerCase()
-    .replace(/<[^>]+>/g, "")
     .replace(/[`*_~]/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[^\p{L}\p{N}\p{M} -]/gu, "")

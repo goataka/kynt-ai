@@ -52,7 +52,9 @@ export function rolesDueToday(markdown, today) {
     const cells = line.split("|").map((c) => c.trim());
     if (cells.length < 6 || cells[1] === "役割" || cells[1].startsWith("---"))
       continue;
-    const [, role, what, , schedule] = cells;
+    const role = cells[1];
+    const what = cells[2];
+    const schedule = cells[cells.length - 2];
     const isDue =
       schedule === "毎日" ||
       schedule === `毎週${weekdays[today.weekday]}曜` ||
