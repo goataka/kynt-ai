@@ -92,6 +92,12 @@ td {
   margin: 0;
 }
 
+.start-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 0 2rem;
+}
+
 .company-name {
   margin: 0;
   font-weight: 700;
