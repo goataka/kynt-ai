@@ -37,4 +37,4 @@
 | 2026-12-14 | 20:43 | 21:20 | リリースの仕組みの続き（作業記録、判定メモ、検証のシナリオ、切り替えの机上の確かめ） | 開発 | - | 目安：ツール呼び出し 約60回、サブエージェント 3回、CIの待ち 約8回 | [#228](https://github.com/goataka/kynt-ai/pull/228)、[#230](https://github.com/goataka/kynt-ai/pull/230)、[#231](https://github.com/goataka/kynt-ai/pull/231)、[#233](https://github.com/goataka/kynt-ai/pull/233)、[#234](https://github.com/goataka/kynt-ai/pull/234)、[#235](https://github.com/goataka/kynt-ai/pull/235)、[#238](https://github.com/goataka/kynt-ai/pull/238) | 判定メモ、シナリオ、机上の確かめをサブエージェント3つに任せた分が多い。財務部門の依頼の後は多用しない |
 | 2026-12-15 | 01:40 | | #178 の承認の後の直しと設定済みの記録 | 開発 | - | 目安：ツール呼び出し 約15回、CIの待ち 1回 | このPR | |
 | 2026-12-15 | 17:17 | 17:19 | 導入の手引きと紹介ページの導入の案内 | 追加機能 | - | 目安：ツール呼び出し 約25回、CIの待ち 1回 | [#241](https://github.com/goataka/kynt-ai/pull/241) | 既存の手引きと紹介ページを必要な所だけ読んだ |
-| 2026-12-15 | 17:40 | 17:27 | ログインの画面の案内 | 追加機能 | - | 目安：ツール呼び出し 約10回、CIの待ち 1回 | [#PRNUM](https://github.com/goataka/kynt-ai/pull/PRNUM) | |
+| 2026-12-15 | 17:40 | 17:27 | ログインの画面の案内 | 追加機能 | - | 目安：ツール呼び出し 約10回、CIの待ち 1回 | [#243](https://github.com/goataka/kynt-ai/pull/243) | |
