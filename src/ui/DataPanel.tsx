@@ -7,6 +7,8 @@ import {
   exportUnrecordedMessage,
   importData,
   lastBackedUpAt,
+  isDemoData,
+  ownRecordsKeptMessage,
   resetToTestData,
 } from "../usecases/data-management";
 import { downloadText } from "./download";
@@ -106,18 +108,24 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
           onChange={(event) => void importJson(event.currentTarget)}
         />
       </label>
-      <h3>試しのデータに戻す</h3>
-      <p>受け入れの確認や検証を、同じ状態から始め直す時に使います。</p>
-      <button type="button" onClick={() => void resetData()}>
-        試しのデータで置き換える
-      </button>
-      <h3>自社で始め直す</h3>
-      <p>
-        試しのデータで試した後に、自社の会社と管理者を登録して使い始める時に使います。監査ログのほかのデータを消すので、先に書き出してください。
-      </p>
-      <button type="button" onClick={clearData}>
-        データを消して自社で始める
-      </button>
+      {isDemoData(state.dependencies) ? (
+        <>
+          <h3>試しのデータに戻す</h3>
+          <p>受け入れの確認や検証を、同じ状態から始め直す時に使います。</p>
+          <button type="button" onClick={() => void resetData()}>
+            試しのデータで置き換える
+          </button>
+          <h3>自社で始め直す</h3>
+          <p>
+            試しのデータで試した後に、自社の会社と管理者を登録して使い始める時に使います。監査ログのほかのデータを消すので、先に書き出してください。
+          </p>
+          <button type="button" onClick={clearData}>
+            データを消して自社で始める
+          </button>
+        </>
+      ) : (
+        <p className="hint">{ownRecordsKeptMessage}</p>
+      )}
       <StatusMessage shown={status} />
     </section>
   );

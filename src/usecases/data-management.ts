@@ -71,9 +71,25 @@ export function importData(
   );
 }
 
+/** 試しのデータで動いているか。自社の記録を消す操作は、この時だけできる。L-21、AC-K35 */
+export function isDemoData(dependencies: Dependencies): boolean {
+  return dependencies.repositories.settings.get().demoData === true;
+}
+
+/** 自社で使い始めた後の記録は、保存の期間のあいだ消せないことの知らせ。L-21 */
+export const ownRecordsKeptMessage =
+  "自社で使い始めた後の打刻や締めた月などの記録は、労働基準法第109条で保存が必要なため、消したり試しのデータで置き換えたりできません。";
+
+function requireDemoData(dependencies: Dependencies) {
+  if (!isDemoData(dependencies)) {
+    throw new DataManagementError(ownRecordsKeptMessage);
+  }
+}
+
 /**
  * 今のデータを試しのデータに置き換える
  * それまでの監査ログは残し、置き換えも監査ログに残す。要件 I-01、I-02、AC-I03
+ * 試しのデータの時だけできる。自社の記録は保存の期間のあいだ消さない。L-21
  */
 export async function resetToTestData(
   dependencies: Dependencies,
@@ -81,6 +97,7 @@ export async function resetToTestData(
   actorId: EmployeeId,
 ) {
   const actor = adminOf(dependencies, actorId);
+  requireDemoData(dependencies);
   await loadTestData(store, dependencies.now());
   recordDataAudit(
     dependencies,
@@ -94,6 +111,7 @@ export async function resetToTestData(
  * 試した後に自社で始めるため、監査ログのほかのデータをすべて消す
  * 従業員がいなくなるので、ログインの画面に「はじめに」が出て、会社と最初の管理者を登録できる。AC-K35
  * 監査ログは消さず、消したことも残す
+ * 試しのデータの時だけできる。自社の記録は保存の期間のあいだ消さない。L-21
  */
 export function clearForOwnCompany(
   dependencies: Dependencies,
@@ -101,6 +119,7 @@ export function clearForOwnCompany(
   actorId: EmployeeId,
 ) {
   const actor = adminOf(dependencies, actorId);
+  requireDemoData(dependencies);
   Object.values(CollectionName)
     .filter((name) => name !== CollectionName.auditLogs)
     .forEach((name) => store.write(name, []));
