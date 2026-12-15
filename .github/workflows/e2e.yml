@@ -14,16 +14,17 @@ name: E2E
 on:
   pull_request:
   workflow_run:
-    workflows: [Deploy to GitHub Pages]
+    # 「Deploy to GitHub Pages」は版 0.1.0 までの release の deploy.yml の名前。次のリリースで release に新しい名前が入ったら外す
+    workflows: [Deploy to GitHub Pages, Deploy（公開版と確認用）]
     types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# 確認用の更新（Deploy の名前が「確認用の更新」）の確かめは、公開版の確かめを止めないよう別の group にする
+# 確認用の更新（Deploy の実行名が「Deploy：確認用の更新」、版 0.1.0 までは「確認用の更新」）の確かめは、公開版の確かめを止めないよう別の group にする
 concurrency:
-  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event.workflow_run.display_title == '確認用の更新' && 'preview') || github.event.workflow_run.head_branch || github.ref }}
+  group: e2e-${{ github.event_name }}-${{ github.event.pull_request.number || ((github.event.workflow_run.display_title == '確認用の更新' || github.event.workflow_run.display_title == 'Deploy：確認用の更新') && 'preview') || github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -75,7 +76,7 @@ jobs:
             echo "preview=$preview" >> "$GITHUB_OUTPUT"
           fi
           # 確認用の更新では / は変わらない。公開版の確かめは、/ を公開した時の確かめと毎日の監視に任せる
-          if [ "$EVENT" = "workflow_run" ] && [ "$RUN_TITLE" = "確認用の更新" ]; then
+          if [ "$EVENT" = "workflow_run" ] && { [ "$RUN_TITLE" = "確認用の更新" ] || [ "$RUN_TITLE" = "Deploy：確認用の更新" ]; }; then
             echo "::notice::確認用の更新のため、/ の確かめはしない。/preview/ だけを確かめる"
             exit 0
           fi
