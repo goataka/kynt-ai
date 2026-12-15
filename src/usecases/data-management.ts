@@ -6,6 +6,7 @@ import {
 import { collectionLabels, exportBackup, importBackup } from "../data/backup";
 import { loadTestData } from "../demo/test-data";
 import type { Employee, EmployeeId } from "../domain/employee";
+import { CloseStage } from "../domain/monthly-close";
 import { actorOf } from "./actor";
 import { recordAuditIfRoom } from "./audit";
 import type { Dependencies } from "./dependencies";
@@ -72,6 +73,7 @@ const idsOf = (items: readonly unknown[]) =>
  * 自社で使い始めた後の記録を、読み込みで消さないための確かめ。L-21、AC-K36
  * 試しのデータの時と、勤怠の記録がまだ無い時は、どのファイルでも読み込める（別のブラウザに移す時など）
  * 自社の勤怠の記録がある時は、試しのデータのファイルを断り、今ある記録をすべて含むファイルだけを読み込む
+ * 打刻と締めた月の記録は、中身が同じ時だけ読み込む。AC-K37
  */
 function keepOwnRecords(
   store: CollectionStore,
@@ -100,6 +102,55 @@ function keepOwnRecords(
       `このファイルには、今ある${collectionLabels[missing]}の記録が入っていないため、読み込みませんでした。労働基準法第109条で保存が必要な記録を減らさないためです。今のデータは変わっていません。今の記録を含む、新しく書き出したファイルを選んでください。`,
     );
   }
+  const changed = unchangeableRecords.find(({ name, fixed }) => {
+    const incomingById = byId(incoming[name]);
+    return current(name).some(
+      (item) =>
+        fixed(item) &&
+        !sameRecord(item, incomingById.get((item as { id?: unknown }).id)),
+    );
+  });
+  if (changed !== undefined) {
+    throw new DataManagementError(
+      `このファイルでは、今ある${changed.label}が書き換えられているため、読み込みませんでした。労働基準法第109条で保存が必要な記録を、申請や締めの解除を通さずに変えないためです。今のデータは変わっていません。直す時は、申請か締めの解除で直してください。`,
+    );
+  }
+}
+
+/**
+ * 読み込みで中身を変えられない記録。L-21、AC-K37
+ * 打刻は足すだけで、直しは申請で残す。締めた月は、解除の理由を残してから変える
+ */
+const unchangeableRecords: readonly Readonly<{
+  name: CollectionName;
+  label: string;
+  fixed: (item: unknown) => boolean;
+}>[] = [
+  { name: CollectionName.punches, label: "打刻", fixed: () => true },
+  {
+    name: CollectionName.monthlyCloses,
+    label: "締めた月の記録",
+    fixed: (item) => (item as { stage?: unknown }).stage === CloseStage.closed,
+  },
+];
+
+const byId = (items: readonly unknown[]) =>
+  new Map(items.map((item) => [(item as { id?: unknown }).id, item]));
+
+/** 項目の並び順によらず、中身が同じか */
+function sameRecord(a: unknown, b: unknown): boolean {
+  return canonical(a) === canonical(b);
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .toSorted(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
 }
 
 /**

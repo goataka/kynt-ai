@@ -382,4 +382,80 @@ describe("L-21 自社の記録を、読み込みで減らさない", () => {
     expect(store.read("punches")).toHaveLength(1);
     expect(auditOf(dependencies).at(-1)?.action).toBe("data.import");
   });
+
+  function backupWith(
+    store: ReturnType<typeof createTestDependencies>["store"],
+    change: (
+      collections: Record<
+        "punches" | "monthlyCloses",
+        Record<string, unknown>[]
+      >,
+    ) => void,
+  ) {
+    const backup = exportBackup(store, new Date("2026-12-15T00:00:00Z"));
+    const collections = structuredClone(
+      backup.collections,
+    ) as unknown as Record<
+      "punches" | "monthlyCloses",
+      Record<string, unknown>[]
+    >;
+    change(collections);
+    return JSON.stringify({ ...backup, collections });
+  }
+
+  it("AC-K37 L-21 今ある打刻の時刻を書き換えたファイルは読み込まず、データも監査ログも変えない", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    const edited = backupWith(store, (collections) => {
+      collections.punches = collections.punches.map((punch) => ({
+        ...punch,
+        punchedAt: "2026-12-14T23:00:00.000Z",
+      }));
+    });
+    const before = store.read("punches");
+    const logs = auditOf(dependencies).length;
+
+    expect(() => importData(dependencies, store, "A001", edited)).toThrow(
+      /今ある打刻が書き換えられている/,
+    );
+    expect(store.read("punches")).toBe(before);
+    expect(auditOf(dependencies)).toHaveLength(logs);
+  });
+
+  it("AC-K37 L-21 締めた月の記録を書き換えたファイルは読み込まない", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    store.write("monthlyCloses", [
+      {
+        id: "A001-2026-11",
+        employeeId: "A001",
+        month: "2026-11",
+        stage: "closed",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        updatedBy: "A001",
+      },
+    ]);
+    const reopened = backupWith(store, (collections) => {
+      collections.monthlyCloses = collections.monthlyCloses.map((close) => ({
+        ...close,
+        stage: "open",
+      }));
+    });
+
+    expect(() => importData(dependencies, store, "A001", reopened)).toThrow(
+      /今ある締めた月の記録が書き換えられている/,
+    );
+    expect(store.read("monthlyCloses")).toMatchObject([{ stage: "closed" }]);
+  });
+
+  it("AC-K37 項目の並び順が違うだけのファイルは読み込める", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    const reordered = backupWith(store, (collections) => {
+      collections.punches = collections.punches.map((punch) =>
+        Object.fromEntries(Object.entries(punch).toReversed()),
+      );
+    });
+
+    importData(dependencies, store, "A001", reordered);
+
+    expect(auditOf(dependencies).at(-1)?.action).toBe("data.import");
+  });
 });
