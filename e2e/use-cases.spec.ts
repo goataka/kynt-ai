@@ -1,12 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  at,
-  login,
-  openTab,
-  openWithTestData,
-  punch,
-  switchUser,
-} from "./helpers";
+import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
 
 /**
  * 画面の自動確認が無かったユースケース（docs/requirements/use-cases.md）を、利用者の流れのとおりに通す
@@ -31,13 +24,13 @@ test(
 );
 
 test(
-  "AC-I01 AC-I02 監査 打刻した人で監査ログを探し、CSVで書き出せる",
+  "AC-I01 AC-I02 監査 ログインした人で監査ログを探し、CSVで書き出せる",
   { tag: ["@UC-14", "@P-07"] },
   async ({ page }) => {
     await at(page, "2026-12-15T09:00");
     await openWithTestData(page);
+    // 試しのデータには12月の打刻が入っているので、監査ログはログインで残す
     await login(page, "E004");
-    await punch(page, "2026-12-15T09:00", "出勤");
     await switchUser(page, "E010");
     await openTab(page, "監査ログ");
     await page.getByLabel("開始日").fill("2026-12-15");
@@ -45,7 +38,7 @@ test(
     await page.getByLabel("操作した人").selectOption("E004");
     const results = page.getByRole("table", { name: "監査ログの検索の結果" });
     await expect(
-      results.getByRole("row").filter({ hasText: "打刻" }).first(),
+      results.getByRole("row").filter({ hasText: "ログイン" }).first(),
     ).toBeVisible();
 
     const downloading = page.waitForEvent("download");
@@ -58,6 +51,6 @@ test(
     const { readFile } = await import("node:fs/promises");
     const csv = await readFile(path, "utf8");
     expect(csv).toContain("E004");
-    expect(csv).toContain("打刻");
+    expect(csv).toContain("ログイン");
   },
 );
