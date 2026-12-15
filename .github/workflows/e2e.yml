@@ -162,6 +162,12 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
+          # リリースPR（先が release）は、影響の判定を使わず、全部のユースケースを全部のブラウザで流す（docs/pre-release.md の RP-06）
+          if [ "$BASE_REF" = "release" ]; then
+            echo "grep=@UC-" >> "$GITHUB_OUTPUT"
+            echo "リリースPRのため、全部のユースケースを Firefox と Safari でも流します。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           git fetch -q origin "$BASE_REF"
           git diff --name-only "origin/$BASE_REF...HEAD" | node scripts/affected-use-cases.mjs --github
       - name: 画面の自動確認

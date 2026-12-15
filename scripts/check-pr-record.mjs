@@ -5,7 +5,16 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const kinds = ["機能", "不具合", "文書", "設定", "依存", "記録", "承認"];
+export const kinds = [
+  "機能",
+  "不具合",
+  "文書",
+  "設定",
+  "依存",
+  "記録",
+  "承認",
+  "リリース",
+];
 
 /** 種類ごとに要る手順。docs/process.md の表と同じにする */
 export const requiredSteps = {
@@ -16,6 +25,7 @@ export const requiredSteps = {
   依存: ["S2", "S6", "S7", "S10"],
   記録: ["S6", "S7"],
   承認: ["S6", "S9"],
+  リリース: ["S6", "S10", "S11"],
 };
 
 /** レビューのやり直しを求めない、記録だけのファイル */
@@ -98,6 +108,13 @@ export function problems({ body, reviews, prFiles, filesSince }) {
       found.push(`${id}：根拠が書いてありません`);
     else if (/^対象外$/.test(step.evidence))
       found.push(`${id}：対象外の理由が書いてありません`);
+    else if (
+      id === "S11" &&
+      !/docs\/records\/releases\/[^/\s)]+\.md/.test(step.evidence)
+    )
+      found.push(
+        "S11：実行の記録（docs/records/releases/版.md）へのリンクがありません",
+      );
   }
   if (!needed.includes("S10")) return found;
 
