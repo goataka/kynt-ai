@@ -1,6 +1,6 @@
 # リリース判定メモ
 
-**版 0.1.0 のリリース候補 `54026dd` で書いた（2026-12-15）。リリースPRは [#253](https://github.com/goataka/kynt-ai/pull/253)。**
+**版 0.1.0 のリリース候補 `54026dd` で書き（2026-12-15）、開発版へのリンクを入れた `331fe08` で直した（2026-12-16）。リリースPRは [#253](https://github.com/goataka/kynt-ai/pull/253)。**
 オーナーの指示（2026-12-15 20:31）「予定より早いですが、一旦リリースを行います。準備をお願いします。リリース前のプロセスなど諸々を整備して、連絡をください。」で、最初のリリースを前倒ししました。
 このメモは[リリース前の手順](../pre-release.md)の RP-12 です。手順ごとの結果は[版 0.1.0 の実行の記録](../records/releases/0.1.0.md)にあります。
 最初の下書き（PR [#159](https://github.com/goataka/kynt-ai/pull/159)）と、2026-12-14 の下書き（PR [#230](https://github.com/goataka/kynt-ai/pull/230)、`0d59425`）の後に入ったことを足しました。
@@ -23,10 +23,10 @@
 - **判断**：本番リリースの可否
 - **役割**：経営者として。根拠は[0003](../records/decisions/0003-release-decision.md)
 - **何を**：kynt-ai の[実証版 第1版](../release-notes.md#実証版-第1版)（版 0.1.0）。1つのブラウザで役割を切り替えて試す形。根拠は[0037](../records/decisions/0037-year-end-demo-release.md)
-- **どの版**：`rc/0.1.0` の先頭 `54026ddc319269c5fdaec71c7596ae603be8580f`。凍結した main の `1cef4fa` に、版の付け替え（PR [#252](https://github.com/goataka/kynt-ai/pull/252)）を足したもの。リリースPRは [#253](https://github.com/goataka/kynt-ai/pull/253)
+- **どの版**：`rc/0.1.0` の先頭 `331fe08e6a511682d72c76038df86d2184cd38fb`。凍結した main の `1cef4fa` に、版の付け替え（PR [#252](https://github.com/goataka/kynt-ai/pull/252)）と、凍結の例外として入れた公開版のトップから開発版へのリンク（PR [#258](https://github.com/goataka/kynt-ai/pull/258)、オーナーの指示 2026-12-15 23:31 と 23:32）を足したもの。そのほかに入ったのは、リリースの記録と公開のワークフローの PR [#254](https://github.com/goataka/kynt-ai/pull/254) から [#257](https://github.com/goataka/kynt-ai/pull/257) で、画面は変わらない。リリースPRは [#253](https://github.com/goataka/kynt-ai/pull/253)
 - **いつ**：オーナーのApproveの後すぐに、AIがリリースPRをマージして公開する。年末（0037）より前に出すことは、記録 0052 として PR [#249](https://github.com/goataka/kynt-ai/pull/249) で承認を頼む
 - **判断の方法**：オーナーが、凍結した版を `release` ブランチに入れるリリースPRを、PR画面でApproveする。このApproveが最終判断で、AIがマージすると公開される。差し戻す時は Request changes に理由を書く。手順は[リリースの手順](../manual/release-procedure.md)。この仕組みの記録 0051 はオーナーが承認した
-- **公開の前に触れる場所**：[確認用の場所](../manual/release-procedure.md#確認用の場所)（<https://goataka.github.io/kynt-ai/preview/>、画面は <https://goataka.github.io/kynt-ai/preview/app/>）。main で check が通った版が自動で出る。リリースPRの本文に、そこに出ている版を書く。今の確認用の場所の版は `1cef4fa` で、候補とは文と記録だけが違い、画面は同じ。システム部門の設定（Pages の公開してよいブランチ）の後に、候補の版に更新される
+- **公開の前に触れる場所**：[確認用の場所](../manual/release-procedure.md#確認用の場所)（<https://goataka.github.io/kynt-ai/preview/>、画面は <https://goataka.github.io/kynt-ai/preview/app/>）。main で check が通った版が自動で出る。リリースPRの本文に、そこに出ている版を書く。今の確認用の場所の版は候補の先頭と同じ `331fe08`（システム部門の設定の後、2026-12-16 0:00 に更新）
 - **どこへ**：公開の [GitHub Pages](https://goataka.github.io/kynt-ai/)。紹介はトップの <https://goataka.github.io/kynt-ai/>、ログインして使う画面は <https://goataka.github.io/kynt-ai/app/>
 - **リリースの意味**：2026-12-15 21:17 に、公開中の `1cef4fa` から `release` ブランチを作った。それより後の main のマージは公開されず、公開中の画面は `1cef4fa` のまま。システム部門の設定の後は、`release` からだけ公開する。リリースは、候補の版を「実証版 第1版」として案内してよいとする判断で、オーナーがApproveしたリリースPRでだけ利用者に届く。main の開発はそのまま続き、確認用の場所にだけ出る
 
@@ -82,6 +82,7 @@
 - **記録を消さない**：自社で使い始めた後は、データを消して始め直せないようにした（PR [#248](https://github.com/goataka/kynt-ai/pull/248)、L-21）。バックアップの読み込みで自社の記録が減る道も、凍結の後に PR [#251](https://github.com/goataka/kynt-ai/pull/251) で塞いだ（AC-K36）
 - **使いやすさ**：済んだことの読み上げと、消えたボタンの後の位置（QA-07、PR [#232](https://github.com/goataka/kynt-ai/pull/232)）。WCAG 2.2 の自動の検査と320ピクセルの幅（QA-08、PR [#236](https://github.com/goataka/kynt-ai/pull/236)）。紹介ページの狭い幅（PR [#240](https://github.com/goataka/kynt-ai/pull/240)）
 - **導入**：[導入の手引き](../manual/introduction-guide.md)と紹介ページの導入の案内（PR [#241](https://github.com/goataka/kynt-ai/pull/241)）
+- **開発版への入口**：紹介ページの足元に、次の版の内容を試せる確認用の版へのリンクを足した。データは公開版と分かれている（PR [#258](https://github.com/goataka/kynt-ai/pull/258)、AC-K37）
 - **品質と手順**：[品質の全体図](../quality/README.md)、ユースケース、[開発の手順](../process.md)とPRの記録（PR [#247](https://github.com/goataka/kynt-ai/pull/247)）。[リリース前の手順](../pre-release.md)と版ごとの実行の記録（PR [#250](https://github.com/goataka/kynt-ai/pull/250)）。機械で確かめられるチェックの GitHub Actions への移し替え（PR [#242](https://github.com/goataka/kynt-ai/pull/242)）
 
 ### 要件の範囲
@@ -102,9 +103,9 @@
 
 | 確かめたこと | 結果 | 確かめた版と場所 |
 | --- | --- | --- |
-| 単体テスト | 71ファイル、824件がすべて通る | 候補 `54026dd` のリリースPRの [check](https://github.com/goataka/kynt-ai/actions/runs/49538669513) |
-| 画面の自動確認 | 160件がすべて通る。先が `release` のため影響の判定を使わず、Chrome で全部と、ユースケース UC-01 から UC-18 の全部を Firefox、Safari、スマートフォンの幅でも流した | 候補 `54026dd` のリリースPRの [E2E](https://github.com/goataka/kynt-ai/actions/runs/49538669531) |
-| 確認用の場所 | 版は `1cef4fa`。候補とは文と記録だけが違い、画面のコード（`src/`）は同じ。システム部門の設定の後に候補の版になることを、公開の後に確かめる | [実行の記録](../records/releases/0.1.0.md)の RP-07 |
+| 単体テスト | 71ファイル、825件がすべて通る | 候補 `331fe08` のリリースPRの [check](https://github.com/goataka/kynt-ai/actions/runs/49569494307) |
+| 画面の自動確認 | 161件がすべて通る。先が `release` のため影響の判定を使わず、Chrome で全部と、ユースケース UC-01 から UC-18 の全部を Firefox、Safari、スマートフォンの幅でも流した | 候補 `331fe08` のリリースPRの [E2E](https://github.com/goataka/kynt-ai/actions/runs/49569494157) |
+| 確認用の場所 | 版は候補の先頭と同じ `331fe08`。システム部門の設定の後に `release` の上の確認用の更新で作り直された | [確認用の更新](https://github.com/goataka/kynt-ai/actions/runs/49569720283)、[実行の記録](../records/releases/0.1.0.md#候補の作り直し)の RP-07 |
 | 1か月の運用 | 新しい人の登録から、打刻、申請と承認、休暇、締め、給与向けのCSVまでを1か月通す。上の121件に入っていて、通る | `e2e/monthly-operation.spec.ts` |
 | 前倒しの受け入れ確認 | 4回で163件を確かめた。内訳は下の表 | [受け入れの記録](../acceptance/README.md) |
 | 法令の準拠 | 3回目は33行のうち、合う21、不足11、解釈が要る1。4回目はその後に変わった16行を確かめ、合う14、不足2 | [3回目](../compliance/audits/2026-12-13-3.md)、版 `2c494a0`。[4回目](../compliance/audits/2026-12-14.md)、版 `427393d` |
@@ -230,7 +231,7 @@ AIが受け入れ基準ごとに確かめた結果です。版は記録ごとに
 | [#202](https://github.com/goataka/kynt-ai/pull/202) | 1年単位の変形労働時間制を入れる（B-08の後半） |
 | [#204](https://github.com/goataka/kynt-ai/pull/204) | 監査ログの書き換えを確かめられるようにする |
 
-- **凍結との関係**：凍結（`1cef4fa`、2026-12-15 21:13）までにマージしなかったPRは、この版に入らない。凍結の後に入れたのは、版の付け替え（PR [#252](https://github.com/goataka/kynt-ai/pull/252)）だけ
+- **凍結との関係**：凍結（`1cef4fa`、2026-12-15 21:13）までにマージしなかったPRは、この版に入らない。凍結の後に入れたのは、版の付け替え（PR [#252](https://github.com/goataka/kynt-ai/pull/252)）、オーナーの指示による開発版へのリンク（PR [#258](https://github.com/goataka/kynt-ai/pull/258)）、画面を変えない記録とワークフローの PR [#254](https://github.com/goataka/kynt-ai/pull/254) から [#257](https://github.com/goataka/kynt-ai/pull/257)
 
 ### そのほかの制約
 
