@@ -89,7 +89,13 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     auditLogs: store.read(CollectionName.auditLogs),
     requests: testRequests,
     workStyles: testWorkStyles,
-    settings: [{ ...defaultCompanySettings, startedOn: testStartedOn }],
+    settings: [
+      {
+        ...defaultCompanySettings,
+        companyName: "試験株式会社",
+        startedOn: testStartedOn,
+      },
+    ],
     credentials,
     monthlyRecords: testMonthlyRecords,
     monthlyCloses: testMonthlyCloses,

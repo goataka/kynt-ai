@@ -4,6 +4,7 @@ import { loadTestData, testPassword } from "../demo/test-data";
 import { createFirstAdmin, login } from "./auth";
 import {
   backupReminderFor,
+  clearForOwnCompany,
   DataManagementError,
   exportData,
   importData,
@@ -72,6 +73,7 @@ describe("データの読み込み", () => {
       createId: () => `other-${++sequence}`,
     };
     await createFirstAdmin(dependencies, {
+      companyName: "試し株式会社",
       id: "A001",
       name: "試し 管理",
       password: "kanri-2026",
@@ -243,5 +245,31 @@ describe("書き出しの促し", () => {
     const { dependencies, setNow } = await setupWithTestData();
     setNow("2027-03-01T00:00:00Z");
     expect(backupReminderFor(dependencies, e001(dependencies))).toBeUndefined();
+  });
+});
+
+describe("自社で始め直す", () => {
+  it("AC-K35 監査ログのほかを消して最初の登録に戻し、消したことを監査ログに残す", async () => {
+    const { dependencies, store } = await setupWithTestData();
+    await login(dependencies, "E001", testPassword);
+
+    clearForOwnCompany(dependencies, store, "E001");
+
+    expect(dependencies.repositories.employees.list()).toEqual([]);
+    expect(dependencies.repositories.credentials.find("E001")).toBeUndefined();
+    expect(auditOf(dependencies).map(({ action }) => action)).toEqual([
+      "login",
+      "data.cleared",
+    ]);
+  });
+
+  it("AC-K35 システム管理者でない人は消せない", async () => {
+    const { dependencies, store } = await setupWithTestData();
+    const before = store.read("employees");
+
+    expect(() => clearForOwnCompany(dependencies, store, "E004")).toThrow(
+      DataManagementError,
+    );
+    expect(store.read("employees")).toBe(before);
   });
 });

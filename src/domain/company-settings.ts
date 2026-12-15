@@ -17,6 +17,8 @@ export type CompanySettings = Readonly<{
    * 無い時はすべての期間を判定する
    */
   startedOn?: string | undefined;
+  /** 会社の名前。自社で始める時に登録し、画面の上に出す。無い時は出さない。AC-K33 */
+  companyName?: string | undefined;
   /** 締め日。1日から28日。無い時は月末締め。要件 G-04 */
   closingDay?: number | undefined;
 }>;

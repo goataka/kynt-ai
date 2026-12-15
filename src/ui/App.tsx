@@ -4,7 +4,11 @@ import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { hasRetiredBy, type Employee } from "../domain/employee";
-import { logout, logoutUnrecordedMessage } from "../usecases/auth";
+import {
+  logout,
+  logoutUnrecordedMessage,
+  mustChangePassword,
+} from "../usecases/auth";
 import {
   canApproveAnyClose,
   closesAwaitingApproval,
@@ -15,6 +19,7 @@ import { canSeeAuditLogs } from "../usecases/audit-view";
 import { canSeeClosing, ClosingPanel } from "./ClosingPanel";
 import { LeavePanel } from "./LeavePanel";
 import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
+import { FirstPasswordPanel } from "./FirstPasswordPanel";
 import { LoginPanel } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
@@ -139,6 +144,11 @@ export function App({
   const found = employees.find(({ id }) => id === userId);
   const user = found && !hasRetiredBy(found, today) ? found : undefined;
   const signedIn = user !== undefined;
+  // 発行された仮のパスワードのままの人には、自分のパスワードを決める画面だけを出す。AC-K34
+  const mustChange =
+    user !== undefined && mustChangePassword(state.dependencies, user.id);
+  const companyName =
+    state.dependencies.repositories.settings.get().companyName;
   useEffect(() => {
     if (userId !== undefined && !signedIn) {
       session.clear();
@@ -214,6 +224,7 @@ export function App({
   const page = (
     <main>
       <h1>kynt-ai 勤怠管理</h1>
+      {companyName && <p className="company-name">{companyName}</p>}
       {user && demoNotice}
       {user ? (
         <p className="about-link">
@@ -244,71 +255,93 @@ export function App({
               ログアウト
             </button>
           </p>
-          <Notices state={state} user={user} storageUsage={storageUsage} />
-          <nav>
-            {tabs.map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={t === shownTab}
-                onClick={() => {
-                  setTab(t);
-                  setTabChosen((n) => n + 1);
-                }}
-              >
-                {labelOf(t)}
-              </button>
-            ))}
-          </nav>
-          <div ref={panelRef}>
-            {shownTab === Tab.punch && (
-              <PunchPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.timesheet && (
-              <TimesheetPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.request && (
-              <RequestPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.approval && (
-              <ApprovalPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.status && (
-              <StatusPanel state={state} user={user} />
-            )}
-            {shownTab === Tab.shifts && (
-              <ShiftPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.closing && (
-              <ClosingPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.audit && <AuditPanel state={state} user={user} />}
-            {shownTab === Tab.workStyles && (
-              <WorkStylesPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.company && (
-              <CompanyPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.employees && (
-              <EmployeesPanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.data && (
-              <DataPanel
-                state={state}
-                user={user}
-                onError={setError}
-                storageUsage={storageUsage}
-              />
-            )}
-            {shownTab === Tab.leave && <LeavePanel state={state} user={user} />}
-            {shownTab === Tab.overtime && (
-              <OvertimePanel state={state} user={user} onError={setError} />
-            )}
-            {shownTab === Tab.password && (
-              <PasswordPanel state={state} user={user} onError={setError} />
-            )}
-          </div>
-          <OutOfScopeList />
+          {mustChange ? (
+            <FirstPasswordPanel state={state} user={user} onError={setError} />
+          ) : (
+            <>
+              <Notices state={state} user={user} storageUsage={storageUsage} />
+              <nav>
+                {tabs.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={t === shownTab}
+                    onClick={() => {
+                      setTab(t);
+                      setTabChosen((n) => n + 1);
+                    }}
+                  >
+                    {labelOf(t)}
+                  </button>
+                ))}
+              </nav>
+              <div ref={panelRef}>
+                {shownTab === Tab.punch && (
+                  <PunchPanel state={state} user={user} onError={setError} />
+                )}
+                {shownTab === Tab.timesheet && (
+                  <TimesheetPanel
+                    state={state}
+                    user={user}
+                    onError={setError}
+                  />
+                )}
+                {shownTab === Tab.request && (
+                  <RequestPanel state={state} user={user} onError={setError} />
+                )}
+                {shownTab === Tab.approval && (
+                  <ApprovalPanel state={state} user={user} onError={setError} />
+                )}
+                {shownTab === Tab.status && (
+                  <StatusPanel state={state} user={user} />
+                )}
+                {shownTab === Tab.shifts && (
+                  <ShiftPanel state={state} user={user} onError={setError} />
+                )}
+                {shownTab === Tab.closing && (
+                  <ClosingPanel state={state} user={user} onError={setError} />
+                )}
+                {shownTab === Tab.audit && (
+                  <AuditPanel state={state} user={user} />
+                )}
+                {shownTab === Tab.workStyles && (
+                  <WorkStylesPanel
+                    state={state}
+                    user={user}
+                    onError={setError}
+                  />
+                )}
+                {shownTab === Tab.company && (
+                  <CompanyPanel state={state} user={user} onError={setError} />
+                )}
+                {shownTab === Tab.employees && (
+                  <EmployeesPanel
+                    state={state}
+                    user={user}
+                    onError={setError}
+                  />
+                )}
+                {shownTab === Tab.data && (
+                  <DataPanel
+                    state={state}
+                    user={user}
+                    onError={setError}
+                    storageUsage={storageUsage}
+                  />
+                )}
+                {shownTab === Tab.leave && (
+                  <LeavePanel state={state} user={user} />
+                )}
+                {shownTab === Tab.overtime && (
+                  <OvertimePanel state={state} user={user} onError={setError} />
+                )}
+                {shownTab === Tab.password && (
+                  <PasswordPanel state={state} user={user} onError={setError} />
+                )}
+              </div>
+              <OutOfScopeList />
+            </>
+          )}
         </>
       )}
     </main>

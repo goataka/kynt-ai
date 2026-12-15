@@ -92,6 +92,11 @@ td {
   margin: 0;
 }
 
+.company-name {
+  margin: 0;
+  font-weight: 700;
+}
+
 .signed-in {
   display: flex;
   gap: 1rem;
