@@ -5,7 +5,16 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const kinds = ["機能", "不具合", "文書", "設定", "依存", "記録", "承認"];
+export const kinds = [
+  "機能",
+  "不具合",
+  "文書",
+  "設定",
+  "依存",
+  "記録",
+  "承認",
+  "リリース",
+];
 
 /** 種類ごとに要る手順。docs/process.md の表と同じにする */
 export const requiredSteps = {
@@ -16,6 +25,7 @@ export const requiredSteps = {
   依存: ["S2", "S6", "S7", "S10"],
   記録: ["S6", "S7"],
   承認: ["S6", "S9"],
+  リリース: ["S6", "S10", "S11"],
 };
 
 /** レビューのやり直しを求めない、記録だけのファイル */
@@ -77,15 +87,50 @@ export function parseReview(text) {
 const placeholder = /^(|…|\.\.\.|（[^）]*を書く）)$/;
 
 /**
+ * 選んだ種類が、PRの先と変えたファイルに合うかを確かめる
+ * 手順の少ない種類を選んで、要る手順やレビューを逃れられないようにする
+ */
+export function kindMismatches({ chosen, prFiles, baseRef }) {
+  const found = [];
+  const isRelease = baseRef === "release";
+  if (isRelease && !chosen.includes("リリース"))
+    found.push("先が release のPRは、変更の種類に「リリース」を選びます");
+  if (!isRelease && chosen.includes("リリース"))
+    found.push("「リリース」は、先が release のPRだけが選べます");
+  if (
+    chosen.includes("記録") &&
+    !prFiles.every((f) => recordOnlyFiles.includes(f))
+  )
+    found.push(
+      `「記録」は、変えたファイルが ${recordOnlyFiles.join("、")} だけの時だけ選べます`,
+    );
+  if (
+    chosen.includes("承認") &&
+    !prFiles.every((f) => f.startsWith("docs/records/decisions/"))
+  )
+    found.push(
+      "「承認」は、変えたファイルが docs/records/decisions/ だけの時だけ選べます",
+    );
+  return found;
+}
+
+/**
  * 欠けているものを返す。空なら通る
  * filesSince(commit)：見たコミットから今までに変わったファイル
  */
-export function problems({ body, reviews, prFiles, filesSince }) {
+export function problems({
+  body,
+  reviews,
+  prFiles,
+  filesSince,
+  baseRef = "main",
+}) {
   const found = [];
   const chosen = chosenKinds(body);
   if (chosen.length === 0) {
     return ["変更の種類が選ばれていません（PRの本文の「変更の種類」）"];
   }
+  found.push(...kindMismatches({ chosen, prFiles, baseRef }));
   const needed = [...new Set(chosen.flatMap((k) => requiredSteps[k]))].sort(
     (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
   );
@@ -98,6 +143,13 @@ export function problems({ body, reviews, prFiles, filesSince }) {
       found.push(`${id}：根拠が書いてありません`);
     else if (/^対象外$/.test(step.evidence))
       found.push(`${id}：対象外の理由が書いてありません`);
+    else if (
+      id === "S11" &&
+      !/docs\/records\/releases\/[^/\s)]+\.md/.test(step.evidence)
+    )
+      found.push(
+        "S11：実行の記録（docs/records/releases/版.md）へのリンクがありません",
+      );
   }
   if (!needed.includes("S10")) return found;
 
@@ -184,7 +236,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       return undefined;
     }
   };
-  const found = problems({ body: pr.body ?? "", reviews, prFiles, filesSince });
+  const found = problems({
+    body: pr.body ?? "",
+    reviews,
+    prFiles,
+    filesSince,
+    baseRef: pr.base.ref,
+  });
   if (found.length > 0) {
     console.error(
       `PRの記録に欠けがあります（docs/process.md）：\n${found.map((f) => `- ${f}`).join("\n")}`,
