@@ -103,6 +103,20 @@ test.describe("紹介ページ", () => {
     );
   });
 
+  test("AC-K37 トップの下に、開発版（確認用）へのリンクと、データが分かれていることの説明がある", async ({
+    page,
+  }) => {
+    await page.goto("./");
+    const link = page
+      .getByRole("contentinfo")
+      .getByRole("link", { name: "開発版（確認用）を開く" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "preview/");
+    await expect(page.getByRole("contentinfo")).toContainText(
+      "データは公開版と分かれています",
+    );
+  });
+
   test("「使ってみる」からログインして使う画面へ移れる", async ({ page }) => {
     await page.goto("./");
     await page
