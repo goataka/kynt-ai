@@ -44,224 +44,252 @@ async function requestCorrection(page: Page, reason: string) {
   await page.getByRole("button", { name: "申請する" }).click();
 }
 
-test("AC-K25 基本の運用 登録から打刻、申請と承認、休暇、締め、給与向けのCSVまで1か月を通す", async ({
-  page,
-}) => {
-  test.setTimeout(180_000);
-  await at(page, "2026-12-01T08:30");
-  await openWithTestData(page);
+test(
+  "AC-K25 基本の運用 登録から打刻、申請と承認、休暇、締め、給与向けのCSVまで1か月を通す",
+  {
+    tag: [
+      "@UC-03",
+      "@UC-05",
+      "@UC-06",
+      "@UC-08",
+      "@UC-09",
+      "@UC-10",
+      "@UC-16",
+      "@UC-17",
+      "@P-02",
+      "@P-03",
+      "@P-04",
+      "@P-08",
+      "@P-09",
+    ],
+  },
+  async ({ page }) => {
+    test.setTimeout(180_000);
+    await at(page, "2026-12-01T08:30");
+    await openWithTestData(page);
 
-  await test.step("システム管理者が新しい人を登録し、パスワードを発行する（AC-H01 AC-J07）", async () => {
-    await login(page, "E001");
-    await openTab(page, "従業員");
-    await page.getByRole("button", { name: "新しい従業員を登録する" }).click();
-    await page.getByLabel("従業員の番号").fill(newcomer.id);
-    await page.getByLabel("従業員の氏名").fill(newcomer.name);
-    await page.getByLabel("所属").fill("営業部");
-    await page.getByLabel("直属の上長").selectOption("E003");
-    await page.getByLabel("最初の勤務形態").selectOption("W01");
-    await page.getByLabel("入社日").fill("2026-12-01");
-    await page.getByRole("button", { name: "保存する" }).click();
-    await expect(
-      page
-        .getByRole("table", { name: "従業員の一覧" })
-        .getByRole("row")
-        .filter({ hasText: newcomer.name }),
-    ).toBeVisible();
+    await test.step("システム管理者が新しい人を登録し、パスワードを発行する（AC-H01 AC-J07）", async () => {
+      await login(page, "E001");
+      await openTab(page, "従業員");
+      await page
+        .getByRole("button", { name: "新しい従業員を登録する" })
+        .click();
+      await page.getByLabel("従業員の番号").fill(newcomer.id);
+      await page.getByLabel("従業員の氏名").fill(newcomer.name);
+      await page.getByLabel("所属").fill("営業部");
+      await page.getByLabel("直属の上長").selectOption("E003");
+      await page.getByLabel("最初の勤務形態").selectOption("W01");
+      await page.getByLabel("入社日").fill("2026-12-01");
+      await page.getByRole("button", { name: "保存する" }).click();
+      await expect(
+        page
+          .getByRole("table", { name: "従業員の一覧" })
+          .getByRole("row")
+          .filter({ hasText: newcomer.name }),
+      ).toBeVisible();
 
-    await openTab(page, "パスワード");
-    // ラベルの文字に選択肢の文字が混ざるので、見出しのあるフォームから選ぶ
-    const resetForm = page
-      .locator("form")
-      .filter({ hasText: "パスワードの発行と再設定" });
-    await resetForm.getByRole("combobox").selectOption(newcomer.id);
-    await page.getByLabel("発行するパスワード").fill(firstPassword);
-    await page.getByRole("button", { name: "発行する" }).click();
-    await expect(page.getByRole("status")).toHaveText(
-      `${newcomer.id} のパスワードを発行しました。`,
-    );
-  });
-
-  await test.step("新しい人が最初のログインで自分のパスワードを決める（AC-J03 AC-J04 AC-K34）", async () => {
-    await switchUser(page, newcomer.id, firstPassword);
-    const firstPasswordHeading = page.getByRole("heading", {
-      name: "自分のパスワードを決める",
+      await openTab(page, "パスワード");
+      // ラベルの文字に選択肢の文字が混ざるので、見出しのあるフォームから選ぶ
+      const resetForm = page
+        .locator("form")
+        .filter({ hasText: "パスワードの発行と再設定" });
+      await resetForm.getByRole("combobox").selectOption(newcomer.id);
+      await page.getByLabel("発行するパスワード").fill(firstPassword);
+      await page.getByRole("button", { name: "発行する" }).click();
+      await expect(page.getByRole("status")).toHaveText(
+        `${newcomer.id} のパスワードを発行しました。`,
+      );
     });
-    await expect(firstPasswordHeading).toBeVisible();
-    await expect(page.getByRole("navigation")).toBeHidden();
-    await page.getByLabel("発行されたパスワード").fill(firstPassword);
-    await page.getByLabel(/^新しいパスワード/).fill(ownPassword);
-    await page.getByRole("button", { name: "パスワードを決める" }).click();
-    await expect(firstPasswordHeading).toBeHidden();
-    await switchUser(page, newcomer.id, ownPassword);
-  });
 
-  await test.step("12月1日から4日まで打刻する。3日は20時まで残業し、4日は退勤を忘れる（AC-C01 AC-C14）", async () => {
-    await workDay(page, "2026-12-01", "18:00");
-    await workDay(page, "2026-12-02", "18:00");
-    await workDay(page, "2026-12-03", "20:00");
-    await workDay(page, "2026-12-04", null);
-  });
+    await test.step("新しい人が最初のログインで自分のパスワードを決める（AC-J03 AC-J04 AC-K34）", async () => {
+      await switchUser(page, newcomer.id, firstPassword);
+      const firstPasswordHeading = page.getByRole("heading", {
+        name: "自分のパスワードを決める",
+      });
+      await expect(firstPasswordHeading).toBeVisible();
+      await expect(page.getByRole("navigation")).toBeHidden();
+      await page.getByLabel("発行されたパスワード").fill(firstPassword);
+      await page.getByLabel(/^新しいパスワード/).fill(ownPassword);
+      await page.getByRole("button", { name: "パスワードを決める" }).click();
+      await expect(firstPasswordHeading).toBeHidden();
+      await switchUser(page, newcomer.id, ownPassword);
+    });
 
-  await test.step("4日の打刻漏れの知らせを見て、残業と打刻修正を申請する（AC-C14 AC-D01 AC-D04）", async () => {
-    await at(page, "2026-12-07T09:00");
-    await openTab(page, "申請");
-    // 4日の出勤から24時間が過ぎたので、本人のホームに打刻漏れの知らせが出る
-    await expect(
-      page
-        .getByRole("region", { name: "お知らせ" })
-        .getByText(/2026-12-04の出勤の打刻があり、退勤の打刻がありません/),
-    ).toBeVisible();
-    await page.getByLabel("申請の種類").selectOption({ label: "残業" });
-    await page.getByLabel("対象の日").fill("2026-12-03");
-    await page.getByLabel("時間", { exact: true }).fill("2");
-    await page.getByLabel("分", { exact: true }).fill("0");
-    await page.getByLabel(/^理由/).fill("見積もりの締め切り");
-    await page.getByRole("button", { name: "申請する" }).click();
+    await test.step("12月1日から4日まで打刻する。3日は20時まで残業し、4日は退勤を忘れる（AC-C01 AC-C14）", async () => {
+      await workDay(page, "2026-12-01", "18:00");
+      await workDay(page, "2026-12-02", "18:00");
+      await workDay(page, "2026-12-03", "20:00");
+      await workDay(page, "2026-12-04", null);
+    });
 
-    await requestCorrection(page, "退勤を押し忘れた");
-    await expect(
-      page.getByRole("list", { name: "自分の申請" }).getByText(/承認待ち/),
-    ).toHaveCount(2);
-  });
+    await test.step("4日の打刻漏れの知らせを見て、残業と打刻修正を申請する（AC-C14 AC-D01 AC-D04）", async () => {
+      await at(page, "2026-12-07T09:00");
+      await openTab(page, "申請");
+      // 4日の出勤から24時間が過ぎたので、本人のホームに打刻漏れの知らせが出る
+      await expect(
+        page
+          .getByRole("region", { name: "お知らせ" })
+          .getByText(/2026-12-04の出勤の打刻があり、退勤の打刻がありません/),
+      ).toBeVisible();
+      await page.getByLabel("申請の種類").selectOption({ label: "残業" });
+      await page.getByLabel("対象の日").fill("2026-12-03");
+      await page.getByLabel("時間", { exact: true }).fill("2");
+      await page.getByLabel("分", { exact: true }).fill("0");
+      await page.getByLabel(/^理由/).fill("見積もりの締め切り");
+      await page.getByRole("button", { name: "申請する" }).click();
 
-  await test.step("上長が残業を承認し、打刻修正は差し戻す（AC-D01 AC-D06）", async () => {
-    await switchUser(page, "E003");
-    await openTab(page, /^承認/);
-    await pendingRequest(page, newcomer.name, "残業")
-      .getByRole("button", { name: "承認する" })
-      .click();
-    const correction = pendingRequest(page, newcomer.name, "打刻修正");
-    await correction
-      .getByLabel(/^コメント/)
-      .fill("退勤した時刻を、入館の記録で確かめてください");
-    await correction.getByRole("button", { name: "差し戻す" }).click();
-    await expect(pendingRequest(page, newcomer.name)).toHaveCount(0);
-  });
+      await requestCorrection(page, "退勤を押し忘れた");
+      await expect(
+        page.getByRole("list", { name: "自分の申請" }).getByText(/承認待ち/),
+      ).toHaveCount(2);
+    });
 
-  await test.step("本人が差し戻しを見て申請し直し、上長が承認すると、直した時刻で計算し、履歴に残る（AC-D05）", async () => {
-    await switchUser(page, newcomer.id, ownPassword);
-    await openTab(page, "申請");
-    await expect(
-      page.getByRole("list", { name: "自分の申請" }).getByText(/差し戻し/),
-    ).toBeVisible();
-    await requestCorrection(page, "入館の記録で18時の退勤を確かめた");
+    await test.step("上長が残業を承認し、打刻修正は差し戻す（AC-D01 AC-D06）", async () => {
+      await switchUser(page, "E003");
+      await openTab(page, /^承認/);
+      await pendingRequest(page, newcomer.name, "残業")
+        .getByRole("button", { name: "承認する" })
+        .click();
+      const correction = pendingRequest(page, newcomer.name, "打刻修正");
+      await correction
+        .getByLabel(/^コメント/)
+        .fill("退勤した時刻を、入館の記録で確かめてください");
+      await correction.getByRole("button", { name: "差し戻す" }).click();
+      await expect(pendingRequest(page, newcomer.name)).toHaveCount(0);
+    });
 
-    await switchUser(page, "E003");
-    await openTab(page, /^承認/);
-    await pendingRequest(page, newcomer.name, "打刻修正")
-      .getByRole("button", { name: "承認する" })
-      .click();
-    await expect(pendingRequest(page, newcomer.name)).toHaveCount(0);
+    await test.step("本人が差し戻しを見て申請し直し、上長が承認すると、直した時刻で計算し、履歴に残る（AC-D05）", async () => {
+      await switchUser(page, newcomer.id, ownPassword);
+      await openTab(page, "申請");
+      await expect(
+        page.getByRole("list", { name: "自分の申請" }).getByText(/差し戻し/),
+      ).toBeVisible();
+      await requestCorrection(page, "入館の記録で18時の退勤を確かめた");
 
-    // 勤務表は直した時刻で計算し、打刻漏れの印は消える
-    await switchUser(page, newcomer.id, ownPassword);
-    await openTab(page, "勤務表");
-    const row = page
-      .getByRole("table", { name: /2026-12の勤務表/ })
-      .getByRole("row")
-      .filter({ hasText: "2026-12-04" });
-    await expect(row.getByRole("cell").nth(3)).toHaveText("18:00");
-    await expect(row.getByRole("cell").nth(5)).toHaveText("8:00");
-    await expect(row).not.toContainText("打刻漏れ");
-    // 差し戻した申請も承認した申請も、打刻の履歴に残る
-    await page.locator("summary", { hasText: "打刻の履歴" }).click();
-    const history = page
-      .getByRole("table", { name: "2026-12の打刻の履歴" })
-      .getByRole("row")
-      .filter({ hasText: "2026-12-04 18:00" });
-    await expect(
-      history
-        .filter({ hasText: "打刻修正（承認済み）" })
-        .getByRole("cell")
-        .last(),
-    ).toHaveText("使う");
-    await expect(
-      history
-        .filter({ hasText: "打刻修正（差し戻し）" })
-        .getByRole("cell")
-        .last(),
-    ).toHaveText("使わない");
-  });
+      await switchUser(page, "E003");
+      await openTab(page, /^承認/);
+      await pendingRequest(page, newcomer.name, "打刻修正")
+        .getByRole("button", { name: "承認する" })
+        .click();
+      await expect(pendingRequest(page, newcomer.name)).toHaveCount(0);
 
-  await test.step("別の人が年次有給休暇を申請し、上長が承認する（AC-E03）", async () => {
-    await at(page, "2026-12-08T09:00");
-    await switchUser(page, "E004");
-    await openTab(page, "申請");
-    await page.getByLabel("申請の種類").selectOption({ label: "休暇" });
-    await page.getByLabel("対象の日").fill("2026-12-10");
-    await page.getByLabel("休暇の種類").selectOption({ label: "年次有給休暇" });
-    await page.getByLabel("単位").selectOption({ label: "全日" });
-    await page.getByLabel(/^理由/).fill("私用");
-    await page.getByRole("button", { name: "申請する" }).click();
+      // 勤務表は直した時刻で計算し、打刻漏れの印は消える
+      await switchUser(page, newcomer.id, ownPassword);
+      await openTab(page, "勤務表");
+      const row = page
+        .getByRole("table", { name: /2026-12の勤務表/ })
+        .getByRole("row")
+        .filter({ hasText: "2026-12-04" });
+      await expect(row.getByRole("cell").nth(3)).toHaveText("18:00");
+      await expect(row.getByRole("cell").nth(5)).toHaveText("8:00");
+      await expect(row).not.toContainText("打刻漏れ");
+      // 差し戻した申請も承認した申請も、打刻の履歴に残る
+      await page.locator("summary", { hasText: "打刻の履歴" }).click();
+      const history = page
+        .getByRole("table", { name: "2026-12の打刻の履歴" })
+        .getByRole("row")
+        .filter({ hasText: "2026-12-04 18:00" });
+      await expect(
+        history
+          .filter({ hasText: "打刻修正（承認済み）" })
+          .getByRole("cell")
+          .last(),
+      ).toHaveText("使う");
+      await expect(
+        history
+          .filter({ hasText: "打刻修正（差し戻し）" })
+          .getByRole("cell")
+          .last(),
+      ).toHaveText("使わない");
+    });
 
-    await switchUser(page, "E003");
-    await openTab(page, /^承認/);
-    await pendingRequest(page, "2026-12-10", "休暇")
-      .getByRole("button", { name: "承認する" })
-      .click();
+    await test.step("別の人が年次有給休暇を申請し、上長が承認する（AC-E03）", async () => {
+      await at(page, "2026-12-08T09:00");
+      await switchUser(page, "E004");
+      await openTab(page, "申請");
+      await page.getByLabel("申請の種類").selectOption({ label: "休暇" });
+      await page.getByLabel("対象の日").fill("2026-12-10");
+      await page
+        .getByLabel("休暇の種類")
+        .selectOption({ label: "年次有給休暇" });
+      await page.getByLabel("単位").selectOption({ label: "全日" });
+      await page.getByLabel(/^理由/).fill("私用");
+      await page.getByRole("button", { name: "申請する" }).click();
 
-    await switchUser(page, "E004");
-    await openTab(page, "休暇");
-    await expect(
-      page
-        .getByRole("list", { name: "取得した休暇" })
-        .getByText("2026-12-10 年次有給休暇（全日）"),
-    ).toBeVisible();
-  });
+      await switchUser(page, "E003");
+      await openTab(page, /^承認/);
+      await pendingRequest(page, "2026-12-10", "休暇")
+        .getByRole("button", { name: "承認する" })
+        .click();
 
-  await test.step("1月の初めに、本人が12月を確定し、上長が承認する（AC-G01）", async () => {
-    await at(page, "2027-01-04T09:00");
-    await switchUser(page, newcomer.id, ownPassword);
-    await openTab(page, "勤務表");
-    await page.getByLabel("月", { exact: true }).fill("2026-12");
-    await page
-      .getByRole("button", { name: "この月の勤務表を確定する" })
-      .click();
-    await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
+      await switchUser(page, "E004");
+      await openTab(page, "休暇");
+      await expect(
+        page
+          .getByRole("list", { name: "取得した休暇" })
+          .getByText("2026-12-10 年次有給休暇（全日）"),
+      ).toBeVisible();
+    });
 
-    await switchUser(page, "E003");
-    await openTab(page, /^承認/);
-    await page
-      .getByRole("list", { name: "承認待ちの月の確定" })
-      .getByRole("listitem")
-      .filter({ hasText: newcomer.name })
-      .getByRole("button", { name: "月の確定を承認する" })
-      .click();
-  });
+    await test.step("1月の初めに、本人が12月を確定し、上長が承認する（AC-G01）", async () => {
+      await at(page, "2027-01-04T09:00");
+      await switchUser(page, newcomer.id, ownPassword);
+      await openTab(page, "勤務表");
+      await page.getByLabel("月", { exact: true }).fill("2026-12");
+      await page
+        .getByRole("button", { name: "この月の勤務表を確定する" })
+        .click();
+      await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
 
-  await test.step("人事が締めて、給与向けのCSVを書き出す（AC-G01 AC-G04 AC-C01）", async () => {
-    await switchUser(page, "E002");
-    await openTab(page, "締めと出力");
-    await page.getByLabel("対象月").fill("2026-12");
-    await page.getByRole("button", { name: `${newcomer.id}を締める` }).click();
-    await expect(
-      page.getByRole("button", { name: `${newcomer.id}の締めを解除する` }),
-    ).toBeVisible();
+      await switchUser(page, "E003");
+      await openTab(page, /^承認/);
+      await page
+        .getByRole("list", { name: "承認待ちの月の確定" })
+        .getByRole("listitem")
+        .filter({ hasText: newcomer.name })
+        .getByRole("button", { name: "月の確定を承認する" })
+        .click();
+    });
 
-    const downloading = page.waitForEvent("download");
-    await page.getByRole("button", { name: "給与向けのCSVを書き出す" }).click();
-    // 試しのデータのほかの人は締めていないので、未確定であることを警告し、確かめてから書き出す。ファイル名に未確定が付く（AC-G08）
-    await expect(page.getByRole("alert")).toContainText("まだ締めていない人が");
-    await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
-    const download = await downloading;
-    expect(download.suggestedFilename()).toBe(
-      "kynt-ai-payroll-2026-12-未確定.csv",
-    );
-    const csv = await (await download.createReadStream()).toArray();
-    const lines = Buffer.concat(csv).toString("utf8").split(/\r?\n/);
-    // 4日出勤、実労働 480+480+600+480=2040分。所定は8時間なので、所定外（法定内の残業）は0分、法定外は3日の120分
-    expect(lines.find((line) => line.startsWith(`${newcomer.id},`))).toMatch(
-      new RegExp(`^${newcomer.id},${newcomer.name},2026-12,4,2040,0,120,`),
-    );
-  });
+    await test.step("人事が締めて、給与向けのCSVを書き出す（AC-G01 AC-G04 AC-C01）", async () => {
+      await switchUser(page, "E002");
+      await openTab(page, "締めと出力");
+      await page.getByLabel("対象月").fill("2026-12");
+      await page
+        .getByRole("button", { name: `${newcomer.id}を締める` })
+        .click();
+      await expect(
+        page.getByRole("button", { name: `${newcomer.id}の締めを解除する` }),
+      ).toBeVisible();
 
-  await test.step("締めた月の打刻は、本人も直せない（AC-G02）", async () => {
-    await switchUser(page, newcomer.id, ownPassword);
-    await openTab(page, "勤務表");
-    await page.getByLabel("月", { exact: true }).fill("2026-12");
-    await expect(page.getByText("締めの状態：締め済み")).toBeVisible();
-    await requestCorrection(page, "締めた後で直したい");
-    await expect(page.getByRole("alert")).toBeVisible();
-  });
-});
+      const downloading = page.waitForEvent("download");
+      await page
+        .getByRole("button", { name: "給与向けのCSVを書き出す" })
+        .click();
+      // 試しのデータのほかの人は締めていないので、未確定であることを警告し、確かめてから書き出す。ファイル名に未確定が付く（AC-G08）
+      await expect(page.getByRole("alert")).toContainText(
+        "まだ締めていない人が",
+      );
+      await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
+      const download = await downloading;
+      expect(download.suggestedFilename()).toBe(
+        "kynt-ai-payroll-2026-12-未確定.csv",
+      );
+      const csv = await (await download.createReadStream()).toArray();
+      const lines = Buffer.concat(csv).toString("utf8").split(/\r?\n/);
+      // 4日出勤、実労働 480+480+600+480=2040分。所定は8時間なので、所定外（法定内の残業）は0分、法定外は3日の120分
+      expect(lines.find((line) => line.startsWith(`${newcomer.id},`))).toMatch(
+        new RegExp(`^${newcomer.id},${newcomer.name},2026-12,4,2040,0,120,`),
+      );
+    });
+
+    await test.step("締めた月の打刻は、本人も直せない（AC-G02）", async () => {
+      await switchUser(page, newcomer.id, ownPassword);
+      await openTab(page, "勤務表");
+      await page.getByLabel("月", { exact: true }).fill("2026-12");
+      await expect(page.getByText("締めの状態：締め済み")).toBeVisible();
+      await requestCorrection(page, "締めた後で直したい");
+      await expect(page.getByRole("alert")).toBeVisible();
+    });
+  },
+);

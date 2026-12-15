@@ -5,38 +5,44 @@ import { expect, test } from "@playwright/test";
  * 初めての人が、実証版であることと試し方を読み、実証版へ移れることを確かめる
  */
 test.describe("紹介ページ", () => {
-  test("実証版であること、試し方、よくある質問が出て、検索に載せない設定がある", async ({
-    page,
-  }) => {
-    await page.goto("./");
-    await expect(page).toHaveTitle(/AIが運用し、自社に合わせて変える勤怠管理/);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("note", { name: "実証版です" })).toContainText(
-      "サーバーには送られません",
-    );
-    await expect(page.getByRole("heading", { name: "試し方" })).toBeVisible();
-    await expect(
-      page.getByRole("table", { name: /役割ごとの試しのアカウント/ }),
-    ).toContainText("E004");
-    await expect(
-      page.getByRole("heading", { name: "よくある質問" }),
-    ).toBeVisible();
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
-      "content",
-      /noindex/,
-    );
-  });
+  test(
+    "実証版であること、試し方、よくある質問が出て、検索に載せない設定がある",
+    { tag: ["@UC-01", "@P-01"] },
+    async ({ page }) => {
+      await page.goto("./");
+      await expect(page).toHaveTitle(
+        /AIが運用し、自社に合わせて変える勤怠管理/,
+      );
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(
+        page.getByRole("note", { name: "実証版です" }),
+      ).toContainText("サーバーには送られません");
+      await expect(page.getByRole("heading", { name: "試し方" })).toBeVisible();
+      await expect(
+        page.getByRole("table", { name: /役割ごとの試しのアカウント/ }),
+      ).toContainText("E004");
+      await expect(
+        page.getByRole("heading", { name: "よくある質問" }),
+      ).toBeVisible();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+        "content",
+        /noindex/,
+      );
+    },
+  );
 
-  test("AC-K16 ご利用にあたってで、保証がないこと、法令の助言ではないこと、データの扱いが読める", async ({
-    page,
-  }) => {
-    await page.goto("./");
-    await page.getByRole("link", { name: "ご利用にあたって" }).click();
-    const notice = page.getByRole("region", { name: "ご利用にあたって" });
-    await expect(notice).toContainText("保証はありません");
-    await expect(notice).toContainText("法令の判断の助言ではありません");
-    await expect(notice).toContainText("外へ送りません");
-  });
+  test(
+    "AC-K16 ご利用にあたってで、保証がないこと、法令の助言ではないこと、データの扱いが読める",
+    { tag: ["@UC-01", "@P-01"] },
+    async ({ page }) => {
+      await page.goto("./");
+      await page.getByRole("link", { name: "ご利用にあたって" }).click();
+      const notice = page.getByRole("region", { name: "ご利用にあたって" });
+      await expect(notice).toContainText("保証はありません");
+      await expect(notice).toContainText("法令の判断の助言ではありません");
+      await expect(notice).toContainText("外へ送りません");
+    },
+  );
 
   test("よくある質問を開くと答えが読める", async ({ page }) => {
     await page.goto("./");

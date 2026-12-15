@@ -1,0 +1,195 @@
+// PRの本文の「手順の記録」と、作成とは別のセッションのレビューの記録を確かめる
+// 使い方（GitHub Actions）：PR_NUMBER と GITHUB_REPOSITORY を入れて node scripts/check-pr-record.mjs
+// 決まりは docs/process.md の「変更の種類ごとに必ず通す手順」と「レビューの分離」
+// 根拠：オーナーの指示（2026-12-15 20:01）「対応漏れが発生しないよう開発プロセスを定義して、各対応毎に実行されたか記録を残すようにしてください。それをレビューする人は別の役割として定義して、不正が行われないようにしてください。」
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+export const kinds = ["機能", "不具合", "文書", "設定", "依存", "記録", "承認"];
+
+/** 種類ごとに要る手順。docs/process.md の表と同じにする */
+export const requiredSteps = {
+  機能: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S10"],
+  不具合: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S10"],
+  文書: ["S5", "S6", "S7", "S10"],
+  設定: ["S2", "S6", "S7", "S8", "S10"],
+  依存: ["S2", "S6", "S7", "S10"],
+  記録: ["S6", "S7"],
+  承認: ["S6", "S9"],
+};
+
+/** レビューのやり直しを求めない、記録だけのファイル */
+export const recordOnlyFiles = [
+  "docs/records/work-log.md",
+  "docs/records/usage-log.md",
+];
+
+const section = (body, title) => {
+  const parts = body.split(/^## /m);
+  const found = parts.find(
+    (p) => p.startsWith(`${title}\n`) || p.startsWith(`${title}\r\n`),
+  );
+  return found ? found.slice(title.length) : "";
+};
+
+export function chosenKinds(body) {
+  const text = section(body, "変更の種類");
+  return kinds.filter((k) =>
+    new RegExp(`^- \\[[xX]\\] ${k}(\\s|：|$)`, "m").test(text),
+  );
+}
+
+/** 手順の記録の行。印と根拠 */
+export function stepLines(body) {
+  const steps = new Map();
+  for (const line of section(body, "手順の記録").split(/\r?\n/)) {
+    const m = line.match(/^- \[([ xX])\] (S\d+)\s[^：]*：(.*)$/);
+    if (m) steps.set(m[2], { checked: m[1] !== " ", evidence: m[3].trim() });
+  }
+  return steps;
+}
+
+export const authorSession = (body) =>
+  body.match(/^作ったセッション：\s*(\S+)/m)?.[1];
+
+/** 変えると確かめが緩むおそれのあるファイル。変えたPRは、レビューの記録に「確かめの変更」を求める */
+export const checkSetupFiles = [
+  /^\.github\/workflows\//,
+  /^\.github\/rulesets\//,
+  /^\.github\/CODEOWNERS$/,
+  /^scripts\/check-pr-record\.mjs$/,
+];
+
+/** レビューのコメントから、レビューの記録を読む */
+export function parseReview(text) {
+  if (!/^## レビューの記録/m.test(text ?? "")) return undefined;
+  const field = (name) =>
+    text.match(new RegExp(`^- ${name}：\\s*(.+)$`, "m"))?.[1].trim();
+  return {
+    role: field("役割"),
+    session: field("レビューしたセッション"),
+    commit: field("見たコミット"),
+    result: field("結果"),
+    checkSetup: field("確かめの変更"),
+  };
+}
+
+const placeholder = /^(|…|\.\.\.|（[^）]*を書く）)$/;
+
+/**
+ * 欠けているものを返す。空なら通る
+ * filesSince(commit)：見たコミットから今までに変わったファイル
+ */
+export function problems({ body, reviews, prFiles, filesSince }) {
+  const found = [];
+  const chosen = chosenKinds(body);
+  if (chosen.length === 0) {
+    return ["変更の種類が選ばれていません（PRの本文の「変更の種類」）"];
+  }
+  const needed = [...new Set(chosen.flatMap((k) => requiredSteps[k]))].sort(
+    (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
+  );
+  const steps = stepLines(body);
+  for (const id of needed.filter((s) => s !== "S10")) {
+    const step = steps.get(id);
+    if (!step) found.push(`${id}：手順の記録の行がありません`);
+    else if (!step.checked) found.push(`${id}：印が付いていません`);
+    else if (placeholder.test(step.evidence))
+      found.push(`${id}：根拠が書いてありません`);
+    else if (/^対象外$/.test(step.evidence))
+      found.push(`${id}：対象外の理由が書いてありません`);
+  }
+  if (!needed.includes("S10")) return found;
+
+  const author = authorSession(body);
+  if (!author)
+    found.push(
+      "作ったセッションが書いてありません（本文の「作ったセッション：」）",
+    );
+  const records = reviews.map(parseReview).filter(Boolean);
+  const latest = records.at(-1);
+  if (!latest) {
+    found.push("S10：作成とは別のセッションのレビューの記録がありません");
+    return found;
+  }
+  if (latest.role !== "レビュー")
+    found.push("S10：レビューの記録の役割が「レビュー」ではありません");
+  if (!latest.session)
+    found.push("S10：レビューしたセッションが書いてありません");
+  else if (latest.session === author) {
+    found.push(
+      "S10：作ったセッションと同じセッションのレビューは、レビューになりません",
+    );
+  }
+  if (latest.result !== "問題なし")
+    found.push(`S10：最後のレビューの結果が「${latest.result ?? "無し"}」です`);
+  const setupChanged = prFiles.filter((f) =>
+    checkSetupFiles.some((re) => re.test(f)),
+  );
+  if (setupChanged.length > 0 && latest.checkSetup !== "緩んでいない") {
+    found.push(
+      `S10：確かめの仕組みのファイル（${setupChanged.join("、")}）を変えています。レビューの記録に「- 確かめの変更：緩んでいない」が要ります`,
+    );
+  }
+  if (!latest.commit) {
+    found.push("S10：見たコミットが書いてありません");
+  } else {
+    const changed = filesSince(latest.commit);
+    if (changed === undefined) {
+      found.push(
+        `S10：見たコミット ${latest.commit} がこのPRの履歴にありません`,
+      );
+    } else {
+      const own = new Set(prFiles);
+      const after = changed.filter(
+        (f) => own.has(f) && !recordOnlyFiles.includes(f),
+      );
+      if (after.length > 0) {
+        found.push(
+          `S10：レビューの後に変わったファイルがあります（${after.join("、")}）。もう一度のレビューが要ります`,
+        );
+      }
+    }
+  }
+  return found;
+}
+
+function ghJson(path) {
+  const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], {
+    encoding: "utf8",
+  });
+  return JSON.parse(out).flat();
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const repo = process.env.GITHUB_REPOSITORY;
+  const number = process.env.PR_NUMBER;
+  const [pr] = ghJson(`repos/${repo}/pulls/${number}`);
+  // 取り消された（DISMISSED）レビューは数えない
+  const reviews = ghJson(`repos/${repo}/pulls/${number}/reviews`)
+    .filter((r) => r.state !== "DISMISSED")
+    .map((r) => r.body);
+  const prFiles = ghJson(
+    `repos/${repo}/pulls/${number}/files?per_page=100`,
+  ).map((f) => f.filename);
+  const filesSince = (commit) => {
+    try {
+      const [compare] = ghJson(
+        `repos/${repo}/compare/${commit}...${pr.head.sha}`,
+      );
+      if (compare.status === "diverged" || compare.status === "behind")
+        return undefined;
+      return (compare.files ?? []).map((f) => f.filename);
+    } catch {
+      return undefined;
+    }
+  };
+  const found = problems({ body: pr.body ?? "", reviews, prFiles, filesSince });
+  if (found.length > 0) {
+    console.error(
+      `PRの記録に欠けがあります（docs/process.md）：\n${found.map((f) => `- ${f}`).join("\n")}`,
+    );
+    process.exit(1);
+  }
+  console.log("PRの記録はそろっています。");
+}

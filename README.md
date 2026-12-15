@@ -35,6 +35,7 @@
 - テスト：**受け入れ確認**を含む
 - 範囲：上記以外にも、開発に必要な役割はすべて担う
 - 点検：チームの中の役割ごとに、何をいつ確かめるかを[チーム内の役割と点検](docs/team-roles.md)に決めている
+- 品質：品質をどう守っているかと完成の定義は[品質の定義と守り方](docs/quality/README.md)、工程ごとの問題と担当、レビューの分離は[開発の手順](docs/process.md)にある
 
 ## 進め方
 
@@ -50,7 +51,7 @@
 - 確認用の場所：<https://goataka.github.io/kynt-ai/preview/>。オーナーがリリースの前に main の最新の版を確かめるための場所で、利用者向けの版とはデータを分けている。プライベートウィンドウで開く（[リリースの手順](docs/manual/release-procedure.md#確認用の場所)）
 - AI向けの開発ルール：[Agent.md](Agent.md)
 - 意思決定と作業の記録：[docs/records](docs/records/README.md)
-- 業務要件：[業務要件](docs/requirements/README.md)、[オーナーへの質問](docs/requirements/questions.md)
+- 業務要件：[業務要件](docs/requirements/README.md)、[ユースケース](docs/requirements/use-cases.md)、[オーナーへの質問](docs/requirements/questions.md)
 - 設計：[アーキテクチャ](docs/design/architecture.md)、[サービスの比較](docs/design/backend-comparison.md)、[費用見積もり](docs/design/cost-estimate.md)
 - 計画：[リリース計画](docs/plan/release-plan.md)、[バックログ](docs/plan/backlog.md)
 - 検証：[検証の手引き](docs/verification.md)、[検証のシナリオ](docs/verification-scenarios.md)、[検証の依頼文](docs/verification-request.md)
