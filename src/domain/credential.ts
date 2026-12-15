@@ -11,4 +11,9 @@ export type Credential = Readonly<{
   hash: string;
   iterations: number;
   changedAt: string;
+  /**
+   * システム管理者が発行した仮のパスワードの時は true。本人が次のログインで自分のパスワードに変えるまで、ほかの画面を出さない
+   * 無い時は本人が決めたパスワード。要件 K-22、受け入れ基準 AC-K34
+   */
+  mustChange?: boolean | undefined;
 }>;

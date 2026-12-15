@@ -165,6 +165,7 @@ export async function createCredential(
   employeeId: EmployeeId,
   password: string,
   changedAt: string,
+  mustChange = false,
 ): Promise<Credential> {
   const salt = toHex(crypto.getRandomValues(new Uint8Array(saltBytes)));
   return {
@@ -173,7 +174,19 @@ export async function createCredential(
     hash: await hashPassword(password, salt, iterations),
     iterations,
     changedAt,
+    // 仮のパスワードの時だけ印を付ける。本人が決めたものには付けない
+    ...(mustChange ? { mustChange: true } : {}),
   };
+}
+
+/** 発行された仮のパスワードのままで、本人が自分のパスワードに変える必要があるか。AC-K34 */
+export function mustChangePassword(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+) {
+  return (
+    dependencies.repositories.credentials.find(employeeId)?.mustChange === true
+  );
 }
 
 async function savePassword(
@@ -182,12 +195,14 @@ async function savePassword(
   employeeId: EmployeeId,
   password: string,
   action: string,
+  mustChange = false,
 ) {
   dependencies.repositories.credentials.save(
     await createCredential(
       employeeId,
       password,
       dependencies.now().toISOString(),
+      mustChange,
     ),
   );
   recordAudit(dependencies, {
@@ -213,6 +228,14 @@ export async function changePassword(
     );
   }
   checkLength(next, "next");
+  if (next === current) {
+    throw withField(
+      new PasswordRuleError(
+        "新しいパスワードは、今のパスワードと違うものにしてください。",
+      ),
+      "next",
+    );
+  }
   await savePassword(
     dependencies,
     employeeId,
@@ -222,7 +245,10 @@ export async function changePassword(
   );
 }
 
-/** システム管理者が、従業員のパスワードを発行または再設定する */
+/**
+ * システム管理者が、従業員のパスワードを発行または再設定する
+ * 発行したものは仮のパスワードとし、本人が次のログインで自分のパスワードに変える。AC-K34
+ */
 export async function resetPassword(
   dependencies: Dependencies,
   adminId: EmployeeId,
@@ -246,17 +272,20 @@ export async function resetPassword(
     employeeId,
     password,
     "passwordReset",
+    true,
   );
 }
 
 export type FirstAdmin = Readonly<{
+  /** 会社の名前。画面の上に出す。AC-K33 */
+  companyName: string;
   id: EmployeeId;
   name: string;
   password: string;
 }>;
 
 /**
- * 空で始める時に、最初のシステム管理者を作る。従業員が1人もいない時だけ使える
+ * 自社で始める時に、会社の名前と最初のシステム管理者を登録する。従業員が1人もいない時だけ使える。AC-K01、AC-K33
  * 所属は空。勤務形態が1つも無ければ、よく使う勤務形態を入れ、管理者は固定時間にする
  */
 export async function createFirstAdmin(
@@ -266,6 +295,13 @@ export async function createFirstAdmin(
   const { employees, credentials } = dependencies.repositories;
   if (employees.list().length > 0) {
     throw new PasswordRuleError("従業員がいる時は、最初の管理者は作れません。");
+  }
+  const companyName = admin.companyName.trim();
+  if (companyName === "") {
+    throw withField(
+      new PasswordRuleError("会社の名前を入れてください。"),
+      "companyName",
+    );
   }
   const id = admin.id.trim();
   const name = admin.name.trim();
@@ -294,6 +330,7 @@ export async function createFirstAdmin(
   });
   dependencies.repositories.settings.save({
     ...dependencies.repositories.settings.get(),
+    companyName,
     startedOn: today,
   });
   credentials.save(

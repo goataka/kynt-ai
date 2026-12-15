@@ -1,4 +1,5 @@
 import {
+  CollectionName,
   storageFullNextStep,
   type CollectionStore,
 } from "../data/collection-store";
@@ -86,6 +87,28 @@ export async function resetToTestData(
     actor,
     "data.reset",
     "試しのデータで置き換えた",
+  );
+}
+
+/**
+ * 試した後に自社で始めるため、監査ログのほかのデータをすべて消す
+ * 従業員がいなくなるので、ログインの画面に「はじめに」が出て、会社と最初の管理者を登録できる。AC-K35
+ * 監査ログは消さず、消したことも残す
+ */
+export function clearForOwnCompany(
+  dependencies: Dependencies,
+  store: CollectionStore,
+  actorId: EmployeeId,
+) {
+  const actor = adminOf(dependencies, actorId);
+  Object.values(CollectionName)
+    .filter((name) => name !== CollectionName.auditLogs)
+    .forEach((name) => store.write(name, []));
+  recordDataAudit(
+    dependencies,
+    actor,
+    "data.cleared",
+    "自社で始めるため、監査ログのほかのデータを消した",
   );
 }
 

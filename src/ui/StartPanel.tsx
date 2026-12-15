@@ -9,8 +9,12 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
 }>;
 
-/** 従業員が1人もいない時の画面。試しのデータを読み込むか、空で始めるかを選ぶ。AC-K01 */
+/**
+ * 従業員が1人もいない時の画面。試しのデータを読み込むか、会社と最初の管理者を登録して自社で始めるかを選ぶ。AC-K01、AC-K33
+ * 初めて使う会社の担当者が、試しのデータを入れずに、自社の設定を始められるようにする
+ */
 export function StartPanel({ state, onError }: Props) {
+  const [companyName, setCompanyName] = useState("");
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +31,13 @@ export function StartPanel({ state, onError }: Props) {
     event.preventDefault();
     onError(
       await state.runAsync(
-        () => createFirstAdmin(state.dependencies, { id, name, password }),
+        () =>
+          createFirstAdmin(state.dependencies, {
+            companyName,
+            id,
+            name,
+            password,
+          }),
         record(),
       ),
     );
@@ -37,47 +47,64 @@ export function StartPanel({ state, onError }: Props) {
     <section aria-labelledby="start-heading">
       <h2 id="start-heading">はじめに</h2>
       <p>まだ従業員がいません。どちらかを選んでください。</p>
-      <h3>試しのデータで始める</h3>
-      <p>
-        架空の会社「試験株式会社」の11人と、2026年12月の勤怠が入ります。全員のパスワードは「kynt-demo」です。
-      </p>
-      <button type="button" onClick={() => void loadSample()}>
-        試しのデータを読み込む
-      </button>
-      <h3>空で始める</h3>
-      <p>最初のシステム管理者を作ります。従業員はその後で登録します。</p>
-      <form onSubmit={(event) => void startEmpty(event)}>
-        <label>
-          管理者の番号（必須）
-          <input
-            value={id}
-            aria-required="true"
-            onChange={(event) => setId(event.target.value)}
-            {...fieldProps("id")}
-          />
-        </label>
-        <label>
-          管理者の氏名（必須）
-          <input
-            value={name}
-            aria-required="true"
-            onChange={(event) => setName(event.target.value)}
-            {...fieldProps("name")}
-          />
-        </label>
-        <label>
-          管理者のパスワード（必須、{minimumPasswordLength}文字以上）
-          <input
-            type="password"
-            value={password}
-            autoComplete="new-password"
-            aria-required="true"
-            onChange={(event) => setPassword(event.target.value)}
-            {...fieldProps("password")}
-          />
-        </label>
-        <button type="submit">空で始める</button>
-      </form>
+      {/* 広い画面では2つの選び方を横に並べ、下のログインの欄が画面の外へ押し出されないようにする */}
+      <div className="start-choices">
+        <div>
+          <h3>試しのデータで始める</h3>
+          <p>
+            架空の会社「試験株式会社」の11人と、2026年12月の勤怠が入ります。全員のパスワードは「kynt-demo」です。
+          </p>
+          <button type="button" onClick={() => void loadSample()}>
+            試しのデータを読み込む
+          </button>
+        </div>
+        <div>
+          <h3>自社で始める</h3>
+          <p>会社の名前と、最初のシステム管理者を登録します。</p>
+          <form onSubmit={(event) => void startEmpty(event)}>
+            <label>
+              会社の名前（必須）
+              <input
+                value={companyName}
+                aria-required="true"
+                autoComplete="organization"
+                onChange={(event) => setCompanyName(event.target.value)}
+                {...fieldProps("companyName")}
+              />
+            </label>
+            <label>
+              管理者の番号（必須）
+              <input
+                value={id}
+                aria-required="true"
+                onChange={(event) => setId(event.target.value)}
+                {...fieldProps("id")}
+              />
+            </label>
+            <label>
+              管理者の氏名（必須）
+              <input
+                value={name}
+                aria-required="true"
+                onChange={(event) => setName(event.target.value)}
+                {...fieldProps("name")}
+              />
+            </label>
+            <label>
+              管理者のパスワード（必須、{minimumPasswordLength}文字以上）
+              <input
+                type="password"
+                value={password}
+                autoComplete="new-password"
+                aria-required="true"
+                onChange={(event) => setPassword(event.target.value)}
+                {...fieldProps("password")}
+              />
+            </label>
+            <button type="submit">登録して始める</button>
+          </form>
+        </div>
+      </div>
     </section>
   );
 }

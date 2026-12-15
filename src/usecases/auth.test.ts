@@ -2,6 +2,8 @@ import { StorageFullError } from "../data/collection-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import {
   changePassword,
+  createFirstAdmin,
+  mustChangePassword,
   loggableLoginId,
   login,
   LoginFailedError,
@@ -91,6 +93,27 @@ describe("login", () => {
       action: "passwordReset",
       targetId: "E009",
     });
+  });
+
+  it("AC-K34 再設定で発行したパスワードは仮のもので、本人が変えると仮でなくなる", async () => {
+    const dependencies = await setup();
+    expect(mustChangePassword(dependencies, "E009")).toBe(false);
+
+    await resetPassword(dependencies, "E001", "E009", "reset-2026");
+    expect(mustChangePassword(dependencies, "E009")).toBe(true);
+
+    await changePassword(dependencies, "E009", "reset-2026", "jibun-2026");
+    expect(mustChangePassword(dependencies, "E009")).toBe(false);
+  });
+
+  it("AC-K34 新しいパスワードが今と同じ時は変えない", async () => {
+    const dependencies = await setup();
+    await resetPassword(dependencies, "E001", "E009", "reset-2026");
+
+    await expect(
+      changePassword(dependencies, "E009", "reset-2026", "reset-2026"),
+    ).rejects.toThrow(PasswordRuleError);
+    expect(mustChangePassword(dependencies, "E009")).toBe(true);
   });
 
   it("システム管理者でない人は再設定できない", async () => {
@@ -239,5 +262,34 @@ describe("AC-K14 保存の容量がいっぱいでもログインできる", () 
     };
 
     await expect(login(broken, "E009", testPassword)).rejects.toThrow("壊れた");
+  });
+});
+
+describe("AC-K33 会社と最初の管理者の登録", () => {
+  const admin = {
+    companyName: "試し商店",
+    id: "A001",
+    name: "試し 管理",
+    password: "kanri-2026",
+  };
+
+  it("会社名を残し、管理者が自分で決めたパスワードは仮にしない", async () => {
+    const { dependencies } = createTestDependencies("2026-12-15T00:00:00Z");
+
+    await createFirstAdmin(dependencies, admin);
+
+    expect(dependencies.repositories.settings.get().companyName).toBe(
+      "試し商店",
+    );
+    expect(mustChangePassword(dependencies, "A001")).toBe(false);
+  });
+
+  it("会社の名前が無い時は登録しない", async () => {
+    const { dependencies } = createTestDependencies("2026-12-15T00:00:00Z");
+
+    await expect(
+      createFirstAdmin(dependencies, { ...admin, companyName: "  " }),
+    ).rejects.toThrow();
+    expect(dependencies.repositories.employees.list()).toEqual([]);
   });
 });

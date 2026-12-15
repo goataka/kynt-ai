@@ -2,6 +2,7 @@ import { storageLimitCharacters } from "../data/local-storage/storage-usage";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import {
+  clearForOwnCompany,
   exportData,
   exportUnrecordedMessage,
   importData,
@@ -71,6 +72,19 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
     );
   };
 
+  const clearData = () => {
+    const confirmed = window.confirm(
+      "監査ログのほかのデータをすべて消し、ログアウトします。この後、会社と最初の管理者を登録し直します。消す前に書き出しましたか。よろしいですか。",
+    );
+    if (!confirmed) return;
+    // 消すとこの人もいなくなり、ログインの画面の「はじめに」へ戻る。AC-K35
+    onError(
+      state.run(() =>
+        clearForOwnCompany(state.dependencies, state.store, user.id),
+      ),
+    );
+  };
+
   return (
     <section aria-labelledby="data-heading">
       <h2 id="data-heading">データの書き出しと読み込み</h2>
@@ -96,6 +110,13 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
       <p>受け入れの確認や検証を、同じ状態から始め直す時に使います。</p>
       <button type="button" onClick={() => void resetData()}>
         試しのデータで置き換える
+      </button>
+      <h3>自社で始め直す</h3>
+      <p>
+        試しのデータで試した後に、自社の会社と管理者を登録して使い始める時に使います。監査ログのほかのデータを消すので、先に書き出してください。
+      </p>
+      <button type="button" onClick={clearData}>
+        データを消して自社で始める
       </button>
       <StatusMessage shown={status} />
     </section>

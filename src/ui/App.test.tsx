@@ -167,8 +167,11 @@ describe("App", () => {
     );
   });
 
-  it("AC-K01 空で始めると、最初のシステム管理者でログインできる", async () => {
+  it("AC-K01 AC-K33 会社と最初の管理者を登録すると、その管理者でログインでき、会社名が出る", async () => {
     render(<App store={createMemoryStore()} />);
+    fireEvent.change(screen.getByLabelText("会社の名前（必須）"), {
+      target: { value: "試し商店" },
+    });
     fireEvent.change(screen.getByLabelText("管理者の番号（必須）"), {
       target: { value: "A001" },
     });
@@ -178,14 +181,17 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText(/管理者のパスワード/), {
       target: { value: "kanri-2026" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "空で始める" }));
+    fireEvent.click(screen.getByRole("button", { name: "登録して始める" }));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "空で始める" })).toBeNull(),
+      expect(
+        screen.queryByRole("button", { name: "登録して始める" }),
+      ).toBeNull(),
     );
 
     await loginAs("A001", "kanri-2026");
 
     expect(screen.getByRole("button", { name: "データ管理" })).toBeTruthy();
+    expect(screen.getByText("試し商店")).toBeTruthy();
 
     // 空で始めても、よく使う勤務形態が入っていて、すぐ従業員を登録できる
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));
@@ -202,13 +208,13 @@ describe("App", () => {
     await screen.findByText(/A002を登録しました/);
   });
 
-  it("AC-K01 データが無い時は、試しのデータか空で始めるかを選べる", () => {
+  it("AC-K01 データが無い時は、試しのデータか自社の登録かを選べる", () => {
     render(<App store={createMemoryStore()} />);
 
     expect(
       screen.getByRole("button", { name: "試しのデータを読み込む" }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "空で始める" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "登録して始める" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
   });
@@ -1013,6 +1019,28 @@ describe("申請と承認の画面", () => {
     logoutNow();
     await loginAs("E012", "shinjin-2026");
     expect(screen.getByText(/試験 新人/)).toBeTruthy();
+
+    // AC-K34 発行されたパスワードは仮のもので、本人が決め直すまでほかの画面は出ない
+    expect(
+      screen.getByRole("heading", { name: "自分のパスワードを決める" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("発行されたパスワード"), {
+      target: { value: "shinjin-2026" },
+    });
+    fireEvent.change(screen.getByLabelText("新しいパスワード（8文字以上）"), {
+      target: { value: "jibun-no-2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "パスワードを決める" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "自分のパスワードを決める" }),
+      ).toBeNull(),
+    );
+
+    logoutNow();
+    await loginAs("E012", "jibun-no-2026");
+    expect(screen.getByRole("button", { name: "出勤" })).toBeTruthy();
   });
 
   it("AC-H04 H-01 従業員には従業員の管理のタブが出ない", async () => {
@@ -1296,6 +1324,20 @@ describe("JSONの読み込みの前の確かめ", () => {
 
     // 中身が壊れたJSONなので、読み込んだ結果の誤りが出る
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("AC-K35 試しのデータを消すと、自社の登録の画面に戻る", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "データを消して自社で始める" }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "登録して始める" }),
+    ).toBeTruthy();
   });
 });
 

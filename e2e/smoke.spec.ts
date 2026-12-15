@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { login, openTab, openWithTestData, switchUser } from "./helpers";
 
 test.describe("公開した画面の基本の流れ", () => {
-  test("AC-K01 AC-K07 初めて開くと、試しのデータか空で始めるかを選べ、実証版の表示が出る", async ({
+  test("AC-K01 AC-K07 初めて開くと、試しのデータか自社の登録かを選べ、実証版の表示が出る", async ({
     page,
   }) => {
     await page.goto("./app/");
@@ -11,24 +11,26 @@ test.describe("公開した画面の基本の流れ", () => {
       page.getByRole("button", { name: "試しのデータを読み込む" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "空で始める" }),
+      page.getByRole("button", { name: "登録して始める" }),
     ).toBeVisible();
     await expect(page.getByText(/実証版です。/)).toBeVisible();
   });
 
-  test("AC-K01 空で始めて最初のシステム管理者でログインできる", async ({
+  test("AC-K01 AC-K33 会社と最初のシステム管理者を登録してログインでき、会社名が出る", async ({
     page,
   }) => {
     await page.goto("./app/");
+    await page.getByLabel("会社の名前（必須）").fill("試験株式会社");
     await page.getByLabel("管理者の番号（必須）", { exact: true }).fill("A001");
     await page
       .getByLabel("管理者の氏名（必須）", { exact: true })
       .fill("試験 管理者");
     await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
-    await page.getByRole("button", { name: "空で始める" }).click();
+    await page.getByRole("button", { name: "登録して始める" }).click();
     await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
     await login(page, "A001", "e2e-admin-pass");
     await expect(page.getByText("試験 管理者（")).toBeVisible();
+    await expect(page.getByText("試験株式会社")).toBeVisible();
   });
 
   test("AC-J04 違うパスワードでは入れず、どちらが違うかを出さない。続けて正しいパスワードで入ると、前の失敗の知らせは残らない", async ({
@@ -148,6 +150,7 @@ test.describe("公開した画面の基本の流れ", () => {
     const other = await browser.newContext();
     const fresh = await other.newPage();
     await fresh.goto("./app/");
+    await fresh.getByLabel("会社の名前（必須）").fill("試験株式会社");
     await fresh
       .getByLabel("管理者の番号（必須）", { exact: true })
       .fill("A001");
@@ -155,7 +158,7 @@ test.describe("公開した画面の基本の流れ", () => {
       .getByLabel("管理者の氏名（必須）", { exact: true })
       .fill("試験 管理者");
     await fresh.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
-    await fresh.getByRole("button", { name: "空で始める" }).click();
+    await fresh.getByRole("button", { name: "登録して始める" }).click();
     await expect(fresh.getByRole("heading", { name: "はじめに" })).toBeHidden();
     await login(fresh, "A001", "e2e-admin-pass");
     await openTab(fresh, "データ管理");
