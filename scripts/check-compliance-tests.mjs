@@ -1,0 +1,106 @@
+// 法令と機能の対応表の受け入れ基準に、テストがあるかを確かめる
+// 使い方：node scripts/check-compliance-tests.mjs [--summary]
+// 対応が「設計で対応」の行の受け入れ基準は、テストの名前に番号が要る（Agent.md の「労働法への準拠」）
+// テストが無くてよい基準は、下の exempt に理由と一緒に書く
+// --summary：受け入れ基準の全体の数と、テストがある数を Markdown で出す。毎月の準拠の確認と状況の要約で使う
+// 根拠：作業記録 2026-12-15（オーナーの指示「チェックなどもGHAに移譲できる部分はそちらをうまく利用してください。」）
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const matrixPath = "docs/compliance/legal-matrix.md";
+export const criteriaPath = "docs/requirements/acceptance-criteria.md";
+const testDirs = ["src", "e2e", "scripts"];
+
+/** テストが無くてよい基準と、その理由 */
+export const exempt = new Map([
+  [
+    "AC-E10",
+    "年末の範囲では出勤率を計算せず、8割を満たすものとして付与する（受け入れ基準の AC-E10 の説明）",
+  ],
+  ["AC-C23", "年末の候補の基準で、年末の範囲の外（0049 に入っていない）"],
+  ["AC-C24", "年末の候補の基準で、年末の範囲の外（0049 に入っていない）"],
+]);
+
+const acPattern = /AC-[A-Z]\d{2}/g;
+
+/** 対応表の「設計で対応」の行の、行の番号と受け入れ基準を取り出す */
+export function designedCriteria(markdown) {
+  const rows = [];
+  for (const line of markdown.split("\n")) {
+    if (!/^\| L-\d+ /.test(line)) continue;
+    const cells = line.split("|").map((c) => c.trim());
+    const [, id, , , , criteria, handling] = cells;
+    if (!handling?.startsWith("設計で対応")) continue;
+    rows.push({ id, criteria: criteria.match(acPattern) ?? [] });
+  }
+  return rows;
+}
+
+/** 受け入れ基準の一覧から、基準の番号を取り出す */
+export function allCriteria(markdown) {
+  return [...markdown.matchAll(/^\| (AC-[A-Z]\d{2}) \|/gm)].map((m) => m[1]);
+}
+
+function testFiles(dir) {
+  const files = [];
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules") continue;
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) files.push(...testFiles(path));
+    else if (/\.(test|spec)\.(m?[jt]sx?)$/.test(name)) files.push(path);
+  }
+  return files;
+}
+
+/** テストのファイルに出てくる基準の番号 */
+export function testedCriteria() {
+  const found = new Set();
+  for (const dir of testDirs) {
+    for (const file of testFiles(dir)) {
+      for (const m of readFileSync(file, "utf8").matchAll(acPattern))
+        found.add(m[0]);
+    }
+  }
+  return found;
+}
+
+/** 対応表の基準のうち、テストが無く、理由も無いもの */
+export function missingTests(rows, tested, exemptions = exempt) {
+  const missing = [];
+  for (const { id, criteria } of rows) {
+    for (const ac of criteria) {
+      if (!tested.has(ac) && !exemptions.has(ac)) missing.push(`${id} ${ac}`);
+    }
+  }
+  return missing;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const rows = designedCriteria(readFileSync(matrixPath, "utf8"));
+  const tested = testedCriteria();
+  const missing = missingTests(rows, tested);
+  if (process.argv.includes("--summary")) {
+    const all = allCriteria(readFileSync(criteriaPath, "utf8"));
+    const untested = all.filter((ac) => !tested.has(ac));
+    console.log(
+      `- **受け入れ基準**：${all.length}件。テストの名前に番号があるもの ${all.length - untested.length}件`,
+    );
+    console.log(`- **テストが無い基準**：${untested.join("、") || "なし"}`);
+    console.log(
+      `- **対応表で、テストも理由も無い基準**：${missing.join("、") || "なし"}`,
+    );
+  }
+  if (missing.length > 0) {
+    console.error(
+      `法令と機能の対応表で、テストが無い基準が ${missing.length} 件あります`,
+    );
+    for (const m of missing) console.error(`- ${m}`);
+    console.error(
+      `テストを足すか、理由があれば scripts/check-compliance-tests.mjs の exempt に書く`,
+    );
+    process.exit(1);
+  }
+  if (!process.argv.includes("--summary"))
+    console.log("対応表の受け入れ基準には、すべてテストがあります");
+}
