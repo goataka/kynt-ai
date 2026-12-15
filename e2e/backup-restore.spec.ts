@@ -70,12 +70,13 @@ test(
     // ブラウザのデータが消えた時（Safari の7日の消去など）を、保存を消して開き直すことで作る
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    await page.getByLabel("会社の名前（必須）").fill("試験株式会社");
     await page.getByLabel("管理者の番号（必須）", { exact: true }).fill("A001");
     await page
       .getByLabel("管理者の氏名（必須）", { exact: true })
       .fill("試験 管理者");
     await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
-    await page.getByRole("button", { name: "空で始める" }).click();
+    await page.getByRole("button", { name: "登録して始める" }).click();
     await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
     await login(page, "A001", "e2e-admin-pass");
     await openTab(page, "データ管理");

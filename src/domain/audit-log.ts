@@ -40,7 +40,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   login: "ログイン",
   loginFailed: "ログインの失敗",
   logout: "ログアウト",
-  firstAdminCreated: "最初の管理者の作成",
+  firstAdminCreated: "会社と最初の管理者の登録",
   passwordChanged: "パスワードの変更",
   passwordReset: "パスワードの再設定",
   "employee.create": "従業員の登録",
@@ -52,6 +52,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   leaveTypesChanged: "休暇の種類の変更",
   "data.import": "データの読み込み",
   "data.reset": "試しのデータへの置き換え",
+  "data.cleared": "自社で始めるためのデータの消去",
   "data.export": "データの書き出し",
 };
 

@@ -40,9 +40,9 @@
 | UC-13 | P-06 フレックス・裁量 | 自分の働きすぎに気づく | 勤務表と知らせで、法定外と36協定の予告、週40時間と月80時間を見る | B-03、B-04、F-02、AC-C26、AC-F18 | V-05、V-25 | `src/ui/TimesheetPanel.tsx`、`src/ui/Notices.tsx`、`src/domain/work-time.ts`、`src/usecases/overtime.ts`、`src/usecases/notices.ts` |
 | UC-14 | P-07 監査 | 誰がいつ何をしたかを追う | 監査ログのタブで期間と人で探し、CSVで書き出す | I-01 から I-03、AC-I01 から AC-I03 | V-11、V-27 | `src/ui/AuditPanel.tsx`、`src/domain/audit-log.ts`、`src/usecases/audit.ts`、`src/usecases/audit-view.ts` |
 | UC-15 | P-08 システム管理者 | データを失わないよう控え、戻す | データ管理のタブでJSONを書き出し、読み込んで戻す | K-02、K-05、K-13、AC-K02、AC-K05、AC-K12 | V-13、V-27、V-28、V-34 | `src/ui/DataPanel.tsx`、`src/usecases/data-management.ts`、`src/data/backup.ts` |
-| UC-16 | P-08 システム管理者 | アカウントを配り、守る | 従業員を登録してパスワードを発行し、本人が自分のパスワードに変える。違うパスワードでは入れない | J-03 から J-07、AC-J03 から AC-J07 | V-02、V-12 | `src/ui/LoginPanel.tsx`、`src/ui/PasswordPanel.tsx`、`src/ui/session.ts`、`src/domain/credential.ts`、`src/domain/role.ts`、`src/domain/visibility.ts`、`src/usecases/auth.ts` |
+| UC-16 | P-08 システム管理者 | アカウントを配り、守る | 従業員を登録してパスワードを発行し、本人が最初のログインで自分のパスワードに決め直す。違うパスワードでは入れない | J-03 から J-07、AC-J03 から AC-J07、AC-K34 | V-02、V-12 | `src/ui/LoginPanel.tsx`、`src/ui/PasswordPanel.tsx`、`src/ui/FirstPasswordPanel.tsx`、`src/ui/session.ts`、`src/domain/credential.ts`、`src/domain/role.ts`、`src/domain/visibility.ts`、`src/usecases/auth.ts` |
 | UC-17 | P-09 財務部門 | 勤怠の集計を受け取り、給与計算に使う | 人事から給与向けのCSVを受け取り、列と未確定の印を確かめて給与ソフトに読み込む | G-04、AC-G04、AC-G08 | V-39 | `src/usecases/payroll.ts`、`src/usecases/csv.ts`、`src/domain/monthly-record.ts` |
-| UC-18 | P-10 導入する担当 | 自社のデータで使い始める | 何も無いブラウザで「空で始める」を選び、会社と最初のシステム管理者を作り、勤務形態、休日、36協定、締め日、従業員の順に入れる | K-01、AC-K01、AC-H01 | V-40 | `src/ui/StartPanel.tsx`、`src/ui/LoginPanel.tsx`、`src/usecases/employees.ts`、`src/usecases/settings.ts` |
+| UC-18 | P-10 導入する担当 | 自社のデータで使い始める | 何も無いブラウザの「自社で始める」で、会社の名前と最初のシステム管理者を登録し、勤務形態、休日、36協定、締め日、従業員の順に入れる。試しのデータで試した後は「データを消して自社で始める」で始め直す | K-01、AC-K01、AC-K33、AC-K35、AC-H01 | V-40 | `src/ui/StartPanel.tsx`、`src/ui/LoginPanel.tsx`、`src/ui/DataPanel.tsx`、`src/usecases/data-management.ts`、`src/usecases/employees.ts`、`src/usecases/settings.ts` |
 
 ## 全部に影響する場所
 
@@ -96,5 +96,5 @@
 | 上長 | E003、E008 | P-03 |
 | 人事・労務 | E002 | P-02。P-09 財務部門には、E002 が給与向けのCSVを渡す |
 | 監査 | E010 | P-07 |
-| システム管理者 | E001 | P-08。P-10 導入する担当は、空で始めた時に作る最初のシステム管理者 |
+| システム管理者 | E001 | P-08。P-10 導入する担当は、自社で始める時に登録する最初のシステム管理者 |
 | 経営者 | E001 | P-01 |

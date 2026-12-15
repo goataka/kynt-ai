@@ -101,13 +101,17 @@ test(
       );
     });
 
-    await test.step("新しい人が自分のパスワードに変える（AC-J03 AC-J04）", async () => {
+    await test.step("新しい人が最初のログインで自分のパスワードを決める（AC-J03 AC-J04 AC-K34）", async () => {
       await switchUser(page, newcomer.id, firstPassword);
-      await openTab(page, "パスワード");
-      await page.getByLabel("今のパスワード").fill(firstPassword);
+      const firstPasswordHeading = page.getByRole("heading", {
+        name: "自分のパスワードを決める",
+      });
+      await expect(firstPasswordHeading).toBeVisible();
+      await expect(page.getByRole("navigation")).toBeHidden();
+      await page.getByLabel("発行されたパスワード").fill(firstPassword);
       await page.getByLabel(/^新しいパスワード/).fill(ownPassword);
-      await page.getByRole("button", { name: "変える" }).click();
-      await expect(page.getByText("パスワードを変えました。")).toBeVisible();
+      await page.getByRole("button", { name: "パスワードを決める" }).click();
+      await expect(firstPasswordHeading).toBeHidden();
       await switchUser(page, newcomer.id, ownPassword);
     });
 
