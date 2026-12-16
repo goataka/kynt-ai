@@ -57,11 +57,11 @@ jobs:
       preview_fallback_sha: ${{ steps.decide.outputs.preview_fallback_sha }}
     steps:
       # main と release の履歴で、前に公開した版か、main の版かを確かめる
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - id: decide
@@ -84,7 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -108,9 +108,9 @@ jobs:
             exit 1
           fi
           git checkout -q --detach "$SITE_SHA"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@v6.1.1
       # 公開に使う作りは、ほかの版が書いたキャッシュを読まない（承認していない版のキャッシュが公開版に混ざらないようにする）
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
@@ -125,7 +125,7 @@ jobs:
         env:
           SITE_SHA: ${{ needs.decide.outputs.site_sha }}
         run: echo "$SITE_SHA" > dist/version.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: site
           path: dist
@@ -142,7 +142,7 @@ jobs:
     outputs:
       version: ${{ steps.result.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -156,9 +156,9 @@ jobs:
         env:
           PREVIEW_SHA: ${{ needs.decide.outputs.preview_sha }}
         run: bash "$RUNNER_TEMP/tools/build-preview.sh" checkout "$PREVIEW_SHA"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@v6.1.1
       # 公開に使う作りは、ほかの版が書いたキャッシュを読まない（承認していない版のキャッシュが公開版に混ざらないようにする）
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - id: target
@@ -194,7 +194,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - if: steps.result.outputs.version != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: preview
           path: ${{ runner.temp }}/preview
@@ -210,15 +210,15 @@ jobs:
       preview_version: ${{ steps.assemble.outputs.preview_version }}
     steps:
       # 「作れなかった」ページを、動かしたブランチから読む
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@v8.0.1
         with:
           name: site
           path: ${{ runner.temp }}/site
       - if: needs.build-preview.outputs.version != ''
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@v8.0.1
         with:
           name: preview
           path: ${{ runner.temp }}/preview
@@ -247,7 +247,7 @@ jobs:
           echo "unavailable" > "$site/preview/version.txt"
           echo "::warning::/preview/ は「確認用の版を作れなかった」ページにした。/ の公開には影響しない"
           echo "preview_version=unavailable" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: ${{ runner.temp }}/site
 
@@ -264,7 +264,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        uses: actions/deploy-pages@v5.0.1
       # 公開の後の画面の自動確認（e2e.yml）が、公開した版と同じコミットのテストで確かめるために読む
       # 確認用だけを更新する次の公開も、配られている / の版がこの記録と合うことを確かめてから使う（scripts/deploy/decide.mjs）
       - name: 公開した版を残す
@@ -276,7 +276,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/deployed"
           echo "$SITE_SHA" > "$RUNNER_TEMP/deployed/deployed-version.txt"
           echo "$PREVIEW_VERSION" > "$RUNNER_TEMP/deployed/preview-version.txt"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: deployed-version
           path: ${{ runner.temp }}/deployed

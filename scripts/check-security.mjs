@@ -13,12 +13,62 @@ const shaPinned = /@[0-9a-f]{40}(\s|$)/;
 const untrustedInRun = /\$\{\{\s*(github\.event\.|github\.head_ref|inputs\.)/;
 
 /**
+ * アクションのロックファイル（.github/workflows/actions.lock）から、ワークフローごとに固定済みのアクションを読む
+ * コミット（sha1- と40文字）が記録された依存だけを、固定済みとする。形は gh actions-lock が書く YAML
+ * @param {string} text
+ * @returns {Map<string, Set<string>>} ワークフローのパス（.github/workflows/ci.yml）から、uses の値の集まり
+ */
+export function lockedActions(text) {
+  /** @type {Map<string, string[]>} */
+  const listed = new Map();
+  /** @type {Set<string>} */
+  const committed = new Set();
+  let section = "";
+  let workflow = "";
+  let dependency = "";
+  for (const line of text.split("\n")) {
+    const top = line.match(/^(\w+):/);
+    if (top) {
+      section = top[1];
+      continue;
+    }
+    const key = line.match(/^ {4}'([^']+)':/);
+    if (key) {
+      if (section === "workflows") {
+        workflow = key[1];
+        listed.set(workflow, []);
+      }
+      if (section === "dependencies") dependency = key[1];
+      continue;
+    }
+    const item = line.match(/^ {8}- '([^']+)'$/);
+    if (section === "workflows" && item && listed.has(workflow)) {
+      listed.get(workflow)?.push(item[1]);
+    }
+    if (
+      section === "dependencies" &&
+      /^ {8}commit: 'sha1-[0-9a-f]{40}'$/.test(line)
+    ) {
+      committed.add(dependency);
+    }
+  }
+  /** @type {Map<string, Set<string>>} */
+  const locked = new Map();
+  listed.forEach((uses, path) => {
+    locked.set(path, new Set(uses.filter((use) => committed.has(use))));
+  });
+  return locked;
+}
+
+/**
  * ワークフローの1ファイルを確かめ、見つけたことを返す
+ * アクションは、SHAで固定するか、ロックファイルで固定する（locked に入っている）
  * @param {string} name
  * @param {string} text
+ * @param {Set<string>} [locked]
  * @returns {string[]}
  */
-export function checkWorkflow(name, text) {
+export function checkWorkflow(name, text, locked = new Set()) {
   const problems = [];
   const lines = text.split("\n");
   if (!lines.some((line) => /^permissions:/.test(line))) {
@@ -31,8 +81,15 @@ export function checkWorkflow(name, text) {
   }
   lines.forEach((line, index) => {
     const uses = line.match(/^\s*-?\s*uses:\s*(\S+)/);
-    if (uses && !uses[1].startsWith("./") && !shaPinned.test(`${uses[1]} `)) {
-      problems.push(`${name}:${index + 1}: アクションがSHAで固定されていない`);
+    if (
+      uses &&
+      !uses[1].startsWith("./") &&
+      !shaPinned.test(`${uses[1]} `) &&
+      !locked.has(uses[1])
+    ) {
+      problems.push(
+        `${name}:${index + 1}: アクションがSHAでもロックファイルでも固定されていない`,
+      );
     }
     if (uses && uses[1].startsWith("actions/checkout@")) {
       const step = [];
@@ -148,10 +205,18 @@ function main(args) {
   let problems;
   if (kind === "workflows") {
     const dir = ".github/workflows";
+    const lockPath = join(dir, "actions.lock");
+    const locked = existsSync(lockPath)
+      ? lockedActions(readFileSync(lockPath, "utf8"))
+      : new Map();
     problems = readdirSync(dir)
       .filter((file) => /\.ya?ml$/.test(file))
       .flatMap((file) =>
-        checkWorkflow(file, readFileSync(join(dir, file), "utf8")),
+        checkWorkflow(
+          file,
+          readFileSync(join(dir, file), "utf8"),
+          locked.get(`${dir}/${file}`),
+        ),
       );
   } else if (kind === "dist") {
     const dir = target ?? "dist";
