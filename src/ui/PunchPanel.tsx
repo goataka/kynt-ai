@@ -56,11 +56,12 @@ export function PunchPanel({ state, user, onError }: Props) {
           ))}
         </select>
       </label>
-      <div className="buttons">
+      <div className="buttons punch-buttons">
         {Object.values(PunchKind).map((kind) => (
           <button
             key={kind}
             type="button"
+            className="primary"
             disabled={!allowed.includes(kind)}
             onClick={() => punch(kind)}
           >
