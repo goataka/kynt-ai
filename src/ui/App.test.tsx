@@ -231,6 +231,27 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
   });
 
+  it("AC-K39 試しのデータを読み込むと、済んだことと次にすることを出し、従業員番号の欄へ移る", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+
+    expect(screen.getByRole("status").textContent).toMatch(
+      /試しのデータを読み込みました。.*kynt-demo/,
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText("従業員番号"));
+  });
+
+  it("AC-K39 ログアウトすると、従業員番号の欄へ移る", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    await loginAs("E004");
+
+    logoutNow();
+
+    expect(document.activeElement).toBe(screen.getByLabelText("従業員番号"));
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
   it("パスワードが違うとログインできず、理由を出す", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
@@ -959,9 +980,13 @@ describe("申請と承認の画面", () => {
     for (const list of lists) {
       expect(within(list).getAllByRole("listitem")).toHaveLength(3);
     }
-    const signIn = within(welcome).getByRole("link", { name: "ログインする" });
-    expect(signIn.getAttribute("href")).toBe("#sign-in");
-    expect(document.getElementById("sign-in")).toBeTruthy();
+    // ログインの欄は紹介より先に出す
+    const signIn = document.getElementById("sign-in");
+    expect(
+      signIn &&
+        signIn.compareDocumentPosition(welcome) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const discussions = within(welcome).getByRole("link", {
       name: "Discussions",
     });
