@@ -62,7 +62,7 @@ describe("L-04、L-05 試しのデータの36協定", () => {
     ).toMatchObject({ legalOvertimeMinutes: 50 * 60 });
   });
 
-  it("AC-F01、AC-F12 E011 の12月は月36時間の予告だけ。年396時間でも上限超過にしない", async () => {
+  it("AC-F01、AC-F12、AC-F20 E011 の12月は月36時間と年6回に達した予告だけ。年396時間でも上限超過にしない", async () => {
     const dependencies = await setup();
     const report = overtimeReportOf(
       dependencies,
@@ -72,6 +72,7 @@ describe("L-04、L-05 試しのデータの36協定", () => {
     expect(report.status?.yearlyMinutes).toBe(396 * 60);
     expect(report.status?.alerts.map((a) => a.kind)).toEqual([
       OvertimeAlertKind.monthlyNear,
+      OvertimeAlertKind.specialMonthsNear,
     ]);
   });
 
@@ -122,9 +123,10 @@ describe("L-04、L-41 知らせる相手", () => {
 
   it("AC-F01 予告は本人、上長、人事に出し、経営者とほかの人には出さない", async () => {
     const dependencies = await setup();
-    expect(about(dependencies, "E011", "E011")).toEqual(["warning"]);
-    expect(about(dependencies, "E008", "E011")).toEqual(["warning"]);
-    expect(about(dependencies, "E002", "E011")).toEqual(["warning"]);
+    // 月36時間の予告と、年6回に達した予告（AC-F20）
+    expect(about(dependencies, "E011", "E011")).toEqual(["warning", "warning"]);
+    expect(about(dependencies, "E008", "E011")).toEqual(["warning", "warning"]);
+    expect(about(dependencies, "E002", "E011")).toEqual(["warning", "warning"]);
     expect(about(dependencies, "E001", "E011")).toEqual([]);
     expect(about(dependencies, "E004", "E011")).toEqual([]);
   });

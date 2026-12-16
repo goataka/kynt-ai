@@ -6,6 +6,7 @@ import {
   isEmployedDuring,
   type Employee,
 } from "../domain/employee";
+import { CloseStage } from "../domain/monthly-close";
 import { healthCheckThresholdMinutes } from "../domain/overtime-agreement";
 import type { Role } from "../domain/role";
 import {
@@ -66,7 +67,7 @@ export function statusTargetsOf(
 }
 
 /**
- * 1人の状況。承認待ちと年5日は今の状況で、ほかはその月の分
+ * 1人の状況。承認待ち（申請と月の確定）と年5日は今の状況で、ほかはその月の分
  * 36協定、打刻漏れ、80時間、年5日は、お知らせと同じ判定を使う。AC-C14、AC-E04、AC-F01〜AC-F07、AC-F15
  */
 function personStatusOf(
@@ -79,6 +80,11 @@ function personStatusOf(
     .list()
     .filter(
       (r) => r.applicantId === employee.id && r.status === "pending",
+    ).length;
+  const pendingCloses = dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      (c) => c.employeeId === employee.id && c.stage === CloseStage.confirmed,
     ).length;
   const missingClockOutDays = monthlyTimesheetOf(
     dependencies,
@@ -98,6 +104,7 @@ function personStatusOf(
     name: employee.name,
     department: employee.department,
     pendingRequests,
+    pendingCloses,
     missingClockOutDays,
     overtimeWarning: alerts.some((a) => a.level === "warning"),
     overtimeExceeded: alerts.some((a) => a.level === "exceeded"),

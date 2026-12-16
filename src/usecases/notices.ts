@@ -107,6 +107,7 @@ const cumulativeAlertKinds: ReadonlySet<OvertimeAlertKind> = new Set([
   OvertimeAlertKind.specialYearlyNear,
   OvertimeAlertKind.specialYearlyOver,
   OvertimeAlertKind.specialMonthsOver,
+  OvertimeAlertKind.specialMonthsNear,
 ]);
 
 /**
