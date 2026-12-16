@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectImages } from "./extract-visual-images.mjs";
+import { collectImages, extensionOf } from "./extract-visual-images.mjs";
 
 describe("見た目の点検の画像をログから戻す", () => {
   it("区切った行を順につなぎ、名前ごとのデータに戻す", () => {
@@ -26,5 +26,12 @@ describe("見た目の点検の画像をログから戻す", () => {
 
   it("画像の行が無いログからは何も返さない", () => {
     expect(collectImages("ほかの行だけ").size).toBe(0);
+  });
+
+  it("データの先頭で、PNG と JPEG を見分ける", () => {
+    expect(extensionOf(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe(
+      "png",
+    );
+    expect(extensionOf(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("jpg");
   });
 });

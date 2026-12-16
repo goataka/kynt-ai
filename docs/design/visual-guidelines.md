@@ -71,5 +71,5 @@ UI/UX デザインの役が、[役割と点検](../team-roles.md#役割と点検
   - 表と入力の欄が、ほかの画面とそろっているか
   - 明るい配色、暗い配色、スマートフォンの幅で、崩れや読みにくさが無いか
   - 導入を決める人が見て、試作でなく業務で使えるものに見えるか
-- **画像の撮り方**：[e2e/visual-screenshots.spec.ts](../../e2e/visual-screenshots.spec.ts) が、打刻、勤務表、承認、従業員の管理、ログインの前、紹介ページを、パソコン、暗い配色、スマートフォンの幅で撮る。CI の E2E の成果物 `e2e-report` の `test-results/visual/` から取り出す。成果物を取り出せない時は、同じ画像が E2E のログに文字で出ているので、`gh api repos/goataka/kynt-ai/actions/jobs/<E2E のジョブの番号>/logs | node scripts/extract-visual-images.mjs 出す先のフォルダ` で JPEG に戻す
+- **画像の撮り方**：[e2e/visual-screenshots.spec.ts](../../e2e/visual-screenshots.spec.ts) が、打刻、勤務表、承認、従業員の管理、ログインの前、紹介ページを、パソコン、暗い配色、スマートフォンの幅で撮る。CI の E2E の成果物 `e2e-report` の `test-results/visual/` から取り出す（紹介ページの画像は `test-results/about-images/`）。成果物を取り出せない時は、同じ画像が E2E のログに文字で出ているので、`gh api repos/goataka/kynt-ai/actions/jobs/<E2E のジョブの番号>/logs | node scripts/extract-visual-images.mjs 出す先のフォルダ` で戻す。見た目の点検の画像は JPEG、紹介ページの画像は名前が `about-` で始まる PNG
 - **結果の残し方**：見た目を変えるPRは、変える前と後の画像を並べて本文に添える。点検の結果は[使いやすさの見直し](../references/usability-review.md)に残す

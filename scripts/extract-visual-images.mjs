@@ -1,10 +1,15 @@
-// CI の E2E のログから、見た目の点検の画像（e2e/visual-screenshots.spec.ts が出す「VISUAL 名前 番号 文字」の行）を
-// JPEG のファイルに戻す。成果物を取り出せない所でも、前と後の画像を比べられるようにする
+// CI の E2E のログから、画面の画像（e2e/helpers.ts の logScreenshot が出す「VISUAL 名前 番号 文字」の行）を
+// JPEG か PNG のファイルに戻す。成果物を取り出せない所でも、前と後の画像を比べられるようにする
 // 使い方：gh api repos/goataka/kynt-ai/actions/jobs/<ジョブの番号>/logs | node scripts/extract-visual-images.mjs <出す先のフォルダ>
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** ログの文字から、画像の名前ごとの JPEG のデータを集める。同じ名前が2回あれば、後の回を使う */
+/** 画像のデータの先頭から、ファイルの拡張子を決める */
+export function extensionOf(data) {
+  return data.subarray(0, 4).toString("latin1") === "\x89PNG" ? "png" : "jpg";
+}
+
+/** ログの文字から、画像の名前ごとのデータを集める。同じ名前が2回あれば、後の回を使う */
 export function collectImages(log) {
   const parts = new Map();
   for (const line of log.split("\n")) {
@@ -31,8 +36,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   mkdirSync(directory, { recursive: true });
   const images = collectImages(readFileSync(0, "utf8"));
   for (const [name, data] of images) {
-    writeFileSync(join(directory, `${name}.jpg`), data);
-    console.log(`${name}.jpg`);
+    const file = `${name}.${extensionOf(data)}`;
+    writeFileSync(join(directory, file), data);
+    console.log(file);
   }
   if (images.size === 0) {
     console.error("ログに画像の行がありません");

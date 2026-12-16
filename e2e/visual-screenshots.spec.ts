@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, login, openTab, openWithTestData } from "./helpers";
+import { at, login, logScreenshot, openTab, openWithTestData } from "./helpers";
 
 /**
  * 見た目の質の点検に使う画面の画像を、試しのデータ（架空の会社と人）で撮る
@@ -15,25 +15,10 @@ async function prepare(page: Page, id: string) {
   await login(page, id);
 }
 
-/**
- * 撮った画像を、CI のログにも小さな JPEG の文字（base64）で出す。
- * 成果物を取り出せない所からでも、ログから画像に戻して比べられるようにする。
- * 1行を短く区切り、「VISUAL 名前 番号 文字」の形にする。戻し方は docs/design/visual-guidelines.md
- */
-async function logImage(page: Page, name: string) {
-  const data = (
-    await page.screenshot({ type: "jpeg", quality: 70, scale: "css" })
-  ).toString("base64");
-  const size = 4000;
-  for (let i = 0; i * size < data.length; i += 1) {
-    console.log(`VISUAL ${name} ${i} ${data.slice(i * size, (i + 1) * size)}`);
-  }
-}
-
 async function shoot(page: Page, name: string) {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
-  if (process.env.CI) await logImage(page, name);
+  await logScreenshot(page, name, "jpeg");
 }
 
 test.describe("見た目の点検の画像（パソコン）", () => {
