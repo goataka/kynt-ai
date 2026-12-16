@@ -1103,7 +1103,7 @@ describe("申請と承認の画面", () => {
     expect(signIn?.firstElementChild?.textContent).toMatch(/^実証版です。/);
   });
 
-  it("ログインの後は入口を出さず、紹介ページと使い方へのリンクを出す", async () => {
+  it("AC-K40 ログインの後は入口を出さず、紹介ページと、開いているタブの使い方へのリンクを出す", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
     await loginAs("E004");
@@ -1116,11 +1116,17 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("link", { name: "kynt-ai の紹介と試し方" }),
     ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("link", { name: "画面ごとの使い方（機能リファレンス）" })
-        .getAttribute("href"),
-    ).toMatch(/docs\/manual\/feature-reference\.md$/);
+    const manualLink = () =>
+      screen.getByRole("link", {
+        name: "この画面の使い方（機能リファレンス）",
+      });
+    expect(manualLink().getAttribute("href")).toBe(
+      `/manual/feature-reference/#${encodeURIComponent("打刻")}`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(manualLink().getAttribute("href")).toBe(
+      `/manual/feature-reference/#${encodeURIComponent("勤務表")}`,
+    );
   });
 
   it("打刻の画面に、押し間違えた時の直し方と、まだ打刻していないことが出る", async () => {
