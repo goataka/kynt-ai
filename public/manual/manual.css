@@ -1,0 +1,142 @@
+/* kynt-ai の使い方のページ（docs/manual から作る）。外部のフォントや画像は使わない。色は紹介ページに合わせる */
+:root {
+  --bg: #ffffff;
+  --bg-alt: #f3f6f8;
+  --text: #1b2329;
+  --muted: #4a5864;
+  --accent: #0b6b62;
+  --border: #d5dde3;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Hiragino Sans",
+    "Noto Sans JP",
+    "Yu Gothic UI",
+    sans-serif;
+  line-height: 1.75;
+  color-scheme: light dark;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12181d;
+    --bg-alt: #1a2228;
+    --text: #e6ecf0;
+    --muted: #b2bec8;
+    --accent: #5cc7b8;
+    --border: #33414b;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.manual-header {
+  background: var(--bg-alt);
+  border-bottom: 1px solid var(--border);
+}
+
+.manual-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
+}
+
+.manual {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.manual h1 {
+  font-size: 1.75rem;
+  line-height: 1.4;
+}
+
+.manual h2 {
+  margin-top: 2.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.35rem;
+}
+
+.manual h3 {
+  margin-top: 1.75rem;
+  font-size: 1.1rem;
+}
+
+.manual :target {
+  scroll-margin-top: 1rem;
+  background: var(--bg-alt);
+}
+
+.manual .table-scroll {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.manual table {
+  border-collapse: collapse;
+}
+
+.manual th,
+.manual td {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.6rem;
+  vertical-align: top;
+  text-align: left;
+}
+
+.manual th {
+  background: var(--bg-alt);
+}
+
+.manual code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  background: var(--bg-alt);
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+}
+
+.manual pre {
+  overflow-x: auto;
+  background: var(--bg-alt);
+  padding: 0.75rem;
+  border-radius: 4px;
+}
+
+.manual pre code {
+  padding: 0;
+}
+
+.manual blockquote {
+  margin: 1rem 0;
+  padding: 0 1rem;
+  border-left: 4px solid var(--border);
+  color: var(--muted);
+}
+
+.manual-footer {
+  max-width: 52rem;
+  margin: 2rem auto 0;
+  padding: 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9rem;
+}

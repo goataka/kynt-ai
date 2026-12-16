@@ -40,6 +40,7 @@ import { RequestPanel } from "./RequestPanel";
 import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
+import { featureReferenceUrl, manualSectionOfTab } from "./manual-links";
 import { useAppState } from "./useAppState";
 import { canSeeWorkStyles, WorkStylesPanel } from "./WorkStylesPanel";
 
@@ -61,10 +62,6 @@ const Tab = {
   password: "password",
 } as const;
 type Tab = (typeof Tab)[keyof typeof Tab];
-
-// アプリの中から使い方を引けるようにする（10原則の「ヘルプと文書」）
-const featureReferenceUrl =
-  "https://github.com/goataka/kynt-ai/blob/main/docs/manual/feature-reference.md";
 
 const tabLabels: Readonly<Record<Tab, string>> = {
   punch: "打刻",
@@ -254,7 +251,9 @@ export function App({
         <p className="about-link">
           <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
           {"・"}
-          <a href={featureReferenceUrl}>画面ごとの使い方（機能リファレンス）</a>
+          <a href={featureReferenceUrl(manualSectionOfTab[shownTab])}>
+            この画面の使い方（機能リファレンス）
+          </a>
         </p>
       )}
       {error && (
