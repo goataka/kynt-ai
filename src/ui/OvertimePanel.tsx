@@ -21,13 +21,14 @@ type Props = Readonly<{
 }>;
 
 /** 見られる人。人事・労務、経営者、システム管理者は全員、上長は部下。要件 J-01 */
+/** 36協定の画面で全員を見る役割。ほかの上長は直属の部下だけ */
+const overtimeWideRoles = ["hr", "executive", "admin"] as const;
+
 export function overtimeTargetsOf(
   user: Employee,
   employees: readonly Employee[],
 ) {
-  if (
-    ["hr", "executive", "admin"].some((r) => user.roles.includes(r as never))
-  ) {
+  if (overtimeWideRoles.some((r) => user.roles.includes(r as never))) {
     return employees;
   }
   return employees.filter((e) => e.managerId === user.id);
@@ -52,9 +53,14 @@ export function OvertimePanel({ state, user, onError }: Props) {
     month,
     dependencies.repositories.settings.get().closingDay,
   );
+  // 見る人の役割で数える範囲が変わるので、範囲と人数を出す。不具合 D-008 の水平展開
+  const wideOvertime = overtimeWideRoles.some((r) =>
+    user.roles.includes(r as never),
+  );
   const reports = employees.map((e) =>
     overtimeReportOf(dependencies, e, month, today),
   );
+  const agreement = dependencies.repositories.settings.get().overtimeAgreement;
   const canEdit = user.roles.includes("hr") || user.roles.includes("admin");
   // 月80時間を超えた時間は、本人の知らせと人事・労務の一覧に出し、上長には出さない。知らせを受ける人とそろえる。AC-F07
   const canSeeHealth = canSeeHealthExcess(user);
@@ -70,6 +76,10 @@ export function OvertimePanel({ state, user, onError }: Props) {
           onChange={(event) => setMonth(event.target.value)}
         />
       </label>
+      <p>
+        対象：{wideOvertime ? "全員" : "直属の部下"}（{employees.length}
+        人）。見る人の役割で範囲が変わります。
+      </p>
       <p>
         36協定の「1か月」は、締めの期間と同じとみなして数えます。{month}
         分は{period.first}から{period.last}です。
@@ -129,7 +139,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
                             "月80時間を超えています。本人に超えた時間を知らせています。",
                           ]
                         : []),
-                    ].join(" ")}
+                    ].join(" ") || "なし"}
                   </td>
                 </tr>
               ),
@@ -139,6 +149,13 @@ export function OvertimePanel({ state, user, onError }: Props) {
       </div>
       <p className="hint">
         月末の見込みは、今日より前の出勤日の法定外を出勤日の数で割り、その月の出勤日の数を掛けた目安です。フレックスの人は総労働を同じように伸ばし、総枠を超える分を見込みにします。見込みが月の上限の8割に届く人は、本人、上長、人事・労務に予告します。
+      </p>
+      <p className="hint">
+        月の上限を超えた回数は、対象期間（{agreement.startMonth}
+        月から）に月の上限を超えた月の数です。
+        {agreement.specialClause
+          ? `特別条項の年${agreement.specialClause.monthsPerYear}回までは協定の範囲内のため、それだけでは知らせを出しません。${agreement.specialClause.monthsPerYear}回に達した時に予告し、超えると上限超過を知らせます。`
+          : "特別条項が無いため、超えた月はその月の上限超過として知らせます。"}
       </p>
       <AgreementForm
         key={state.revision}

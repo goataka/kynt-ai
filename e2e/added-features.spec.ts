@@ -123,16 +123,22 @@ test(
     await test.step("人事の状況の一覧で、36協定の予告に載る（AC-M01）", async () => {
       await openTab(page, "状況");
       const row = page
-        .getByRole("table", { name: "2026-12の、全員の気をつけること" })
+        .getByRole("table", {
+          name: /^2026-12の、全員（\d+人）の気をつけること$/,
+        })
         .getByRole("row")
         .filter({ hasText: "36協定の予告" });
       await expect(row).toContainText("試験 梅（E010）");
       await expect(
-        page.getByRole("table", { name: "2026-12の締めの段階" }),
+        page.getByRole("table", {
+          name: /^2026-12の、全員（\d+人）の締めの段階$/,
+        }),
       ).toBeVisible();
       await expect(
         page
-          .getByRole("table", { name: "2026-12の所属ごとの時間" })
+          .getByRole("table", {
+            name: /^2026-12の、全員（\d+人）の所属ごとの時間$/,
+          })
           .getByRole("row")
           .filter({ hasText: "経営" }),
       ).toBeVisible();
@@ -143,7 +149,9 @@ test(
       await openTab(page, "状況");
       await expect(
         page
-          .getByRole("table", { name: "2026-12の、全員の気をつけること" })
+          .getByRole("table", {
+            name: /^2026-12の、全員（\d+人）の気をつけること$/,
+          })
           .getByRole("row")
           .filter({ hasText: "36協定の予告" }),
       ).toContainText("試験 梅（E010）");
@@ -151,7 +159,7 @@ test(
       await switchUser(page, "E008");
       await openTab(page, "状況");
       const items = page.getByRole("table", {
-        name: "2026-12の、あなたが承認する人の気をつけること",
+        name: /^2026-12の、あなたが承認する人（\d+人）の気をつけること$/,
       });
       await expect(items).toBeVisible();
       await expect(items).not.toContainText("E010");

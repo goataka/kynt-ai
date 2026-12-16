@@ -12,6 +12,7 @@ const person = (
   name: `試験 ${employeeId}`,
   department: "開発",
   pendingRequests: 0,
+  pendingCloses: 0,
   missingClockOutDays: 0,
   overtimeWarning: false,
   overtimeExceeded: false,
@@ -51,9 +52,10 @@ describe("L-04 L-12 AC-M01 状況の一覧の件数", () => {
     expect(idsOf(itemOf(summary, "overtimeExceeded").people)).toEqual(["E"]);
   });
 
-  it("AC-M01 6つの項目をいつも同じ順で出し、当てはまる人がいなければ0にする", () => {
+  it("AC-M01 7つの項目をいつも同じ順で出し、当てはまる人がいなければ0にする", () => {
     expect(summary.items.map((i) => i.label)).toEqual([
       "承認待ちの申請",
+      "承認待ちの月の確定",
       "打刻漏れ",
       "36協定の予告",
       "36協定の上限超過",
@@ -61,8 +63,17 @@ describe("L-04 L-12 AC-M01 状況の一覧の件数", () => {
       "月80時間超（週40時間を超えた時間）",
     ]);
     expect(summarizeStatus([person("F")]).items.map((i) => i.count)).toEqual([
-      0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0,
     ]);
+  });
+
+  it("D-008 承認待ちの月の確定は、申請と同じく件数で数える", () => {
+    const counted = summarizeStatus([
+      person("A", { pendingCloses: 2 }),
+      person("B", { pendingCloses: 1 }),
+    ]);
+    expect(itemOf(counted, "pendingCloses")).toMatchObject({ count: 3 });
+    expect(idsOf(itemOf(counted, "pendingCloses").people)).toEqual(["A", "B"]);
   });
 });
 

@@ -6,6 +6,7 @@ import { CloseStage, closeStageLabels } from "./monthly-close";
  */
 export const StatusItemKind = {
   pendingRequests: "pendingRequests",
+  pendingCloses: "pendingCloses",
   missingClockOut: "missingClockOut",
   overtimeWarning: "overtimeWarning",
   overtimeExceeded: "overtimeExceeded",
@@ -17,6 +18,7 @@ export type StatusItemKind =
 
 export const statusItemLabels: Readonly<Record<StatusItemKind, string>> = {
   pendingRequests: "承認待ちの申請",
+  pendingCloses: "承認待ちの月の確定",
   missingClockOut: "打刻漏れ",
   overtimeWarning: "36協定の予告",
   overtimeExceeded: "36協定の上限超過",
@@ -31,6 +33,8 @@ export type PersonStatus = Readonly<{
   department: string;
   /** 承認待ちの申請の件数 */
   pendingRequests: number;
+  /** 承認待ちの月の確定の件数。承認のタブの件数は、申請と月の確定を足したもの。不具合 D-008 */
+  pendingCloses: number;
   /** その月の打刻漏れの日数 */
   missingClockOutDays: number;
   overtimeWarning: boolean;
@@ -82,12 +86,23 @@ const refOf = (p: PersonStatus): PersonRef => ({
 const matches: Readonly<Record<StatusItemKind, (p: PersonStatus) => boolean>> =
   {
     pendingRequests: (p) => p.pendingRequests > 0,
+    pendingCloses: (p) => p.pendingCloses > 0,
     missingClockOut: (p) => p.missingClockOutDays > 0,
     overtimeWarning: (p) => p.overtimeWarning,
     overtimeExceeded: (p) => p.overtimeExceeded,
     fiveDaysShort: (p) => p.fiveDaysShort,
     healthOver80: (p) => p.healthOver80,
   };
+
+/** 件数で数える項目。承認待ちの申請と月の確定。ほかは当てはまる人の数 */
+export function isCountedByCase(
+  kind: StatusItemKind,
+): kind is "pendingRequests" | "pendingCloses" {
+  return (
+    kind === StatusItemKind.pendingRequests ||
+    kind === StatusItemKind.pendingCloses
+  );
+}
 
 /** 人ごとの状況を、項目ごとの件数、締めの段階ごとの人、所属ごとの時間にまとめる。AC-M01、AC-M03 */
 export function summarizeStatus(
@@ -98,10 +113,9 @@ export function summarizeStatus(
     return {
       kind,
       label: statusItemLabels[kind],
-      count:
-        kind === StatusItemKind.pendingRequests
-          ? hit.reduce((sum, p) => sum + p.pendingRequests, 0)
-          : hit.length,
+      count: isCountedByCase(kind)
+        ? hit.reduce((sum, p) => sum + p[kind], 0)
+        : hit.length,
       people: hit.map(refOf),
     };
   });

@@ -212,6 +212,40 @@ describe("L-05 特別条項と、休日労働を含む上限", () => {
     );
   });
 
+  it("AC-F20 D-009 月45時間を超えた月が、対象期間で6回に達すると予告し、5回では出さない。7回目は予告でなく上限超過", () => {
+    const months = [
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+    ].map((m) => month(m, 46));
+    expect(
+      kindsOf(defaultOvertimeAgreement, "2026-08", months.slice(0, 5)),
+    ).not.toContain(OvertimeAlertKind.specialMonthsNear);
+    // 6回目の月のあとも、残りの月の間は予告を出し続ける
+    const afterSix = [...months.slice(0, 6), month("2026-10", 30)];
+    for (const [until, history] of [
+      ["2026-09", months.slice(0, 6)],
+      ["2026-10", afterSix],
+    ] as const) {
+      const status = overtimeStatusOf(defaultOvertimeAgreement, until, history);
+      expect(status.alerts).toContainEqual(
+        expect.objectContaining({
+          kind: OvertimeAlertKind.specialMonthsNear,
+          level: "warning",
+          message:
+            "月の上限を超えた月が、対象期間で6回になりました。年6回までのため、対象期間の残りの月は、月45時間を超えられません。",
+        }),
+      );
+    }
+    const seven = kindsOf(defaultOvertimeAgreement, "2026-10", months);
+    expect(seven).toContain(OvertimeAlertKind.specialMonthsOver);
+    expect(seven).not.toContain(OvertimeAlertKind.specialMonthsNear);
+  });
+
   it("特別条項の年720時間を超えると上限超過", () => {
     const history = agreementMonthsUntil("2027-03", 4).map((m) => month(m, 61));
     expect(kindsOf(defaultOvertimeAgreement, "2027-03", history)).toContain(
@@ -303,8 +337,10 @@ describe("L-04、L-05 境界の基準", () => {
       month("2026-12", 36),
     ]);
     expect(december.yearlyMinutes).toBe(396 * h);
+    // 4月から9月の6回で月45時間を超えているので、年6回に達した予告も出る（AC-F20）
     expect(december.alerts.map((a) => a.kind)).toEqual([
       OvertimeAlertKind.monthlyNear,
+      OvertimeAlertKind.specialMonthsNear,
     ]);
     const later = overtimeStatusOf(defaultOvertimeAgreement, "2027-03", [
       ...before,
