@@ -25,6 +25,18 @@ import { defaultCompanySettings } from "../domain/company-settings";
 import { App } from "./App";
 import { createMemorySession, createStorageSession } from "./session";
 
+// 試しのデータは 2026年12月の決まった日付で作ってあるため、時計をデータの「今日」に合わせる。
+// 本当の日付のままだと、月が変わると締めや給与向けの集計の月がずれて落ちる（不具合の記録 D-004）
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: new Date("2026-12-15T10:00:00+09:00"),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 async function loginAs(id: string, password = testPassword) {
   fireEvent.change(screen.getByLabelText("従業員番号"), {
     target: { value: id },

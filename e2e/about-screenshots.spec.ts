@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, openTab, openWithTestData } from "./helpers";
+import { at, login, openTab, openWithTestData } from "./helpers";
 
 /**
  * 紹介ページに載せる画面の画像を、試しのデータ（架空の会社と人）で撮る
@@ -10,7 +10,7 @@ import { login, openTab, openWithTestData } from "./helpers";
 const outputDirectory = "test-results/about-images";
 
 async function prepare(page: Page, id: string) {
-  await page.clock.setFixedTime(new Date("2026-12-18T18:30:00+09:00"));
+  await at(page, "2026-12-18T18:30");
   await openWithTestData(page);
   await login(page, id);
 }
