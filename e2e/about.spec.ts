@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { login, openWithTestData } from "./helpers";
 
 /**
  * トップ（public/index.html、製品の紹介）の確認
@@ -57,7 +58,7 @@ test.describe("紹介ページ", () => {
   }) => {
     await page.goto("./");
     const faq = page.locator(".faq details");
-    await expect(faq).toHaveCount(12);
+    await expect(faq).toHaveCount(14);
     await page.getByText("試したデータを最初の状態に戻せますか").click();
     await expect(
       page.locator(".faq").getByText(/「試しのデータで置き換える」を押します/),
@@ -66,6 +67,12 @@ test.describe("紹介ページ", () => {
     await expect(
       page.getByRole("link", { name: "GitHubのリポジトリのDiscussions" }),
     ).toHaveAttribute("href", "https://github.com/goataka/kynt-ai/discussions");
+    await page
+      .getByText("AIが製品を変える時、誰が確かめ、いつ入り、誤ったら戻せますか")
+      .click();
+    await expect(
+      page.locator("#faq-change").getByText(/前に公開した版に戻し/),
+    ).toBeVisible();
     await page
       .getByText("法令への対応は、どこを見れば確かめられますか")
       .click();
@@ -202,15 +209,18 @@ test("ログインの前の画面から、紹介ページとリリース情報�
   await expect(page).toHaveTitle(/AIが運用し、自社に合わせて変える勤怠管理/);
 });
 
-test("ログインの前の画面の「ログインする」で、ログインの欄へ移れる", async ({
+test("AC-K39 試しのデータを読み込むと、済んだことが出て、ログインの欄がすぐ使える。ログアウトの後も同じ", async ({
   page,
 }) => {
-  await page.goto("./app/");
-  await page.getByRole("link", { name: "ログインする" }).click();
-  await expect(page.getByText(/^実証版です。/)).toBeInViewport();
-  await expect(
-    page.getByRole("textbox", { name: "従業員番号" }),
-  ).toBeInViewport();
+  await openWithTestData(page);
+  await expect(page.getByText(/^試しのデータを読み込みました。/)).toBeVisible();
+  const idField = page.getByRole("textbox", { name: "従業員番号" });
+  await expect(idField).toBeFocused();
+  await expect(idField).toBeInViewport();
+  await login(page, "E004");
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(idField).toBeFocused();
+  await expect(idField).toBeInViewport();
 });
 
 test("ログインの前の画面とリリース情報から、役割ごとに5分で試す手順へ移れる", async ({

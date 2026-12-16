@@ -2,6 +2,9 @@ import { useState } from "react";
 import { login, loginUnrecordedMessage } from "../usecases/auth";
 import type { AppState } from "./useAppState";
 
+/** 従業員番号の欄。試しのデータを読み込んだ時とログアウトした時に、ここへ移る */
+export const loginIdFieldId = "login-employee-id";
+
 type Props = Readonly<{
   state: AppState;
   onLogin: (employeeId: string) => void;
@@ -35,6 +38,7 @@ export function LoginPanel({ state, onLogin, onError }: Props) {
         <label>
           従業員番号
           <input
+            id={loginIdFieldId}
             value={employeeId}
             autoComplete="username"
             onChange={(event) => setEmployeeId(event.target.value)}

@@ -7,25 +7,28 @@ import { useFieldErrors } from "./field-error";
 type Props = Readonly<{
   state: AppState;
   onError: (message: string | undefined) => void;
+  /** 試しのデータを読み込めた時 */
+  onDemoLoaded: () => void;
 }>;
 
 /**
  * 従業員が1人もいない時の画面。試しのデータを読み込むか、会社と最初の管理者を登録して自社で始めるかを選ぶ。AC-K01、AC-K33
  * 初めて使う会社の担当者が、試しのデータを入れずに、自社の設定を始められるようにする
  */
-export function StartPanel({ state, onError }: Props) {
+export function StartPanel({ state, onError, onDemoLoaded }: Props) {
   const [companyName, setCompanyName] = useState("");
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const { record, fieldProps } = useFieldErrors();
 
-  const loadSample = async () =>
-    onError(
-      await state.runAsync(() =>
-        loadTestData(state.store, state.dependencies.now()),
-      ),
+  const loadSample = async () => {
+    const failure = await state.runAsync(() =>
+      loadTestData(state.store, state.dependencies.now()),
     );
+    onError(failure);
+    if (failure === undefined) onDemoLoaded();
+  };
 
   const startEmpty = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -61,6 +64,10 @@ export function StartPanel({ state, onError }: Props) {
         <div>
           <h3>自社で始める</h3>
           <p>会社の名前と、最初のシステム管理者を登録します。</p>
+          <p className="hint">
+            実証版は本番の運用に使えません。会社の名前と管理者は、架空のもの（例：架空商事、管理
+            太郎）で試してください。
+          </p>
           <form onSubmit={(event) => void startEmpty(event)}>
             <label>
               会社の名前（必須）
@@ -105,6 +112,9 @@ export function StartPanel({ state, onError }: Props) {
           </form>
         </div>
       </div>
+      <p className="hint">
+        試しのデータと自社のデータは、同じブラウザに一緒には置けず、どちらか一方になります。試しのデータで始めた後に自社で始めるには、システム管理者がデータ管理のタブで「データを消して自社で始める」を押します。
+      </p>
     </section>
   );
 }
