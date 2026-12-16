@@ -80,8 +80,11 @@
 ## 依存の更新
 
 - **待機日数**：公開から7日経過した版だけを使う。pnpm は [pnpm-workspace.yaml](../pnpm-workspace.yaml)、Dependabot は [dependabot.yml](../.github/dependabot.yml) で設定する
-- **GitHub Actions**：コミットのSHAで固定し、版をコメントで残す
-  - ロックファイル：共通ルールの `gh actions-lock` は、作業環境の gh に無いため、まだ使っていない
+- **GitHub Actions**：ロックファイルでコミットに固定し、ワークフローには版のタグ（`actions/checkout@v7.0.1`）を書く。`gh actions-lock` がタグとコミットを結び付けて記録する
+  - ロックファイル：[.github/workflows/actions.lock](../.github/workflows/actions.lock) に、全部のワークフローのアクションを、中で使うアクションも含めてコミットで固定する。`gh actions-lock`（GitHub の CLI の拡張）が作る。手で直さない
+  - 確かめ：[CI](../.github/workflows/ci.yml) の `check` が PR と main で `gh actions-lock --verify` を動かす。合わない時は、直したワークフローとロックファイルを実行のログに出すので、それを入れる。AI の作業環境からは `gh actions-lock` を動かせないため、この形にした
+  - 更新：Dependabot の github-actions の更新が、ワークフローとロックファイルを一緒に直す。ワークフローを足した時は、CI の要約のロックファイルを入れる
+- **PRごとの確かめ**：`check` が、PRで入る依存のレビュー（[dependency-review-action](https://github.com/actions/dependency-review-action)、深刻度が高いものを止める）と `pnpm audit --audit-level=high` を動かす。全部の深刻度は毎月のセキュリティの確認（SEC-04）で見る。どれも公開リポジトリでは費用がかからない。出どころはオーナーの提案（2026-12-15 23:20）「ちなみに、サプライチェーン対策はされていますか？」「ghaはlockの仕組みができたかと。」
 
 ## 試しのデータ
 

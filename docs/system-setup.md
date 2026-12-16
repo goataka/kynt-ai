@@ -114,6 +114,11 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 理由：ワークフローが書き込んだり、PRを承認したりできないようにする。ワークフローごとの権限は各ファイルでも最小にしている
   - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 
+- **ロックファイルを必須にする**：Settings → Actions → Policies →「New policy」：名前「ロックファイル」、「Require lockfile」：オン、「Target workflows」：All workflows、「Enforcement status」：Active、「Create」
+  - 理由：ワークフローで動くアクションを、[.github/workflows/actions.lock](../.github/workflows/actions.lock) に固定したコミットだけにする。中で使うアクションがすり替えられても動かない
+  - 頼む時：次の版のリリースPRのマージの後。`release` に actions.lock が入る前に有効にすると、`release` の上の Deploy がロックファイルが無いため断られる
+  - 状態：未済（次の版の公開の後に頼む）
+
 ## 5. ルールセット
 
 - **取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/main.json](../.github/rulesets/main.json)
@@ -132,6 +137,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **必須のチェックに足す**：Settings → Rules → Rulesets → 既定のブランチのルールセット →「Require status checks to pass」→「Add checks」：`PRの記録` を足す。ほかの必須のチェック `check`、`gitleaks`、`e2e` はそのまま残す
   - 理由：PRごとに、変更の種類に応じた手順の記録と根拠、作った人と別のレビューの記録がそろっていないと、マージできないようにする。確かめは [PRの記録](../.github/workflows/pr-record.yml) が行い、中身は[開発の手順](process.md#実行の記録と機械の確かめ)にある
   - 取り込みのファイル：[.github/rulesets/main.json](../.github/rulesets/main.json) にも `PRの記録` を足してある。作り直す時は5の取り込みで一緒に入る
+  - 足した後：AIが、開いているPRすべてで `PRの記録` を一度動かす（ブランチを main に追いつかせる）。必須にする前から開いていたPRは、一度も動いていないとマージできない（[不具合の記録](records/defects.md)の D-001）。ほかのチェックを必須に足す時も同じ
   - 状態：済（2026-12-15 23:26 に読み直して確かめた）
 
 ## 6. Pages
@@ -143,7 +149,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **公開してよいブランチ**：Settings → Environments → github-pages → Deployment branches and tags：「Selected branches and tags」を選び、「Add deployment branch or tag rule」で Ref type：Branch、Name pattern：`release` を足す。main など、ほかのブランチの規則があれば消す
   - 理由：初回のリリースの後は、[Deploy](../.github/workflows/deploy.yml) が `release` からだけ公開する。環境でも `release` だけにし、main や作業のブランチから手動で動かしても公開できないようにする。手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
   - 頼む時：AIが `release` を作った直後。変えるまで、`release` からの公開と確認用の更新は環境に断られて失敗する（公開中の版は変わらず、main からも公開しない）。変えた後に、AIが `release` の上で Deploy を動かして公開できることを確かめる
-  - 状態：済（2026-12-15 23:26。環境は通信の設定で読めないため、`release` の上の Deploy の成功と、確認用の更新の成功で確かめた）
+  - 状態：済（2026-12-15 23:34。環境は通信の設定で読めないため、`release` の上の Deploy の成功と、確認用の更新の成功で確かめた）
 - **確認用の場所**：設定の追加は要らない。確認用の場所（<https://goataka.github.io/kynt-ai/preview/>）は、公開版と同じ Pages の下に、同じ [Deploy](../.github/workflows/deploy.yml) で出す
   - 公開してよいブランチ：`release` だけのままで動く。`release` がある時は、確認用の更新も `release` の上の Deploy が動かすため
   - Actions の権限：main で `check` が通った時に Deploy を動かす [CI](../.github/workflows/ci.yml) の `request-preview` には、ワークフローの中でそのジョブにだけ `actions: write` を付ける。[4-2. Actions](#4-2-actions) の「Workflow permissions」の既定（読み取りだけ）は変えない

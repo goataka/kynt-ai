@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { login, openTab, openWithTestData, switchUser } from "./helpers";
+import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
 
 /**
  * 紹介ページの「役割ごとに5分で試す」の手順を、書いてあるとおりに通す
@@ -42,7 +42,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
     },
     async ({ page }) => {
       test.setTimeout(120_000);
-      await page.clock.setFixedTime(new Date("2026-12-18T10:00:00+09:00"));
+      await at(page, "2026-12-18T10:00");
       await openWithTestData(page);
 
       await test.step("従業員（E004）：出勤を打刻し、勤務表を見て、残業を申請する", async () => {

@@ -19,16 +19,54 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # サプライチェーン：PRで入る依存に、深刻度が高い既知の脆弱性が無いことを確かめる
+      - name: 依存のレビュー
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
+      # サプライチェーン：ワークフローの全部のアクション（中で使うものも含む）が、ロックファイルのコミットに固定されていることを確かめる
+      # 合わない時は、直したワークフローとロックファイルを実行のログに出す。AI がそれを取り込む
+      - name: アクションのロックファイルを確かめる
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh extension install github/gh-actions-lock --pin v0.5.1
+          if gh actions-lock --verify; then
+            exit 0
+          fi
+          gh actions-lock || true
+          git diff --stat -- .github/workflows/
+          # 直した .github/workflows を、ログから取り出せる形で出す（tar.gz を base64 にしたもの）
+          echo "actions-lock-fix-begin"
+          tar czf - .github/workflows | base64 -w0
+          echo
+          echo "actions-lock-fix-end"
+          echo "::error::.github/workflows/actions.lock がワークフローと合わない。ログの直したワークフローとロックファイルを入れる"
+          exit 1
       - run: pnpm install --frozen-lockfile
+      # サプライチェーン：依存に、深刻度が高い既知の脆弱性が無いことを確かめる。全部の深刻度は毎月のセキュリティの確認で見る
+      - name: 依存の脆弱性を確かめる
+        run: pnpm audit --audit-level=high
       - run: pnpm lint
+      # 作業記録、使用量の記録、日次レポートは追記だけ。元のブランチの行が残っているかを確かめる
+      - name: 追記だけの記録を確かめる
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          node scripts/check-append-only.mjs "$BASE_SHA"
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

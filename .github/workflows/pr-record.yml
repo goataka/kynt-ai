@@ -15,28 +15,31 @@ permissions:
   contents: read
   pull-requests: read
 
-concurrency:
-  group: pr-record-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
+# 同じコミットで取り消された実行は、必須のチェックに「取り消し」として残り、マージを止める（不具合の記録 D-002）。
+# そのため、前の実行を取り消さない。どの実行も、動いた時のPRの本文とレビューを読んで確かめる
+# レビューの前に落ちた実行も、後の実行が通ってもマージを止めるので、通った時に動かし直す（不具合の記録 D-006）
 jobs:
   check:
     name: PRの記録
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
       # 元のブランチにまだ確かめの仕組みが無い時（仕組みを入れるPR）だけ、PRの版を使う
       - name: 元のブランチに無ければPRの版を使う
         if: hashFiles('scripts/check-pr-record.mjs') == ''
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: 手順の記録とレビューの記録を確かめる
@@ -44,3 +47,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/check-pr-record.mjs
+      # 確かめが通った時だけ動く。動かし直した実行も、その時のPRの本文とレビューを読んで確かめ直す
+      - name: 同じコミットで前に落ちた実行を動かし直す
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-record.yml/runs?head_sha=$HEAD_SHA&per_page=100" \
+            --jq ".workflow_runs[] | select(.id != $RUN_ID and (.conclusion == \"failure\" or .conclusion == \"cancelled\")) | .id" |
+            while read -r id; do
+              echo "動かし直す実行：$id"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun" || echo "動かし直せなかった：$id"
+            done
