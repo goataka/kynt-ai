@@ -25,6 +25,7 @@
     "lint:doc-links": "node scripts/check-doc-links.mjs",
     "lint:compliance": "node scripts/check-compliance-tests.mjs",
     "lint:use-cases": "node scripts/check-use-cases.mjs",
+    "pr:body": "node scripts/check-pr-body.mjs",
     "prepare": "husky",
     "e2e": "playwright test"
   },
