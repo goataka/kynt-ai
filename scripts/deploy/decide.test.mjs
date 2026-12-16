@@ -14,7 +14,7 @@ const outside = sha("f");
 
 /**
  * 決める処理に渡す、外の様子
- * @param {{ release?: boolean, releaseHistory?: string[], served?: Record<string, string | undefined | (string | undefined)[]>, recorded?: string }} [world]
+ * @param {{ release?: boolean, releaseHistory?: string[], served?: Record<string, string | undefined | (string | undefined)[]>, recorded?: string, recordedPreview?: string }} [world]
  */
 function depsOf(world = {}) {
   const reads = { "version.txt": 0, "preview/version.txt": 0 };
@@ -35,6 +35,7 @@ function depsOf(world = {}) {
         : value;
     },
     recordedSite: async () => world.recorded,
+    recordedPreview: async () => world.recordedPreview,
     sleep: async () => {},
     notice: (message) => notices.push(message),
   };
@@ -114,6 +115,40 @@ describe("公開する版を決める（NF-07、NF-13）", () => {
         previewSha: m2,
         previewFallbackSha: "",
       });
+    });
+
+    it("release への push で、/preview/ は前の公開の記録の版を先に使う。配られている版が古いままでも戻さない", async () => {
+      const { deps, reads } = depsOf({
+        served: { "preview/version.txt": m1 },
+        recordedPreview: m2,
+      });
+      await expect(decide(input("release"), deps)).resolves.toEqual({
+        deploy: true,
+        siteSha: r3,
+        previewSha: m2,
+        previewFallbackSha: "",
+      });
+      expect(reads["preview/version.txt"]).toBe(0);
+    });
+
+    it("前の公開の記録が main の版でない時（作れなかったページなど）は、配られている版を読む", async () => {
+      const { deps } = depsOf({
+        served: { "preview/version.txt": m2 },
+        recordedPreview: "unavailable",
+      });
+      expect((await decide(input("release"), deps)).previewSha).toBe(m2);
+    });
+
+    it("確認用の更新の作り直しの版にも、前の公開の記録を先に使う", async () => {
+      const { deps } = depsOf({
+        served: { "version.txt": r3, "preview/version.txt": m1 },
+        recorded: r3,
+        recordedPreview: m2,
+      });
+      expect(
+        (await decide(input("release", { previewSha: m3 }), deps))
+          .previewFallbackSha,
+      ).toBe(m2);
     });
 
     it("release への push で、確認用の版が読めない時は /preview/ を作れなかったページにする（/ は公開する）", async () => {
