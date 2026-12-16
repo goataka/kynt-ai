@@ -57,7 +57,7 @@ test.describe("紹介ページ", () => {
   }) => {
     await page.goto("./");
     const faq = page.locator(".faq details");
-    await expect(faq).toHaveCount(12);
+    await expect(faq).toHaveCount(14);
     await page.getByText("試したデータを最初の状態に戻せますか").click();
     await expect(
       page.locator(".faq").getByText(/「試しのデータで置き換える」を押します/),
@@ -66,6 +66,12 @@ test.describe("紹介ページ", () => {
     await expect(
       page.getByRole("link", { name: "GitHubのリポジトリのDiscussions" }),
     ).toHaveAttribute("href", "https://github.com/goataka/kynt-ai/discussions");
+    await page
+      .getByText("AIが製品を変える時、誰が確かめ、いつ入り、誤ったら戻せますか")
+      .click();
+    await expect(
+      page.locator("#faq-change").getByText(/前に公開した版に戻し/),
+    ).toBeVisible();
     await page
       .getByText("法令への対応は、どこを見れば確かめられますか")
       .click();
