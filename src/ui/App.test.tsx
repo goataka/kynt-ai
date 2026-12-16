@@ -153,6 +153,10 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
       expect(screen.getByText("まだ書き出していません")).toBeTruthy();
       expect(screen.getByText("約85%（上限の目安は約500万文字）")).toBeTruthy();
+      // 文字数では量が分からないので、人数と月数の目安も出す
+      expect(
+        screen.getByText(/約100人月分です（30人なら3か月、10人なら10か月）/),
+      ).toBeTruthy();
 
       fireEvent.click(screen.getByRole("button", { name: "JSONで書き出す" }));
 
@@ -1114,6 +1118,10 @@ describe("申請と承認の画面", () => {
 
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "パスワード" }));
+    // AC-K34 発行するのは仮のパスワードで、本人が決め直すことが画面に出る
+    expect(
+      screen.getByText(/最初のログインに使う仮のパスワードです/),
+    ).toBeTruthy();
     fireEvent.change(screen.getByLabelText("従業員", { selector: "select" }), {
       target: { value: "E012" },
     });

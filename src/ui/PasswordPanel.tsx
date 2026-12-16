@@ -108,6 +108,9 @@ function ResetPasswordForm({
   return (
     <form onSubmit={(event) => void submit(event)}>
       <h3>パスワードの発行と再設定</h3>
+      <p className="hint">
+        ここで決めるのは、最初のログインに使う仮のパスワードです。本人には、画面の外で直接伝えてください。本人は最初のログインで自分のパスワードに決め直すまで、ほかの画面を使えません。システム管理者も、決め直した後のパスワードは分かりません。
+      </p>
       <label>
         従業員
         <select

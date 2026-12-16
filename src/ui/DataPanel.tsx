@@ -97,6 +97,9 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
         <dt>使っている保存の容量</dt>
         <dd>{usageLabel(storageUsage())}</dd>
       </dl>
+      <p className="hint">
+        入る量の目安は、従業員の人数と使う月数を掛けて約100人月分です（30人なら3か月、10人なら10か月）。打刻と監査ログは消えないので、使う月が増えるほど入る人数は減ります。8割を超えるとお知らせが出ます。
+      </p>
       <button type="button" onClick={exportJson}>
         JSONで書き出す
       </button>
