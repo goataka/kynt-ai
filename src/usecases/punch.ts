@@ -1,4 +1,4 @@
-import { toBusinessDate } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { EmployeeId } from "../domain/employee";
 import {
   punchKindLabels,
@@ -28,19 +28,23 @@ export class PunchNotAllowedError extends Error {
 }
 
 export class ClockWentBackError extends Error {
-  constructor() {
+  /** 利用者の時計を疑う言い方はしない。記録の側に先の時刻があることもあるため、最後の打刻の日時を示す。不具合 D-008 */
+  constructor(latestPunchedAt: string) {
     super(
-      "前の打刻より早い時刻では打刻できません。ブラウザの時計を確かめてください。",
+      `前の打刻より早い時刻では打刻できません。最後の打刻は ${toBusinessDate(latestPunchedAt)} ${toBusinessTime(latestPunchedAt)} です。`,
     );
     this.name = "ClockWentBackError";
   }
 }
 
-/** 実際に打刻した記録に、今より後の時刻のものがあれば、時計が戻っている。受け入れ基準 AC-K04 */
+/** 実際に打刻した記録に、今より後の時刻のものがあれば、打刻できない。受け入れ基準 AC-K04 */
 function assertNotBefore(recorded: readonly Punch[], now: Date) {
-  if (recorded.some((p) => new Date(p.punchedAt) > now)) {
-    throw new ClockWentBackError();
-  }
+  const later = recorded
+    .map((p) => p.punchedAt)
+    .filter((punchedAt) => new Date(punchedAt) > now)
+    .sort();
+  const latest = later.at(-1);
+  if (latest !== undefined) throw new ClockWentBackError(latest);
 }
 
 /**

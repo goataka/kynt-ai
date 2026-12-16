@@ -692,10 +692,14 @@ describe("申請と承認の画面", () => {
   });
 
   it("L-04 L-12 AC-M01 人事は状況の一覧で、全員の承認待ちの件数と当てはまる人を見る", async () => {
+    // 試しのデータの打刻修正の申請は12月18日のものなので、その後に読み込む
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
 
-    const table = screen.getByRole("table", { name: /全員の気をつけること/ });
+    const table = screen.getByRole("table", {
+      name: /全員（11人）の気をつけること/,
+    });
     const row = within(table).getByRole("row", { name: /承認待ちの申請/ });
     expect(within(row).getByText("1件")).toBeTruthy();
     expect(within(row).getByText(/試験 三郎（E004）/)).toBeTruthy();
@@ -706,6 +710,27 @@ describe("申請と承認の画面", () => {
         { name: /人事/ },
       ),
     ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "この一覧は全員の分を数えます。承認のタブの件数は、あなたが承認できるものだけです。",
+        { exact: false },
+      ),
+    ).toBeTruthy();
+  });
+
+  it("D-009 AC-M01 上長の承認のタブの件数は、状況の一覧の承認待ちの申請と月の確定を足したものと同じ", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E003");
+    expect(screen.getByRole("button", { name: "承認（2件）" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "状況" }));
+
+    const table = screen.getByRole("table", {
+      name: /あなたが承認する人（\d+人）の気をつけること/,
+    });
+    for (const label of ["承認待ちの申請", "承認待ちの月の確定"]) {
+      const row = within(table).getByRole("row", { name: new RegExp(label) });
+      expect(within(row).getByText("1件")).toBeTruthy();
+    }
   });
 
   it("J-02 AC-M02 AC-M03 上長の状況の一覧には、自分が承認する部下の所属だけが出る", async () => {
@@ -713,7 +738,9 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
 
     expect(
-      screen.getByRole("table", { name: /あなたが承認する人の気をつけること/ }),
+      screen.getByRole("table", {
+        name: /あなたが承認する人（\d+人）の気をつけること/,
+      }),
     ).toBeTruthy();
     const hours = screen.getByRole("table", { name: /所属ごとの時間/ });
     expect(within(hours).getByRole("row", { name: /店舗 2人/ })).toBeTruthy();
@@ -725,6 +752,15 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
     await switchUser("E004");
     expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
+  });
+
+  it("D-009 36協定の画面に、数える範囲と人数を出す。上長は直属の部下、人事は全員", async () => {
+    await renderWithDemoData("E003");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(screen.getByText(/対象：直属の部下（4人）/)).toBeTruthy();
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(screen.getByText(/対象：全員（11人）/)).toBeTruthy();
   });
 
   it("従業員には36協定のタブが出ない", async () => {

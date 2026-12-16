@@ -180,6 +180,7 @@ describe("L-41 AC-F07 AC-M01 月80時間超は、状況の一覧でも人事・�
       ).items.map((i) => i.kind),
     ).toEqual([
       "pendingRequests",
+      "pendingCloses",
       "missingClockOut",
       "overtimeWarning",
       "overtimeExceeded",
