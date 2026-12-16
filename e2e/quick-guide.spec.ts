@@ -85,6 +85,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
           .filter({ hasText: "打刻修正" })
           .getByRole("button", { name: "承認する" })
           .click();
+        await page.getByRole("button", { name: "承認を確定する" }).click();
         await expect(pending).not.toContainText("打刻修正");
 
         const closes = page.getByRole("list", { name: "承認待ちの月の確定" });

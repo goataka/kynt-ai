@@ -34,6 +34,7 @@ test(
     await switchUser(page, "E001");
     await openTab(page, "承認（1件）");
     await page.getByRole("button", { name: "承認する" }).click();
+    await page.getByRole("button", { name: "承認を確定する" }).click();
     await expect(page.getByText("承認待ちの申請はありません。")).toBeVisible();
     await expectNoSideScroll(page);
   },
