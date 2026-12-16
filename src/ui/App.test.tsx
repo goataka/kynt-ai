@@ -869,6 +869,50 @@ describe("申請と承認の画面", () => {
     }
   });
 
+  it("L-20 AC-G11 人事はCSVの時間の形を選べ、画面の表と書き出すファイルが選んだ形になる", async () => {
+    const downloaded: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloaded.push(this.download);
+      });
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:test";
+    URL.revokeObjectURL ??= () => undefined;
+    try {
+      await renderWithDemoData("E002");
+      fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+      const format = screen.getByRole("combobox", { name: "時間の形" });
+      expect((format as HTMLSelectElement).value).toBe("minutes");
+
+      fireEvent.change(format, { target: { value: "hoursMinutes" } });
+      const table = screen.getByRole("table", {
+        name: "2026-12分の給与向けの集計（時間は時:分）",
+      });
+      const e004 = within(table).getByRole("row", { name: /E004/ });
+      const cells = within(e004).getAllByRole("cell");
+      expect(cells[4]?.textContent).toMatch(/^\d+:\d{2}$/);
+      expect(cells[3]?.textContent).toMatch(/^\d+$/);
+
+      fireEvent.change(format, { target: { value: "decimalHours" } });
+      expect(screen.getByText(/端数は切り上げます/)).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("alert")).getByRole("button", {
+          name: "未確定のまま書き出す",
+        }),
+      );
+      expect(downloaded).toEqual([
+        "kynt-ai-payroll-2026-12-未確定-時間の小数.csv",
+      ]);
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = createObjectURL;
+    }
+  });
+
   it("L-20 AC-G08 AC-G09 締めていない人がいる月は未確定と出し、使い始める前の月はCSVを出さない", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
