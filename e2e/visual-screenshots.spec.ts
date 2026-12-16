@@ -15,9 +15,25 @@ async function prepare(page: Page, id: string) {
   await login(page, id);
 }
 
+/**
+ * 撮った画像を、CI のログにも小さな JPEG の文字（base64）で出す。
+ * 成果物を取り出せない所からでも、ログから画像に戻して比べられるようにする。
+ * 1行を短く区切り、「VISUAL 名前 番号 文字」の形にする。戻し方は docs/design/visual-guidelines.md
+ */
+async function logImage(page: Page, name: string) {
+  const data = (
+    await page.screenshot({ type: "jpeg", quality: 70, scale: "css" })
+  ).toString("base64");
+  const size = 4000;
+  for (let i = 0; i * size < data.length; i += 1) {
+    console.log(`VISUAL ${name} ${i} ${data.slice(i * size, (i + 1) * size)}`);
+  }
+}
+
 async function shoot(page: Page, name: string) {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
+  if (process.env.CI) await logImage(page, name);
 }
 
 test.describe("見た目の点検の画像（パソコン）", () => {
@@ -32,7 +48,9 @@ test.describe("見た目の点検の画像（パソコン）", () => {
 
   test("従業員の打刻", async ({ page }) => {
     await prepare(page, "E004");
-    await expect(page.getByRole("heading", { name: "打刻" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "打刻", exact: true }),
+    ).toBeVisible();
     await shoot(page, "desktop-punch");
   });
 
@@ -54,7 +72,9 @@ test.describe("見た目の点検の画像（パソコン）", () => {
   test("管理者の従業員", async ({ page }) => {
     await prepare(page, "E001");
     await openTab(page, "従業員");
-    await expect(page.getByRole("heading", { name: "従業員の管理" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "従業員の管理" }),
+    ).toBeVisible();
     await shoot(page, "desktop-employees");
   });
 
@@ -70,7 +90,9 @@ test.describe("見た目の点検の画像（暗い配色）", () => {
 
   test("従業員の打刻", async ({ page }) => {
     await prepare(page, "E004");
-    await expect(page.getByRole("heading", { name: "打刻" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "打刻", exact: true }),
+    ).toBeVisible();
     await shoot(page, "dark-punch");
   });
 });
@@ -80,7 +102,9 @@ test.describe("見た目の点検の画像（スマートフォンの幅）", ()
 
   test("従業員の打刻", async ({ page }) => {
     await prepare(page, "E004");
-    await expect(page.getByRole("heading", { name: "打刻" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "打刻", exact: true }),
+    ).toBeVisible();
     await shoot(page, "phone-punch");
   });
 
