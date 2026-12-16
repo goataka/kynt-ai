@@ -8,6 +8,9 @@ import {
   payrollColumns,
   payrollMonthStateOf,
   payrollRowsOf,
+  PayrollTimeFormat,
+  payrollTimeFormatLabels,
+  payrollValueOf,
   unconfirmedExportUnrecordedMessage,
 } from "../usecases/payroll";
 import {
@@ -40,6 +43,13 @@ type FormProps = Props &
 
 const monthEnd = "end";
 
+/** 表の見出しで、時間がどの形かを短く言う */
+const timeUnitLabels: Readonly<Record<PayrollTimeFormat, string>> = {
+  minutes: "分",
+  decimalHours: "時間の小数",
+  hoursMinutes: "時:分",
+};
+
 export function ClosingPanel({ state, user, onError }: Props) {
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   // 締め日、締め、書き出しが済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
@@ -50,6 +60,10 @@ export function ClosingPanel({ state, user, onError }: Props) {
   const monthState = payrollMonthStateOf(state.dependencies, month, rows);
   // 未確定のまま書き出すかを確かめている月。月を変えると確かめ直す
   const [confirmingMonth, setConfirmingMonth] = useState<string>();
+  // 給与ソフトが取り込める時間の形。画面の表も同じ形で見せる。AC-G11
+  const [timeFormat, setTimeFormat] = useState<PayrollTimeFormat>(
+    PayrollTimeFormat.minutes,
+  );
   const exportCsv = (unconfirmedAccepted: boolean) => {
     setConfirmingMonth(undefined);
     let recorded = true;
@@ -57,6 +71,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
       // 未確定のまま書き出したことは監査ログに残す。AC-G08
       const file = exportPayrollCsv(state.dependencies, user, month, {
         unconfirmedAccepted,
+        timeFormat,
       });
       recorded = file.recorded;
       downloadCsv(file.fileName, file.content);
@@ -81,7 +96,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
           人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
         </li>
         <li>
-          全員を締めたら「給与向けのCSVを書き出す」を押し、給与ソフトに取り込む。時間は分の整数で、列の意味は表の下にある
+          全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある
         </li>
       </ol>
       <ClosingDayForm
@@ -117,6 +132,26 @@ export function ClosingPanel({ state, user, onError }: Props) {
         <p role="note">
           締めていない人が{monthState.openEmployeeIds.length}
           人います。その人の数は未確定で、締めるまでに変わることがあります。書き出すCSVのファイル名には「未確定」が付きます。
+        </p>
+      )}
+      <label>
+        時間の形
+        <select
+          value={timeFormat}
+          onChange={(event) =>
+            setTimeFormat(event.target.value as PayrollTimeFormat)
+          }
+        >
+          {Object.values(PayrollTimeFormat).map((format) => (
+            <option key={format} value={format}>
+              {payrollTimeFormatLabels[format]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {timeFormat === PayrollTimeFormat.decimalHours && (
+        <p role="note">
+          時間の小数は小数第2位までで、端数は切り上げます。正確な値が要る時は、分の整数か時:分を選んでください。
         </p>
       )}
       <button
@@ -156,7 +191,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
       <StatusMessage shown={status} />
       <div className="table-scroll">
         <table>
-          <caption>{month}分の給与向けの集計（時間は分）</caption>
+          <caption>
+            {month}分の給与向けの集計（時間は{timeUnitLabels[timeFormat]}）
+          </caption>
           <thead>
             <tr>
               {payrollColumns.map(([label]) => (
@@ -170,7 +207,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
             {rows.map((row) => (
               <tr key={row.employeeId}>
                 {payrollColumns.map(([label, key]) => (
-                  <td key={label}>{row[key]}</td>
+                  <td key={label}>{payrollValueOf(row, key, timeFormat)}</td>
                 ))}
                 <CloseCells
                   state={state}

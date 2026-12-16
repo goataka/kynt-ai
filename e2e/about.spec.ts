@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, openWithTestData } from "./helpers";
+import { login, openTab, openWithTestData } from "./helpers";
 
 /**
  * トップ（public/index.html、製品の紹介）の確認
@@ -221,6 +221,33 @@ test("AC-K39 試しのデータを読み込むと、済んだことが出て、�
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(idField).toBeFocused();
   await expect(idField).toBeInViewport();
+});
+
+test("AC-K40 ログインの後の「この画面の使い方」から、サイトの中の機能リファレンスの、開いているタブの節が開く", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  await login(page, "E004");
+  await openTab(page, "勤務表");
+  await page
+    .getByRole("link", { name: "この画面の使い方（機能リファレンス）" })
+    .click();
+  await expect(page).toHaveURL(/\/manual\/feature-reference\/#/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "機能リファレンス",
+  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: "勤務表" }),
+  ).toBeInViewport();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "運用の手引き" })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/manual\/operations-guide\//);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "運用の手引き",
+  );
 });
 
 test("ログインの前の画面とリリース情報から、役割ごとに5分で試す手順へ移れる", async ({

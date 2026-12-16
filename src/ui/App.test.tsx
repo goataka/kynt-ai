@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -868,6 +869,50 @@ describe("申請と承認の画面", () => {
     }
   });
 
+  it("L-20 AC-G11 人事はCSVの時間の形を選べ、画面の表と書き出すファイルが選んだ形になる", async () => {
+    const downloaded: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloaded.push(this.download);
+      });
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:test";
+    URL.revokeObjectURL ??= () => undefined;
+    try {
+      await renderWithDemoData("E002");
+      fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+      const format = screen.getByRole("combobox", { name: "時間の形" });
+      expect((format as HTMLSelectElement).value).toBe("minutes");
+
+      fireEvent.change(format, { target: { value: "hoursMinutes" } });
+      const table = screen.getByRole("table", {
+        name: "2026-12分の給与向けの集計（時間は時:分）",
+      });
+      const e004 = within(table).getByRole("row", { name: /E004/ });
+      const cells = within(e004).getAllByRole("cell");
+      expect(cells[4]?.textContent).toMatch(/^\d+:\d{2}$/);
+      expect(cells[3]?.textContent).toMatch(/^\d+$/);
+
+      fireEvent.change(format, { target: { value: "decimalHours" } });
+      expect(screen.getByText(/端数は切り上げます/)).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("alert")).getByRole("button", {
+          name: "未確定のまま書き出す",
+        }),
+      );
+      expect(downloaded).toEqual([
+        "kynt-ai-payroll-2026-12-未確定-時間の小数.csv",
+      ]);
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = createObjectURL;
+    }
+  });
+
   it("L-20 AC-G08 AC-G09 締めていない人がいる月は未確定と出し、使い始める前の月はCSVを出さない", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
@@ -1103,7 +1148,40 @@ describe("申請と承認の画面", () => {
     expect(signIn?.firstElementChild?.textContent).toMatch(/^実証版です。/);
   });
 
-  it("ログインの後は入口を出さず、紹介ページと使い方へのリンクを出す", async () => {
+  it("AC-K41 タブが多い人には、タブを使う場面のまとまりの名前を添え、タブが少ない人には添えない", async () => {
+    await renderWithDemoData("E002");
+    const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
+    const groups = within(nav).getAllByRole("group");
+    const names = groups.map(
+      (g) =>
+        document.getElementById(g.getAttribute("aria-labelledby") ?? "")
+          ?.textContent,
+    );
+    expect(names).toEqual(["自分の勤務", "部下とチーム", "会社の管理"]);
+    expect(
+      within(screen.getByRole("group", { name: "会社の管理" })).getByRole(
+        "button",
+        { name: "従業員" },
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("group", { name: "自分の勤務" })).getByRole(
+        "button",
+        { name: "打刻" },
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    await renderWithDemoData("E004");
+    const onlyGroup = within(
+      screen.getByRole("navigation", { name: "画面の切り替え" }),
+    ).getAllByRole("group");
+    expect(onlyGroup).toHaveLength(1);
+    expect(screen.queryByText("自分の勤務")).toBeNull();
+    expect(screen.getByRole("button", { name: "打刻" })).toBeTruthy();
+  });
+
+  it("AC-K40 ログインの後は入口を出さず、紹介ページと、開いているタブの使い方へのリンクを出す", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
     await loginAs("E004");
@@ -1116,11 +1194,17 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("link", { name: "kynt-ai の紹介と試し方" }),
     ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("link", { name: "画面ごとの使い方（機能リファレンス）" })
-        .getAttribute("href"),
-    ).toMatch(/docs\/manual\/feature-reference\.md$/);
+    const manualLink = () =>
+      screen.getByRole("link", {
+        name: "この画面の使い方（機能リファレンス）",
+      });
+    expect(manualLink().getAttribute("href")).toBe(
+      `/manual/feature-reference/#${encodeURIComponent("打刻")}`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(manualLink().getAttribute("href")).toBe(
+      `/manual/feature-reference/#${encodeURIComponent("勤務表")}`,
+    );
   });
 
   it("打刻の画面に、押し間違えた時の直し方と、まだ打刻していないことが出る", async () => {

@@ -55,6 +55,7 @@
     "husky": "^9.1.7",
     "jsdom": "^31.0.1",
     "lint-staged": "^17.6.3",
+    "markdown-it": "15.0.3",
     "markdownlint-cli": "^0.50.1",
     "prettier": "^3.10.2",
     "secretlint": "^14.1.0",

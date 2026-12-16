@@ -73,6 +73,8 @@
 - `src/ui/format.ts`
 - `src/ui/storage-notice.ts`
 - `src/ui/version.ts`
+- `src/ui/manual-links.ts`
+- `src/ui/tabs.ts`
 - `src/domain/input-problem.ts`
 - `src/domain/out-of-scope.ts`
 - `src/usecases/input-field.ts`
