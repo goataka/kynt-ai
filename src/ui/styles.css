@@ -252,6 +252,13 @@ input[type="radio"] {
   accent-color: var(--accent);
 }
 
+/* 欄の名前と欄の間を空ける。チェックとラジオは欄が先に来るので空けない */
+label > input:not([type="checkbox"], [type="radio"]),
+label > select,
+label > textarea {
+  margin-left: var(--space-2);
+}
+
 /*
  * キーボードで移った先を、明るい配色でも暗い配色でも太い枠で見せる。WCAG 2.4.7
  * ブラウザ任せの枠は細く、弱視の人や画面を拡大して使う人が見失いやすい
@@ -306,13 +313,6 @@ thead th {
   font-size: var(--text-sm);
   background: var(--bg-alt);
   border-bottom-color: var(--border-strong);
-  white-space: nowrap;
-}
-
-/* 日付は1行に収め、表の行の高さをそろえる */
-tbody th,
-td:first-child {
-  white-space: nowrap;
 }
 
 .table-scroll {
@@ -447,6 +447,13 @@ details summary {
   input[type="radio"] {
     width: auto;
     min-height: auto;
+  }
+
+  /* 欄を横いっぱいにするので、欄の名前との間は空けない */
+  label > input:not([type="checkbox"], [type="radio"]),
+  label > select,
+  label > textarea {
+    margin-left: 0;
   }
 
   .signed-in {
