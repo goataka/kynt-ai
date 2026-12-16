@@ -20,10 +20,10 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
 }>;
 
-/** 見られる人。人事・労務、経営者、システム管理者は全員、上長は部下。要件 J-01 */
 /** 36協定の画面で全員を見る役割。ほかの上長は直属の部下だけ */
 const overtimeWideRoles = ["hr", "executive", "admin"] as const;
 
+/** 見られる人。人事・労務、経営者、システム管理者は全員、上長は部下。要件 J-01 */
 export function overtimeTargetsOf(
   user: Employee,
   employees: readonly Employee[],
