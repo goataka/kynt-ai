@@ -55,7 +55,9 @@ describe("recordPunch", () => {
 
     expect(() =>
       recordPunch(dependencies, { ...clockIn, kind: "clockOut" }),
-    ).toThrow("前の打刻より早い時刻では打刻できません。");
+    ).toThrow(
+      "前の打刻より早い時刻では打刻できません。最後の打刻は 2026-12-14 18:00 です。",
+    );
     expect(dependencies.repositories.punches.listByEmployee("e1")).toEqual(
       punches,
     );

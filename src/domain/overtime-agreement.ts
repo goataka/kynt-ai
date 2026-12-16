@@ -123,6 +123,8 @@ export const OvertimeAlertKind = {
   withHolidayOver: "withHolidayOver",
   averageOver: "averageOver",
   specialMonthsOver: "specialMonthsOver",
+  /** 月45時間を超えた月が年6回に達し、残りの月は超えられない。不具合 D-010、AC-F20 */
+  specialMonthsNear: "specialMonthsNear",
   /** 月末の見込みが月の上限に近い。要件 F-07 */
   monthlyForecast: "monthlyForecast",
 } as const;
@@ -262,6 +264,13 @@ export function overtimeStatusOf(
         OvertimeAlertKind.specialMonthsOver,
         "exceeded",
         `月の上限を超えた月が、対象期間で${monthsOverLimit}回になりました。年${special.monthsPerYear}回までです。`,
+      );
+    } else if (monthsOverLimit === special.monthsPerYear) {
+      // ほかの上限と同じく、超える前に予告する。不具合 D-010、AC-F20
+      add(
+        OvertimeAlertKind.specialMonthsNear,
+        "warning",
+        `月の上限を超えた月が、対象期間で${monthsOverLimit}回になりました。年${special.monthsPerYear}回までのため、対象期間の残りの月は、月${hoursOf(agreement.monthlyLimitMinutes)}を超えられません。`,
       );
     }
   }

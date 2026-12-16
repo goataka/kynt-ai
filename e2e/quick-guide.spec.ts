@@ -98,7 +98,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await openTab(page, "状況");
         await page.getByLabel("月", { exact: true }).fill("2026-12");
         const items = page.getByRole("table", {
-          name: "2026-12の、あなたが承認する人の気をつけること",
+          name: /^2026-12の、あなたが承認する人（\d+人）の気をつけること$/,
         });
         await expect(items).toBeVisible();
         await expect(
@@ -119,7 +119,9 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await page.getByLabel("月", { exact: true }).fill("2026-12");
         await expect(
           page
-            .getByRole("table", { name: "2026-12の、全員の気をつけること" })
+            .getByRole("table", {
+              name: /^2026-12の、全員（\d+人）の気をつけること$/,
+            })
             .getByRole("row")
             .filter({ hasText: "36協定の予告" }),
         ).toContainText("試験 竹（E011）");
