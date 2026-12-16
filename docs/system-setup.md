@@ -137,6 +137,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **必須のチェックに足す**：Settings → Rules → Rulesets → 既定のブランチのルールセット →「Require status checks to pass」→「Add checks」：`PRの記録` を足す。ほかの必須のチェック `check`、`gitleaks`、`e2e` はそのまま残す
   - 理由：PRごとに、変更の種類に応じた手順の記録と根拠、作った人と別のレビューの記録がそろっていないと、マージできないようにする。確かめは [PRの記録](../.github/workflows/pr-record.yml) が行い、中身は[開発の手順](process.md#実行の記録と機械の確かめ)にある
   - 取り込みのファイル：[.github/rulesets/main.json](../.github/rulesets/main.json) にも `PRの記録` を足してある。作り直す時は5の取り込みで一緒に入る
+  - 足した後：AIが、開いているPRすべてで `PRの記録` を一度動かす（ブランチを main に追いつかせる）。必須にする前から開いていたPRは、一度も動いていないとマージできない（[不具合の記録](records/defects.md)の D-001）。ほかのチェックを必須に足す時も同じ
   - 状態：済（2026-12-15 23:26 に読み直して確かめた）
 
 ## 6. Pages

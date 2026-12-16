@@ -15,10 +15,8 @@ permissions:
   contents: read
   pull-requests: read
 
-concurrency:
-  group: pr-record-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
+# 同じコミットで取り消された実行は、必須のチェックに「取り消し」として残り、マージを止める（不具合の記録 D-002）。
+# そのため、前の実行を取り消さない。どの実行も、動いた時のPRの本文とレビューを読んで確かめる
 jobs:
   check:
     name: PRの記録
