@@ -22,6 +22,7 @@ import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
 import { addDays, DayType, dayTypeOf, weekdayOf } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
+import { payrollColumns } from "../usecases/payroll";
 import { App } from "./App";
 import { createMemorySession, createStorageSession } from "./session";
 
@@ -738,6 +739,27 @@ describe("申請と承認の画面", () => {
     expect(within(table).getByRole("row", { name: /E004/ })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
+    ).toBeTruthy();
+  });
+
+  it("L-20 AC-G10 締めと出力の画面に、締めの流れと、CSVのすべての列の意味が出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+
+    expect(
+      screen.getByRole("heading", { name: "月の締めの流れ" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/「（従業員番号）を締める」を押す/)).toBeTruthy();
+    const notes = screen
+      .getByText("給与向けのCSVの列の意味")
+      .closest("details");
+    payrollColumns.forEach(([label]) => {
+      expect(within(notes as HTMLElement).getByText(label)).toBeTruthy();
+    });
+    expect(
+      within(notes as HTMLElement).getByText(
+        /法定外のうち、月60時間を超えた分/,
+      ),
     ).toBeTruthy();
   });
 
