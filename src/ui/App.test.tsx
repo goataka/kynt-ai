@@ -231,7 +231,7 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
   });
 
-  it("試しのデータを読み込むと、済んだことと次にすることを出し、従業員番号の欄へ移る", async () => {
+  it("AC-K39 試しのデータを読み込むと、済んだことと次にすることを出し、従業員番号の欄へ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
 
@@ -241,7 +241,7 @@ describe("App", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("従業員番号"));
   });
 
-  it("ログアウトすると、従業員番号の欄へ移る", async () => {
+  it("AC-K39 ログアウトすると、従業員番号の欄へ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
     await loginAs("E004");

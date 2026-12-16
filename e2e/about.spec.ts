@@ -209,7 +209,7 @@ test("ログインの前の画面から、紹介ページとリリース情報�
   await expect(page).toHaveTitle(/AIが運用し、自社に合わせて変える勤怠管理/);
 });
 
-test("試しのデータを読み込むと、済んだことが出て、ログインの欄がすぐ使える。ログアウトの後も同じ", async ({
+test("AC-K39 試しのデータを読み込むと、済んだことが出て、ログインの欄がすぐ使える。ログアウトの後も同じ", async ({
   page,
 }) => {
   await openWithTestData(page);
