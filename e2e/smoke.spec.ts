@@ -196,7 +196,7 @@ test.describe("公開した画面の基本の流れ", () => {
       fresh.getByRole("heading", { name: "ログイン" }),
     ).toBeVisible();
     await login(fresh, "E004");
-    await expect(fresh.getByText(/試験 三郎（/)).toBeVisible();
+    await expect(fresh.getByText(/試験 三郎（従業員）/)).toBeVisible();
     await other.close();
   });
 });
