@@ -17,11 +17,16 @@ permissions:
 
 # 同じコミットで取り消された実行は、必須のチェックに「取り消し」として残り、マージを止める（不具合の記録 D-002）。
 # そのため、前の実行を取り消さない。どの実行も、動いた時のPRの本文とレビューを読んで確かめる
+# レビューの前に落ちた実行も、後の実行が通ってもマージを止めるので、通った時に動かし直す（不具合の記録 D-006）
 jobs:
   check:
     name: PRの記録
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -42,3 +47,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/check-pr-record.mjs
+      # 確かめが通った時だけ動く。動かし直した実行も、その時のPRの本文とレビューを読んで確かめ直す
+      - name: 同じコミットで前に落ちた実行を動かし直す
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-record.yml/runs?head_sha=$HEAD_SHA&per_page=100" \
+            --jq ".workflow_runs[] | select(.id != $RUN_ID and (.conclusion == \"failure\" or .conclusion == \"cancelled\")) | .id" |
+            while read -r id; do
+              echo "動かし直す実行：$id"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun" || echo "動かし直せなかった：$id"
+            done
