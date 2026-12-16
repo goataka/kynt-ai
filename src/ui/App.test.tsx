@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -1101,6 +1102,39 @@ describe("申請と承認の画面", () => {
 
     const signIn = document.getElementById("sign-in");
     expect(signIn?.firstElementChild?.textContent).toMatch(/^実証版です。/);
+  });
+
+  it("AC-K41 タブが多い人には、タブを使う場面のまとまりの名前を添え、タブが少ない人には添えない", async () => {
+    await renderWithDemoData("E002");
+    const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
+    const groups = within(nav).getAllByRole("group");
+    const names = groups.map(
+      (g) =>
+        document.getElementById(g.getAttribute("aria-labelledby") ?? "")
+          ?.textContent,
+    );
+    expect(names).toEqual(["自分の勤務", "部下とチーム", "会社の管理"]);
+    expect(
+      within(screen.getByRole("group", { name: "会社の管理" })).getByRole(
+        "button",
+        { name: "従業員" },
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("group", { name: "自分の勤務" })).getByRole(
+        "button",
+        { name: "打刻" },
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    await renderWithDemoData("E004");
+    const onlyGroup = within(
+      screen.getByRole("navigation", { name: "画面の切り替え" }),
+    ).getAllByRole("group");
+    expect(onlyGroup).toHaveLength(1);
+    expect(screen.queryByText("自分の勤務")).toBeNull();
+    expect(screen.getByRole("button", { name: "打刻" })).toBeTruthy();
   });
 
   it("AC-K40 ログインの後は入口を出さず、紹介ページと、開いているタブの使い方へのリンクを出す", async () => {

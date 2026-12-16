@@ -41,6 +41,24 @@ nav,
   margin: 1rem 0;
 }
 
+/* タブは使う場面のまとまりごとに1行にし、行の頭にまとまりの名前を出す。AC-K41 */
+nav.tab-groups {
+  display: grid;
+}
+
+.tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tab-group-label {
+  min-width: 7em;
+  font-size: 0.9rem;
+  font-weight: bold;
+}
+
 button {
   padding: 0.5rem 1rem;
   font-size: 1rem;
@@ -202,6 +220,10 @@ td {
 
   nav button {
     flex: 1 1 auto;
+  }
+
+  .tab-group-label {
+    flex-basis: 100%;
   }
 
   input,
