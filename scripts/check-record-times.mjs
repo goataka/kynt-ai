@@ -106,7 +106,7 @@ function main() {
     return;
   }
   console.error(
-    `足した記録の行の時刻が、コミットの時刻より${allowanceMinutes}分を超えて先です。書く前に TZ=Asia/Tokyo date +%H:%M で今の時刻を確かめてください（D-012）`,
+    `足した記録の行の時刻が、コミットの時刻より${allowanceMinutes}分を超えて先です。書く前に TZ=Asia/Tokyo date +%H:%M で今の時刻を確かめてください。前の日の出来事や、main を取り込んで新しい日の節に入った自分の行は、出来事の日の節へ移してください（D-012）`,
   );
   for (const p of problems)
     console.error(`- ${p.file}:${p.line} ${p.text.slice(0, 60)}`);

@@ -31,4 +31,15 @@ describe("D-012 記録の時刻が書いた時より先になっていないか"
       "| 2026-12-16 | 12:35 | 12:55 | 先の行 |",
     ]);
   });
+
+  it("D-012 main を取り込んで新しい日の節に入った前の日の行も見つける", () => {
+    const nextMorning = jstToEpoch("2026-12-16", "08:28");
+    expect(
+      futureWorkLogLines(
+        work,
+        `${work}- 23:33 AI、開発：前の夜の作業\n`,
+        nextMorning,
+      ).map((p) => p.text),
+    ).toEqual(["- 23:33 AI、開発：前の夜の作業"]);
+  });
 });
