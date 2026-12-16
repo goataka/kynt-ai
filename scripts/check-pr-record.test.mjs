@@ -285,3 +285,33 @@ describe("選んだ種類と中身が合うか", () => {
     ]);
   });
 });
+
+describe("不具合のPR", () => {
+  const bugBody = (s12) =>
+    [
+      "## 変更の種類",
+      "",
+      "- [x] 不具合",
+      "",
+      "## 手順の記録",
+      "",
+      ...["S1", "S2", "S3", "S4", "S5", "S6", "S7"].map(
+        (id) => `- [x] ${id} 手順：対象外（試し）`,
+      ),
+      `- [x] S12 再発防止と水平展開：${s12}`,
+      "",
+      "作ったセッション：session-a",
+    ].join("\n");
+
+  it("不具合の記録へのリンクがあれば通る", () => {
+    expect(
+      problems({ ...ok, body: bugBody("docs/records/defects.md の D-001") }),
+    ).toEqual([]);
+  });
+
+  it("不具合の記録へのリンクが無いと通らない", () => {
+    expect(problems({ ...ok, body: bugBody("直した") })).toEqual([
+      "S12：不具合の記録（docs/records/defects.md）へのリンクがありません",
+    ]);
+  });
+});

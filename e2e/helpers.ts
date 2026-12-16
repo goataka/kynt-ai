@@ -3,8 +3,16 @@ import { expect, type Page } from "@playwright/test";
 /** 試しのデータの全員のパスワード。架空の会社のもので、本物の情報ではない */
 export const testPassword = "kynt-demo";
 
-/** 何も保存されていない状態で開き、試しのデータを読み込む */
+/**
+ * 試しのデータの「今日」。試しのデータは 2026年12月の決まった日付で作ってあり、
+ * 本当の日付が進むと、打刻漏れの知らせや月の変わり目で画面が変わるため、時計をここに合わせる
+ */
+export const testDataNow = "2026-12-15T10:00:00+09:00";
+
+/** 何も保存されていない状態で開き、試しのデータを読み込む。時計は試しのデータの「今日」から進む */
 export async function openWithTestData(page: Page) {
+  // テストが先に時計を合わせている時は、その時計のままにする
+  await page.clock.install({ time: new Date(testDataNow) }).catch(() => {});
   await page.goto("./app/");
   await page.getByRole("button", { name: "試しのデータを読み込む" }).click();
   // ログインの欄は読み込みの前から出ているので、「はじめに」が消えるのを待つ
