@@ -41,45 +41,9 @@ import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
 import { featureReferenceUrl, manualSectionOfTab } from "./manual-links";
+import { Tab, tabGroups, tabLabels } from "./tabs";
 import { useAppState } from "./useAppState";
 import { canSeeWorkStyles, WorkStylesPanel } from "./WorkStylesPanel";
-
-const Tab = {
-  punch: "punch",
-  timesheet: "timesheet",
-  request: "request",
-  leave: "leave",
-  overtime: "overtime",
-  approval: "approval",
-  status: "status",
-  shifts: "shifts",
-  closing: "closing",
-  audit: "audit",
-  employees: "employees",
-  company: "company",
-  workStyles: "workStyles",
-  data: "data",
-  password: "password",
-} as const;
-type Tab = (typeof Tab)[keyof typeof Tab];
-
-const tabLabels: Readonly<Record<Tab, string>> = {
-  punch: "打刻",
-  timesheet: "勤務表",
-  request: "申請",
-  leave: "休暇",
-  overtime: "36協定",
-  approval: "承認",
-  status: "状況",
-  shifts: "シフト",
-  closing: "締めと出力",
-  audit: "監査ログ",
-  employees: "従業員",
-  company: "休日と休暇",
-  workStyles: "勤務形態",
-  data: "データ管理",
-  password: "パスワード",
-};
 
 function canOpen(
   tab: Tab,
@@ -234,6 +198,13 @@ export function App({
       ? `${tabLabels[t]}（${approvalCount}件）`
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
+  // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
+  const shownGroups = tabGroups
+    .map((group) => ({
+      label: group.label,
+      tabs: group.tabs.filter((t) => tabs.includes(t)),
+    }))
+    .filter((group) => group.tabs.length > 0);
 
   const demoNotice = (
     <p className="notice">
@@ -291,19 +262,38 @@ export function App({
           ) : (
             <>
               <Notices state={state} user={user} storageUsage={storageUsage} />
-              <nav>
-                {tabs.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={t === shownTab}
-                    onClick={() => {
-                      setTab(t);
-                      setTabChosen((n) => n + 1);
-                    }}
+              <nav aria-label="画面の切り替え" className="tab-groups">
+                {shownGroups.map(({ label, tabs: groupTabs }, index) => (
+                  <div
+                    key={label}
+                    role="group"
+                    aria-labelledby={
+                      shownGroups.length > 1 ? `tab-group-${index}` : undefined
+                    }
+                    className="tab-group"
                   >
-                    {labelOf(t)}
-                  </button>
+                    {shownGroups.length > 1 && (
+                      <span
+                        id={`tab-group-${index}`}
+                        className="tab-group-label"
+                      >
+                        {label}
+                      </span>
+                    )}
+                    {groupTabs.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={t === shownTab}
+                        onClick={() => {
+                          setTab(t);
+                          setTabChosen((n) => n + 1);
+                        }}
+                      >
+                        {labelOf(t)}
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </nav>
               <div ref={panelRef}>
