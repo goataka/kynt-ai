@@ -12,6 +12,12 @@ import { monthlyTimesheetOf } from "./timesheet";
 
 export class PayrollRuleError extends Error {}
 
+/** 書き出しの選び方。未確定のまま書き出すことを確かめたか（AC-G08）と、時間の形（AC-G11） */
+export type PayrollExportOptions = Readonly<{
+  unconfirmedAccepted: boolean;
+  timeFormat?: PayrollTimeFormat;
+}>;
+
 /** 給与向けのCSVの1行。時間は分の整数。受け入れ基準 AC-G04 */
 export type PayrollRow = Readonly<{
   employeeId: string;
@@ -77,6 +83,68 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
   workingMinutes:
     "賃金台帳の労働時間数の元。裁量労働の人の出勤日はみなし時間で数え、ほかの人は実労働と同じ",
 };
+
+/**
+ * 給与向けのCSVの時間の形。給与ソフトによって、取り込める時間の形が違うため、書き出す時に選べるようにする。AC-G11
+ * 利用者：人事・労務。出どころ：外部の利用者 Muse のフィードバック（2026-12-16）と、給与ソフトの取り込みの調べ
+ */
+export const PayrollTimeFormat = {
+  minutes: "minutes",
+  decimalHours: "decimalHours",
+  hoursMinutes: "hoursMinutes",
+} as const;
+export type PayrollTimeFormat =
+  (typeof PayrollTimeFormat)[keyof typeof PayrollTimeFormat];
+
+/** 時間の形の名前と、7時間30分の時の例 */
+export const payrollTimeFormatLabels: Readonly<
+  Record<PayrollTimeFormat, string>
+> = {
+  minutes: "分の整数（例：450）",
+  decimalHours: "時間の小数（例：7.50）",
+  hoursMinutes: "時:分（例：7:30）",
+};
+
+/** 分の整数でない形の時に、ファイル名に付ける目印。取り込みの設定と違う形のファイルを取り違えないようにする */
+const timeFormatFileSuffix: Readonly<Record<PayrollTimeFormat, string>> = {
+  minutes: "",
+  decimalHours: "-時間の小数",
+  hoursMinutes: "-時分",
+};
+
+const isTimeColumn = (key: keyof PayrollRow) => key.endsWith("Minutes");
+
+/**
+ * 分の時間を、選んだ形の文字にする
+ * 時間の小数は小数第2位までにし、端数は切り上げる。働いた時間より少なく出さず、賃金の不払いにつながらないようにするため
+ * 正確な値が要る時は、分の整数か時:分を選ぶ
+ */
+export function formatPayrollMinutes(
+  minutes: number,
+  format: PayrollTimeFormat,
+): string | number {
+  if (format === PayrollTimeFormat.decimalHours) {
+    // 1分は100分の5/3時間。整数で計算して、小数の誤差を出さない
+    const hundredths = Math.ceil((minutes * 5) / 3);
+    return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
+  }
+  if (format === PayrollTimeFormat.hoursMinutes) {
+    return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+  }
+  return minutes;
+}
+
+/** CSVと画面の表の、1つの欄の値。時間の列だけ、選んだ形にする */
+export function payrollValueOf(
+  row: PayrollRow,
+  key: keyof PayrollRow,
+  format: PayrollTimeFormat = PayrollTimeFormat.minutes,
+): string | number {
+  const value = row[key];
+  return isTimeColumn(key) && typeof value === "number"
+    ? formatPayrollMinutes(value, format)
+    : value;
+}
 
 /** 給与向けの集計を見られる人。人事・労務とシステム管理者。要件 G-03 */
 export const canExportPayroll = (user: Employee) =>
@@ -170,10 +238,11 @@ export function payrollCsvFileOf(
   dependencies: Dependencies,
   actor: Employee,
   month: string,
-  options: Readonly<{ unconfirmedAccepted: boolean }> = {
+  options: PayrollExportOptions = {
     unconfirmedAccepted: false,
   },
 ) {
+  const timeFormat = options.timeFormat ?? PayrollTimeFormat.minutes;
   const rows = payrollRowsOf(dependencies, actor, month);
   const state = payrollMonthStateOf(dependencies, month, rows);
   if (state.beforeStart) {
@@ -189,8 +258,8 @@ export function payrollCsvFileOf(
   }
   const unconfirmed = isUnconfirmed ? "-未確定" : "";
   return {
-    fileName: `kynt-ai-payroll-${month}${unconfirmed}.csv`,
-    content: toPayrollCsv(rows),
+    fileName: `kynt-ai-payroll-${month}${unconfirmed}${timeFormatFileSuffix[timeFormat]}.csv`,
+    content: toPayrollCsv(rows, timeFormat),
     openEmployeeIds: state.openEmployeeIds,
   };
 }
@@ -208,7 +277,7 @@ export function exportPayrollCsv(
   dependencies: Dependencies,
   actor: Employee,
   month: string,
-  options: Readonly<{ unconfirmedAccepted: boolean }> = {
+  options: PayrollExportOptions = {
     unconfirmedAccepted: false,
   },
 ) {
@@ -226,9 +295,14 @@ export function exportPayrollCsv(
 }
 
 /** 給与向けのCSV。汎用の形式で出す。給与計算ソフトごとの形式（要件 G-05）は年末の範囲の外 */
-export function toPayrollCsv(rows: readonly PayrollRow[]) {
+export function toPayrollCsv(
+  rows: readonly PayrollRow[],
+  timeFormat: PayrollTimeFormat = PayrollTimeFormat.minutes,
+) {
   return toCsv([
     payrollColumns.map(([label]) => label),
-    ...rows.map((row) => payrollColumns.map(([, key]) => row[key])),
+    ...rows.map((row) =>
+      payrollColumns.map(([, key]) => payrollValueOf(row, key, timeFormat)),
+    ),
   ]);
 }
