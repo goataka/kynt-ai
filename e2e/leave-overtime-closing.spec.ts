@@ -111,6 +111,7 @@ test(
       await pendingRequest(page, "試験 桜", "2026-12-25", "休暇")
         .getByRole("button", { name: "承認する" })
         .click();
+      await page.getByRole("button", { name: "承認を確定する" }).click();
       await expect(pendingRequest(page, "試験 桜")).toHaveCount(0);
     });
 
@@ -530,6 +531,7 @@ test(
       await pendingRequest(page, "試験 竹", "2026-12-18", "残業")
         .getByRole("button", { name: "承認する" })
         .click();
+      await page.getByRole("button", { name: "承認を確定する" }).click();
       await expect(pendingRequest(page, "試験 竹")).toHaveCount(0);
     });
 
@@ -554,6 +556,7 @@ test(
       await pendingRequest(page, "試験 竹", "2026-12-21", "残業")
         .getByRole("button", { name: "承認する" })
         .click();
+      await page.getByRole("button", { name: "承認を確定する" }).click();
       await expect(pendingRequest(page, "試験 竹")).toHaveCount(0);
     });
 

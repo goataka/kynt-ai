@@ -22,6 +22,7 @@ import { loadTestData, testPassword } from "../demo/test-data";
 import { toBusinessDate } from "../domain/business-date";
 import { addDays, DayType, dayTypeOf, weekdayOf } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
+import { payrollColumns } from "../usecases/payroll";
 import { App } from "./App";
 import { createMemorySession, createStorageSession } from "./session";
 
@@ -152,6 +153,10 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
       expect(screen.getByText("まだ書き出していません")).toBeTruthy();
       expect(screen.getByText("約85%（上限の目安は約500万文字）")).toBeTruthy();
+      // 文字数では量が分からないので、人数と月数の目安も出す
+      expect(
+        screen.getByText(/約100人月分です（30人なら3か月、10人なら10か月）/),
+      ).toBeTruthy();
 
       fireEvent.click(screen.getByRole("button", { name: "JSONで書き出す" }));
 
@@ -472,12 +477,56 @@ describe("申請と承認の画面", () => {
     // 予定の時間は、時間と分で入れた合計が、承認する人に出る
     expect(screen.getByText(/残業 予定 2:30/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
 
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
     await switchUser("E010");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     const mine = screen.getByRole("list", { name: "自分の申請" });
-    expect(within(mine).getByText(/残業：承認済み/)).toBeTruthy();
+    expect(within(mine).getByText(/残業 予定 2:30：承認済み/)).toBeTruthy();
+  });
+
+  it("AC-D24 上長は申請の理由と申請の日時を見て、確かめてから承認し、判断した申請を後から見られる", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "棚卸し" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    expect(
+      within(screen.getByRole("list", { name: "自分の申請" })).getByText(
+        /理由：棚卸し/,
+      ),
+    ).toBeTruthy();
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    const pending = screen.getByRole("list", { name: "承認待ちの申請" });
+    expect(
+      within(pending).getByText(
+        /理由：棚卸し。申請 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
+      ),
+    ).toBeTruthy();
+
+    // 押し間違えても、確かめの段でやめれば承認しない
+    fireEvent.click(screen.getByRole("button", { name: "承認する" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "承認を確定する" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+    expect(
+      within(pending).getByRole("button", { name: "承認する" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/残業 予定 1:00：承認済み/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "承認する" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
+
+    const history = screen.getByRole("list", { name: "判断した申請" });
+    expect(within(history).getByText(/残業 予定 1:00：承認済み/)).toBeTruthy();
   });
 
   it("L-16 AC-D08 従業員が振替休日を申請し、上長が承認すると、勤務表に「振替で出勤日」と「振替で休日」が出る", async () => {
@@ -505,7 +554,7 @@ describe("申請と承認の画面", () => {
     const mine = screen.getByRole("list", { name: "自分の申請" });
     expect(
       within(mine).getByText(
-        new RegExp(`${sunday} 振替休日（${workday}と入れ替え）：承認待ち`),
+        new RegExp(`${sunday} 振替休日 ${workday}と入れ替え：承認待ち`),
       ),
     ).toBeTruthy();
 
@@ -515,6 +564,7 @@ describe("申請と承認の画面", () => {
       screen.getByText(new RegExp(`振替休日 ${workday}と入れ替え`)),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
 
     await switchUser("E010");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
@@ -753,6 +803,27 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("L-20 AC-G10 締めと出力の画面に、締めの流れと、CSVのすべての列の意味が出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+
+    expect(
+      screen.getByRole("heading", { name: "月の締めの流れ" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/「（従業員番号）を締める」を押す/)).toBeTruthy();
+    const notes = screen
+      .getByText("給与向けのCSVの列の意味")
+      .closest("details");
+    payrollColumns.forEach(([label]) => {
+      expect(within(notes as HTMLElement).getByText(label)).toBeTruthy();
+    });
+    expect(
+      within(notes as HTMLElement).getByText(
+        /法定外のうち、月60時間を超えた分/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("L-20 AC-G08 締めていない人がいる月は、押した時に未確定であることを警告し、確かめてから未確定のまま書き出す", async () => {
     const downloaded: string[] = [];
     const click = vi
@@ -814,6 +885,17 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getAllByText(/給与向けのCSVは出せません/).length,
     ).toBeGreaterThan(1);
+  });
+
+  it("L-30 AC-C27 勤務表の上に、空いた欄と「記録なし」の意味が出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+
+    expect(
+      screen.getByText(
+        /出勤日に打刻も休暇も無いまま過ぎた日は、状態の欄に「記録なし」と出ます/,
+      ),
+    ).toBeTruthy();
   });
 
   it("AC-G01 本人が勤務表で確定し、上長が承認し、人事が締める", async () => {
@@ -1097,6 +1179,10 @@ describe("申請と承認の画面", () => {
 
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "パスワード" }));
+    // AC-K34 発行するのは仮のパスワードで、本人が決め直すことが画面に出る
+    expect(
+      screen.getByText(/最初のログインに使う仮のパスワードです/),
+    ).toBeTruthy();
     fireEvent.change(screen.getByLabelText("従業員", { selector: "select" }), {
       target: { value: "E012" },
     });
@@ -1765,6 +1851,7 @@ describe("代理承認者の承認待ち", () => {
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     expect(screen.getByText(/試験 一郎/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
 
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
   });

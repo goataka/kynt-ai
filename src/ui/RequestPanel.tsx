@@ -31,6 +31,7 @@ import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { reasonText, requestSummary } from "./request-summary";
 
 type Props = Readonly<{
   state: AppState;
@@ -89,8 +90,6 @@ export function RequestPanel({ state, user, onError }: Props) {
   const isSwap = kind === RequestKind.holidaySwap;
   const isCompensatory = kind === RequestKind.compensatoryLeave;
   const { leaveTypes } = dependencies.repositories.settings.get();
-  const leaveNameOf = (typeId: string) =>
-    leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId;
   const leaveSummary = leaveSummaryOf(dependencies, user);
   const originals = dependencies.repositories.punches
     .listByEmployee(user.id)
@@ -106,8 +105,6 @@ export function RequestPanel({ state, user, onError }: Props) {
         swapDate,
       })
     : undefined;
-  const sourceDateOf = (id: string | undefined) =>
-    mine.find((r) => r.id === id)?.targetDate ?? "";
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -372,14 +369,10 @@ export function RequestPanel({ state, user, onError }: Props) {
       <ul aria-label="自分の申請">
         {mine.map((r) => (
           <li key={r.id}>
-            {r.targetDate} {requestKindLabels[r.kind]}
-            {r.leave &&
-              `（${leaveNameOf(r.leave.typeId)}、${leaveUnitLabels[r.leave.unit]}）`}
-            {r.swapDate && `（${r.swapDate}と入れ替え）`}
-            {r.sourceRequestId &&
-              `（${sourceDateOf(r.sourceRequestId)}の休日出勤の代わり）`}
-            ：{requestStatusLabels[r.status]}
+            {requestSummary(r, leaveTypes, mine)}：
+            {requestStatusLabels[r.status]}
             {r.decisionComment && `（${r.decisionComment}）`}
+            <span className="hint"> {reasonText(r)}</span>
             {r.status === "pending" && (
               <button
                 type="button"

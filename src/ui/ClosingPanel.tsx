@@ -4,6 +4,7 @@ import type { Employee } from "../domain/employee";
 import {
   canExportPayroll,
   exportPayrollCsv,
+  payrollColumnNotes,
   payrollColumns,
   payrollMonthStateOf,
   payrollRowsOf,
@@ -72,6 +73,17 @@ export function ClosingPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="closing-heading">
       <h2 id="closing-heading">月の締めと給与向けの出力</h2>
+      <h3>月の締めの流れ</h3>
+      <ol>
+        <li>従業員が、勤務表のタブでその月を確定する</li>
+        <li>上長が、承認のタブの「月の確定」で承認する</li>
+        <li>
+          人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
+        </li>
+        <li>
+          全員を締めたら「給与向けのCSVを書き出す」を押し、給与ソフトに取り込む。時間は分の整数で、列の意味は表の下にある
+        </li>
+      </ol>
       <ClosingDayForm
         state={state}
         user={user}
@@ -173,6 +185,17 @@ export function ClosingPanel({ state, user, onError }: Props) {
           </tbody>
         </table>
       </div>
+      <details>
+        <summary>給与向けのCSVの列の意味</summary>
+        <dl>
+          {payrollColumns.map(([label, key]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>{payrollColumnNotes[key]}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </section>
   );
 }

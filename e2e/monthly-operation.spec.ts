@@ -150,6 +150,7 @@ test(
       await pendingRequest(page, newcomer.name, "残業")
         .getByRole("button", { name: "承認する" })
         .click();
+      await page.getByRole("button", { name: "承認を確定する" }).click();
       const correction = pendingRequest(page, newcomer.name, "打刻修正");
       await correction
         .getByLabel(/^コメント/)
@@ -171,6 +172,7 @@ test(
       await pendingRequest(page, newcomer.name, "打刻修正")
         .getByRole("button", { name: "承認する" })
         .click();
+      await page.getByRole("button", { name: "承認を確定する" }).click();
       await expect(pendingRequest(page, newcomer.name)).toHaveCount(0);
 
       // 勤務表は直した時刻で計算し、打刻漏れの印は消える
@@ -221,6 +223,7 @@ test(
       await pendingRequest(page, "2026-12-10", "休暇")
         .getByRole("button", { name: "承認する" })
         .click();
+      await page.getByRole("button", { name: "承認を確定する" }).click();
 
       await switchUser(page, "E004");
       await openTab(page, "休暇");

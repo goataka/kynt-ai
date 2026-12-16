@@ -1,10 +1,8 @@
-import { useState } from "react";
-import { formatMinutes } from "./format";
+import { useEffect, useRef, useState } from "react";
 import { canDecide } from "../domain/approval";
-import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import { toBusinessDate } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
-import { punchKindLabels } from "../domain/punch";
-import { requestKindLabels, type AttendanceRequest } from "../domain/request";
+import { requestStatusLabels } from "../domain/request";
 import { CloseAction } from "../domain/monthly-close";
 import {
   changeCloseStage,
@@ -14,6 +12,10 @@ import { decideRequest, type Decision } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { dateTimeText, reasonText, requestSummary } from "./request-summary";
+
+/** 判断の履歴に出す件数。新しい順 */
+const historyLimit = 20;
 
 type Props = Readonly<{
   state: AppState;
@@ -33,19 +35,6 @@ export function pendingApprovals(state: AppState, user: Employee) {
     );
 }
 
-function describe(request: AttendanceRequest) {
-  const corrected = request.correctedPunch;
-  const correction = corrected
-    ? ` ${punchKindLabels[corrected.kind]} ${toBusinessTime(corrected.punchedAt)}`
-    : "";
-  const planned =
-    request.plannedMinutes === undefined
-      ? ""
-      : ` 予定 ${formatMinutes(request.plannedMinutes)}`;
-  const swap = request.swapDate ? ` ${request.swapDate}と入れ替え` : "";
-  return `${request.targetDate} ${requestKindLabels[request.kind]}${correction}${planned}${swap}`;
-}
-
 export function ApprovalPanel({ state, user, onError }: Props) {
   const [comments, setComments] = useState<Readonly<Record<string, string>>>(
     {},
@@ -55,6 +44,26 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const employees = state.dependencies.repositories.employees.list();
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
   const pending = pendingApprovals(state, user);
+  const allRequests = state.dependencies.repositories.requests.list();
+  const { leaveTypes } = state.dependencies.repositories.settings.get();
+  const summaryOf = (r: (typeof allRequests)[number]) =>
+    requestSummary(r, leaveTypes, allRequests);
+  // 自分が判断した申請。承認の後に一覧から消えても、何をいつ判断したかを確かめられるようにする
+  const history = allRequests
+    .filter(
+      (r) =>
+        r.deciderId === user.id &&
+        r.decidedAt !== undefined &&
+        (r.status === "approved" || r.status === "returned"),
+    )
+    .toSorted((a, b) => (b.decidedAt ?? "").localeCompare(a.decidedAt ?? ""))
+    .slice(0, historyLimit);
+  // 承認は確かめてから行う。押し間違いで承認しないため
+  const [confirming, setConfirming] = useState<string>();
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirming !== undefined) confirmRef.current?.focus();
+  }, [confirming]);
   const closes = closesAwaitingApproval(state.dependencies, user);
   const decideClose = (
     employeeId: string,
@@ -72,6 +81,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
 
   const decide = (requestId: string, decision: Decision) => {
+    setConfirming(undefined);
     const error = state.run(
       () =>
         decideRequest(state.dependencies, {
@@ -101,8 +111,10 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         {pending.map((r) => (
           <li key={r.id}>
             <p id={`request-${r.id}`}>
-              {nameOf(r.applicantId)}：{describe(r)}
-              {r.reason && `（理由：${r.reason}）`}
+              {nameOf(r.applicantId)}：{summaryOf(r)}
+            </p>
+            <p className="hint">
+              {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
             </p>
             <label>
               コメント（差し戻す時は必須）
@@ -114,23 +126,61 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 {...fieldProps("comment", { scope: r.id })}
               />
             </label>
-            <button
-              type="button"
-              aria-describedby={`request-${r.id}`}
-              onClick={() => decide(r.id, "approved")}
-            >
-              承認する
-            </button>
-            <button
-              type="button"
-              aria-describedby={`request-${r.id}`}
-              onClick={() => decide(r.id, "returned")}
-            >
-              差し戻す
-            </button>
+            {confirming === r.id ? (
+              <p>
+                {nameOf(r.applicantId)}さんの{summaryOf(r)}
+                を承認します。承認すると本人の勤務表に反映されます。
+                <button
+                  type="button"
+                  ref={confirmRef}
+                  aria-describedby={`request-${r.id}`}
+                  onClick={() => decide(r.id, "approved")}
+                >
+                  承認を確定する
+                </button>
+                <button type="button" onClick={() => setConfirming(undefined)}>
+                  やめる
+                </button>
+              </p>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  aria-describedby={`request-${r.id}`}
+                  onClick={() => setConfirming(r.id)}
+                >
+                  承認する
+                </button>
+                <button
+                  type="button"
+                  aria-describedby={`request-${r.id}`}
+                  onClick={() => decide(r.id, "returned")}
+                >
+                  差し戻す
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>
+      <h3>判断した申請</h3>
+      {history.length === 0 ? (
+        <p>まだ判断した申請はありません。</p>
+      ) : (
+        <ul aria-label="判断した申請">
+          {history.map((r) => (
+            <li key={r.id}>
+              {nameOf(r.applicantId)}：{summaryOf(r)}：
+              {requestStatusLabels[r.status]}（
+              {dateTimeText(r.decidedAt ?? r.requestedAt)}）
+              {r.decisionComment && ` コメント：${r.decisionComment}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="hint">
+        判断した申請は、新しい順に{historyLimit}件まで出します。
+      </p>
       <h3>月の確定</h3>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
       <ul aria-label="承認待ちの月の確定">

@@ -52,6 +52,32 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["労働時間", "workingMinutes"],
   ];
 
+/**
+ * 給与向けのCSVの列の意味。似た名前の列を取り違えず、給与ソフトの項目に合わせられるようにする
+ * 利用者：人事・労務。出どころ：外部の利用者 Muse のフィードバック（2026-12-16、締めとCSVの列）
+ */
+export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
+  employeeId: "給与ソフトの従業員番号と同じにして、人を合わせる",
+  name: "確かめ用。人を合わせるのは従業員番号",
+  month: "締めの期間の月（YYYY-MM）",
+  workDays: "働いた時間がある日の数。休日に働いた日も入る",
+  actualMinutes: "休憩を除いて実際に働いた時間",
+  scheduledExcessMinutes:
+    "所定の時間を超えたが、1日8時間と週40時間には収まる時間（法定内の残業）。法定外とは重ならない",
+  legalOvertimeMinutes:
+    "1日8時間か週40時間を超えた時間（時間外労働）。割増賃金の対象。法定休日の時間は入れない",
+  overSixtyHoursMinutes:
+    "法定外のうち、月60時間を超えた分。法定外の内訳なので、法定外に足さない",
+  nightMinutes:
+    "22時から翌5時に働いた時間。ほかの列と重なり、深夜の割増はほかの割増に足す",
+  legalHolidayMinutes: "法定休日に働いた時間（休日労働）。法定外とは重ならない",
+  scheduledHolidayMinutes:
+    "法定休日でない会社の休日に働いた時間。週40時間を超えた分は法定外にも入る",
+  annualLeaveDays: "年次有給休暇を取った日数。半日は0.5日",
+  workingMinutes:
+    "賃金台帳の労働時間数の元。裁量労働の人の出勤日はみなし時間で数え、ほかの人は実労働と同じ",
+};
+
 /** 給与向けの集計を見られる人。人事・労務とシステム管理者。要件 G-03 */
 export const canExportPayroll = (user: Employee) =>
   user.roles.includes("hr") || user.roles.includes("admin");
