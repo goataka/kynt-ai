@@ -89,7 +89,7 @@ test.describe("キーボードだけで使う", () => {
     ).toBeVisible();
   });
 
-  test("ログインの前の画面は、タブで入口のリンクを通ってログインの欄まで進める", async ({
+  test("ログインの前の画面は、タブで試しのデータの読み込みを通ってログインの欄まで進める", async ({
     page,
   }) => {
     await page.goto("./app/");
@@ -112,8 +112,9 @@ test.describe("キーボードだけで使う", () => {
         break;
       }
     }
-    expect(order[0]).toBe("ログインする");
-    expect(order[1]).toBe("kynt-ai のくわしい紹介");
+    // ログインの欄は紹介より先にある。紹介のリンクより前に、試しのデータの読み込みとログインの欄に着く
+    expect(order).toContain("試しのデータを読み込む");
+    expect(order).not.toContain("kynt-ai のくわしい紹介");
     await expect(
       page.getByRole("textbox", { name: "従業員番号" }),
     ).toBeFocused();

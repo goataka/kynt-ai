@@ -37,12 +37,12 @@ const problems = [
 const base = import.meta.env.BASE_URL;
 const discussions = "https://github.com/goataka/kynt-ai/discussions";
 
-/** ログインの前の画面の上に出す。ログインの後には出さない */
+/** ログインの前の画面の、ログインの欄の下に出す。ログインの後には出さない */
 export function WelcomePanel() {
   return (
     <section className="welcome" aria-labelledby="welcome-heading">
       <p className="welcome-eyebrow">
-        従業員31名から1000名の会社のための勤怠管理
+        従業員31名から1000名の会社のための勤怠管理（実証版で扱えるのは30人ほどで3か月分まで）
       </p>
       <h2 id="welcome-heading" className="welcome-lead">
         AIが運用し、自社に合わせて変えてくれる勤怠管理です
@@ -51,9 +51,6 @@ export function WelcomePanel() {
         打刻、申請と承認、36協定の見張り、年次有給休暇、月の締め、給与向けのCSVまでを1つにまとめています。法改正への対応や、設定では表せないルール、使っていて困ったことは、伝えればAIが引き受けて製品を変えます。
       </p>
       <p className="entry-links">
-        <a className="entry-link entry-link-main" href="#sign-in">
-          ログインする
-        </a>
         <a className="entry-link" href={base}>
           kynt-ai のくわしい紹介
         </a>
