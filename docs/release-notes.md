@@ -13,7 +13,7 @@ kynt-ai の版ごとに、入った機能、範囲の外、既知の問題、試
 ## 実証版 第1版
 
 - **版**：0.1.0
-- **状態**：公開の判断待ち。オーナーの指示（2026-12-15）で最初のリリースを前倒しし、[リリース前の手順](pre-release.md)を通している。根拠は[リリース計画](plan/release-plan.md#最初のリリースの前倒し2026-12-15)
+- **状態**：公開済み（2026-12-16、リリースPR [#253](https://github.com/goataka/kynt-ai/pull/253)）。オーナーの指示（2026-12-15）で最初のリリースを前倒しし、[リリース前の手順](pre-release.md)を通した。根拠は[リリース計画](plan/release-plan.md#最初のリリースの前倒し2026-12-15)
 - **形**：1つのブラウザで、従業員を替えてログインし直しながら試す実証版。根拠は[0037](records/decisions/0037-year-end-demo-release.md)
 - **データ**：ブラウザの LocalStorage にだけ保存し、サーバーには送らない。根拠は[0034](records/decisions/0034-localstorage-first.md)
 - **範囲**：[年末リリースの範囲](requirements/release-scope.md)のとおり
