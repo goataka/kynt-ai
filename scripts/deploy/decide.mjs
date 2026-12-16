@@ -35,6 +35,7 @@ export function isSha(value) {
  *   firstParent: (ref: string) => Promise<string[]>,
  *   readServed: (path: string) => Promise<string | undefined>,
  *   recordedSite: () => Promise<string | undefined>,
+ *   recordedPreview: () => Promise<string | undefined>,
  *   sleep: (ms: number) => Promise<void>,
  *   notice: (message: string) => void,
  * }} DecideDeps
@@ -156,6 +157,10 @@ export async function decide(input, deps) {
  * @param {string[]} mainHistory
  */
 async function servedPreview(deps, mainHistory) {
+  // 配られている preview/version.txt は、前の公開の後もしばらく古い版を返すことがある（2026-12-16 の版 0.1.0 の公開で、
+  // /preview/ が古い版に戻った）。前の公開の記録を先に使い、記録が無い時だけ配られている版を読む
+  const recorded = await deps.recordedPreview();
+  if (isSha(recorded) && mainHistory.includes(recorded)) return recorded;
   const served = await deps.readServed("preview/version.txt");
   if (isSha(served) && mainHistory.includes(served)) return served;
   deps.notice(
@@ -224,11 +229,37 @@ function readServedFrom(siteUrl) {
 }
 
 /**
- * いちばん新しい、公開した Deploy の動きが残した / の版。読めない時は undefined
+ * いちばん新しい、公開した Deploy の動きが残した / の版（site）と /preview/ の版（preview）。読めない時は undefined
+ * 記録は1回だけ落として、両方の読み出しで使う
  * @param {string} repo
  */
-function recordedSiteOf(repo) {
-  return async () => {
+function recordedOf(repo) {
+  /** @type {Promise<string | undefined> | undefined} */
+  let loaded;
+  const load = () => (loaded ??= downloadRecord(repo));
+  /** @param {string} name */
+  const read = async (name) => {
+    const dir = await load();
+    if (dir === undefined) return undefined;
+    try {
+      return readFileSync(join(dir, name), "utf8").trim();
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    site: () => read("deployed-version.txt"),
+    preview: () => read("preview-version.txt"),
+  };
+}
+
+/**
+ * いちばん新しい、公開した Deploy の動きが残した記録（deployed-version）を落とした場所。読めない時は undefined
+ * @param {string} repo
+ * @returns {Promise<string | undefined>}
+ */
+function downloadRecord(repo) {
+  return (async () => {
     try {
       const ids = execFileSync(
         "gh",
@@ -270,17 +301,18 @@ function recordedSiteOf(repo) {
           ],
           { stdio: ["ignore", "pipe", "pipe"] },
         );
-        return readFileSync(join(dir, "deployed-version.txt"), "utf8").trim();
+        return dir;
       }
     } catch {
       // 記録が読めない時は、配られている版だけで決める
     }
     return undefined;
-  };
+  })();
 }
 
 async function main() {
   const env = process.env;
+  const recorded = recordedOf(env.REPO ?? "");
   /** @type {DecideDeps} */
   const deps = {
     releaseExists: async () => {
@@ -301,7 +333,8 @@ async function main() {
         .split("\n")
         .filter((line) => line !== ""),
     readServed: readServedFrom(env.SITE_URL ?? ""),
-    recordedSite: recordedSiteOf(env.REPO ?? ""),
+    recordedSite: recorded.site,
+    recordedPreview: recorded.preview,
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     notice: (message) => console.log(`::notice::${message}`),
   };
