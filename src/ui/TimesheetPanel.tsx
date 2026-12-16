@@ -10,7 +10,11 @@ import {
 } from "../domain/leave";
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
-import { flagsOf } from "../domain/attendance-flags";
+import {
+  flagsOf,
+  isUnrecordedWorkday,
+  unrecordedLabel,
+} from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
 import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
@@ -89,7 +93,8 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     return punch === undefined ? "" : toBusinessTime(punch.punchedAt);
   };
 
-  const { leaveTypes } = state.dependencies.repositories.settings.get();
+  const { leaveTypes, startedOn } =
+    state.dependencies.repositories.settings.get();
   const leaveLabelsOf = (date: string) =>
     leaves
       .filter((leave) => leave.date === date)
@@ -132,6 +137,11 @@ export function TimesheetPanel({ state, user, onError }: Props) {
       </label>
       <p>
         集計期間：{period.first}から{period.last}
+      </p>
+      <p className="hint">
+        出勤や退勤の欄が空いている日は、打刻が無い日です。休暇の日は、状態の欄に休暇の名前が出ます。出勤日に打刻も休暇も無いまま過ぎた日は、状態の欄に「
+        {unrecordedLabel}
+        」と出ます。欠勤とするかは会社の決まりで決め、打刻を忘れた時は打刻修正を申請します。
       </p>
       <p>締めの状態：{closeStageLabels[stage]}</p>
       {isSelf && stage === CloseStage.open && (
@@ -195,6 +205,16 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                 <td>
                   {[
                     ...leaveLabelsOf(day.date),
+                    ...(isUnrecordedWorkday(day, {
+                      today,
+                      hireDate: target.hireDate,
+                      retireDate: target.retireDate,
+                      startedOn,
+                      hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
+                      hasLeave: leaveLabelsOf(day.date).length > 0,
+                    })
+                      ? [unrecordedLabel]
+                      : []),
                     ...flagsOf(day, styleOn(day.date), requests, today),
                   ].join("、")}
                 </td>

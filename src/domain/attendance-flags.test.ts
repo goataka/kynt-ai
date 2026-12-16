@@ -1,5 +1,9 @@
 import { DayType } from "./calendar";
-import { discrepancyOf, flagsOf } from "./attendance-flags";
+import {
+  discrepancyOf,
+  flagsOf,
+  isUnrecordedWorkday,
+} from "./attendance-flags";
 import type { AttendanceRequest } from "./request";
 import type { DailyResult } from "./time-calculation";
 import type { WorkStyle } from "./work-style";
@@ -110,5 +114,33 @@ describe("flagsOf", () => {
   it("L-33 AC-K08 16時間を超えると長時間の印。16時間ちょうどは付けない", () => {
     expect(flagsOf(day(16 * 60 + 1), fixed, [], today)).toContain("長時間");
     expect(flagsOf(day(16 * 60), fixed, [], today)).not.toContain("長時間");
+  });
+});
+
+describe("L-30 打刻も休暇も無い出勤日", () => {
+  const input = {
+    today: "2026-12-17",
+    hireDate: "2026-04-01",
+    startedOn: "2026-12-01",
+    hasPunch: false,
+    hasLeave: false,
+  };
+
+  it("AC-C27 打刻も休暇も無いまま過ぎた出勤日に印を付ける", () => {
+    expect(isUnrecordedWorkday(day(0), input)).toBe(true);
+  });
+
+  it.each([
+    ["今日", { today: "2026-12-16" }, {}],
+    ["休日", {}, { dayType: DayType.scheduledHoliday }],
+    ["打刻がある日", { hasPunch: true }, {}],
+    ["休暇の日", { hasLeave: true }, {}],
+    ["入社の前", { hireDate: "2026-12-17" }, {}],
+    ["退職の後", { retireDate: "2026-12-15" }, {}],
+    ["使い始めた日より前", { startedOn: "2026-12-17" }, {}],
+  ])("AC-C27 %sには印を付けない", (_, change, dayChange) => {
+    expect(
+      isUnrecordedWorkday(day(0, dayChange), { ...input, ...change }),
+    ).toBe(false);
   });
 });

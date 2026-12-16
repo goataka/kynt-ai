@@ -826,6 +826,17 @@ describe("申請と承認の画面", () => {
     ).toBeGreaterThan(1);
   });
 
+  it("L-30 AC-C27 勤務表の上に、空いた欄と「記録なし」の意味が出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+
+    expect(
+      screen.getByText(
+        /出勤日に打刻も休暇も無いまま過ぎた日は、状態の欄に「記録なし」と出ます/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("AC-G01 本人が勤務表で確定し、上長が承認し、人事が締める", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
