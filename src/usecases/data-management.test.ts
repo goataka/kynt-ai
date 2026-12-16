@@ -1,9 +1,10 @@
 import { exportBackup } from "../data/backup";
-import { StorageFullError } from "../data/collection-store";
+import { CollectionName, StorageFullError } from "../data/collection-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { createFirstAdmin, login } from "./auth";
 import {
   backupReminderFor,
+  changeableOnImport,
   clearForOwnCompany,
   DataManagementError,
   exportData,
@@ -11,6 +12,7 @@ import {
   isDemoData,
   lastBackedUpAt,
   resetToTestData,
+  unchangeableRecords,
 } from "./data-management";
 import type { Dependencies } from "./dependencies";
 import { recordPunch } from "./punch";
@@ -387,7 +389,7 @@ describe("L-21 自社の記録を、読み込みで減らさない", () => {
     store: ReturnType<typeof createTestDependencies>["store"],
     change: (
       collections: Record<
-        "punches" | "monthlyCloses",
+        "punches" | "monthlyCloses" | "requests",
         Record<string, unknown>[]
       >,
     ) => void,
@@ -396,14 +398,14 @@ describe("L-21 自社の記録を、読み込みで減らさない", () => {
     const collections = structuredClone(
       backup.collections,
     ) as unknown as Record<
-      "punches" | "monthlyCloses",
+      "punches" | "monthlyCloses" | "requests",
       Record<string, unknown>[]
     >;
     change(collections);
     return JSON.stringify({ ...backup, collections });
   }
 
-  it("AC-K37 L-21 今ある打刻の時刻を書き換えたファイルは読み込まず、データも監査ログも変えない", async () => {
+  it("AC-K38 L-21 今ある打刻の時刻を書き換えたファイルは読み込まず、データも監査ログも変えない", async () => {
     const { dependencies, store } = await setupOwnCompanyWithPunch();
     const edited = backupWith(store, (collections) => {
       collections.punches = collections.punches.map((punch) => ({
@@ -421,7 +423,7 @@ describe("L-21 自社の記録を、読み込みで減らさない", () => {
     expect(auditOf(dependencies)).toHaveLength(logs);
   });
 
-  it("AC-K37 L-21 締めた月の記録を書き換えたファイルは読み込まない", async () => {
+  it("AC-K38 L-21 締めた月の記録を書き換えたファイルは読み込まない", async () => {
     const { dependencies, store } = await setupOwnCompanyWithPunch();
     store.write("monthlyCloses", [
       {
@@ -446,7 +448,57 @@ describe("L-21 自社の記録を、読み込みで減らさない", () => {
     expect(store.read("monthlyCloses")).toMatchObject([{ stage: "closed" }]);
   });
 
-  it("AC-K37 項目の並び順が違うだけのファイルは読み込める", async () => {
+  function requestOf(status: string) {
+    return {
+      id: `R-${status}`,
+      applicantId: "A001",
+      kind: "overtime",
+      targetDate: "2026-12-14",
+      reason: "月末の集計",
+      correctedPunch: undefined,
+      plannedMinutes: 60,
+      status,
+      requestedAt: "2026-12-14T01:00:00.000Z",
+      deciderId: status === "pending" ? undefined : "A001",
+      decidedAt: status === "pending" ? undefined : "2026-12-14T02:00:00.000Z",
+      decisionComment: "",
+    };
+  }
+
+  it("AC-K38 L-21 承認した申請を書き換えたファイルは読み込まない", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    store.write("requests", [requestOf("approved")]);
+    const edited = backupWith(store, (collections) => {
+      collections.requests = collections.requests.map((request) => ({
+        ...request,
+        plannedMinutes: 600,
+      }));
+    });
+
+    expect(() => importData(dependencies, store, "A001", edited)).toThrow(
+      /今ある判断した申請が書き換えられている/,
+    );
+    expect(store.read("requests")).toMatchObject([{ plannedMinutes: 60 }]);
+  });
+
+  it("AC-K38 承認待ちの申請は、中身が違うファイルでも読み込める", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    store.write("requests", [requestOf("pending")]);
+    const decided = backupWith(store, (collections) => {
+      collections.requests = collections.requests.map((request) => ({
+        ...request,
+        reason: "月末の集計と棚卸し",
+      }));
+    });
+
+    importData(dependencies, store, "A001", decided);
+
+    expect(store.read("requests")).toMatchObject([
+      { reason: "月末の集計と棚卸し" },
+    ]);
+  });
+
+  it("AC-K38 項目の並び順が違うだけのファイルは読み込める", async () => {
     const { dependencies, store } = await setupOwnCompanyWithPunch();
     const reordered = backupWith(store, (collections) => {
       collections.punches = collections.punches.map((punch) =>
@@ -457,5 +509,17 @@ describe("L-21 自社の記録を、読み込みで減らさない", () => {
     importData(dependencies, store, "A001", reordered);
 
     expect(auditOf(dependencies).at(-1)?.action).toBe("data.import");
+  });
+});
+
+describe("D-007 読み込みで変えられない記録の分け方", () => {
+  it("AC-K38 どの記録の種類も、変えられないか変わってよいかのどちらか1つに分けてある", () => {
+    const fixed = unchangeableRecords.map(({ name }) => name);
+    const changeable = Object.keys(changeableOnImport);
+
+    Object.values(CollectionName).forEach((name) => {
+      expect([fixed.includes(name), changeable.includes(name)]).toContain(true);
+      expect(fixed.includes(name) && changeable.includes(name)).toBe(false);
+    });
   });
 });
