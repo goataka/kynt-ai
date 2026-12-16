@@ -28,7 +28,7 @@ export class PunchNotAllowedError extends Error {
 }
 
 export class ClockWentBackError extends Error {
-  /** 利用者の時計を疑う言い方はしない。記録の側に先の時刻があることもあるため、最後の打刻の日時を示す。不具合 D-007 */
+  /** 利用者の時計を疑う言い方はしない。記録の側に先の時刻があることもあるため、最後の打刻の日時を示す。不具合 D-008 */
   constructor(latestPunchedAt: string) {
     super(
       `前の打刻より早い時刻では打刻できません。最後の打刻は ${toBusinessDate(latestPunchedAt)} ${toBusinessTime(latestPunchedAt)} です。`,

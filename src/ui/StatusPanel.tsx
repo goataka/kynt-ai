@@ -26,7 +26,7 @@ export function StatusPanel({ state, user }: Props) {
   const summary = statusSummaryOf(dependencies, user, month);
   const wide = wideRoles.some((role) => user.roles.includes(role));
   const who = wide ? "全員" : "あなたが承認する人";
-  // 見る人の役割で、数える範囲が変わる。範囲と人数を表の見出しに出す。不具合 D-008
+  // 見る人の役割で、数える範囲が変わる。範囲と人数を表の見出しに出す。不具合 D-009
   const headcount = summary.stages.reduce((n, s) => n + s.people.length, 0);
   const scope = `${who}（${headcount}人）`;
 

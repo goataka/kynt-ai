@@ -67,7 +67,7 @@ describe("L-04 L-12 AC-M01 状況の一覧の件数", () => {
     ]);
   });
 
-  it("D-008 承認待ちの月の確定は、申請と同じく件数で数える", () => {
+  it("D-009 承認待ちの月の確定は、申請と同じく件数で数える", () => {
     const counted = summarizeStatus([
       person("A", { pendingCloses: 2 }),
       person("B", { pendingCloses: 1 }),

@@ -53,7 +53,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
     month,
     dependencies.repositories.settings.get().closingDay,
   );
-  // 見る人の役割で数える範囲が変わるので、範囲と人数を出す。不具合 D-008 の水平展開
+  // 見る人の役割で数える範囲が変わるので、範囲と人数を出す。不具合 D-009 の水平展開
   const wideOvertime = overtimeWideRoles.some((r) =>
     user.roles.includes(r as never),
   );

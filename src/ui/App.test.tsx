@@ -668,7 +668,7 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
-  it("D-008 AC-M01 上長の承認のタブの件数は、状況の一覧の承認待ちの申請と月の確定を足したものと同じ", async () => {
+  it("D-009 AC-M01 上長の承認のタブの件数は、状況の一覧の承認待ちの申請と月の確定を足したものと同じ", async () => {
     vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
     await renderWithDemoData("E003");
     expect(screen.getByRole("button", { name: "承認（2件）" })).toBeTruthy();
@@ -704,7 +704,7 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
   });
 
-  it("D-008 36協定の画面に、数える範囲と人数を出す。上長は直属の部下、人事は全員", async () => {
+  it("D-009 36協定の画面に、数える範囲と人数を出す。上長は直属の部下、人事は全員", async () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
     expect(screen.getByText(/対象：直属の部下（4人）/)).toBeTruthy();

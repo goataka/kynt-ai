@@ -33,7 +33,7 @@ export type PersonStatus = Readonly<{
   department: string;
   /** 承認待ちの申請の件数 */
   pendingRequests: number;
-  /** 承認待ちの月の確定の件数。承認のタブの件数は、申請と月の確定を足したもの。不具合 D-008 */
+  /** 承認待ちの月の確定の件数。承認のタブの件数は、申請と月の確定を足したもの。不具合 D-009 */
   pendingCloses: number;
   /** その月の打刻漏れの日数 */
   missingClockOutDays: number;

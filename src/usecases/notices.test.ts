@@ -243,7 +243,7 @@ describe("L-41 AC-F17 前の期間の月80時間の知らせは、期間が終�
   });
 
   it("L-41 AC-F17 AC-G07 20日締めでは、10月分（9月21日から10月20日）の知らせを11月3日まで出す", async () => {
-    // 10月25日に読み込むので、12月3日に締めた11月分はまだ無く、そのまま締め日を変えられる（D-007）
+    // 10月25日に読み込むので、12月3日に締めた11月分はまだ無く、そのまま締め日を変えられる（D-008）
     const { dependencies, setNow } = await setup("2026-10-25T03:00:00Z");
     saveClosingDay(dependencies, find(dependencies, "E002"), 20);
     const anyHealth = () =>
