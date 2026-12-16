@@ -1,6 +1,7 @@
 # リリース判定メモ
 
 **版 0.2.0 のリリース候補 `f43960b` で書きました（2026-12-16）。リリースPRは [#281](https://github.com/goataka/kynt-ai/pull/281)。**
+判断の入口は[版 0.2.0 のリリース判断書](../release-decision/0.2.0.md)で、このメモはその詳しい中身です。
 このメモは[リリース前の手順](../pre-release.md)の RP-12 です。手順ごとの結果は[版 0.2.0 の実行の記録](../records/releases/0.2.0.md)にあります。
 版 0.1.0 の判定メモは[前の版のメモ](https://github.com/goataka/kynt-ai/blob/38cf1406849fa9fa004b9615b9186452ac949126/docs/plan/release-decision-memo.md)にあります。そこに書いた制約は、下に書いたもののほかは変わりません。
 
