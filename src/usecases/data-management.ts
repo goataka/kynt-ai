@@ -6,6 +6,8 @@ import {
 import { collectionLabels, exportBackup, importBackup } from "../data/backup";
 import { loadTestData } from "../demo/test-data";
 import type { Employee, EmployeeId } from "../domain/employee";
+import { CloseStage } from "../domain/monthly-close";
+import { RequestStatus } from "../domain/request";
 import { actorOf } from "./actor";
 import { recordAuditIfRoom } from "./audit";
 import type { Dependencies } from "./dependencies";
@@ -72,6 +74,7 @@ const idsOf = (items: readonly unknown[]) =>
  * 自社で使い始めた後の記録を、読み込みで消さないための確かめ。L-21、AC-K36
  * 試しのデータの時と、勤怠の記録がまだ無い時は、どのファイルでも読み込める（別のブラウザに移す時など）
  * 自社の勤怠の記録がある時は、試しのデータのファイルを断り、今ある記録をすべて含むファイルだけを読み込む
+ * 打刻、判断した申請、締めた月の記録は、中身が同じ時だけ読み込む。AC-K38
  */
 function keepOwnRecords(
   store: CollectionStore,
@@ -100,6 +103,78 @@ function keepOwnRecords(
       `このファイルには、今ある${collectionLabels[missing]}の記録が入っていないため、読み込みませんでした。労働基準法第109条で保存が必要な記録を減らさないためです。今のデータは変わっていません。今の記録を含む、新しく書き出したファイルを選んでください。`,
     );
   }
+  const changed = unchangeableRecords.find(({ name, fixed }) => {
+    const incomingById = byId(incoming[name]);
+    return current(name).some(
+      (item) =>
+        fixed(item) &&
+        !sameRecord(item, incomingById.get((item as { id?: unknown }).id)),
+    );
+  });
+  if (changed !== undefined) {
+    throw new DataManagementError(
+      `このファイルでは、今ある${changed.label}が書き換えられているため、読み込みませんでした。労働基準法第109条で保存が必要な記録を、申請や締めの解除を通さずに変えないためです。今のデータは変わっていません。直す時は、申請か締めの解除で直してください。`,
+    );
+  }
+}
+
+/**
+ * 読み込みで中身を変えられない記録。L-21、AC-K38
+ * 打刻は足すだけで、直しは申請で残す。判断した申請は変わらない。締めた月は、解除の理由を残してから変える
+ */
+export const unchangeableRecords: readonly Readonly<{
+  name: CollectionName;
+  label: string;
+  fixed: (item: unknown) => boolean;
+}>[] = [
+  { name: CollectionName.punches, label: "打刻", fixed: () => true },
+  {
+    name: CollectionName.requests,
+    label: "判断した申請",
+    // 承認、差し戻し、取り消しの後は変わらない。承認待ちだけは、書き出した後に判断されることがある
+    fixed: (item) =>
+      (item as { status?: unknown }).status !== RequestStatus.pending,
+  },
+  {
+    name: CollectionName.monthlyCloses,
+    label: "締めた月の記録",
+    fixed: (item) => (item as { stage?: unknown }).stage === CloseStage.closed,
+  },
+];
+
+/**
+ * 読み込みで中身が変わってよい記録と、その理由。D-007 の再発防止
+ * 記録の種類を足した時は、unchangeableRecords かここのどちらかに入れる。入れ忘れは単体テストで止まる
+ */
+export const changeableOnImport: Readonly<
+  Partial<Record<CollectionName, string>>
+> = {
+  employees: "氏名や所属は変わる。今いる従業員を減らすことは別に断る",
+  auditLogs: "今の監査ログに足すだけで、今ある監査ログは変わらない",
+  workStyles: "勤務形態の設定は変わる",
+  settings: "会社の設定は変わる",
+  credentials: "パスワードは本人が決め直す",
+  monthlyRecords: "前のシステムから移した月の合計は、移し直しで変わる",
+  shiftAssignments: "シフトは月が始まる前に組み直す",
+};
+
+const byId = (items: readonly unknown[]) =>
+  new Map(items.map((item) => [(item as { id?: unknown }).id, item]));
+
+/** 項目の並び順によらず、中身が同じか */
+function sameRecord(a: unknown, b: unknown): boolean {
+  return canonical(a) === canonical(b);
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .toSorted(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
 }
 
 /**
