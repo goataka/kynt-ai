@@ -420,7 +420,7 @@ describe("App", () => {
     );
   });
 
-  it("AC-K57 勤務表で手を打つ要る日は、日付の横に印が付き、行に色が付く。印の内容は状態の列と同じ", async () => {
+  it("AC-K57 勤務表で手を打つ要る日は、日付の横に印が付き、行に色が付く。理由は同じ行の状態の列にある", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
 
@@ -431,7 +431,9 @@ describe("App", () => {
       const flag = cells[0]?.querySelector(".day-flag");
       expect(flag?.textContent).toBe("要確認");
       const status = cells[cells.length - 1]?.textContent ?? "";
-      expect(status).toContain(flag?.getAttribute("title") ?? "-");
+      expect(status).toMatch(
+        /記録なし|打刻漏れ|休憩不足|長時間|申請なし|申請との違い/,
+      );
     }
     // 印の無い行の日付の欄は、日付だけ
     const plain = document.querySelector(

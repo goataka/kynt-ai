@@ -222,9 +222,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                     {day.date}
                     {attention.length > 0 && " "}
                     {attention.length > 0 && (
-                      <span className="day-flag" title={attention.join("、")}>
-                        要確認
-                      </span>
+                      <span className="day-flag">要確認</span>
                     )}
                   </td>
                   <td>{dayTypeLabelOf(day)}</td>

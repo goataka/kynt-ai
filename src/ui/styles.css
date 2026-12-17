@@ -800,10 +800,21 @@ table.dense tr.needs-attention > td {
   font-size: var(--text-sm);
   font-weight: 600;
 }
-/* 表が枠より広い時は、右の端を縁の色で濃くし、横に動くと分かるようにする。影ではない（影はカードだけ） */
-.table-scroll[data-overflows] {
-  background: linear-gradient(to left, var(--border-strong), transparent)
-    right / 0.375rem 100% no-repeat scroll;
+/* 右にまだ列がある間は、枠の上に帯を重ねて右の端を濃くし、横に動くと分かるようにする。影ではない（影はカードだけ）。
+   帯は行の色に隠れないよう枠の上に重ね、右の端まで動かしたら消す（AC-K58） */
+.table-scroll-wrap {
+  position: relative;
+}
+.table-scroll-wrap[data-more-right]::after {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 0.375rem;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to left, var(--border-strong), transparent);
+  border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 table.dense td:nth-child(-n + 2),
