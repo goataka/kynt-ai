@@ -333,7 +333,7 @@ input[type="radio"] {
 /* チェックとラジオは、欄の名前ごと押せる所を44px以上にする（使いやすさの目標 T-8、採点 X-18） */
 label:has(> input[type="checkbox"]),
 label:has(> input[type="radio"]) {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   min-height: 2.75rem;
 }
