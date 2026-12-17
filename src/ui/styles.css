@@ -210,8 +210,27 @@ nav.tab-groups .tab-more {
 
 /* パソコンでは、左に画面の切り替え、右に知らせと画面を並べる */
 @media (min-width: 60rem) {
+  /* ログインの後は、背景の上に上の帯と画面のカードを置く。外側の白い面はなくす */
   main:has(.workspace) {
     max-width: 80rem;
+    padding: var(--space-4) var(--space-6);
+    background: transparent;
+    border: 0;
+  }
+
+  main:has(.workspace) > .app-bar {
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .panel-card {
+    margin-top: var(--space-4);
+    padding: var(--space-6);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
   }
 
   .workspace {
@@ -1137,4 +1156,10 @@ details summary {
 .try-as-list button {
   margin-top: auto;
   align-self: flex-start;
+}
+
+/* カードの最初の見出しは、カードの上の余白と重ねない */
+.panel-card > :first-child,
+.panel-card > :first-child > :first-child {
+  margin-top: 0;
 }

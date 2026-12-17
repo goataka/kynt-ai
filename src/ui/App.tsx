@@ -364,7 +364,7 @@ export function App({
                   </button>
                 )}
               </nav>
-              <div ref={panelRef}>
+              <div ref={panelRef} className="panel-card">
                 {shownTab === Tab.punch && (
                   <PunchPanel state={state} user={user} onError={setError} />
                 )}
