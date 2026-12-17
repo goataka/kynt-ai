@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { canDecide } from "../domain/approval";
-import { toBusinessDate } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
+import { punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { CloseAction } from "../domain/monthly-close";
 import {
   changeCloseStage,
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
+import { effectivePunchesOf } from "../usecases/attendance";
 import { decideRequest, type Decision } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
@@ -44,6 +46,23 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const employees = state.dependencies.repositories.employees.list();
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
   const pending = pendingApprovals(state, user);
+  /**
+   * 打刻修正の判断の材料に、その日の今の打刻（同じ種類）を出す。直す前と後を比べて承認できるようにする
+   * 使いやすさの採点 X-06、AC-K49
+   */
+  const currentPunchText = (r: (typeof pending)[number]) => {
+    const corrected = r.correctedPunch;
+    if (!corrected) return undefined;
+    const times = effectivePunchesOf(state.dependencies, r.applicantId)
+      .filter(
+        (p) =>
+          p.kind === corrected.kind &&
+          toBusinessDate(p.punchedAt) === r.targetDate,
+      )
+      .map((p) => toBusinessTime(p.punchedAt))
+      .join("、");
+    return `今の${punchKindLabels[corrected.kind]}の打刻：${times === "" ? "なし" : times}`;
+  };
   const allRequests = state.dependencies.repositories.requests.list();
   const { leaveTypes } = state.dependencies.repositories.settings.get();
   const summaryOf = (r: (typeof allRequests)[number]) =>
@@ -113,6 +132,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             <p id={`request-${r.id}`}>
               {nameOf(r.applicantId)}：{summaryOf(r)}
             </p>
+            {currentPunchText(r) && (
+              <p className="hint">{currentPunchText(r)}</p>
+            )}
             <p className="hint">
               {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
             </p>
@@ -145,9 +167,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               </p>
             ) : (
               <>
+                {/* 申請ごとに並ぶので、主のボタンの見た目にしない（使いやすさの採点 X-16） */}
                 <button
                   type="button"
-                  className="primary"
                   aria-describedby={`request-${r.id}`}
                   onClick={() => setConfirming(r.id)}
                 >
@@ -193,7 +215,6 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             </p>
             <button
               type="button"
-              className="primary"
               onClick={() =>
                 decideClose(c.employeeId, c.month, CloseAction.approve)
               }

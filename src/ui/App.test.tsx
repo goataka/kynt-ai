@@ -403,6 +403,22 @@ describe("App", () => {
     );
   });
 
+  it("AC-K48 打刻の画面で、今日と今月の働いた時間が見え、今月の分は勤務表の合計と同じ", async () => {
+    await renderWithDemoData("E004");
+
+    const hours = screen.getByLabelText("働いた時間");
+    expect(within(hours).getByText("今日の実労働（退勤後）")).toBeTruthy();
+    const monthOnPunch =
+      within(hours).getByText("今月の実労働").nextElementSibling?.textContent;
+    expect(monthOnPunch).toMatch(/^\d+:\d\d$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const totals = screen.getByLabelText(/の合計$/);
+    expect(
+      within(totals).getByText("実労働").nextElementSibling?.textContent,
+    ).toBe(monthOnPunch);
+  });
+
   it("AC-K44 打刻した直後の少しの間は、打刻のボタンを押せず、二度押しで退勤が残らない", async () => {
     await renderWithDemoData();
     const now = Date.now();
@@ -423,6 +439,23 @@ describe("App", () => {
       (screen.getByRole("button", { name: "退勤" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+
+  it("AC-K51 打刻すると、打刻したことと、押せない間はその理由が文で出る", async () => {
+    await renderWithDemoData();
+    const now = Date.now();
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    expect(screen.getByRole("status").textContent).toBe("出勤を打刻しました。");
+    const reason = "二度押しを防ぐため、少しの間ボタンを押せません。";
+    expect(screen.getByText(reason)).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(doublePressGuard));
+    expect(screen.queryByText(reason)).toBeNull();
   });
 
   it("L-21 AC-K03 K-09 I-01 監査ログを保存できない時は、打刻も残さず、保存できなかったことを出す", async () => {
@@ -2060,7 +2093,68 @@ describe("キーボードと読み上げの位置", () => {
   });
 });
 
+describe("従業員の管理の一覧", () => {
+  it("AC-K53 番号か氏名か所属で絞り込め、行のボタンは番号を繰り返さずに読み上げで人が分かる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    const table = screen.getByRole("table", { name: "従業員の一覧" });
+    const all = within(table).getAllByRole("row").length - 1;
+
+    fireEvent.change(screen.getByLabelText("一覧を絞り込む"), {
+      target: { value: "E007" },
+    });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(1);
+    expect(screen.getByText(`${all}人のうち1人`)).toBeTruthy();
+    const change = within(rows[0] as HTMLElement).getByRole("button", {
+      name: "E007を変える",
+    });
+    expect(change.textContent).toBe("変える");
+  });
+});
+
 describe("打刻修正の働く場所", () => {
+  it("AC-K49 AC-K52 打刻修正の承認で、直す後の時刻と並べて、その日の今の打刻が見え、申請ごとの承認のボタンは副の見た目", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: {
+        value: toBusinessDate(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+      },
+    });
+    fireEvent.change(screen.getByLabelText(/^理由/), {
+      target: { value: "出勤を押し忘れた" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    await screen.findByText("申請しました。");
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: /^承認（/ }));
+    const item = within(screen.getByRole("list", { name: "承認待ちの申請" }))
+      .getByText(/加藤 恵：.*打刻修正 出勤 \d\d:\d\d/)
+      .closest("li") as HTMLElement;
+    expect(
+      within(item).getByText(
+        /^今の出勤の打刻：(\d\d:\d\d(、\d\d:\d\d)*|なし)$/,
+      ),
+    ).toBeTruthy();
+
+    // 申請ごとの承認のボタンは副の見た目にし、確かめる時だけ主の見た目にする（AC-K52）
+    const approve = within(item).getByRole("button", { name: "承認する" });
+    expect(approve.classList.contains("primary")).toBe(false);
+    fireEvent.click(approve);
+    expect(
+      within(item)
+        .getByRole("button", { name: "承認を確定する" })
+        .classList.contains("primary"),
+    ).toBe(true);
+  });
+
   it("AC-D19 打刻を足す打刻修正で、働く場所にテレワークを選んで申請できる", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);

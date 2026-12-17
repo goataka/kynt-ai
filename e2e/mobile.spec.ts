@@ -102,9 +102,30 @@ test(
     const box = await clockIn.boundingBox();
     expect(box).not.toBeNull();
     if (box === null) return;
-    expect(box.height).toBeGreaterThanOrEqual(48);
+    expect(box.height).toBeGreaterThanOrEqual(56);
     expect(box.width).toBeGreaterThanOrEqual(viewport.width * 0.8);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    // 打刻のボタンより上の帯（名前と知らせ、お知らせ、タブ）は、画面の高さの40%以下（使いやすさの目標 T-1）。
+    // E004 は打刻漏れの知らせがある人で、知らせが出ていても収まることを確かめる
+    const bands = await page.evaluate(() =>
+      ["header", ".notices", ".tab-groups"]
+        .map((selector) => {
+          const rect = document
+            .querySelector(selector)
+            ?.getBoundingClientRect();
+          return rect
+            ? `${selector}:${Math.round(rect.top)}+${Math.round(rect.height)}`
+            : `${selector}:なし`;
+        })
+        .join(" "),
+    );
+    const tabs = await page.locator(".tab-groups").boundingBox();
+    expect(tabs).not.toBeNull();
+    if (tabs === null) return;
+    expect(
+      tabs.y + tabs.height,
+      `上の帯（上端+高さ）：${bands}、画面の高さ：${viewport.height}`,
+    ).toBeLessThanOrEqual(viewport.height * 0.4);
     await expect(page.getByRole("button", { name: "退勤" })).toHaveCount(0);
 
     await clockIn.click();

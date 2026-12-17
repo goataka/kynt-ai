@@ -267,7 +267,8 @@ function labeledNoticesFor(
             employee.id === user.id
               ? {
                   ...notice,
-                  message: `${date}の退勤の打刻がありません（打刻漏れ）。打刻修正で退勤の時刻を足してください。`,
+                  // 直し方は、知らせの横の「（日）の打刻修正を申請する」のボタンが示すため、文では繰り返さない（帯を短くする、目標 T-1）
+                  message: `${date}の退勤の打刻がありません（打刻漏れ）。`,
                   legal: false,
                   correctionDate: date,
                 }

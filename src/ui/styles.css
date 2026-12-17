@@ -187,6 +187,8 @@ nav.tab-groups {
  * その画面でいちばん押すもの（ログイン、打刻、承認など）だけを、塗りの「主」のボタンにする
  */
 button {
+  /* 押す所は PC でも44px以上にする（使いやすさの目標 T-8、採点 X-13） */
+  min-height: 2.75rem;
   padding: var(--space-2) var(--space-4);
   font: inherit;
   font-weight: 600;
@@ -321,7 +323,19 @@ textarea {
 
 input[type="checkbox"],
 input[type="radio"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0 var(--space-2) 0 0;
+  vertical-align: middle;
   accent-color: var(--accent);
+}
+
+/* チェックとラジオは、欄の名前ごと押せる所を44px以上にする（使いやすさの目標 T-8、採点 X-18） */
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]) {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
 }
 
 /* 欄の名前と欄の間を空ける。チェックとラジオは欄が先に来るので空けない */
@@ -415,6 +429,7 @@ thead th {
 
 /*
  * 勤務表の上。月を選ぶ欄と、今月の合計を並べ、日の行を1画面目に入れる（使いやすさの目標 T-3、AC-K46）
+ * 合計の枠は、打刻の画面の今日と今月の働いた時間にも使う（T-2、AC-K48）
  * 説明は「表の見方」に畳み、確定のボタンは表と合計の後ろに置く
  */
 .month-bar {
@@ -448,7 +463,9 @@ thead th {
 
 .summary-tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* 枠の数（勤務表は4つ、打刻は3つ）によらず、1行に同じ幅で並べ、スマートフォンでも行を増やさない */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin: var(--space-2) 0;
 }
@@ -531,10 +548,17 @@ table.dense td {
   font-size: var(--text-sm);
 }
 
-/* ログインの後の実証版の知らせは1行にし、全文は画面の下に出す */
+/*
+ * ログインの後の実証版の知らせは1行にし、全文は画面の下に出す
+ * 上の帯の中で、帯の幅いっぱいの行にする。注意の色の左の線で、知らせと分かるようにする
+ */
 .notice-short {
-  margin: var(--space-2) 0;
+  flex-basis: 100%;
+  margin: 0;
   padding: var(--space-1) var(--space-3);
+  background: var(--warn-bg);
+  border-left: 4px solid var(--warn-border);
+  border-radius: var(--radius);
 }
 
 .notice-short a {
@@ -584,7 +608,6 @@ table.dense td {
 .notices summary {
   margin-top: var(--space-2);
   color: var(--warn-text);
-  font-size: var(--text-sm);
 }
 
 .notices .warning {
@@ -696,9 +719,9 @@ details summary {
     white-space: nowrap;
   }
 
+  /* 知らせは本文と同じ16pxにする（使いやすさの目標 T-8、採点 X-12） */
   .notices {
     padding: var(--space-2) var(--space-3);
-    font-size: var(--text-sm);
   }
 
   input,
@@ -712,7 +735,7 @@ details summary {
 
   input[type="checkbox"],
   input[type="radio"] {
-    width: auto;
+    width: 1.5rem;
     min-height: auto;
   }
 
