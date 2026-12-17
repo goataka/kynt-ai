@@ -111,10 +111,9 @@ jobs:
               ;;
           esac
           # 待っている公開（リリースPRのマージや切り戻し）を、確認用の更新が取り消さないようにする
-          # 「確認用の更新」は版 0.1.0 までの release の deploy.yml の実行名。次のリリースで release に新しい名前が入ったら外す
           # 同じ group の待ちは新しいものに置き換わるため。確認用は次に main の check が通った時に更新する
           active=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=release&per_page=30" \
-            --jq '[.workflow_runs[] | select(.status != "completed") | select(.display_title != "確認用の更新" and .display_title != "Deploy：確認用の更新")] | length')
+            --jq '[.workflow_runs[] | select(.status != "completed") | select(.display_title != "Deploy：確認用の更新")] | length')
           if [ "$active" != "0" ]; then
             echo "::notice::release の上で公開が動いているか待っているため、今回は確認用の更新を頼まない"
             exit 0
