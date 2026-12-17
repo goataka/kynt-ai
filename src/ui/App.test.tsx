@@ -641,7 +641,6 @@ describe("申請と承認の画面", () => {
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     const pending = screen.getByRole("list", { name: "承認待ちの申請" });
-    expect(pending.textContent).toBe("");
     expect(
       within(pending).getByText(
         /理由：棚卸し。申請 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
