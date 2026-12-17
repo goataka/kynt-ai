@@ -92,7 +92,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 状態：済
 - **自動マージ**：「Allow auto-merge」：オン
   - 理由：CI が通ったらマージされるようにする。公開リポジトリに当てる共通ルールの設定条件の7
-  - 状態：未済（公開に変えたあと、まだ頼んでいない）
+  - 状態：未済（公開に変えたあと頼んでいなかった。2026-12-17 の洗い出しで見つけ、メインのチャットで頼む）
 - **ブランチの自動削除**：「Automatically delete head branches」：オン
   - 理由：マージ済みのブランチを残さない。共通ルールの設定条件の6
   - 状態：済
@@ -117,7 +117,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **ロックファイルを必須にする**：Settings → Actions → Policies →「New policy」：名前「ロックファイル」、「Require lockfile」：オン、「Target workflows」：All workflows、「Enforcement status」：Active、「Create」
   - 理由：ワークフローで動くアクションを、[.github/workflows/actions.lock](../.github/workflows/actions.lock) に固定したコミットだけにする。中で使うアクションがすり替えられても動かない
   - 頼む時：次の版のリリースPRのマージの後。`release` に actions.lock が入る前に有効にすると、`release` の上の Deploy がロックファイルが無いため断られる
-  - 状態：未済（次の版の公開の後に頼む）
+  - 状態：済（2026-12-17 11:03 にメインのチャットで頼み、11:32 にオーナーが設定した。設定の後のPRの CI が、actions.lock に合うアクションで動くことを確かめた）
 
 ## 5. ルールセット
 

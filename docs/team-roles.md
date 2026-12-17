@@ -47,7 +47,7 @@ AIの開発チームの中の役割と、それぞれが何を、いつ確かめ
 | セキュリティ | 情報の守り方を規定どおりに保つ | [チェックリスト](security/checklist.md)。自動の分は CI の結果を使う | 毎月1日（自動）、リリースの前 | [セキュリティの確認の結果](security/checklist.md#結果の残し方) | 毎月1日 |
 | 運用 | 公開中の画面と GitHub の設定を保つ | 毎日の画面の確かめ、開いたままの「監視:」の Issue、設定の期限（Interaction limits は6か月） | 毎日（自動） | 「監視:」の Issue、作業記録 | 毎日 |
 | コスト管理 | 使う量と費用を抑える | [使用量の記録](records/usage-log.md)で多い作業と減らす案。月の費用が1000円以下か | 毎週、クレジットが戻る火曜15時の前 | 使用量の記録の週のまとめ | 毎週火曜 |
-| リリース管理 | 公開してよいかの判断材料をそろえ、公開と切り戻しをする | [リリース前の手順](pre-release.md)の RP-01 から RP-15 を順に通す。判定メモ、公開の仕組み、切り戻しの準備 | リリースの前 | [リリース判断書](release-decision/README.md)、[リリース判定メモ](plan/release-decision-memo.md)、[リリースの実行の記録](records/releases/README.md) | - |
+| リリース管理 | 公開してよいかの判断材料をそろえ、公開と切り戻しをする | [リリース前の手順](pre-release.md)の RP-01 から RP-16 を順に通す。判定メモ、公開の仕組み、切り戻しの準備 | リリースの前 | [リリース判断書](release-decision/README.md)、[リリース判定メモ](plan/release-decision-memo.md)、[リリースの実行の記録](records/releases/README.md) | - |
 
 ## 業務領域
 
