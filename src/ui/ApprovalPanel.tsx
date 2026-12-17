@@ -126,7 +126,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       <h2 id="approval-heading">承認</h2>
       <StatusMessage shown={status} />
       {pending.length === 0 && <p>承認待ちの申請はありません。</p>}
-      <ul aria-label="承認待ちの申請">
+      <ul aria-label="承認待ちの申請" className="request-cards">
         {pending.map((r) => (
           <li key={r.id}>
             <p id={`request-${r.id}`}>
@@ -187,27 +187,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
-      <h3>判断した申請</h3>
-      {history.length === 0 ? (
-        <p>まだ判断した申請はありません。</p>
-      ) : (
-        <ul aria-label="判断した申請">
-          {history.map((r) => (
-            <li key={r.id}>
-              {nameOf(r.applicantId)}：{summaryOf(r)}：
-              {requestStatusLabels[r.status]}（
-              {dateTimeText(r.decidedAt ?? r.requestedAt)}）
-              {r.decisionComment && ` コメント：${r.decisionComment}`}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="hint">
-        判断した申請は、新しい順に{historyLimit}件まで出します。
-      </p>
       <h3>月の確定</h3>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
-      <ul aria-label="承認待ちの月の確定">
+      <ul aria-label="承認待ちの月の確定" className="request-cards">
         {closes.map((c) => (
           <li key={c.id}>
             <p>
@@ -232,6 +214,27 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
+      {/* 判断した申請は振り返る時だけ見るので畳み、承認待ちを先に見せる */}
+      <details className="history">
+        <summary>判断した申請（{history.length}件）</summary>
+        {history.length === 0 ? (
+          <p>まだ判断した申請はありません。</p>
+        ) : (
+          <ul aria-label="判断した申請">
+            {history.map((r) => (
+              <li key={r.id}>
+                {nameOf(r.applicantId)}：{summaryOf(r)}：
+                {requestStatusLabels[r.status]}（
+                {dateTimeText(r.decidedAt ?? r.requestedAt)}）
+                {r.decisionComment && ` コメント：${r.decisionComment}`}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="hint">
+          判断した申請は、新しい順に{historyLimit}件まで出します。
+        </p>
+      </details>
     </section>
   );
 }

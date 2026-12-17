@@ -1183,3 +1183,28 @@ details summary {
 .panel-card > :first-child > :first-child {
   margin-top: 0;
 }
+
+/* 承認待ちのように、1件ずつ判断するものは、1件を1枚のカードにする */
+.request-cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.request-cards > li {
+  padding: var(--space-4);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.request-cards > li > p:first-child {
+  margin-top: 0;
+  font-weight: bold;
+}
+
+.history {
+  margin-top: var(--space-6);
+}
