@@ -215,11 +215,10 @@ export function testRecordsUpTo(now: Date) {
 export async function loadTestData(store: CollectionStore, now: Date) {
   const changedAt = now.toISOString();
   const upToNow = testRecordsUpTo(now);
-  const credentials = await Promise.all(
-    testEmployees.map(({ id }) =>
-      createCredential(id, testPassword, changedAt),
-    ),
-  );
+  // 全員が同じ公開の試し用のパスワードのため、ハッシュは1回だけ作り、番号だけを替えて配る
+  // 人数が増えても、読み込みの時間が延びないようにする
+  const shared = await createCredential("", testPassword, changedAt);
+  const credentials = testEmployees.map(({ id }) => ({ ...shared, id }));
   const collections: Readonly<Record<CollectionName, readonly unknown[]>> = {
     employees: upToNow.employees,
     punches: upToNow.punches,

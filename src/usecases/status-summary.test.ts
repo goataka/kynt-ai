@@ -34,17 +34,22 @@ describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", 
     );
     const item = (kind: string) => summary.items.find((i) => i.kind === kind)!;
 
-    expect(item("pendingRequests").count).toBe(1);
-    expect(idsOf(item("pendingRequests").people)).toEqual(["E004"]);
-    expect(idsOf(item("missingClockOut").people)).toEqual(["E004"]);
+    expect(item("pendingRequests").count).toBe(4);
+    expect(idsOf(item("pendingRequests").people)).toEqual([
+      "E004",
+      "E022",
+      "E025",
+      "E030",
+    ]);
+    expect(idsOf(item("missingClockOut").people)).toEqual(["E004", "E030"]);
     expect(idsOf(item("overtimeWarning").people)).toEqual(["E011"]);
     expect(item("overtimeExceeded").count).toBe(0);
   });
 
   it("AC-M01 人事・労務と経営者は全員が対象になる", async () => {
     const { dependencies } = await setup();
-    expect(targetIds(dependencies, "E002")).toHaveLength(11);
-    expect(targetIds(dependencies, "E001")).toHaveLength(11);
+    expect(targetIds(dependencies, "E002")).toHaveLength(31);
+    expect(targetIds(dependencies, "E001")).toHaveLength(31);
   });
 
   it("AC-M01 締めの段階ごとに、その月の人を分ける", async () => {
@@ -58,7 +63,7 @@ describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", 
       idsOf(stages.find((s) => s.stage === key)!.people);
     expect(stage("confirmed")).toEqual(["E005"]);
     expect(stage("closed")).toEqual(["E004"]);
-    expect(stage("open")).toHaveLength(9);
+    expect(stage("open")).toHaveLength(29);
   });
 
   it("AC-M01 その月の締めの期間に在籍していない人は出さない", async () => {
@@ -98,6 +103,9 @@ describe("J-02 AC-M02 上長は自分が承認する部下の分だけ見る", (
       "E007",
       "E009",
       "E011",
+      "E038",
+      "E039",
+      "E040",
     ]);
   });
 

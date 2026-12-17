@@ -242,7 +242,7 @@ describe("App", () => {
 
     expect(
       screen.getByText(
-        /11人（経営、人事、開発、店舗）と、読み込んだ月の勤怠が入ります/,
+        /31人（経営、人事、営業、管理、開発、店舗）と、読み込んだ月の勤怠が入ります/,
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/2026年12月の勤怠/)).toBeNull();
@@ -785,10 +785,10 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
 
     const table = screen.getByRole("table", {
-      name: /全員（11人）の気をつけること/,
+      name: /全員（31人）の気をつけること/,
     });
     const row = within(table).getByRole("row", { name: /承認待ちの申請/ });
-    expect(within(row).getByText("1件")).toBeTruthy();
+    expect(within(row).getByText("4件")).toBeTruthy();
     expect(within(row).getByText(/田中 翔太（E004）/)).toBeTruthy();
     expect(screen.getByRole("table", { name: /締めの段階/ })).toBeTruthy();
     expect(
@@ -844,10 +844,10 @@ describe("申請と承認の画面", () => {
   it("D-009 36協定の画面に、数える範囲と人数を出す。上長は直属の部下、人事は全員", async () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
-    expect(screen.getByText(/対象：直属の部下（4人）/)).toBeTruthy();
+    expect(screen.getByText(/対象：直属の部下（7人）/)).toBeTruthy();
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
-    expect(screen.getByText(/対象：全員（11人）/)).toBeTruthy();
+    expect(screen.getByText(/対象：全員（31人）/)).toBeTruthy();
   });
 
   it("従業員には36協定のタブが出ない", async () => {
