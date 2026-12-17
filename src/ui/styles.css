@@ -354,6 +354,16 @@ nav.tab-groups .tab-more {
   nav.tab-groups.more-open button[aria-pressed="true"] {
     box-shadow: inset 3px 0 0 var(--accent);
   }
+
+  /* 開いた一覧では、閉じるを一覧の途中に置かず、いちばん上の右に留める */
+  nav.tab-groups.more-open .tab-more {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    order: -1;
+    align-self: flex-end;
+    background: var(--bg);
+  }
 }
 
 /*
@@ -769,6 +779,44 @@ table.dense td {
 }
 
 /* 日付と区分は折り返さず、1日を1行で読めるようにする */
+/* まだ数字の無いタイルは、小さい字で、いつ出るかを書く */
+.summary-tiles dd.tile-pending {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+
+/* 手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、行に色を付け、日付の横に印を出す（AC-K57） */
+table.dense tr.needs-attention > td {
+  background: var(--warn-bg);
+}
+.day-flag {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 0.375rem;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  color: var(--warn-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+/* 右にまだ列がある間は、枠の上に帯を重ねて右の端を濃くし、横に動くと分かるようにする。影ではない（影はカードだけ）。
+   帯は行の色に隠れないよう枠の上に重ね、右の端まで動かしたら消す（AC-K58） */
+.table-scroll-wrap {
+  position: relative;
+}
+.table-scroll-wrap[data-more-right]::after {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 0.375rem;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to left, var(--border-strong), transparent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
 table.dense td:nth-child(-n + 2),
 table.dense th:nth-child(-n + 2) {
   white-space: nowrap;

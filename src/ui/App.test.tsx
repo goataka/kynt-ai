@@ -420,11 +420,33 @@ describe("App", () => {
     );
   });
 
+  it("AC-K57 勤務表で手を打つ要る日は、日付の横に印が付き、行に色が付く。理由は同じ行の状態の列にある", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+
+    const flagged = document.querySelectorAll("tr.needs-attention");
+    expect(flagged.length).toBeGreaterThan(0);
+    for (const row of flagged) {
+      const cells = row.querySelectorAll("td");
+      const flag = cells[0]?.querySelector(".day-flag");
+      expect(flag?.textContent).toBe("要確認");
+      const status = cells[cells.length - 1]?.textContent ?? "";
+      expect(status).toMatch(
+        /記録なし|打刻漏れ|休憩不足|長時間|申請なし|申請との違い/,
+      );
+    }
+    // 印の無い行の日付の欄は、日付だけ
+    const plain = document.querySelector(
+      "table.dense tbody tr:not(.needs-attention) td",
+    );
+    expect(plain?.textContent).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
   it("AC-K48 打刻の画面で、今日と今月の働いた時間が見え、今月の分は勤務表の合計と同じ", async () => {
     await renderWithDemoData("E004");
 
     const hours = screen.getByLabelText("働いた時間");
-    expect(within(hours).getByText("今日の実労働（退勤後）")).toBeTruthy();
+    expect(within(hours).getByText("今日の実労働")).toBeTruthy();
     const monthOnPunch =
       within(hours).getByText("今月の実労働").nextElementSibling?.textContent;
     expect(monthOnPunch).toMatch(/^\d+:\d\d$/);

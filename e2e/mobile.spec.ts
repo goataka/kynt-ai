@@ -153,7 +153,7 @@ test(
     await openTab(page, "勤務表");
     const firstDate = page
       .getByRole("table", { name: /勤務表/ })
-      .getByRole("cell", { name: "2026-12-01", exact: true });
+      .getByRole("cell", { name: /^2026-12-01( 要確認)?$/ });
     const cell = await firstDate.boundingBox();
     expect(cell).not.toBeNull();
     if (cell === null) return;
