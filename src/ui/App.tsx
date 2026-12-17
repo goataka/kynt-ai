@@ -249,7 +249,9 @@ export function App({
         </div>
         {user && (
           <p className="signed-in">
-            {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
+            <span className="signed-in-name">
+              {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
+            </span>
             <button type="button" onClick={() => signOut(user)}>
               ログアウト
             </button>

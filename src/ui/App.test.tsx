@@ -285,7 +285,9 @@ describe("App", () => {
 
       await screen.findByRole("button", { name: "ログアウト" });
       expect(
-        screen.getByText(new RegExp(`^${name}（`), { selector: ".signed-in" }),
+        screen.getByText(new RegExp(`^${name}（`), {
+          selector: ".signed-in-name",
+        }),
       ).toBeTruthy();
       expect(
         screen
