@@ -209,18 +209,30 @@ test("ログインの前の画面から、紹介ページとリリース情報�
   await expect(page).toHaveTitle(/AIが運用し、自社に合わせて変える勤怠管理/);
 });
 
-test("AC-K39 試しのデータを読み込むと、済んだことが出て、ログインの欄がすぐ使える。ログアウトの後も同じ", async ({
+test("AC-K39 AC-K42 試しのデータを読み込むと、済んだことが出て、役割を選ぶボタンへ移る。ログアウトの後は、ログインの欄がすぐ使える", async ({
   page,
 }) => {
   await openWithTestData(page);
   await expect(page.getByText(/^試しのデータを読み込みました。/)).toBeVisible();
+  const first = page.getByRole("button", { name: "従業員として入る" });
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
   const idField = page.getByRole("textbox", { name: "従業員番号" });
-  await expect(idField).toBeFocused();
-  await expect(idField).toBeInViewport();
   await login(page, "E004");
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(idField).toBeFocused();
   await expect(idField).toBeInViewport();
+});
+
+test("AC-K42 役割を選ぶと、パスワードを入れずにその人で入り、その役割が毎日使う画面が開く", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  await page.getByRole("button", { name: "人事・労務として入る" }).click();
+  await expect(page.getByText(/^佐藤 由美（/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "締めと出力", pressed: true }),
+  ).toBeVisible();
 });
 
 test("AC-K40 ログインの後の「この画面の使い方」から、サイトの中の機能リファレンスの、開いているタブの節が開く", async ({

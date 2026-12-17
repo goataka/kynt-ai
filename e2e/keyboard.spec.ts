@@ -9,7 +9,7 @@ import { at, testPassword } from "./helpers";
  * 利用者：マウスを使わず、キーボードや読み上げで使う人。弱視で画面を拡大して使う人
  */
 
-const employee = { id: "E007", name: "試験 桜" };
+const employee = { id: "E007", name: "山本 さくら" };
 const manager = "E003";
 const hr = "E002";
 const day = "2026-12-28";

@@ -241,19 +241,75 @@ describe("App", () => {
     render(<App store={createMemoryStore()} />);
 
     expect(
-      screen.getByText(/11人と、読み込んだ月の勤怠が入ります/),
+      screen.getByText(
+        /11人（経営、人事、開発、店舗）と、読み込んだ月の勤怠が入ります/,
+      ),
     ).toBeTruthy();
     expect(screen.queryByText(/2026年12月の勤怠/)).toBeNull();
   });
 
-  it("AC-K39 試しのデータを読み込むと、済んだことと次にすることを出し、従業員番号の欄へ移る", async () => {
+  it("AC-K39 AC-K42 試しのデータを読み込むと、済んだことと次にすることを出し、役割を選ぶ最初のボタンへ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
 
     expect(screen.getByRole("status").textContent).toMatch(
-      /試しのデータを読み込みました。.*kynt-demo/,
+      /試しのデータを読み込みました。.*役割を選んで試す.*kynt-demo/,
     );
-    expect(document.activeElement).toBe(screen.getByLabelText("従業員番号"));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "従業員として入る" }),
+    );
+  });
+
+  it.each([
+    ["従業員", "田中 翔太", "打刻"],
+    ["上長", "鈴木 健一", "承認"],
+    ["人事・労務", "佐藤 由美", "締めと出力"],
+    ["経営者", "高橋 誠", "状況"],
+    ["監査", "加藤 恵", "監査ログ"],
+  ])(
+    "AC-K42 %sを選ぶと、パスワードを入れずに%sで入り、その役割の画面（%s）が開く",
+    async (role, name, tab) => {
+      render(<App store={createMemoryStore()} />);
+      await loadDemo();
+      fireEvent.click(
+        screen.getByRole("button", { name: `${role}として入る` }),
+      );
+
+      await screen.findByRole("button", { name: "ログアウト" });
+      expect(
+        screen.getByText(new RegExp(`^${name}（`), { selector: ".signed-in" }),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getAllByRole("button", { pressed: true })
+          .map((b) => b.textContent),
+      ).toEqual([expect.stringMatching(new RegExp(`^${tab}`))]);
+    },
+  );
+
+  it("AC-K42 自社で始めた会社では、役割を選ぶ欄を出さない", async () => {
+    render(<App store={createMemoryStore()} />);
+    fireEvent.change(screen.getByLabelText("会社の名前（必須）"), {
+      target: { value: "架空商事" },
+    });
+    fireEvent.change(screen.getByLabelText("管理者の番号（必須）"), {
+      target: { value: "A001" },
+    });
+    fireEvent.change(screen.getByLabelText("管理者の氏名（必須）"), {
+      target: { value: "管理 太郎" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("管理者のパスワード（必須、8文字以上）"),
+      { target: { value: "kakuu-pass-1" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "登録して始める" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "はじめに" })).toBeNull(),
+    );
+
+    expect(
+      screen.queryByRole("heading", { name: "役割を選んで試す" }),
+    ).toBeNull();
   });
 
   it("AC-K39 ログアウトすると、従業員番号の欄へ移る", async () => {
@@ -636,7 +692,7 @@ describe("申請と承認の画面", () => {
         .map((cell) => cell.textContent);
     expect(cellsOf(/E007/)).toEqual([
       "E007",
-      "試験 桜",
+      "山本 さくら",
       "2026-10-01",
       "10日",
       "2026-12-17（午前半休）、2026-12-18（午後半休）",
@@ -733,7 +789,7 @@ describe("申請と承認の画面", () => {
     });
     const row = within(table).getByRole("row", { name: /承認待ちの申請/ });
     expect(within(row).getByText("1件")).toBeTruthy();
-    expect(within(row).getByText(/試験 三郎（E004）/)).toBeTruthy();
+    expect(within(row).getByText(/田中 翔太（E004）/)).toBeTruthy();
     expect(screen.getByRole("table", { name: /締めの段階/ })).toBeTruthy();
     expect(
       within(screen.getByRole("table", { name: /所属ごとの時間/ })).getByRole(
@@ -964,7 +1020,7 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
     const item =
-      within(closes).getByText(/試験 三郎：2026-12分/).parentElement!;
+      within(closes).getByText(/田中 翔太：2026-12分/).parentElement!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
@@ -987,8 +1043,7 @@ describe("申請と承認の画面", () => {
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
-    const item =
-      within(closes).getByText(/試験 一郎：2026-12分/).parentElement!;
+    const item = within(closes).getByText(/高橋 誠：2026-12分/).parentElement!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
@@ -1942,7 +1997,7 @@ describe("代理承認者の承認待ち", () => {
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
-    expect(screen.getByText(/試験 一郎/)).toBeTruthy();
+    expect(screen.getByText(/高橋 誠/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
     fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
 
@@ -1967,13 +2022,13 @@ describe("代理承認者の承認待ち", () => {
       fireEvent.click(screen.getByRole("button", { name: /^承認（\d+件）$/ }));
       const pending = screen.getByRole("list", { name: "承認待ちの申請" });
       expect(
-        within(pending).getByText(/試験 竹：.*残業 予定 1:00/),
+        within(pending).getByText(/吉田 美咲：.*残業 予定 1:00/),
       ).toBeTruthy();
     }
 
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
-    expect(screen.queryByText(/試験 竹：/)).toBeNull();
+    expect(screen.queryByText(/吉田 美咲：/)).toBeNull();
   });
 });
 
