@@ -61,10 +61,10 @@ for (const colorScheme of ["light", "dark"] as const) {
             nav.getByRole("button", { name: tab, exact: true }),
           ).toHaveAttribute("aria-pressed", "true");
           // 閉じた中身も見るため、開いて確かめる
-          for (const summary of await page
-            .locator("details:not([open]) > summary")
-            .all()) {
-            await summary.click();
+          // 開くと数が減るため、閉じたものが無くなるまで先頭から開く
+          const closed = page.locator("details:not([open]) > summary");
+          while ((await closed.count()) > 0) {
+            await closed.first().click();
           }
           found.push(...(await violationsOn(page, tab)));
         }

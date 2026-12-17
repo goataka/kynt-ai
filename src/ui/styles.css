@@ -491,12 +491,23 @@ thead th {
 }
 
 /* 知らせの一覧。注意の色の帯にまとめ、画面の上でまとめて目に入るようにする */
-.notices ul {
+.notices {
   margin: var(--space-3) 0;
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-4);
   background: var(--warn-bg);
   border-left: 4px solid var(--warn-border);
   border-radius: var(--radius);
+}
+
+.notices ul {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.notices summary {
+  margin-top: var(--space-2);
+  color: var(--warn-text);
+  font-size: var(--text-sm);
 }
 
 .notices .warning {
@@ -571,8 +582,8 @@ details summary {
     white-space: nowrap;
   }
 
-  .notices ul {
-    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6);
+  .notices {
+    padding: var(--space-2) var(--space-3);
     font-size: var(--text-sm);
   }
 
