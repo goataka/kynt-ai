@@ -1,4 +1,6 @@
 import { CollectionName, type CollectionStore } from "../data/collection-store";
+import { toBusinessDate } from "../domain/business-date";
+import { addDays } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
 import type { Employee } from "../domain/employee";
 import type { MonthlyClose } from "../domain/monthly-close";
@@ -69,17 +71,122 @@ export const testShiftAssignments = (raw.collections.shiftAssignments ??
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
 
-/** 試しのデータで、システムを使い始めた日とする日 */
+/** 試しのデータで、システムを使い始めた日とする日。2026年12月に読み込んだ時の日で、後の月では読み込む月の1日になる */
 export const testStartedOn = "2026-12-01";
+
+/** 試しのデータを作った月。この月の間に読み込む時は、日付をずらさない */
+const testDataMonth = "2026-12";
+
+/**
+ * 作った月の最後の、すべての記録より後の時点（日本時間の12月31日19時）
+ * 単体テストで2027年より後の時点を試す時に、日付をずらさずに読み込むために使う
+ */
+export const testDataMonthEnd = "2026-12-31T10:00:00Z";
+
+const millisecondsPerDay = 86_400_000;
+
+function addMonths(month: string, months: number) {
+  const [year = 0, monthNumber = 1] = month.split("-").map(Number);
+  const index = year * 12 + monthNumber - 1 + months;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+function monthsBetween(from: string, to: string) {
+  const [fromYear = 0, fromMonth = 1] = from.split("-").map(Number);
+  const [toYear = 0, toMonth = 1] = to.split("-").map(Number);
+  return (toYear - fromYear) * 12 + (toMonth - fromMonth);
+}
+
+/**
+ * 読み込む日に合わせて、試しのデータの日付をずらす量。不具合 D-013
+ * 月は、作った月から読み込む月までの数。日は、作った月の1日が読み込む月の1日から7日の間に来る、7の倍数の日数で、曜日は変わらない
+ */
+export function testDataShift(now: Date) {
+  const months = Math.max(
+    0,
+    monthsBetween(
+      testDataMonth,
+      toBusinessDate(now).slice(0, "YYYY-MM".length),
+    ),
+  );
+  const firstDay = `${testDataMonth}-01`;
+  const target = `${addMonths(testDataMonth, months)}-01`;
+  const gap =
+    (Date.parse(`${target}T00:00:00Z`) - Date.parse(`${firstDay}T00:00:00Z`)) /
+    millisecondsPerDay;
+  return { months, days: Math.ceil(gap / 7) * 7 };
+}
+
+const instantPattern = /^\d{4}-\d{2}-\d{2}T/;
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const monthPattern = /^\d{4}-\d{2}$/;
+
+/** 日時、日付、月の文字をずらす。id などの名前は、ほかの記録から指されるため変えない */
+function shiftValue(
+  value: unknown,
+  key: string,
+  shift: ReturnType<typeof testDataShift>,
+): unknown {
+  if (Array.isArray(value)) return value.map((v) => shiftValue(v, key, shift));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, shiftValue(v, k, shift)]),
+    );
+  }
+  if (typeof value !== "string" || key === "id" || key.endsWith("Id")) {
+    return value;
+  }
+  if (instantPattern.test(value)) {
+    return new Date(
+      Date.parse(value) + shift.days * millisecondsPerDay,
+    ).toISOString();
+  }
+  if (datePattern.test(value)) return addDays(value, shift.days);
+  if (monthPattern.test(value)) return addMonths(value, shift.months);
+  return value;
+}
+
+function shifted<T>(
+  records: readonly T[],
+  shift: ReturnType<typeof testDataShift>,
+) {
+  return shiftValue(records, "", shift) as T[];
+}
+
+/**
+ * 読み込む日に合わせて日付をずらした試しのデータ。2026年12月の間はそのまま
+ * 2027年1月より後に読み込んでも、今の月の勤怠が空にならないようにする。不具合 D-013
+ */
+export function testDataFor(now: Date) {
+  const shift = testDataShift(now);
+  return {
+    employees: shifted(testEmployees, shift),
+    punches: shifted(testPunches, shift),
+    requests: shifted(testRequests, shift),
+    monthlyRecords: shifted(testMonthlyRecords, shift),
+    monthlyCloses: shifted(testMonthlyCloses, shift),
+    shiftAssignments: shifted(testShiftAssignments, shift),
+    startedOn: `${addMonths(testDataMonth, shift.months)}-01`,
+    // 36協定の対象期間も同じ月だけずらし、年の合計の場面を保つ
+    agreementStartMonth:
+      ((defaultCompanySettings.overtimeAgreement.startMonth -
+        1 +
+        shift.months) %
+        12) +
+      1,
+  };
+}
 
 /**
  * 読み込む時点で、まだ起きていないはずの記録を除く。試しのデータは決まった日付で作ってあるため、
  * 本当の今日より先の打刻や申請があると、今日の打刻が先に埋まって打刻できない。不具合 D-008
  * 打刻と申請と月の締めは今より後のものを除き、今より後に決めた申請は承認待ちに戻す。シフトと休暇の予定は先の日付でも残す
+ * 日付は、読み込む日に合わせてずらしてから除く。不具合 D-013
  */
 export function testRecordsUpTo(now: Date) {
-  const punches = testPunches.filter((p) => new Date(p.punchedAt) <= now);
-  const requests = testRequests
+  const data = testDataFor(now);
+  const punches = data.punches.filter((p) => new Date(p.punchedAt) <= now);
+  const requests = data.requests
     .filter((r) => new Date(r.requestedAt) <= now)
     .map((r): AttendanceRequest =>
       r.decidedAt !== undefined && new Date(r.decidedAt) > now
@@ -92,10 +199,10 @@ export function testRecordsUpTo(now: Date) {
           }
         : r,
     );
-  const monthlyCloses = testMonthlyCloses.filter(
+  const monthlyCloses = data.monthlyCloses.filter(
     (c) => new Date(c.updatedAt) <= now,
   );
-  return { punches, requests, monthlyCloses };
+  return { ...data, punches, requests, monthlyCloses };
 }
 
 /**
@@ -111,7 +218,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     ),
   );
   const collections: Readonly<Record<CollectionName, readonly unknown[]>> = {
-    employees: testEmployees,
+    employees: upToNow.employees,
     punches: upToNow.punches,
     auditLogs: store.read(CollectionName.auditLogs),
     requests: upToNow.requests,
@@ -121,13 +228,17 @@ export async function loadTestData(store: CollectionStore, now: Date) {
         ...defaultCompanySettings,
         companyName: "試験株式会社",
         demoData: true,
-        startedOn: testStartedOn,
+        startedOn: upToNow.startedOn,
+        overtimeAgreement: {
+          ...defaultCompanySettings.overtimeAgreement,
+          startMonth: upToNow.agreementStartMonth,
+        },
       },
     ],
     credentials,
-    monthlyRecords: testMonthlyRecords,
+    monthlyRecords: upToNow.monthlyRecords,
     monthlyCloses: upToNow.monthlyCloses,
-    shiftAssignments: testShiftAssignments,
+    shiftAssignments: upToNow.shiftAssignments,
   };
   Object.values(CollectionName).forEach((name) =>
     store.write(name, collections[name]),

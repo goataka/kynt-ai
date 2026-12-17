@@ -1,4 +1,4 @@
-import { loadTestData } from "../demo/test-data";
+import { loadTestData, testDataMonthEnd } from "../demo/test-data";
 import type { Employee } from "../domain/employee";
 import type { Dependencies } from "./dependencies";
 import { RetiredEmployeeError } from "./employment";
@@ -12,7 +12,11 @@ import { createTestDependencies } from "./test-dependencies";
 /** 試しのデータを読み込んだ状態。now は UTC */
 async function setup(now: string) {
   const { dependencies, store, setNow } = createTestDependencies(now);
-  await loadTestData(store, new Date(now));
+  // 2027年より後の時点を試す時も、2026年12月の日付のまま読み込む。D-013
+  await loadTestData(
+    store,
+    new Date(now < testDataMonthEnd ? now : testDataMonthEnd),
+  );
   return { dependencies, setNow };
 }
 

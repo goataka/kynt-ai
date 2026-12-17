@@ -1,4 +1,4 @@
-import { loadTestData } from "../demo/test-data";
+import { loadTestData, testDataMonthEnd } from "../demo/test-data";
 import { CloseAction } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage } from "./monthly-close";
@@ -20,7 +20,11 @@ import { monthlyTimesheetOf } from "./timesheet";
 
 async function setup(now = "2026-12-25T03:00:00Z") {
   const { dependencies, store } = createTestDependencies(now);
-  await loadTestData(store, new Date(now));
+  // 2027年より後の時点を試す時も、2026年12月の日付のまま読み込む。D-013
+  await loadTestData(
+    store,
+    new Date(now < testDataMonthEnd ? now : testDataMonthEnd),
+  );
   return dependencies;
 }
 const find = (dependencies: Dependencies, id: string) =>
