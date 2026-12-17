@@ -73,8 +73,8 @@
 
 ## 公開の後に確かめるもの
 
-| 項目 | 確かめる時 | 元 |
-| --- | --- | --- |
-| Deploy、`version.txt`、画面の版の目印 | マージの直後（RP-15） | [公開の後の確かめ](../manual/release-procedure.md#公開の後の確かめ) |
-| 確認用の場所が古い版に戻らない（#263） | 公開の Deploy の後（RP-15） | E2E の preview-site |
-| GitHub Actions の Require lockfile の設定 | 公開の後にシステム部門へ頼む | [システム部門の設定手順](../system-setup.md#4-2-actions) |
+| 項目 | 確かめる時 | 元 | 結果 |
+| --- | --- | --- | --- |
+| Deploy、`version.txt`、画面の版の目印 | マージの直後（RP-15） | [公開の後の確かめ](../manual/release-procedure.md#公開の後の確かめ) | 済み。2026-12-17 10:07 に公開し、公開の後の E2E が140件通った（[実行の記録の RP-15](../records/releases/0.2.0.md)） |
+| 確認用の場所が古い版に戻らない（#263） | 公開の Deploy の後（RP-15） | E2E の preview-site | 済み。公開の時も main の最新 `239ff16` のままだった（同じ RP-15） |
+| GitHub Actions の Require lockfile の設定 | 公開の後にシステム部門へ頼む | [システム部門の設定手順](../system-setup.md#4-2-actions) | 済み。11:32 にシステム部門が設定し、その後のPRの CI が通った |
