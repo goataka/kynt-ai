@@ -451,7 +451,9 @@ thead th {
 
 .summary-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  /* 枠の数（勤務表は4つ、打刻は3つ）によらず、1行に同じ幅で並べ、スマートフォンでも行を増やさない */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin: var(--space-2) 0;
 }

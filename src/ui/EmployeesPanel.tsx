@@ -151,14 +151,19 @@ export function EmployeesPanel({ state, user, onError }: Props) {
           }}
         />
       )}
+      {/* 名前に「所属」を入れると、登録の欄の「所属」と取り違えるため、探せる項目は説明に書く */}
       <label>
-        番号か氏名か所属で絞り込む
+        一覧を絞り込む
         <input
           type="search"
           value={query}
+          aria-describedby="employee-query-hint"
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
+      <p className="hint" id="employee-query-hint">
+        番号、氏名、所属のどれかの一部を入れます。
+      </p>
       <p className="hint" aria-live="polite">
         {words.length === 0
           ? `${everyone.length}人`

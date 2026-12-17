@@ -2100,7 +2100,7 @@ describe("従業員の管理の一覧", () => {
     const table = screen.getByRole("table", { name: "従業員の一覧" });
     const all = within(table).getAllByRole("row").length - 1;
 
-    fireEvent.change(screen.getByLabelText("番号か氏名か所属で絞り込む"), {
+    fireEvent.change(screen.getByLabelText("一覧を絞り込む"), {
       target: { value: "E007" },
     });
     const rows = within(table).getAllByRole("row").slice(1);
