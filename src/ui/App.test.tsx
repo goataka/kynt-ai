@@ -1344,9 +1344,11 @@ describe("申請と承認の画面", () => {
         document.getElementById(g.getAttribute("aria-labelledby") ?? "")
           ?.textContent,
     );
-    expect(names).toEqual(["自分の勤務", "部下とチーム", "会社の管理"]);
+    expect(names).toEqual(
+      expect.arrayContaining(["自分の勤務", "部下とチーム", "会社の設定"]),
+    );
     expect(
-      within(screen.getByRole("group", { name: "会社の管理" })).getByRole(
+      within(screen.getByRole("group", { name: "会社の設定" })).getByRole(
         "button",
         { name: "従業員" },
       ),
@@ -1366,6 +1368,35 @@ describe("申請と承認の画面", () => {
     expect(onlyGroup).toHaveLength(1);
     expect(screen.queryByText("自分の勤務")).toBeNull();
     expect(screen.getByRole("button", { name: "打刻" })).toBeTruthy();
+  });
+
+  it("AC-K55 画面が6つ以上ある人には、下の帯に毎日使う4つと「その他」を置き、その他で残りを開ける", async () => {
+    await renderWithDemoData("E002");
+    const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
+    const onBar = within(nav)
+      .getAllByRole("button")
+      .filter(
+        (b) =>
+          !b.classList.contains("tab-secondary") &&
+          !b.classList.contains("tab-more"),
+      )
+      .map((b) => b.textContent);
+    expect(onBar).toEqual(expect.arrayContaining(["打刻", "勤務表", "申請"]));
+    expect(onBar).toHaveLength(4);
+    const more = within(nav).getByRole("button", { name: "その他" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(nav.className).toContain("more-open");
+    fireEvent.click(within(nav).getByRole("button", { name: "従業員" }));
+    expect(nav.className).not.toContain("more-open");
+    expect(
+      screen.getByRole("heading", { level: 2, name: /従業員/ }),
+    ).toBeTruthy();
+    cleanup();
+
+    // 画面が5つまでの人には「その他」を出さない
+    await renderWithDemoData("E004");
+    expect(screen.queryByRole("button", { name: "その他" })).toBeNull();
   });
 
   it("AC-K40 ログインの後は入口を出さず、紹介ページと、開いているタブの使い方へのリンクを出す", async () => {

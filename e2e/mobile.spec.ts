@@ -105,7 +105,7 @@ test(
     expect(box.height).toBeGreaterThanOrEqual(56);
     expect(box.width).toBeGreaterThanOrEqual(viewport.width * 0.8);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
-    // 打刻のボタンより上の帯（名前と知らせ、お知らせ、タブ）は、画面の高さの40%以下（使いやすさの目標 T-1）。
+    // 打刻のボタンより上の帯（名前と知らせ、お知らせ）は、画面の高さの40%以下（使いやすさの目標 T-1）。
     // E004 は打刻漏れの知らせがある人で、知らせが出ていても収まることを確かめる
     const bands = await page.evaluate(() =>
       ["header", ".notices", ".tab-groups"]
@@ -119,13 +119,25 @@ test(
         })
         .join(" "),
     );
+    const above = await page.evaluate(() =>
+      Math.max(
+        ...["header", ".notices"].map(
+          (selector) =>
+            document.querySelector(selector)?.getBoundingClientRect().bottom ??
+            0,
+        ),
+      ),
+    );
+    expect(
+      above,
+      `上の帯（上端+高さ）：${bands}、画面の高さ：${viewport.height}`,
+    ).toBeLessThanOrEqual(viewport.height * 0.4);
+    // 画面の切り替えは下の帯にあり、打刻のボタンに重ならない（AC-K55）
     const tabs = await page.locator(".tab-groups").boundingBox();
     expect(tabs).not.toBeNull();
     if (tabs === null) return;
-    expect(
-      tabs.y + tabs.height,
-      `上の帯（上端+高さ）：${bands}、画面の高さ：${viewport.height}`,
-    ).toBeLessThanOrEqual(viewport.height * 0.4);
+    expect(tabs.y + tabs.height).toBeGreaterThanOrEqual(viewport.height - 1);
+    expect(box.y + box.height, bands).toBeLessThanOrEqual(tabs.y);
     await expect(page.getByRole("button", { name: "退勤" })).toHaveCount(0);
 
     await clockIn.click();
@@ -137,7 +149,7 @@ test(
     await expect(clockOut).toBeEnabled();
     await expectNoSideScroll(page);
 
-    // 勤務表：日付の欄が1字ずつ縦に折れず、1行で読める。タブは上に留まる
+    // 勤務表：日付の欄が1字ずつ縦に折れず、1行で読める。画面の切り替えは下に留まる
     await openTab(page, "勤務表");
     const firstDate = page
       .getByRole("table", { name: /勤務表/ })

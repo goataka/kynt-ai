@@ -1,8 +1,9 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   at,
   expectTimesheetFirstView,
   login,
+  openTab,
   openWithTestData,
 } from "./helpers";
 
@@ -16,3 +17,49 @@ test(
     await expectTimesheetFirstView(page, 5);
   },
 );
+
+test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れない", () => {
+  // 左の帯で本文が狭くなり、表が縦に折れた不具合（D-020）を繰り返さないため、表のある画面をまとめて見る
+  test.use({ viewport: { width: 1100, height: 900 } });
+
+  const screens = [
+    { id: "E004", tab: "勤務表" },
+    { id: "E008", tab: "シフト" },
+    { id: "E001", tab: "締めと出力" },
+    { id: "E001", tab: "従業員" },
+    { id: "E001", tab: "監査ログ" },
+  ];
+
+  for (const { id, tab } of screens) {
+    test(`${tab}（${id}）`, async ({ page }) => {
+      await at(page, "2026-12-18T08:55");
+      await openWithTestData(page);
+      await login(page, id);
+      await openTab(page, tab);
+      const cells = page.locator(".table-scroll td");
+      await expect(cells.first()).toBeVisible();
+      // 表の中の文字が2行以上に分かれているセルを数える
+      const wrapped = await cells.evaluateAll((list) =>
+        list
+          .filter((cell) => {
+            const walker = document.createTreeWalker(
+              cell,
+              NodeFilter.SHOW_TEXT,
+            );
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              if (node.textContent?.trim() === "") continue;
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const tops = new Set(
+                [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+              );
+              if (tops.size > 1) return true;
+            }
+            return false;
+          })
+          .map((cell) => cell.textContent),
+      );
+      expect(wrapped).toEqual([]);
+    });
+  }
+});

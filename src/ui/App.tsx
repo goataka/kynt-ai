@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
@@ -27,6 +27,7 @@ import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
 import { SiteSwitch } from "./SiteSwitch";
+import { Icon } from "./Icon";
 import { StartPanel } from "./StartPanel";
 import { TryAsPanel, tryAsFirstButtonId } from "./TryAsPanel";
 import { StatusPanel } from "./StatusPanel";
@@ -44,7 +45,7 @@ import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
 import { featureReferenceUrl, manualSectionOfTab } from "./manual-links";
-import { Tab, tabGroups, tabLabels } from "./tabs";
+import { Tab, bottomBarTabs, tabGroups, tabLabels } from "./tabs";
 import { useAppState } from "./useAppState";
 import { canSeeWorkStyles, WorkStylesPanel } from "./WorkStylesPanel";
 
@@ -90,6 +91,8 @@ export function App({
   const [session] = useState(() => givenSession ?? createMemorySession());
   const [userId, setUserId] = useState(session.get);
   const [tab, setTab] = useState<Tab>(Tab.punch);
+  // スマートフォンの下の帯で「その他」を開いているか
+  const [moreOpen, setMoreOpen] = useState(false);
   const [error, setError] = useState<string>();
   // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
   const [startShown, showStart] = useStatusMessage();
@@ -219,6 +222,7 @@ export function App({
       ? `${tabLabels[t]}（${approvalCount}件）`
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
+  const barTabs = bottomBarTabs(tabs);
   // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
   const shownGroups = tabGroups
     .map((group) => ({
@@ -287,7 +291,8 @@ export function App({
           {mustChange ? (
             <FirstPasswordPanel state={state} user={user} onError={setError} />
           ) : (
-            <>
+            // パソコンでは、左に画面の切り替え、右に知らせと画面を並べる
+            <div className="workspace">
               <Notices
                 state={state}
                 user={user}
@@ -298,7 +303,14 @@ export function App({
                   setTabChosen((n) => n + 1);
                 }}
               />
-              <nav aria-label="画面の切り替え" className="tab-groups">
+              {/*
+               * パソコンでは左の帯、スマートフォンでは下の帯になる。どちらも同じ1つの nav で、見た目だけを変える
+               * スマートフォンでは毎日使う4つだけを帯に置き、残りは「その他」で開く一覧から選ぶ。AC-K41 AC-K55
+               */}
+              <nav
+                aria-label="画面の切り替え"
+                className={moreOpen ? "tab-groups more-open" : "tab-groups"}
+              >
                 {shownGroups.map(({ label, tabs: groupTabs }, index) => (
                   <div
                     key={label}
@@ -321,19 +333,43 @@ export function App({
                         key={t}
                         type="button"
                         aria-pressed={t === shownTab}
+                        className={
+                          barTabs.includes(t) ? undefined : "tab-secondary"
+                        }
+                        // 並びはスマートフォンの下の帯だけで使う。パソコンの左の帯はまとまりの順のまま
+                        style={
+                          {
+                            "--bar-order": barTabs.indexOf(t) + 1 || 50,
+                          } as CSSProperties
+                        }
                         onClick={() => {
                           clearCorrection();
                           setTab(t);
+                          setMoreOpen(false);
                           setTabChosen((n) => n + 1);
                         }}
                       >
-                        {labelOf(t)}
+                        <Icon name={t} />
+                        <span className="tab-label">{labelOf(t)}</span>
                       </button>
                     ))}
                   </div>
                 ))}
+                {barTabs.length < tabs.length && (
+                  <button
+                    type="button"
+                    className="tab-more"
+                    aria-expanded={moreOpen}
+                    onClick={() => setMoreOpen((open) => !open)}
+                  >
+                    <Icon name={moreOpen ? "close" : "more"} />
+                    <span className="tab-label">
+                      {moreOpen ? "閉じる" : "その他"}
+                    </span>
+                  </button>
+                )}
               </nav>
-              <div ref={panelRef}>
+              <div ref={panelRef} className="panel-card">
                 {shownTab === Tab.punch && (
                   <PunchPanel state={state} user={user} onError={setError} />
                 )}
@@ -413,7 +449,7 @@ export function App({
                 </p>
                 <OutOfScopeList />
               </div>
-            </>
+            </div>
           )}
         </>
       )}

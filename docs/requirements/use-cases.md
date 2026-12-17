@@ -75,6 +75,7 @@
 - `src/ui/storage-notice.ts`
 - `src/ui/version.ts`
 - `src/ui/SiteSwitch.tsx`
+- `src/ui/Icon.tsx`
 - `src/ui/manual-links.ts`
 - `src/ui/tabs.ts`
 - `src/domain/input-problem.ts`

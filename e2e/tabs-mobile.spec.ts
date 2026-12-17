@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, login, openWithTestData } from "./helpers";
+import { at, login, openTab, openWithTestData } from "./helpers";
 
 /**
  * スマートフォンの幅で、ログインした後の全てのタブが横にはみ出さないかを確かめる（使いやすさの見直し2、要件 K-05、受け入れ基準 AC-K06）
@@ -73,14 +73,21 @@ for (const { label, viewport } of widths) {
       await openWithTestData(page);
       await login(page, user.id);
 
-      const nav = page.getByRole("navigation");
-      const tabs = await nav.getByRole("button").allTextContents();
+      const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+      // 下の帯に無い画面も含めて、全部の画面を順に開く。「その他」は画面ではないので除く（AC-K55）
+      const tabs = (
+        await nav.getByRole("button", { includeHidden: true }).allTextContents()
+      ).filter((name) => name !== "その他" && name !== "閉じる");
       expect(tabs.length).toBeGreaterThan(0);
       const found: string[] = [];
       for (const tab of tabs) {
-        await nav.getByRole("button", { name: tab, exact: true }).click();
+        await openTab(page, tab);
         await expect(
-          nav.getByRole("button", { name: tab, exact: true }),
+          nav.getByRole("button", {
+            name: tab,
+            exact: true,
+            includeHidden: true,
+          }),
         ).toHaveAttribute("aria-pressed", "true");
         // 開くと数が減るため、閉じたものが無くなるまで先頭から開く
         const closed = page.locator("details:not([open]) > summary");

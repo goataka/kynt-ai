@@ -93,6 +93,15 @@ test.describe("見た目の点検の画像（スマートフォンの幅）", ()
     await shoot(page, "phone-punch");
   });
 
+  test("人事の「その他」を開いた一覧", async ({ page }) => {
+    await prepare(page, "E002");
+    await page
+      .getByRole("navigation", { name: "画面の切り替え" })
+      .getByRole("button", { name: "その他" })
+      .click();
+    await shoot(page, "phone-more");
+  });
+
   test("従業員の勤務表", async ({ page }) => {
     await prepare(page, "E004");
     await openTab(page, "勤務表");

@@ -93,94 +93,99 @@ export function PunchPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="punch-heading" className="punch">
       <h2 id="punch-heading">打刻</h2>
-      <div className="punch-now">
-        <p className="punch-clock">
-          <time dateTime={now.toISOString()}>
-            {toBusinessTime(now.toISOString())}
-          </time>
-          <span className="punch-date">{dayLabel(today)}</span>
-        </p>
-        <p className="punch-state">{status.label}</p>
-        {status.continuedFrom && (
-          <p className="hint">
-            {dayLabel(status.continuedFrom)}
-            の出勤から続いています。夜勤でなければ、出勤を押して今日を始め、前の日の退勤は申請のタブの「打刻修正」で足します。
+      {/* パソコンでは、左に時刻と打刻のボタン、右に今日の打刻と合計を並べる */}
+      <div className="punch-main">
+        <div className="punch-now">
+          <p className="punch-clock">
+            <time dateTime={now.toISOString()}>
+              {toBusinessTime(now.toISOString())}
+            </time>
+            <span className="punch-date">{dayLabel(today)}</span>
+          </p>
+          <p className="punch-state">{status.label}</p>
+          {status.continuedFrom && (
+            <p className="hint">
+              {dayLabel(status.continuedFrom)}
+              の出勤から続いています。夜勤でなければ、出勤を押して今日を始め、前の日の退勤は申請のタブの「打刻修正」で足します。
+            </p>
+          )}
+          <label className="punch-location">
+            働く場所
+            <select
+              value={location}
+              onChange={(event) =>
+                setLocation(event.target.value as WorkLocation)
+              }
+            >
+              {Object.values(WorkLocation).map((value) => (
+                <option key={value} value={value}>
+                  {workLocationLabels[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="punch-buttons">
+          <button
+            type="button"
+            className="primary punch-primary"
+            disabled={justPunched}
+            onClick={() => punch(status.primary)}
+          >
+            {punchKindLabels[status.primary]}
+          </button>
+          {status.others.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              disabled={justPunched}
+              onClick={() => punch(kind)}
+            >
+              {punchKindLabels[kind]}
+            </button>
+          ))}
+        </div>
+        <StatusMessage shown={done} />
+        {justPunched && (
+          // ボタンを押せない間は、その理由を出す（使いやすさの採点 X-15、AC-K51）
+          <p className="punch-wait">
+            二度押しを防ぐため、少しの間ボタンを押せません。
           </p>
         )}
-        <label className="punch-location">
-          働く場所
-          <select
-            value={location}
-            onChange={(event) =>
-              setLocation(event.target.value as WorkLocation)
-            }
-          >
-            {Object.values(WorkLocation).map((value) => (
-              <option key={value} value={value}>
-                {workLocationLabels[value]}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
-      <div className="punch-buttons">
-        <button
-          type="button"
-          className="primary punch-primary"
-          disabled={justPunched}
-          onClick={() => punch(status.primary)}
-        >
-          {punchKindLabels[status.primary]}
-        </button>
-        {status.others.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            disabled={justPunched}
-            onClick={() => punch(kind)}
-          >
-            {punchKindLabels[kind]}
-          </button>
-        ))}
-      </div>
-      <StatusMessage shown={done} />
-      {justPunched && (
-        // ボタンを押せない間は、その理由を出す（使いやすさの採点 X-15、AC-K51）
-        <p className="punch-wait">
-          二度押しを防ぐため、少しの間ボタンを押せません。
+      <div className="punch-side">
+        <h3 ref={todaysHeading} tabIndex={-1}>
+          今日の打刻
+        </h3>
+        {todays.length === 0 && <p>今日はまだ打刻していません。</p>}
+        <ul aria-label="今日の打刻" aria-live="polite" className="punch-today">
+          {todays.map((p) => (
+            <li key={p.id}>
+              <span className="punch-today-time">
+                {toBusinessTime(p.punchedAt)}
+              </span>{" "}
+              {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}）
+            </li>
+          ))}
+        </ul>
+        <dl className="summary-tiles" aria-label="働いた時間">
+          <div>
+            <dt>今日の実労働（退勤後）</dt>
+            <dd>{todayMinutes > 0 ? formatMinutes(todayMinutes) : "—"}</dd>
+          </div>
+          <div>
+            <dt>今月の実労働</dt>
+            <dd>{formatMinutes(monthResult.actualMinutes)}</dd>
+          </div>
+          <div>
+            <dt>今月の法定外</dt>
+            <dd>{formatMinutes(monthResult.legalOvertimeMinutes)}</dd>
+          </div>
+        </dl>
+        <p className="hint">
+          押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
         </p>
-      )}
-      <h3 ref={todaysHeading} tabIndex={-1}>
-        今日の打刻
-      </h3>
-      {todays.length === 0 && <p>今日はまだ打刻していません。</p>}
-      <ul aria-label="今日の打刻" aria-live="polite" className="punch-today">
-        {todays.map((p) => (
-          <li key={p.id}>
-            <span className="punch-today-time">
-              {toBusinessTime(p.punchedAt)}
-            </span>{" "}
-            {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}）
-          </li>
-        ))}
-      </ul>
-      <dl className="summary-tiles" aria-label="働いた時間">
-        <div>
-          <dt>今日の実労働（退勤後）</dt>
-          <dd>{todayMinutes > 0 ? formatMinutes(todayMinutes) : "—"}</dd>
-        </div>
-        <div>
-          <dt>今月の実労働</dt>
-          <dd>{formatMinutes(monthResult.actualMinutes)}</dd>
-        </div>
-        <div>
-          <dt>今月の法定外</dt>
-          <dd>{formatMinutes(monthResult.legalOvertimeMinutes)}</dd>
-        </div>
-      </dl>
-      <p className="hint">
-        押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
-      </p>
+      </div>
     </section>
   );
 }
