@@ -1355,7 +1355,7 @@ describe("申請と承認の画面", () => {
     expect(screen.getByRole("button", { name: "打刻" })).toBeTruthy();
   });
 
-  it("AC-K54 画面が6つ以上ある人には、下の帯に毎日使う4つと「その他」を置き、その他で残りを開ける", async () => {
+  it("AC-K55 画面が6つ以上ある人には、下の帯に毎日使う4つと「その他」を置き、その他で残りを開ける", async () => {
     await renderWithDemoData("E002");
     const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
     const onBar = within(nav)

@@ -66,7 +66,7 @@ export const tabGroups: readonly Readonly<{
 
 /**
  * スマートフォンの下の帯に置く画面の順。その人が開ける画面のうち、先頭から4つを帯に置き、
- * 残りは「その他」から開く。毎日使う画面ほど前に置く。AC-K54
+ * 残りは「その他」から開く。毎日使う画面ほど前に置く。AC-K55
  */
 export const bottomBarOrder: readonly Tab[] = [
   Tab.punch,

@@ -74,7 +74,7 @@ for (const { label, viewport } of widths) {
       await login(page, user.id);
 
       const nav = page.getByRole("navigation", { name: "画面の切り替え" });
-      // 下の帯に無い画面も含めて、全部の画面を順に開く。「その他」は画面ではないので除く（AC-K54）
+      // 下の帯に無い画面も含めて、全部の画面を順に開く。「その他」は画面ではないので除く（AC-K55）
       const tabs = (
         await nav.getByRole("button", { includeHidden: true }).allTextContents()
       ).filter((name) => name !== "その他" && name !== "閉じる");

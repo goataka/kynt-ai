@@ -132,7 +132,7 @@ test(
       above,
       `上の帯（上端+高さ）：${bands}、画面の高さ：${viewport.height}`,
     ).toBeLessThanOrEqual(viewport.height * 0.4);
-    // 画面の切り替えは下の帯にあり、打刻のボタンに重ならない（AC-K54）
+    // 画面の切り替えは下の帯にあり、打刻のボタンに重ならない（AC-K55）
     const tabs = await page.locator(".tab-groups").boundingBox();
     expect(tabs).not.toBeNull();
     if (tabs === null) return;

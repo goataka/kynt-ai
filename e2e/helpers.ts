@@ -48,7 +48,7 @@ export async function switchUser(
 export async function openTab(page: Page, name: string | RegExp) {
   const nav = page.getByRole("navigation", { name: "画面の切り替え" });
   const button = nav.getByRole("button", { name });
-  // スマートフォンでは、下の帯に無い画面は「その他」を開いてから選ぶ（AC-K54）
+  // スマートフォンでは、下の帯に無い画面は「その他」を開いてから選ぶ（AC-K55）
   if (!(await button.isVisible())) {
     await nav.getByRole("button", { name: "その他" }).click();
   }

@@ -16,11 +16,11 @@ describe("タブのまとまり", () => {
 });
 
 describe("スマートフォンの下の帯", () => {
-  it("AC-K54 下の帯の順には、どのタブも1回だけ入る", () => {
+  it("AC-K55 下の帯の順には、どのタブも1回だけ入る", () => {
     expect([...bottomBarOrder].sort()).toEqual(Object.values(Tab).sort());
   });
 
-  it("AC-K54 開ける画面が5つまでなら全部を置き、6つ以上なら毎日使う4つを置く", () => {
+  it("AC-K55 開ける画面が5つまでなら全部を置き、6つ以上なら毎日使う4つを置く", () => {
     const employee = [
       Tab.punch,
       Tab.timesheet,
