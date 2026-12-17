@@ -49,6 +49,12 @@
       <div class="wrap header-inner">
         <p class="logo">kynt-ai <span class="logo-kana">キンタイ</span></p>
         <nav class="header-nav" aria-label="ページ">
+          <span class="site-switch" role="group" aria-label="版の切り替え">
+            <a href="/kynt-ai/" data-site="release" aria-current="page"
+              >リリース版</a
+            >
+            <a href="/kynt-ai/preview/" data-site="preview">開発版</a>
+          </span>
           <a href="#guide">5分で試す</a>
           <a href="#decide">導入を考える</a>
           <a href="about/releases/">リリース情報</a>
@@ -86,16 +92,6 @@
               >条項ごとに出典と確認日を公開
             </li>
           </ul>
-          <div
-            class="demo-note"
-            role="note"
-            aria-labelledby="demo-note-heading"
-          >
-            <p id="demo-note-heading" class="demo-note-title">実証版です</p>
-            <p>
-              データはお使いのブラウザの中にだけ保存され、サーバーには送られません。試しのデータ（架空の会社と人）で使い、実在の人の氏名や勤怠は入れないでください。本番の運用にはまだ使えません。実証版で扱えるのは30人ほどで3か月分までです。目指す31名から1000名の会社で使うには、データを外部に保存する正式版が要ります。
-            </p>
-          </div>
         </div>
       </section>
 
@@ -223,7 +219,6 @@
         <div class="wrap">
           <h2 id="features-heading">できること</h2>
           <p class="section-lead">
-            実証版
             第3版に入っている機能です。どれも試しのデータですぐに確かめられます。
           </p>
           <dl class="features">
@@ -413,7 +408,7 @@
           <h2 id="try-heading">試し方</h2>
           <ol class="steps">
             <li>
-              <a href="app/">実証版</a
+              <a href="app/">アプリ</a
               >を開きます。「はじめに」の画面が出たら「試しのデータを読み込む」を押します。前に試したことがあり、ログインの画面が出たら、そのまま次へ進みます。
             </li>
             <li>
@@ -518,7 +513,7 @@
               </p>
               <ol class="steps">
                 <li>
-                  <a href="app/">実証版</a
+                  <a href="app/">アプリ</a
                   >を開き、「試しのデータを読み込む」を押してから、E004
                   でログインします。
                 </li>
@@ -627,7 +622,7 @@
 
       <section class="section" aria-labelledby="limits-heading">
         <div class="wrap">
-          <h2 id="limits-heading">実証版でできないこと</h2>
+          <h2 id="limits-heading">いまできないこと</h2>
           <p class="section-lead">
             いまは、1つのブラウザで役割を替えながら試すための版です。次のことは、データを外部に保存する版で対応する予定です。
           </p>
@@ -756,7 +751,7 @@
               <p>
                 パソコンかスマートフォンのブラウザだけです。登録やインストールはありません。<a
                   href="app/"
-                  >実証版</a
+                  >アプリ</a
                 >を開いて「試しのデータを読み込む」を押し、試し用の従業員番号と、全員共通のパスワード「<code>kynt-demo</code>」でログインします。何から試すか迷うときは、<a
                   href="#guide"
                   >役割ごとに5分で試す</a
@@ -900,11 +895,6 @@
           >
           ・
           <a href="#notice">ご利用にあたって</a>
-        </p>
-        <!-- 確認用の版では自分へのリンクになるため、確認用の帯の CSS で隠す（src/build/site.ts） -->
-        <p class="to-preview">
-          <a href="preview/">開発版（確認用）を開く</a
-          >：リリース前の内容を試せる版です。データは公開版と分かれています。動きが変わることがあるため、仕事のデータは入れず、プライベートウィンドウで開いてください。
         </p>
       </div>
     </footer>

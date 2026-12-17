@@ -46,7 +46,7 @@
 
 ## 全部に影響する場所
 
-ここに当たる変更は、すべてのユースケースに影響ありとします。画面の土台、計算の土台、保存、試しのデータ、e2e の共通の手順、依存するパッケージ、多くの画面で使う部品（表示の形、書き出し、誤りの出し方、版）です。
+ここに当たる変更は、すべてのユースケースに影響ありとします。画面の土台、計算の土台、保存、試しのデータ、e2e の共通の手順、依存するパッケージ、多くの画面で使う部品（表示の形、書き出し、誤りの出し方、版、版の切り替え）です。
 
 - `src/ui/App.tsx`
 - `src/ui/useAppState.ts`
@@ -74,6 +74,7 @@
 - `src/ui/format.ts`
 - `src/ui/storage-notice.ts`
 - `src/ui/version.ts`
+- `src/ui/SiteSwitch.tsx`
 - `src/ui/manual-links.ts`
 - `src/ui/tabs.ts`
 - `src/domain/input-problem.ts`

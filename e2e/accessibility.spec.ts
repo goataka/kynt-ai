@@ -71,13 +71,13 @@ test.describe("キーボードだけで使う", () => {
     await expect(page).toHaveURL(/#main$/);
   });
 
-  test("リリース情報は、タブで「実証版で試す」まで進み、Enter で実証版へ移れる", async ({
+  test("リリース情報は、タブで「アプリで試す」まで進み、Enter でアプリへ移れる", async ({
     page,
   }) => {
     await page.goto("./about/releases/");
     const link = page
       .locator('[data-feature="打刻"]')
-      .getByRole("link", { name: /実証版で試す/ });
+      .getByRole("link", { name: /アプリで試す/ });
     for (let i = 0; i < 60; i += 1) {
       await page.keyboard.press("Tab");
       if (await link.evaluate((el) => el === document.activeElement)) break;

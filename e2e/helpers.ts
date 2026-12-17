@@ -97,7 +97,7 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
   const layout = await page.evaluate(() =>
     [
       "header",
-      ".notice-short",
+      ".site-switch",
       ".notices",
       ".tab-groups",
       "h2",

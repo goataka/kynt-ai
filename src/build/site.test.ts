@@ -3,9 +3,8 @@ import {
   basePathOf,
   injectPreviewBanner,
   previewBannerClass,
-  previewBannerCss,
   previewBannerHtml,
-  previewLinkClass,
+  markPreviewCurrent,
   siteOf,
 } from "./site";
 
@@ -75,13 +74,32 @@ describe("確認用の帯", () => {
   });
 });
 
-describe("公開版から確認用の版へのリンク", () => {
-  it("AC-K37 紹介ページに確認用の版へのリンクがあり、確認用の版の中では帯の CSS で隠す", () => {
-    const top = readFileSync("public/index.html", "utf8");
-    expect(top).toContain(`<p class="${previewLinkClass}">`);
-    expect(top).toContain('<a href="preview/">');
-    expect(previewBannerCss).toMatch(
-      new RegExp(`\\.${previewLinkClass} \\{\\s*display: none;`),
+describe("リリース版と開発版の切り替え", () => {
+  it("AC-K37 紹介ページとリリース情報の上に切り替えがあり、公開版ではリリース版に印が付く", () => {
+    for (const file of [
+      "public/index.html",
+      "public/about/releases/index.html",
+    ]) {
+      const html = readFileSync(file, "utf8");
+      expect(html).toContain(
+        '<a href="/kynt-ai/" data-site="release" aria-current="page"',
+      );
+      expect(html).toContain(
+        '<a href="/kynt-ai/preview/" data-site="preview">',
+      );
+    }
+  });
+
+  it("AC-K37 確認用の版を作る時は、開発版に印を付け替える", () => {
+    const html = readFileSync("public/index.html", "utf8");
+    const marked = injectPreviewBanner(html, {
+      commit: "abc1234",
+      basePath: "/kynt-ai/preview/",
+    });
+    expect(marked).toMatch(/<a href="\/kynt-ai\/" data-site="release"\s*>/);
+    expect(marked).toContain(
+      '<a href="/kynt-ai/preview/" data-site="preview" aria-current="page">',
     );
+    expect(markPreviewCurrent(marked)).toBe(marked);
   });
 });

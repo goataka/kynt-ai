@@ -29,7 +29,7 @@ function previewBanner(page: Page) {
   return page.getByRole("note", { name: "確認用の版", exact: true });
 }
 
-test("AC-K30 AC-K37 NF-13 確認用の版は、帯を出し、公開版のデータを読まず、書かず、消さない。公開版の足元にだけ確認用へのリンクがある", async ({
+test("AC-K30 AC-K37 NF-13 確認用の版は、帯を出し、公開版のデータを読まず、書かず、消さない。どちらの紹介ページでも上で版を切り替えられる", async ({
   context,
 }) => {
   // 公開版で試しのデータを読み込み、ログインしておく
@@ -67,15 +67,16 @@ test("AC-K30 AC-K37 NF-13 確認用の版は、帯を出し、公開版のデー
   ).toBeVisible();
   await expect(previewBanner(release)).toHaveCount(0);
 
-  // 確認用の紹介ページにも帯が出て、確認用へのリンクは隠れる（AC-K37）。
-  // 公開版の紹介ページには帯が無く、確認用へのリンクは足元の1つだけ
+  // 確認用の紹介ページにも帯が出て、上の切り替えは開発版に印が付く（AC-K37）。
+  // 公開版の紹介ページには帯が無く、切り替えはリリース版に印が付く
   await preview.goto("./preview/");
   await expect(previewBanner(preview)).toBeVisible();
   await expect(
-    preview.getByRole("link", { name: "開発版（確認用）を開く" }),
-  ).toBeHidden();
+    preview.getByRole("link", { name: "開発版", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await release.goto("./");
   await expect(previewBanner(release)).toHaveCount(0);
-  await expect(release.locator('a[href*="preview"]')).toHaveCount(1);
-  await expect(release.locator('.to-preview a[href*="preview"]')).toBeVisible();
+  await expect(
+    release.getByRole("link", { name: "リリース版", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
 });
