@@ -12,6 +12,7 @@ const workStyles = [
   ["W04", "裁量労働", "discretionary", 480, 540],
   ["W05", "管理監督者", "manager", 480, 0],
   ["W06", "シフト", "shift", 480, 0],
+  ["W07", "1か月単位の変形", "variableMonthly", 480, 0],
 ].map(([id, name, kind, scheduledMinutes, deemedMinutes]) => ({
   id,
   name,
@@ -24,6 +25,20 @@ const workStyles = [
       ["P1", "早番", "07:00", "16:00"],
       ["P2", "遅番", "13:00", "22:00"],
       ["P3", "夜勤", "22:00", "07:00"],
+    ].map(([patternId, patternName, startTime, endTime]) => ({
+      id: patternId,
+      name: patternName,
+      startTime,
+      endTime,
+      breakMinutes: 60,
+    })),
+  }),
+  // 1か月単位の変形の勤務パターン。長い日、短い日、ふつうの日。test-data.md の W07
+  ...(kind === "variableMonthly" && {
+    patterns: [
+      ["V1", "長い日", "09:00", "20:00"],
+      ["V2", "短い日", "09:00", "15:00"],
+      ["V3", "ふつうの日", "09:00", "18:00"],
     ].map(([patternId, patternName, startTime, endTime]) => ({
       id: patternId,
       name: patternName,
@@ -99,14 +114,14 @@ const nextDay = (date) => {
 
 const punches = [];
 /** 出勤、休憩、退勤。時刻が出勤より前なら翌日とする */
-function shift(employeeId, date, start, end, rest) {
+function shift(employeeId, date, start, end, rest, location = "office") {
   const dateOf = (time) => (time < start ? nextDay(date) : date);
   const add = (kind, time) =>
     punches.push({
       id: `T-${employeeId}-${date}-${kind}`,
       employeeId,
       kind,
-      location: "office",
+      location,
       punchedAt: instant(dateOf(time), time),
     });
   add("clockIn", start);
@@ -347,7 +362,7 @@ const staff = [
   ["E033", "山崎 剛", "店舗", "E001", "W05", ["manager"], "2013-04-01"],
   ["E034", "中島 結衣", "店舗", "E033", "W06", [], "2023-04-01"],
   ["E035", "前田 陽介", "店舗", "E033", "W06", [], "2024-10-01"],
-  ["E036", "藤田 舞", "店舗", "E033", "W06", [], "2022-04-01"],
+  ["E036", "藤田 舞", "店舗", "E033", "W07", [], "2022-04-01"],
   ["E037", "後藤 涼", "店舗", "E033", "W02", [], "2025-10-01"],
   // 開発
   ["E038", "岡田 智也", "開発", "E003", "W03", [], "2021-04-01"],
@@ -417,8 +432,11 @@ staffLeaves.forEach(([id, date, unit], i) => {
 
 // 平日の打刻。出勤と退勤は人ごとに少しずつずれ、残業は月に十数時間まで
 const officeDays = dates("2026-12-01", "2026-12-24").filter(isWeekday);
+// 働き方ごとに1か月の勤怠を見せる人（test-data.md の「働き方ごとの試し」）は、下で別に作る
+const styleShowcase = ["E021", "E024", "E031", "E040"];
 for (const [id, , , , workStyleId] of staff) {
-  if (workStyleId === "W06") continue;
+  if (workStyleId === "W06" || workStyleId === "W07") continue;
+  if (styleShowcase.includes(id)) continue;
   const random = seeded(id);
   for (const date of officeDays) {
     if (onLeave(id, date)) continue;
@@ -430,7 +448,14 @@ for (const [id, , , , workStyleId] of staff) {
     const r = random();
     if (workStyleId === "W02") {
       const start = 9 * 60 + 30 + Math.floor(random() * 3) * 5;
-      shift(id, date, clock(start), clock(start + 7 * 60), lunch);
+      // 短時間勤務（E026）は、所定6時間を超える日を入れる。9日は所定外だけ、16日は8時間を超えて法定外も付く
+      const extra =
+        id === "E026" && date === "2026-12-09"
+          ? 60
+          : id === "E026" && date === "2026-12-16"
+            ? 180
+            : 0;
+      shift(id, date, clock(start), clock(start + 7 * 60 + extra), lunch);
       continue;
     }
     const base =
@@ -451,8 +476,76 @@ for (const [id, , , , workStyleId] of staff) {
   }
 }
 
+// フレックス（E024）：コアタイム11時から15時を守り、始業と終業を日ごとに変える。短い日と長い日がある
+{
+  const random = seeded("E024-flex");
+  for (const date of officeDays) {
+    const start = 7 * 60 + 30 + Math.floor(random() * 7) * 30;
+    const hours = [6, 7, 7.5, 8, 8, 8.5, 9, 10][Math.floor(random() * 8)];
+    const end = Math.max(start + hours * 60 + 60, 15 * 60);
+    shift("E024", date, clock(start), clock(end), lunch);
+  }
+}
+
+// テレワーク（E031）：月、水、金は在宅で打刻する。ほかの日は会社で働く
+for (const date of officeDays) {
+  if (onLeave("E031", date)) continue;
+  const remote = [1, 3, 5].includes(weekday(date));
+  shift(
+    "E031",
+    date,
+    remote ? "08:30" : "08:55",
+    remote ? "17:30" : "18:05",
+    lunch,
+    remote ? "remote" : "office",
+  );
+}
+
+// 裁量労働（E040）：遅く始めて長い日もある。土曜の12日にも少し働く。時間はみなし9時間で数える
+{
+  const random = seeded("E040-discretionary");
+  for (const date of officeDays) {
+    const start = 9 * 60 + 30 + Math.floor(random() * 5) * 15;
+    const hours = [7, 8, 9, 10, 11][Math.floor(random() * 5)];
+    shift("E040", date, clock(start), clock(start + hours * 60 + 60), lunch);
+  }
+  shift("E040", "2026-12-12", "10:00", "14:00");
+}
+
+// 管理監督者（E021）：毎日1時間ほど長く、深夜まで働く日が2日ある。深夜の割増だけが付く
+for (const date of officeDays) {
+  const late = date === "2026-12-09" || date === "2026-12-17";
+  shift("E021", date, "08:45", late ? "23:15" : "19:00", lunch);
+}
+
+// 1か月単位の変形（E036）：期間の前に、平日に長い日、短い日、ふつうの日を割り当てる。土日は休み
+// 所定の合計は総枠（40時間×31日÷7）の中。10日は長い日を延ばし、8日は短い日に8時間を超えて働く
+{
+  const plan = { 1: "V1", 2: "V2", 3: "V3", 4: "V1", 5: "V2" };
+  const times = {
+    V1: ["09:00", "20:00"],
+    V2: ["09:00", "15:00"],
+    V3: ["09:00", "18:00"],
+  };
+  for (const date of dates("2026-12-01", "2026-12-31")) {
+    const patternId = plan[weekday(date)];
+    if (!patternId) continue;
+    shiftAssignments.push({
+      id: `E036:${date}`,
+      employeeId: "E036",
+      date,
+      patternId,
+    });
+    if (date > "2026-12-24") continue;
+    const [start, end] = times[patternId];
+    const actualEnd =
+      date === "2026-12-10" ? "21:30" : date === "2026-12-08" ? "19:00" : end;
+    shift("E036", date, start, actualEnd, lunch);
+  }
+}
+
 // 2つ目の店のシフト。早番と遅番を週5日。日曜と、ほかの平日を1日休む
-const storeStaff = ["E034", "E035", "E036"];
+const storeStaff = ["E034", "E035"];
 storeStaff.forEach((id, i) => {
   for (const date of dates("2026-12-01", "2026-12-31")) {
     const day = weekday(date);
