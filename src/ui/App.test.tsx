@@ -2093,6 +2093,26 @@ describe("キーボードと読み上げの位置", () => {
   });
 });
 
+describe("従業員の管理の一覧", () => {
+  it("AC-K53 番号か氏名か所属で絞り込め、行のボタンは番号を繰り返さずに読み上げで人が分かる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    const table = screen.getByRole("table", { name: "従業員の一覧" });
+    const all = within(table).getAllByRole("row").length - 1;
+
+    fireEvent.change(screen.getByLabelText("番号か氏名か所属で絞り込む"), {
+      target: { value: "E007" },
+    });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(1);
+    expect(screen.getByText(`${all}人のうち1人`)).toBeTruthy();
+    const change = within(rows[0] as HTMLElement).getByRole("button", {
+      name: "E007を変える",
+    });
+    expect(change.textContent).toBe("変える");
+  });
+});
+
 describe("打刻修正の働く場所", () => {
   it("AC-K49 AC-K52 打刻修正の承認で、直す後の時刻と並べて、その日の今の打刻が見え、申請ごとの承認のボタンは副の見た目", async () => {
     render(<App store={createMemoryStore()} />);
