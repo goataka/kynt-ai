@@ -47,23 +47,29 @@ export function ShiftPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="shift-heading">
       <h2 id="shift-heading">シフト</h2>
-      <p>
-        勤務形態がシフトの人に、日ごとに勤務パターンを割り当てます。割り当てた日は、そのパターンの始業、終業、休憩で所定労働時間を決めます。割り当ての無い日は、勤務形態の所定で計算します。休日は会社の休日で決めます。
-      </p>
-      <p>
-        1か月単位の変形の人は、締めの期間を変形期間として、期間が始まる前に割り当てます。割り当ての無い日は所定0です。所定の合計は総枠（40時間×暦日数÷7）までです。週44時間の特例、妊産婦が請求した時と年少者の扱い、期間の途中の入社と退職の清算は、実証版では扱いません。
-      </p>
-      <label>
-        月
-        <input
-          type="month"
-          value={month}
-          onChange={(event) => {
-            setStatus(undefined);
-            setMonth(event.target.value);
-          }}
-        />
-      </label>
+      {/* 月の欄を先に出し、決まりの説明は畳む（使いやすさの採点 X-19、勤務表の「表の見方」と同じ） */}
+      <div className="month-bar">
+        <label>
+          月
+          <input
+            type="month"
+            value={month}
+            onChange={(event) => {
+              setStatus(undefined);
+              setMonth(event.target.value);
+            }}
+          />
+        </label>
+        <details className="table-legend">
+          <summary>シフトの決まり</summary>
+          <p className="hint">
+            勤務形態がシフトの人に、日ごとに勤務パターンを割り当てます。割り当てた日は、そのパターンの始業、終業、休憩で所定労働時間を決めます。割り当ての無い日は、勤務形態の所定で計算します。休日は会社の休日で決めます。
+          </p>
+          <p className="hint">
+            1か月単位の変形の人は、締めの期間を変形期間として、期間が始まる前に割り当てます。割り当ての無い日は所定0です。所定の合計は総枠（40時間×暦日数÷7）までです。週44時間の特例、妊産婦が請求した時と年少者の扱い、期間の途中の入社と退職の清算は、実証版では扱いません。
+          </p>
+        </details>
+      </div>
       <StatusMessage shown={status} />
       {target === undefined ? (
         <p>この月に勤務形態がシフトか1か月単位の変形の人はいません。</p>
