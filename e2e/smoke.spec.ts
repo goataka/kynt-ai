@@ -18,8 +18,8 @@ test.describe("公開した画面の基本の流れ", () => {
     ).toBeVisible();
     await expect(page.getByText(/実証版です。/)).toHaveCount(1);
     const switcher = page
-      .getByRole("banner")
-      .getByRole("navigation", { name: "版の切り替え" });
+      .locator("header.app-bar")
+      .getByRole("group", { name: "版の切り替え" });
     await expect(
       switcher.getByRole("link", { name: "リリース版" }),
     ).toHaveAttribute("aria-current", "page");

@@ -31,7 +31,8 @@ export function SiteSwitch({ site = currentSite() }: { site?: Site }) {
     { key: "preview", label: "開発版" },
   ];
   return (
-    <nav className="site-switch" aria-label="版の切り替え">
+    // 画面の切り替えの nav と紛れないよう、nav ではなく group にする
+    <div className="site-switch" role="group" aria-label="版の切り替え">
       {items.map((item) =>
         item.key === site ? (
           <a key={item.key} href={urls[item.key]} aria-current="page">
@@ -43,6 +44,6 @@ export function SiteSwitch({ site = currentSite() }: { site?: Site }) {
           </a>
         ),
       )}
-    </nav>
+    </div>
   );
 }

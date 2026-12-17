@@ -1304,7 +1304,7 @@ describe("申請と承認の画面", () => {
 
   it("画面の上で、リリース版と開発版を切り替えられ、今の版が分かる", () => {
     render(<App store={createMemoryStore()} />);
-    const switcher = screen.getByRole("navigation", { name: "版の切り替え" });
+    const switcher = screen.getByRole("group", { name: "版の切り替え" });
     expect(switcher.closest("header")).toBeTruthy();
     expect(
       within(switcher)
