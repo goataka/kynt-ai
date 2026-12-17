@@ -194,38 +194,54 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             </tr>
           </thead>
           <tbody>
-            {result.days.map((day) => (
-              <tr key={day.date}>
-                <td>{day.date}</td>
-                <td>{dayTypeLabelOf(day)}</td>
-                {isShift && <td>{shiftLabelOf(day.date)}</td>}
-                <td>{timeOf(day.date, PunchKind.clockIn, "first")}</td>
-                <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>
-                <td>{minutesOrBlank(day.breakMinutes)}</td>
-                <td>{minutesOrBlank(day.actualMinutes)}</td>
-                <td>{minutesOrBlank(day.scheduledExcessMinutes)}</td>
-                <td>{minutesOrBlank(day.legalOvertimeMinutes)}</td>
-                <td>{minutesOrBlank(day.nightMinutes)}</td>
-                <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
-                <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
-                <td>
-                  {[
-                    ...leaveLabelsOf(day.date),
-                    ...(isUnrecordedWorkday(day, {
-                      today,
-                      hireDate: target.hireDate,
-                      retireDate: target.retireDate,
-                      startedOn,
-                      hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
-                      hasLeave: leaveLabelsOf(day.date).length > 0,
-                    })
-                      ? [unrecordedLabel]
-                      : []),
-                    ...flagsOf(day, styleOn(day.date), requests, today),
-                  ].join("、")}
-                </td>
-              </tr>
-            ))}
+            {result.days.map((day) => {
+              // 打刻漏れや申請の無い残業など、手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、
+              // 日付の横に印を付け、行に色を付ける。休暇の名前だけの日は知らせで、印は付けない（AC-K57）
+              const leaves = leaveLabelsOf(day.date);
+              const attention = [
+                ...(isUnrecordedWorkday(day, {
+                  today,
+                  hireDate: target.hireDate,
+                  retireDate: target.retireDate,
+                  startedOn,
+                  hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
+                  hasLeave: leaves.length > 0,
+                })
+                  ? [unrecordedLabel]
+                  : []),
+                ...flagsOf(day, styleOn(day.date), requests, today),
+              ];
+              return (
+                <tr
+                  key={day.date}
+                  className={
+                    attention.length > 0 ? "needs-attention" : undefined
+                  }
+                >
+                  <td>
+                    {day.date}
+                    {attention.length > 0 && " "}
+                    {attention.length > 0 && (
+                      <span className="day-flag" title={attention.join("、")}>
+                        要確認
+                      </span>
+                    )}
+                  </td>
+                  <td>{dayTypeLabelOf(day)}</td>
+                  {isShift && <td>{shiftLabelOf(day.date)}</td>}
+                  <td>{timeOf(day.date, PunchKind.clockIn, "first")}</td>
+                  <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>
+                  <td>{minutesOrBlank(day.breakMinutes)}</td>
+                  <td>{minutesOrBlank(day.actualMinutes)}</td>
+                  <td>{minutesOrBlank(day.scheduledExcessMinutes)}</td>
+                  <td>{minutesOrBlank(day.legalOvertimeMinutes)}</td>
+                  <td>{minutesOrBlank(day.nightMinutes)}</td>
+                  <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
+                  <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
+                  <td>{[...leaves, ...attention].join("、")}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </TableScroll>

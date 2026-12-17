@@ -170,8 +170,12 @@ export function PunchPanel({ state, user, onError }: Props) {
         </ul>
         <dl className="summary-tiles" aria-label="働いた時間">
           <div>
-            <dt>今日の実労働（退勤後）</dt>
-            <dd>{todayMinutes > 0 ? formatMinutes(todayMinutes) : "—"}</dd>
+            <dt>今日の実労働</dt>
+            {todayMinutes > 0 ? (
+              <dd>{formatMinutes(todayMinutes)}</dd>
+            ) : (
+              <dd className="tile-pending">退勤後に出ます</dd>
+            )}
           </div>
           <div>
             <dt>今月の実労働</dt>
