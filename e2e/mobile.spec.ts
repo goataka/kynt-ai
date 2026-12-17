@@ -107,7 +107,11 @@ test(
 
     await clockIn.click();
     await expect(page.getByText("勤務中（08:55から）")).toBeVisible();
-    await expect(page.getByRole("button", { name: "退勤" })).toBeInViewport();
+    const clockOut = page.getByRole("button", { name: "退勤" });
+    await expect(clockOut).toBeInViewport();
+    // 同じ所が退勤に変わるため、押した直後は押せず、二度押しで退勤が残らない。少し待つと押せる
+    await expect(clockOut).toBeDisabled();
+    await expect(clockOut).toBeEnabled();
     await expectNoSideScroll(page);
 
     // 勤務表：日付の欄が1字ずつ縦に折れず、1行で読める。タブは上に留まる

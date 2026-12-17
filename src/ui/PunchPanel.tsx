@@ -22,6 +22,12 @@ type Props = Readonly<{
 const clockInterval = 30_000;
 
 /**
+ * 打刻した直後に、打刻のボタンを押せなくする長さ。出勤の後は同じ所の大きなボタンが退勤に変わるため、
+ * スマートフォンでの二度押しや指の跳ねで、同じ分に退勤が残るのを防ぐ。打刻は消せず、直すには申請と承認が要る。AC-K44
+ */
+export const doublePressGuard = 2_000;
+
+/**
  * 打刻の画面。開いてすぐ、今の時刻と状態と、次に押す大きなボタンが目に入るようにする
  * 押せないボタンは出さず、今の状態で押せるボタンだけを出す
  * 利用者：P-04 従業員、P-05 シフト・短時間（U-13、U-16）。受け入れ基準 AC-K44
@@ -33,6 +39,16 @@ export function PunchPanel({ state, user, onError }: Props) {
     const timer = setInterval(() => tick((n) => n + 1), clockInterval);
     return () => clearInterval(timer);
   }, []);
+  const [justPunched, setJustPunched] = useState(false);
+  const justPunchedRef = useRef(false);
+  useEffect(() => {
+    if (!justPunched) return;
+    const timer = setTimeout(() => {
+      justPunchedRef.current = false;
+      setJustPunched(false);
+    }, doublePressGuard);
+    return () => clearTimeout(timer);
+  }, [justPunched]);
   const now = state.dependencies.now();
   const punches = effectivePunchesOf(state.dependencies, user.id);
   const today = toBusinessDate(now);
@@ -42,6 +58,7 @@ export function PunchPanel({ state, user, onError }: Props) {
   const todaysHeading = useRef<HTMLHeadingElement>(null);
 
   const punch = (kind: PunchKind) => {
+    if (justPunchedRef.current) return;
     const error = state.run(() =>
       recordPunch(state.dependencies, {
         employeeId: user.id,
@@ -51,7 +68,11 @@ export function PunchPanel({ state, user, onError }: Props) {
     );
     onError(error);
     // 押したボタンは消え、キーボードと読み上げの位置が消える。今日の打刻の見出しへ移す。AC-K32
-    if (error === undefined) todaysHeading.current?.focus();
+    if (error === undefined) {
+      justPunchedRef.current = true;
+      setJustPunched(true);
+      todaysHeading.current?.focus();
+    }
   };
 
   return (
@@ -91,12 +112,18 @@ export function PunchPanel({ state, user, onError }: Props) {
         <button
           type="button"
           className="primary punch-primary"
+          disabled={justPunched}
           onClick={() => punch(status.primary)}
         >
           {punchKindLabels[status.primary]}
         </button>
         {status.others.map((kind) => (
-          <button key={kind} type="button" onClick={() => punch(kind)}>
+          <button
+            key={kind}
+            type="button"
+            disabled={justPunched}
+            onClick={() => punch(kind)}
+          >
             {punchKindLabels[kind]}
           </button>
         ))}

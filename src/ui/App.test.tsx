@@ -25,6 +25,7 @@ import { addDays, DayType, dayTypeOf, weekdayOf } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
 import { payrollColumns } from "../usecases/payroll";
 import { App } from "./App";
+import { doublePressGuard } from "./PunchPanel";
 import { createMemorySession, createStorageSession } from "./session";
 
 // 試しのデータは 2026年12月の決まった日付で作ってあるため、時計をデータの「今日」に合わせる。
@@ -372,6 +373,28 @@ describe("App", () => {
     );
     expect(screen.getByRole("button", { name: "休憩の開始" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "休憩の終了" })).toBeNull();
+  });
+
+  it("AC-K44 打刻した直後の少しの間は、打刻のボタンを押せず、二度押しで退勤が残らない", async () => {
+    await renderWithDemoData();
+    const now = Date.now();
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    const clockOut = screen.getByRole("button", { name: "退勤" });
+    expect((clockOut as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(clockOut);
+    const todays = screen.getByRole("list", { name: "今日の打刻" });
+    expect(within(todays).queryByText(/退勤/)).toBeNull();
+
+    act(() => vi.advanceTimersByTime(doublePressGuard));
+    expect(
+      (screen.getByRole("button", { name: "退勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
   });
 
   it("L-21 AC-K03 K-09 I-01 監査ログを保存できない時は、打刻も残さず、保存できなかったことを出す", async () => {
