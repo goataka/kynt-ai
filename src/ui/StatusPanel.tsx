@@ -5,6 +5,7 @@ import { isCountedByCase, type PersonRef } from "../domain/status-summary";
 import { statusSummaryOf } from "../usecases/status-summary";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{ state: AppState; user: Employee }>;
 
@@ -41,7 +42,7 @@ export function StatusPanel({ state, user }: Props) {
           onChange={(event) => setMonth(event.target.value)}
         />
       </label>
-      <div className="table-scroll">
+      <TableScroll label={`${month}の、${scope}の気をつけること`}>
         <table>
           <caption>
             {month}の、{scope}の気をつけること
@@ -66,13 +67,13 @@ export function StatusPanel({ state, user }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <p className="hint">
         承認待ちの申請と月の確定、年5日の不足は、今の状況です。ほかは選んだ月の分です。くわしくは、承認、勤務表、休暇、36協定のタブで確かめます。
         {wide &&
           "この一覧は全員の分を数えます。承認のタブの件数は、あなたが承認できるものだけです。"}
       </p>
-      <div className="table-scroll">
+      <TableScroll label={`${month}の、${scope}の締めの段階`}>
         <table>
           <caption>
             {month}の、{scope}の締めの段階
@@ -94,8 +95,8 @@ export function StatusPanel({ state, user }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
-      <div className="table-scroll">
+      </TableScroll>
+      <TableScroll label={`${month}の、${scope}の所属ごとの時間`}>
         <table>
           <caption>
             {month}の、{scope}の所属ごとの時間
@@ -129,7 +130,7 @@ export function StatusPanel({ state, user }: Props) {
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </section>
   );
 }

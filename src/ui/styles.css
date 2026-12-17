@@ -325,8 +325,10 @@ thead th {
   padding-left: var(--space-2);
 }
 
-.table-scroll {
-  overflow-x: auto;
+/* 見出しと氏名は1字ずつ縦に折れないよう、折り返さない。はみ出した分は枠を横に動かして見る */
+.table-scroll th,
+.table-scroll .nowrap {
+  white-space: nowrap;
 }
 
 .totals {

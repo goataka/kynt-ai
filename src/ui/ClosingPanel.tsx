@@ -28,6 +28,7 @@ import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
   state: AppState;
@@ -189,7 +190,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
         </div>
       )}
       <StatusMessage shown={status} />
-      <div className="table-scroll">
+      <TableScroll
+        label={`${month}分の給与向けの集計（時間は${timeUnitLabels[timeFormat]}）`}
+      >
         <table>
           <caption>
             {month}分の給与向けの集計（時間は{timeUnitLabels[timeFormat]}）
@@ -221,7 +224,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <details>
         <summary>給与向けのCSVの列の意味</summary>
         <dl>

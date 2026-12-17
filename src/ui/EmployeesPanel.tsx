@@ -19,6 +19,7 @@ import { errorMessageId, useFieldErrors } from "./field-error";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
   state: AppState;
@@ -137,7 +138,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
           }}
         />
       )}
-      <div className="table-scroll">
+      <TableScroll label="従業員の一覧">
         <table>
           <caption>従業員の一覧</caption>
           <thead>
@@ -158,7 +159,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             {everyone.map((employee) => (
               <tr key={employee.id}>
                 <td>{employee.id}</td>
-                <td>{employee.name}</td>
+                <td className="nowrap">{employee.name}</td>
                 <td>{employee.department}</td>
                 <td>{employee.managerId ?? ""}</td>
                 <td>{employee.delegateId ?? ""}</td>
@@ -190,7 +191,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <OutOfScopeNote id="L-24" />
     </section>
   );
