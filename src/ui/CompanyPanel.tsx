@@ -273,7 +273,9 @@ function LeaveTypesForm({ state, user, onError, onDone }: FormProps) {
           />
           有給
         </label>
-        <button type="submit">休暇の種類を足す</button>
+        <button type="submit" className="secondary">
+          休暇の種類を足す
+        </button>
       </form>
     </>
   );

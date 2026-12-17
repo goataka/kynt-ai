@@ -134,7 +134,9 @@ function ResetPasswordForm({
           {...fieldProps("password")}
         />
       </label>
-      <button type="submit">発行する</button>
+      <button type="submit" className="secondary">
+        発行する
+      </button>
     </form>
   );
 }
