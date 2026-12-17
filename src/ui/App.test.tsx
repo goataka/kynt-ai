@@ -641,6 +641,7 @@ describe("申請と承認の画面", () => {
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     const pending = screen.getByRole("list", { name: "承認待ちの申請" });
+    expect(pending.textContent).toBe("");
     expect(
       within(pending).getByText(
         /理由：棚卸し。申請 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
@@ -2077,6 +2078,37 @@ describe("キーボードと読み上げの位置", () => {
 });
 
 describe("打刻修正の働く場所", () => {
+  it("AC-K49 打刻修正の承認で、直す後の時刻と並べて、その日の今の打刻が見える", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: {
+        value: toBusinessDate(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+      },
+    });
+    fireEvent.change(screen.getByLabelText(/^理由/), {
+      target: { value: "出勤を押し忘れた" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    await screen.findByText("申請しました。");
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: /^承認（/ }));
+    const item = within(screen.getByRole("list", { name: "承認待ちの申請" }))
+      .getByText(/加藤 恵：.*打刻修正 出勤 \d\d:\d\d/)
+      .closest("li") as HTMLElement;
+    expect(
+      within(item).getByText(
+        /^今の出勤の打刻：(\d\d:\d\d(、\d\d:\d\d)*|なし)$/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("AC-D19 打刻を足す打刻修正で、働く場所にテレワークを選んで申請できる", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);
