@@ -58,7 +58,7 @@ test.describe("紹介ページ", () => {
   }) => {
     await page.goto("./");
     const faq = page.locator(".faq details");
-    await expect(faq).toHaveCount(14);
+    await expect(faq).toHaveCount(15);
     await page.getByText("試したデータを最初の状態に戻せますか").click();
     await expect(
       page.locator(".faq").getByText(/「試しのデータで置き換える」を押します/),
