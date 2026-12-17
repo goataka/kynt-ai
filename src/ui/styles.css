@@ -661,6 +661,12 @@ details summary {
     min-width: 0;
   }
 
+  /* ボタンは縮めず、「ログアウト」が1文字ずつ折れないようにする。折れるのは名前の側だけ */
+  .signed-in button {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
   /* 製品の名前と会社の名前は1行に並べ、上の帯を低くする（使いやすさの目標 T-3） */
   .app-bar-title {
     display: flex;
