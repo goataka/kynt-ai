@@ -84,3 +84,25 @@ export async function logScreenshot(
     console.log(`VISUAL ${name} ${i} ${data.slice(i * size, (i + 1) * size)}`);
   }
 }
+
+/**
+ * 勤務表を開き、動かさずに今月の合計と、日の行が rows 行見えることと、
+ * 確定のボタンが表の後ろにあることを確かめる（AC-K46、使いやすさの目標 T-3）
+ */
+export async function expectTimesheetFirstView(page: Page, rows: number) {
+  await openTab(page, "勤務表");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator(".summary-tiles")).toBeInViewport({ ratio: 1 });
+  const table = page.getByRole("table", { name: /勤務表/ });
+  await expect(table.locator("tbody tr").nth(rows - 1)).toBeInViewport({
+    ratio: 1,
+  });
+  const tableBox = await table.boundingBox();
+  const confirm = await page
+    .getByRole("button", { name: "この月の勤務表を確定する" })
+    .boundingBox();
+  if (tableBox === null || confirm === null) {
+    throw new Error("勤務表か確定のボタンが見つかりません");
+  }
+  expect(confirm.y).toBeGreaterThan(tableBox.y + tableBox.height);
+}

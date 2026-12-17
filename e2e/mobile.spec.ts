@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   at,
+  expectTimesheetFirstView,
   login,
   logScreenshot,
   openTab,
@@ -132,37 +133,13 @@ test(
 );
 
 test(
-  "AC-K46 勤務表を開くと、動かさずに今月の合計と日の行が見え、確定のボタンは表の後ろにある",
+  "AC-K46 スマートフォンの幅で勤務表を開くと、動かさずに今月の合計と日の行が1行見え、確定のボタンは表の後ろにある",
   { tag: ["@UC-10", "@UC-11", "@P-04", "@P-05"] },
   async ({ page }) => {
     await at(page, "2026-12-18T08:55");
     await openWithTestData(page);
     await login(page, "E004");
-    const viewport = page.viewportSize();
-    if (viewport === null) throw new Error("画面の大きさが分かりません");
-
-    await openTab(page, "勤務表");
-    await page.evaluate(() => window.scrollTo(0, 0));
-    // 今月の合計（実労働、法定外、出勤日数、締め）が1画面目に入る
-    await expect(page.locator(".summary-tiles")).toBeInViewport({ ratio: 1 });
-    // スマートフォンの幅では1行、PC の幅では5行が、1画面目に入る（使いやすさの目標 T-3）
-    const rows = viewport.width <= 600 ? 1 : 5;
-    await expect(
-      page
-        .getByRole("table", { name: /勤務表/ })
-        .locator("tbody tr")
-        .nth(rows - 1),
-    ).toBeInViewport({ ratio: 1 });
-    // 確定のボタンは、表と合計の後ろにある
-    const table = await page
-      .getByRole("table", { name: /勤務表/ })
-      .boundingBox();
-    const confirm = await page
-      .getByRole("button", { name: "この月の勤務表を確定する" })
-      .boundingBox();
-    expect(table).not.toBeNull();
-    expect(confirm).not.toBeNull();
-    if (table === null || confirm === null) return;
-    expect(confirm.y).toBeGreaterThan(table.y + table.height);
+    // スマートフォンの幅では、日の行が1行入る（使いやすさの目標 T-3）
+    await expectTimesheetFirstView(page, 1);
   },
 );
