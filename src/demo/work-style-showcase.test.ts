@@ -22,8 +22,8 @@ const dayOf = (
   date: string,
 ) => sheet.result.days.find((d) => d.date === date)!;
 
-describe("T-11 働き方ごとの試し", () => {
-  it("T-11 働き方ごとに、その勤務形態の人がいて、12月の平日のほとんどに勤怠が入る", async () => {
+describe("AC-K54 T-11 働き方ごとの試し", () => {
+  it("AC-K54 T-11 働き方ごとに、その勤務形態の人がいて、12月の平日のほとんどに勤怠が入る", async () => {
     const { sheetOf } = await setup();
     const kinds = new Set<string>();
     for (const { id } of trialWorkStyles) {
@@ -45,7 +45,7 @@ describe("T-11 働き方ごとの試し", () => {
     );
   });
 
-  it("T-11 短時間勤務は、所定を超えた時間と、8時間を超えた法定外が分かれる", async () => {
+  it("AC-K54 T-11 短時間勤務は、所定を超えた時間と、8時間を超えた法定外が分かれる", async () => {
     const { sheetOf } = await setup();
     const sheet = sheetOf("E026");
     expect(dayOf(sheet, "2026-12-09")).toMatchObject({
@@ -58,7 +58,7 @@ describe("T-11 働き方ごとの試し", () => {
     });
   });
 
-  it("T-11 フレックスは、日ごとに始業と終業が違い、日では法定外を付けない", async () => {
+  it("AC-K54 T-11 フレックスは、日ごとに始業と終業が違い、日では法定外を付けない", async () => {
     const { sheetOf } = await setup();
     const { result } = sheetOf("E024");
     const worked = result.days.filter((d) => d.actualMinutes > 0);
@@ -68,7 +68,7 @@ describe("T-11 働き方ごとの試し", () => {
     expect(worked.every((d) => d.legalOvertimeMinutes === 0)).toBe(true);
   });
 
-  it("T-11 1か月単位の変形は、割り当てた所定を超えた日に法定外が付き、期間の前に割り当てがある", async () => {
+  it("AC-K54 T-11 1か月単位の変形は、割り当てた所定を超えた日に法定外が付き、期間の前に割り当てがある", async () => {
     const { sheetOf, dependencies } = await setup();
     const sheet = sheetOf("E036");
     expect(sheet.style.kind).toBe("variableMonthly");
@@ -81,7 +81,7 @@ describe("T-11 働き方ごとの試し", () => {
     expect(assigned.length).toBeGreaterThan(20);
   });
 
-  it("T-11 裁量労働は、働いた日をみなし9時間で数える", async () => {
+  it("AC-K54 T-11 裁量労働は、働いた日をみなし9時間で数える", async () => {
     const { sheetOf } = await setup();
     const worked = sheetOf("E040").result.days.filter(
       (d) => d.actualMinutes > 0 && d.dayType === "workday",
@@ -90,14 +90,14 @@ describe("T-11 働き方ごとの試し", () => {
     expect(worked.every((d) => d.workingMinutes === 9 * 60)).toBe(true);
   });
 
-  it("T-11 管理監督者は、時間外は付かず、深夜の時間だけを数える", async () => {
+  it("AC-K54 T-11 管理監督者は、時間外は付かず、深夜の時間だけを数える", async () => {
     const { sheetOf } = await setup();
     const { result } = sheetOf("E021");
     expect(result.legalOvertimeMinutes).toBe(0);
     expect(result.nightMinutes).toBeGreaterThan(0);
   });
 
-  it("T-11 テレワークの人は、在宅と会社の両方の打刻がある", async () => {
+  it("AC-K54 T-11 テレワークの人は、在宅と会社の両方の打刻がある", async () => {
     const { dependencies } = await setup();
     const locations = new Set(
       dependencies.repositories.punches
