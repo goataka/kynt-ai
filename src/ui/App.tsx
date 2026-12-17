@@ -96,6 +96,14 @@ export function App({
   const [loginFocus, setLoginFocus] = useState(0);
   // タブを押した時だけ、中の画面の見出しへ移る。最初の表示やログインでは移らない
   const [tabChosen, setTabChosen] = useState(0);
+  // 知らせから開いた打刻修正の日。開くたびに数を増やし、申請の画面をその日で開き直す（X-09）
+  // 知らせから開く打刻修正の日。1回開いたら、ログインし直しやタブの選び直しで消す。AC-K50
+  const [correction, setCorrection] = useState<{
+    date: string | undefined;
+    n: number;
+  }>();
+  const clearCorrection = () =>
+    setCorrection((c) => (c?.date ? { date: undefined, n: c.n + 1 } : c));
   const panelRef = useRef<HTMLDivElement>(null);
   // 誤りは画面の上に出るので、下の欄で操作した時も見えるところまで動く
   const alertRef = useRef<HTMLParagraphElement>(null);
@@ -173,6 +181,7 @@ export function App({
   }, [signedIn]);
   const signIn = (employeeId: string, startTab: Tab = Tab.punch) => {
     showStart(undefined);
+    clearCorrection();
     session.set(employeeId);
     setUserId(employeeId);
     setTab(startTab);
@@ -185,6 +194,7 @@ export function App({
     // 保存の容量がいっぱいでも、ログアウトは通し、記録を残せなかったことを出す。AC-K14
     setError(failure ?? (recorded ? undefined : logoutUnrecordedMessage));
     session.clear();
+    clearCorrection();
     setUserId(undefined);
     setLoginFocus((count) => count + 1);
   };
@@ -283,7 +293,16 @@ export function App({
             <FirstPasswordPanel state={state} user={user} onError={setError} />
           ) : (
             <>
-              <Notices state={state} user={user} storageUsage={storageUsage} />
+              <Notices
+                state={state}
+                user={user}
+                storageUsage={storageUsage}
+                onCorrect={(date) => {
+                  setCorrection((c) => ({ date, n: (c?.n ?? 0) + 1 }));
+                  setTab(Tab.request);
+                  setTabChosen((n) => n + 1);
+                }}
+              />
               <nav aria-label="画面の切り替え" className="tab-groups">
                 {shownGroups.map(({ label, tabs: groupTabs }, index) => (
                   <div
@@ -308,6 +327,7 @@ export function App({
                         type="button"
                         aria-pressed={t === shownTab}
                         onClick={() => {
+                          clearCorrection();
                           setTab(t);
                           setTabChosen((n) => n + 1);
                         }}
@@ -330,7 +350,13 @@ export function App({
                   />
                 )}
                 {shownTab === Tab.request && (
-                  <RequestPanel state={state} user={user} onError={setError} />
+                  <RequestPanel
+                    key={correction?.n ?? 0}
+                    state={state}
+                    user={user}
+                    onError={setError}
+                    correctionDate={correction?.date}
+                  />
                 )}
                 {shownTab === Tab.approval && (
                   <ApprovalPanel state={state} user={user} onError={setError} />

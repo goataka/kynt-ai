@@ -63,7 +63,9 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await page.getByLabel("申請の種類").selectOption({ label: "残業" });
         await page.getByLabel("時間", { exact: true }).fill("1");
         await page.getByLabel("理由").fill("月末の資料の準備");
-        await page.getByRole("button", { name: "申請する" }).click();
+        await page
+          .getByRole("button", { name: "申請する", exact: true })
+          .click();
         await expect(page.getByRole("status")).toHaveText("申請しました。");
         await expect(
           page.getByRole("list", { name: "自分の申請" }),
