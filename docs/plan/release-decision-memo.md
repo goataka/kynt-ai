@@ -1,9 +1,9 @@
 # リリース判定メモ
 
-**版 0.2.0 のリリース候補 `f43960b` で書きました（2026-12-16）。リリースPRは [#281](https://github.com/goataka/kynt-ai/pull/281)。**
-判断の入口は[版 0.2.0 のリリース判断書](../release-decision/0.2.0.md)で、このメモはその詳しい中身です。
-このメモは[リリース前の手順](../pre-release.md)の RP-12 です。手順ごとの結果は[版 0.2.0 の実行の記録](../records/releases/0.2.0.md)にあります。
-版 0.1.0 の判定メモは[前の版のメモ](https://github.com/goataka/kynt-ai/blob/38cf1406849fa9fa004b9615b9186452ac949126/docs/plan/release-decision-memo.md)にあります。そこに書いた制約は、下に書いたもののほかは変わりません。
+**版 0.3.0 のリリース候補 `b7fbff7` で書きました（2026-12-17）。リリースPRは [#299](https://github.com/goataka/kynt-ai/pull/299)。**
+判断の入口は[版 0.3.0 のリリース判断書](../release-decision/0.3.0.md)で、このメモはその詳しい中身です。
+このメモは[リリース前の手順](../pre-release.md)の RP-12 です。手順ごとの結果は[版 0.3.0 の実行の記録](../records/releases/0.3.0.md)にあります。
+版 0.2.0 の判定メモは[前の版のメモ](https://github.com/goataka/kynt-ai/blob/c463bf01760a5b89d81edbdf0189b4ffe0528e04/docs/plan/release-decision-memo.md)にあります。版 0.1.0 から続く制約は、下に書いたもののほかは変わりません。
 
 ## 目次
 
@@ -20,45 +20,44 @@
 
 - **判断**：本番リリースの可否
 - **役割**：経営者として。根拠は[0003](../records/decisions/0003-release-decision.md)
-- **何を**：[実証版 第2版](../release-notes.md#実証版-第2版)（版 0.2.0）。第1版に、外部の利用者（Muse さん）の試用の声から入れた直しと変更を足した版
-- **どの版**：`rc/0.2.0` の先頭 `f43960b5aa77e051ff458adf5f75e633e83b1822`。凍結した main の `e02c819` に、版を付ける PR [#280](https://github.com/goataka/kynt-ai/pull/280) を足したもの
+- **何を**：[実証版 第3版](../release-notes.md#実証版-第3版)（版 0.3.0）。第2版に、2027年からの試しのデータの直し、画面の見た目の見直し、表と言葉の説明の改善を足した版
+- **どの版**：`rc/0.3.0` の先頭 `b7fbff7d3ab1d18d89a6efda22dc48d4092bcf5d`。凍結した main の `3c12a53` に、版を付ける PR [#298](https://github.com/goataka/kynt-ai/pull/298) を足したもの
 - **判断の方法**：オーナーがリリースPRを PR画面で Approve する。AIがマージすると公開される。差し戻す時は Request changes に理由を書く。手順は[リリースの手順](../manual/release-procedure.md)
-- **公開の前に触れる場所**：[確認用の場所](https://goataka.github.io/kynt-ai/preview/app/)。今の版は候補の先頭と同じ `f43960b`
+- **公開の前に触れる場所**：[確認用の場所](https://goataka.github.io/kynt-ai/preview/app/)。今は公開する版と同じ `b7fbff7` が出ています
 - **Discussions**：AIの作業の環境から読めないため、公開の前に、未対応の不具合の報告が無いかを確かめてほしい
 
 ## 変更内容
 
-詳細は[リリースノート](../release-notes.md#実証版-第2版)にあります。0.1.0 の後に main に入ったPRは23件です。
+詳細は[リリースノート](../release-notes.md#実証版-第3版)にあります。0.2.0 の後に main に入ったPRは15件です。
 
-- **直したこと**：バックアップの読み込みで、今ある打刻、判断した申請、締めた月の記録を書き換えない（PR [#272](https://github.com/goataka/kynt-ai/pull/272)）。試しのデータの今日、状況の一覧の件数、36協定の年6回の予告の3件（PR [#273](https://github.com/goataka/kynt-ai/pull/273)）
-- **ログインの前と紹介ページ**：ログインの欄を先に置き、導入の判断の材料を足した（PR [#274](https://github.com/goataka/kynt-ai/pull/274)）
-- **承認と締め**：承認の前に申請の中身を出す。締めの流れとCSVの列の意味を出す。打刻の無い出勤日に「記録なし」と出す（PR [#275](https://github.com/goataka/kynt-ai/pull/275)）
-- **使い方**：使い方の文書をサイトの中で読める。タブをまとまりごとに並べる（PR [#276](https://github.com/goataka/kynt-ai/pull/276)、[#277](https://github.com/goataka/kynt-ai/pull/277)）
-- **給与向けのCSV**：時間の形を書き出す前に選べる（PR [#278](https://github.com/goataka/kynt-ai/pull/278)）
-- **開発の仕組み**：確認用の場所の版の読み方（PR [#263](https://github.com/goataka/kynt-ai/pull/263)）、依存とアクションの確かめ（PR [#264](https://github.com/goataka/kynt-ai/pull/264)）、不具合の再発防止と水平展開の手順（PR [#268](https://github.com/goataka/kynt-ai/pull/268)）など。画面は変わらない
+- **直したこと**：2027年より後に読み込んでも試しのデータに今の月の勤怠が入る（PR [#290](https://github.com/goataka/kynt-ai/pull/290)、D-014）。「はじめに」と紹介ページの説明を読み込んだ月で書く（PR [#292](https://github.com/goataka/kynt-ai/pull/292)、D-015）
+- **見た目**：アプリの画面に見た目の決まりを当て、見た目の質の点検を足した（PR [#285](https://github.com/goataka/kynt-ai/pull/285)、D-013）
+- **表**：列の多い表で見出しと氏名を折り返さず、はみ出す時だけ表の枠をキーボードで横に動かせる（PR [#293](https://github.com/goataka/kynt-ai/pull/293)、[#294](https://github.com/goataka/kynt-ai/pull/294)）
+- **言葉の説明**：機能リファレンスに勤怠の言葉の説明を足し、紹介ページの試す手順とよくある質問から開ける（PR [#295](https://github.com/goataka/kynt-ai/pull/295)、[#296](https://github.com/goataka/kynt-ai/pull/296)）
+- **開発の仕組み**：リリース判断書（PR [#286](https://github.com/goataka/kynt-ai/pull/286)）、公開の後の項目を閉じる手順 RP-16（PR [#297](https://github.com/goataka/kynt-ai/pull/297)）、版 0.1.0 の実行名との互換を外す（PR [#289](https://github.com/goataka/kynt-ai/pull/289)）、記録と検証のシナリオ（#282、#284、#288、#291）。画面は変わらない
 
 ## テスト結果
 
 | 確かめたこと | 結果 | 根拠 |
 | --- | --- | --- |
-| 単体テスト | 77ファイル、882件がすべて通る | リリースPRの [check](https://github.com/goataka/kynt-ai/actions/runs/49713708892) |
-| 画面の自動確認 | 165件がすべて通る。Chrome で全部と、ユースケースの全部を Firefox、Safari、スマートフォンの幅でも流した | リリースPRの [E2E](https://github.com/goataka/kynt-ai/actions/runs/49713708859) |
-| 完成の定義 | 23件のPRのどれも、PRの記録のチェックが通り、別のセッションのレビューかオーナーの Approve がある | 実行の記録の RP-05 |
-| 受け入れの確認 | この版で足したか変えた受け入れ基準11件は、どれも番号の札の付いたテストがあり、通る | 実行の記録の RP-07 |
-| 法令の準拠 | 変わった4行（L-05、L-20、L-21、L-30）は満たす。満たさない行は無い | [6回目の確認](../compliance/audits/2026-12-16.md) |
-| セキュリティ | 10項目のうち、満たす9、確かめられない1（SEC-08）。依存の脆弱性は0件 | [版 0.2.0 の前の確認](../security/audits/2026-12-16.md) |
+| 単体テスト | 80ファイル、897件がすべて通る | リリースPRの [check](https://github.com/goataka/kynt-ai/actions/runs/49963623399) |
+| 画面の自動確認 | 174件すべて通った | リリースPRの [E2E](https://github.com/goataka/kynt-ai/actions/runs/49963623477) |
+| 完成の定義 | 15件のPRのどれも、PRの記録のチェックが通り、別のセッションのレビュー（問題なし）がある | 実行の記録の RP-05 |
+| 受け入れの確認 | この版で番号を足した受け入れ基準は無い。表の枠を変えた AC-K13 は、番号の付いたテストが通る | 実行の記録の RP-07 |
+| 法令の準拠 | 対応表と、計算、打刻、休暇、36協定、記録、保存の処理は変わっていない。満たさない行は無い | [7回目の確認](../compliance/audits/2026-12-17.md) |
+| セキュリティ | 10項目のうち、満たす9、確かめられない1（SEC-08）。依存の脆弱性は0件 | [版 0.3.0 の前の確認](../security/audits/2026-12-17.md) |
 
 ## 影響範囲
 
 - **データの場所**：前の版と同じく、利用者のブラウザの LocalStorage だけ
 - **保存の形**：`schemaVersion` は3のままで、前の版のデータをそのまま読める
-- **公開されるもの**：GitHub Pages の画面、紹介ページ、リリース情報のページ。使い方の文書がサイトの中のページとして増える
-- **確認用の場所**：#263 は `release` に入ってから効く。公開の後は、確認用の場所の版を前の公開の記録から読む
+- **試しのデータ**：読み込んだ月に合わせて日付をずらして入れる。すでに読み込んだデータは変わらない
+- **公開されるもの**：GitHub Pages の画面、紹介ページ、リリース情報のページ。増えるページは無い
 
 ## 既知の問題と制約
 
 - **2から6か月の平均80時間の予告**：上限を超えた後の知らせはあるが、超えそうな時の予告は無い。法令の違反ではなく、機能の候補
-- **試しのデータの日付**：2026年12月の決まった日付で作ってあり、2027年になってから読み込むと、今の月の勤怠は入らない
+- **実際の人の評価**：使いやすさの点数（SUS）と見た目の評価は、AIの点検だけで、実際の人ではまだ取っていない。[リリース計画](release-plan.md#公開の後に残っていること)に載せている
 - **そのほか**：[リリースノートの既知の問題と制約](../release-notes.md#既知の問題と制約)と、前の版のメモのとおり
 
 ## 費用
@@ -67,7 +66,7 @@
 
 ## 戻し方
 
-- **戻す先**：版 0.1.0 の `38cf140`。Actions の画面で Deploy を `release` の上で手動で動かし、SHAの欄に入れる。手順は[切り戻し](../manual/release-procedure.md#切り戻し)
+- **戻す先**：版 0.2.0 の `ae8d4bc`。Actions の画面で Deploy を `release` の上で手動で動かし、SHAの欄に入れる。手順は[切り戻し](../manual/release-procedure.md#切り戻し)
 - **データ**：保存の形の版が変わらないため、戻してもデータは読める
 - **承認**：戻す先は前にオーナーが Approve した版なので要らない。戻した後にオーナーに知らせる
 
@@ -75,6 +74,5 @@
 
 | 項目 | 確かめる時 | 元 | 結果 |
 | --- | --- | --- | --- |
-| Deploy、`version.txt`、画面の版の目印 | マージの直後（RP-15） | [公開の後の確かめ](../manual/release-procedure.md#公開の後の確かめ) | 済み。2026-12-17 10:07 に公開し、公開の後の E2E が140件通った（[実行の記録の RP-15](../records/releases/0.2.0.md)） |
-| 確認用の場所が古い版に戻らない（#263） | 公開の Deploy の後（RP-15） | E2E の preview-site | 済み。公開の時も main の最新 `239ff16` のままだった（同じ RP-15） |
-| GitHub Actions の Require lockfile の設定 | 公開の後にシステム部門へ頼む | [システム部門の設定手順](../system-setup.md#4-2-actions) | 済み。11:32 にシステム部門が設定し、その後のPRの CI が通った |
+| Deploy、`version.txt`、画面の版の目印 | マージの直後（RP-15） | [公開の後の確かめ](../manual/release-procedure.md#公開の後の確かめ) | |
+| 監視の #287 が閉じる | 公開の翌朝の見張り（RP-16） | [実行の記録の見つけたこと](../records/releases/0.3.0.md#見つけたこと) | |
