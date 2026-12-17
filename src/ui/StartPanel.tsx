@@ -69,7 +69,7 @@ export function StartPanel({ state, onError, onDemoLoaded }: Props) {
           <h3>自社で始める</h3>
           <p>会社の名前と、最初のシステム管理者を登録します。</p>
           <p className="hint">
-            実証版は本番の運用に使えません。会社の名前と管理者は、架空のもの（例：架空商事、管理
+            会社の名前と管理者は、架空のもの（例：架空商事、管理
             太郎）で試してください。
           </p>
           <form onSubmit={(event) => void startEmpty(event)}>

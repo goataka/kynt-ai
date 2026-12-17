@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { login, openTab, openWithTestData, switchUser } from "./helpers";
 
 test.describe("公開した画面の基本の流れ", () => {
-  test("AC-K01 AC-K07 初めて開くと、試しのデータか自社の登録かを選べ、実証版の表示が出る", async ({
+  test("AC-K01 AC-K07 AC-K37 初めて開くと、試しのデータか自社の登録かを選べ、実証版の表示は画面の下に1行だけ出て、上で版を切り替えられる", async ({
     page,
   }) => {
     await page.goto("./app/");
@@ -13,7 +13,19 @@ test.describe("公開した画面の基本の流れ", () => {
     await expect(
       page.getByRole("button", { name: "登録して始める" }),
     ).toBeVisible();
-    await expect(page.getByText(/実証版です。/)).toBeVisible();
+    await expect(
+      page.getByRole("contentinfo").getByText(/実証版です。/),
+    ).toBeVisible();
+    await expect(page.getByText(/実証版です。/)).toHaveCount(1);
+    const switcher = page
+      .getByRole("banner")
+      .getByRole("navigation", { name: "版の切り替え" });
+    await expect(
+      switcher.getByRole("link", { name: "リリース版" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      switcher.getByRole("link", { name: "開発版" }),
+    ).toHaveAttribute("href", /preview\/app\/$/);
   });
 
   test(

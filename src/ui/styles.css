@@ -130,17 +130,6 @@ legend {
   border: 2px solid var(--danger);
 }
 
-/* 実証版の知らせ。注意の色の帯にし、左の太い線で、色を見分けにくい人にも囲みと分かるようにする */
-.notice {
-  margin: var(--space-3) 0;
-  padding: var(--space-3) var(--space-4);
-  background: var(--warn-bg);
-  border: 1px solid var(--warn-border);
-  border-left-width: 4px;
-  border-radius: var(--radius);
-  font-size: var(--text-sm);
-}
-
 [role="alert"] {
   padding: var(--space-3) var(--space-4);
   color: var(--danger);
@@ -548,24 +537,45 @@ table.dense td {
   font-size: var(--text-sm);
 }
 
-/*
- * ログインの後の実証版の知らせは1行にし、全文は画面の下に出す
- * 上の帯の中で、帯の幅いっぱいの行にする。注意の色の左の線で、知らせと分かるようにする
- */
-.notice-short {
-  flex-basis: 100%;
-  margin: 0;
-  padding: var(--space-1) var(--space-3);
-  background: var(--warn-bg);
-  border-left: 4px solid var(--warn-border);
+/* リリース版と開発版の切り替え。今開いている版を塗りつぶして示す */
+.site-switch {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
+  overflow: hidden;
+  font-size: var(--text-sm);
 }
 
-.notice-short a {
+.site-switch a {
+  padding: var(--space-1) var(--space-3);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.site-switch a + a {
+  border-left: 1px solid var(--border-strong);
+}
+
+.site-switch a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.site-switch a:hover:not([aria-current]) {
+  background: var(--bg-alt);
+}
+
+/* 実証版の知らせ。画面のいちばん下に1行だけ出す。AC-K07 */
+.demo-line {
+  margin: 0 0 var(--space-2);
+}
+
+.demo-line a {
   margin-left: var(--space-2);
 }
 
-/* 画面の下。使い方への入口、実証版の知らせの全文、範囲の外の項目 */
+/* 画面の下。使い方への入口と、まだ対応していない項目 */
 .page-foot {
   margin-top: var(--space-6);
   padding-top: var(--space-3);

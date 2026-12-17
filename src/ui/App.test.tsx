@@ -1292,11 +1292,30 @@ describe("申請と承認の画面", () => {
     expect(within(welcome).getByText("kynt-demo")).toBeTruthy();
   });
 
-  it("ログインの前は、実証版の知らせをログインと始め方の手前に出す", () => {
+  it("ログインの前は、始め方を画面のはじめに出し、実証版の知らせは画面のいちばん下の1行だけにする", () => {
     render(<App store={createMemoryStore()} />);
 
     const signIn = document.getElementById("sign-in");
-    expect(signIn?.firstElementChild?.textContent).toMatch(/^実証版です。/);
+    expect(signIn?.textContent).not.toMatch(/実証版/);
+    const notices = screen.getAllByText(/実証版です。/);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.closest("footer")).toBeTruthy();
+  });
+
+  it("画面の上で、リリース版と開発版を切り替えられ、今の版が分かる", () => {
+    render(<App store={createMemoryStore()} />);
+    const switcher = screen.getByRole("navigation", { name: "版の切り替え" });
+    expect(switcher.closest("header")).toBeTruthy();
+    expect(
+      within(switcher)
+        .getByRole("link", { name: "リリース版" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      within(switcher)
+        .getByRole("link", { name: "開発版" })
+        .getAttribute("href"),
+    ).toMatch(/preview\/app\/$/);
   });
 
   it("AC-K41 タブが多い人には、タブを使う場面のまとまりの名前を添え、タブが少ない人には添えない", async () => {
@@ -1630,11 +1649,11 @@ describe("シフトとフレックスと管理監督者の画面", () => {
   });
 });
 
-describe("実証版の範囲の外の表示", () => {
-  it("L-13 L-14 L-16 L-24 L-42 L-50 L-51 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
+describe("まだ対応していない法令の項目の表示", () => {
+  it("L-13 L-14 L-16 L-24 L-42 L-50 L-51 後に回した法令の項目を、ログインの後の画面にまだ対応していない項目として出す", async () => {
     await renderWithDemoData("E004");
     const items = within(
-      screen.getByRole("list", { name: "実証版の範囲の外の法令の項目" }),
+      screen.getByRole("list", { name: "まだ対応していない法令の項目" }),
     ).getAllByRole("listitem");
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
       "労働基準法第32条の2、第32条の4",
@@ -1648,11 +1667,11 @@ describe("実証版の範囲の外の表示", () => {
   });
 
   it.each([
-    ["L-24", "従業員", "労働者名簿は、実証版では作りません。"],
-    ["L-13", "勤務形態", "変形労働時間制は、実証版の範囲の外です。"],
-    ["L-14", "休暇", "時間単位の年次有給休暇は、実証版の範囲の外です。"],
-    ["L-42", "36協定", "医師の面接指導は、実証版の範囲の外です。"],
-  ])("%s 人事が%sの画面で範囲の外と分かる", async (_, tab, text) => {
+    ["L-24", "従業員", "労働者名簿は作りません。"],
+    ["L-13", "勤務形態", "変形労働時間制には、まだ対応していません。"],
+    ["L-14", "休暇", "時間単位の年次有給休暇には、まだ対応していません。"],
+    ["L-42", "36協定", "医師の面接指導には、まだ対応していません。"],
+  ])("%s 人事が%sの画面でまだ対応していないと分かる", async (_, tab, text) => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: tab }));
     expect(

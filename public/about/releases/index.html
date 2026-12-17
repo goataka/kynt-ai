@@ -20,7 +20,7 @@
     <meta property="og:locale" content="ja_JP" />
     <meta
       property="og:title"
-      content="リリース情報 | kynt-ai（キンタイ） 勤怠管理 実証版"
+      content="リリース情報 | kynt-ai（キンタイ） 勤怠管理"
     />
     <meta
       property="og:description"
@@ -41,7 +41,7 @@
       content="kynt-ai の紹介の画像。「AIが運用し、自社に合わせて変える勤怠管理」の文と、勤務表の画面の例"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>リリース情報 | kynt-ai（キンタイ） 勤怠管理 実証版</title>
+    <title>リリース情報 | kynt-ai（キンタイ） 勤怠管理</title>
     <link rel="stylesheet" href="../about.css" />
   </head>
   <body>
@@ -52,6 +52,12 @@
           <a href="../../">kynt-ai <span class="logo-kana">キンタイ</span></a>
         </p>
         <nav class="header-nav" aria-label="ページ">
+          <span class="site-switch" role="group" aria-label="版の切り替え">
+            <a href="/kynt-ai/" data-site="release" aria-current="page"
+              >リリース版</a
+            >
+            <a href="/kynt-ai/preview/" data-site="preview">開発版</a>
+          </span>
           <a href="../../">紹介</a>
           <a href="../../#guide">5分で試す</a>
           <a class="button button-small" href="../../app/">使ってみる</a>
@@ -65,21 +71,11 @@
           <p class="eyebrow">リリース情報</p>
           <h1 id="hero-heading">できるようになったこと</h1>
           <p class="lead">
-            kynt-ai（キンタイ）で今できることを、誰のどんな困りごとが、どう楽になるかと一緒にまとめています。気になる機能は、そのまま実証版で試せます。機能が入るたびに、このページを更新します。
+            kynt-ai（キンタイ）で今できることを、誰のどんな困りごとが、どう楽になるかと一緒にまとめています。気になる機能は、そのままアプリで試せます。機能が入るたびに、このページを更新します。
           </p>
           <div class="actions">
             <a class="button" href="../../app/">使ってみる</a>
             <a class="button button-ghost" href="#first">初めての試し方</a>
-          </div>
-          <div
-            class="demo-note"
-            role="note"
-            aria-labelledby="demo-note-heading"
-          >
-            <p id="demo-note-heading" class="demo-note-title">実証版です</p>
-            <p>
-              データはお使いのブラウザの中にだけ保存され、サーバーには送られません。試しのデータ（架空の会社と人）で使い、実在の人の氏名や勤怠は入れないでください。本番の運用にはまだ使えません。
-            </p>
           </div>
         </div>
       </section>
@@ -89,7 +85,7 @@
           <h2 id="first-heading">初めての試し方</h2>
           <ol class="steps">
             <li>
-              <a href="../../app/">実証版</a
+              <a href="../../app/">アプリ</a
               >を開き、「はじめに」の画面で「試しのデータを読み込む」を押します。ログインの画面が出たら、そのまま次へ進みます。
             </li>
             <li>
@@ -116,11 +112,11 @@
         aria-labelledby="current-heading"
       >
         <div class="wrap">
-          <h2 id="current-heading">実証版 第3版</h2>
+          <h2 id="current-heading">第3版</h2>
           <p>
             版
             <span data-version="0.3.0">0.3.0</span
-            >。使っている版は、実証版の画面のいちばん下に出ます。
+            >。使っている版は、アプリの画面のいちばん下に出ます。
           </p>
           <p class="section-lead">
             第2版に、画面の見た目の見直しと、2027年からも今の月の勤怠で試せる直しを足した版です。打刻から月末の締め、給与向けの書き出しまでを、試しのデータで一通り試せます。
@@ -141,9 +137,9 @@
                 >ボタン1つで、架空の会社「サンプル商事株式会社」の31人分と、読み込んだ月の勤怠を読み込めます。読み込んだ後は、役割を選ぶだけで、その役割が毎日使う画面（従業員は打刻、上長は承認、人事・労務は締めと出力、経営者は状況、監査は監査ログ）から試せます。読み込んだ時より先の打刻や申請は入らないので、いつ試しても今日の打刻から始められます。使い始める時は、会社の名前と最初の管理者を登録するだけです。試した後は「データ管理」から消して登録の画面に戻せます。
               </p>
               <p class="release-try">
-                試すなら：実証版を開いて最初の画面
+                試すなら：アプリを開いて最初の画面
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（はじめに）</span></a
+                  >アプリで試す<span class="sr-only">（はじめに）</span></a
                 >
               </p>
             </li>
@@ -161,7 +157,7 @@
               <p class="release-try">
                 試すなら：E001 の「パスワード」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（ログイン）</span></a
+                  >アプリで試す<span class="sr-only">（ログイン）</span></a
                 >
               </p>
             </li>
@@ -179,7 +175,7 @@
               <p class="release-try">
                 試すなら：E004 の「打刻」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（打刻）</span></a
+                  >アプリで試す<span class="sr-only">（打刻）</span></a
                 >
               </p>
             </li>
@@ -197,7 +193,7 @@
               <p class="release-try">
                 試すなら：E004 の「勤務表」のタブ（読み込んだ月）
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（勤務表）</span></a
+                  >アプリで試す<span class="sr-only">（勤務表）</span></a
                 >
               </p>
             </li>
@@ -215,7 +211,7 @@
               <p class="release-try">
                 試すなら：E004 の「勤務表」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（印）</span></a
+                  >アプリで試す<span class="sr-only">（印）</span></a
                 >
               </p>
             </li>
@@ -236,7 +232,7 @@
               <p class="release-try">
                 試すなら：E002 の「勤務形態」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（勤務形態）</span></a
+                  >アプリで試す<span class="sr-only">（勤務形態）</span></a
                 >
               </p>
             </li>
@@ -254,7 +250,7 @@
               <p class="release-try">
                 試すなら：E002 の「シフト」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（シフト）</span></a
+                  >アプリで試す<span class="sr-only">（シフト）</span></a
                 >
               </p>
             </li>
@@ -272,7 +268,7 @@
               <p class="release-try">
                 試すなら：E002
                 の「勤務形態」のタブで種類を1か月単位の変形にし、「シフト」のタブで次の月を割り当てる
-                <a href="../../app/">実証版で試す</a>
+                <a href="../../app/">アプリで試す</a>
               </p>
             </li>
             <li class="release" data-feature="申請と承認">
@@ -289,7 +285,7 @@
               <p class="release-try">
                 試すなら：E004 の「申請」から出し、E003 の「承認」で承認する
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（申請と承認）</span></a
+                  >アプリで試す<span class="sr-only">（申請と承認）</span></a
                 >
               </p>
             </li>
@@ -308,7 +304,7 @@
                 試すなら：E004 の「申請」で振替休日を出し、E003
                 の「承認」で承認して、E004 の「勤務表」を見る
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only"
+                  >アプリで試す<span class="sr-only"
                     >（振替休日と代休）</span
                   ></a
                 >
@@ -328,7 +324,7 @@
               <p class="release-try">
                 試すなら：E004 と E002 の「休暇」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（年次有給休暇）</span></a
+                  >アプリで試す<span class="sr-only">（年次有給休暇）</span></a
                 >
               </p>
             </li>
@@ -346,7 +342,7 @@
               <p class="release-try">
                 試すなら：E002 の「休日と休暇」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only"
+                  >アプリで試す<span class="sr-only"
                     >（休暇の種類と休日）</span
                   ></a
                 >
@@ -369,7 +365,7 @@
               <p class="release-try">
                 試すなら：E002 か E003 の「36協定」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（36協定）</span></a
+                  >アプリで試す<span class="sr-only">（36協定）</span></a
                 >
               </p>
             </li>
@@ -387,7 +383,7 @@
               <p class="release-try">
                 試すなら：E002 か E008 の「状況」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（状況の一覧）</span></a
+                  >アプリで試す<span class="sr-only">（状況の一覧）</span></a
                 >
               </p>
             </li>
@@ -405,7 +401,7 @@
               <p class="release-try">
                 試すなら：E002 の「締めと出力」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（月の締め）</span></a
+                  >アプリで試す<span class="sr-only">（月の締め）</span></a
                 >
               </p>
             </li>
@@ -423,7 +419,7 @@
               <p class="release-try">
                 試すなら：E002 の「締めと出力」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（給与向けのCSV）</span></a
+                  >アプリで試す<span class="sr-only">（給与向けのCSV）</span></a
                 >
               </p>
             </li>
@@ -444,7 +440,7 @@
               <p class="release-try">
                 試すなら：E002 の「従業員」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（従業員の管理）</span></a
+                  >アプリで試す<span class="sr-only">（従業員の管理）</span></a
                 >
               </p>
             </li>
@@ -462,7 +458,7 @@
               <p class="release-try">
                 試すなら：E010 の「監査ログ」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（監査ログ）</span></a
+                  >アプリで試す<span class="sr-only">（監査ログ）</span></a
                 >
               </p>
             </li>
@@ -480,7 +476,7 @@
               <p class="release-try">
                 試すなら：E001 の「データ管理」のタブ
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only"
+                  >アプリで試す<span class="sr-only"
                     >（データの書き出しと読み込み）</span
                   ></a
                 >
@@ -501,9 +497,9 @@
                 >スマートフォンの幅でも打刻、勤務表、申請、承認ができます。画面の上の「この画面の使い方」から、開いているタブの使い方をサイトの中のページで読めます。人事やシステム管理者のようにタブが多い人には、タブを「自分の勤務」「部下とチーム」「会社の管理」に分けて並べ、探す範囲を狭めます。キーボードだけでも、ログインから打刻、申請、承認、締めまでできます。読み上げと暗い配色でも使えるようにしています。
               </p>
               <p class="release-try">
-                試すなら：スマートフォンで実証版を開く
+                試すなら：スマートフォンでアプリを開く
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（画面）</span></a
+                  >アプリで試す<span class="sr-only">（画面）</span></a
                 >
               </p>
             </li>
@@ -521,7 +517,7 @@
               <p class="release-try">
                 試すなら：E002 の「締めと出力」でCSVを書き出す
                 <a href="../../app/"
-                  >実証版で試す<span class="sr-only">（CSVの安全）</span></a
+                  >アプリで試す<span class="sr-only">（CSVの安全）</span></a
                 >
               </p>
             </li>
@@ -814,6 +810,12 @@
               <dt>2026年12月17日</dt>
               <dd>
                 店長がシフトを組む画面で、説明を「シフトの決まり」に畳み、割り当ての表をすぐ見られるようにしました。
+              </dd>
+            </div>
+            <div>
+              <dt>2026年12月17日</dt>
+              <dd>
+                実証版の注意を画面のいちばん下の1行にまとめ、製品として読みやすくしました。画面の上に「リリース版」「開発版」の切り替えを置きました。
               </dd>
             </div>
           </dl>
