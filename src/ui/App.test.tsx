@@ -375,6 +375,24 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "休憩の終了" })).toBeNull();
   });
 
+  it("AC-K45 知らせが2件以上ある時は、上限を超えたものを先に1件だけ出し、ほかは件数を出して畳む", async () => {
+    await renderWithDemoData("E003");
+
+    const region = screen.getByRole("region", { name: "お知らせ" });
+    const shown = region.querySelectorAll(":scope > ul > li");
+    expect(shown).toHaveLength(1);
+    const folded = region.querySelector("details");
+    expect(folded).not.toBeNull();
+    const rest = folded?.querySelectorAll("li") ?? [];
+    expect(rest.length).toBeGreaterThan(0);
+    expect(folded?.querySelector("summary")?.textContent).toBe(
+      `ほかのお知らせ（${rest.length}件）`,
+    );
+    const violations = region.querySelectorAll("li.violation");
+    if (violations.length > 0)
+      expect(shown[0]?.classList).toContain("violation");
+  });
+
   it("AC-K44 打刻した直後の少しの間は、打刻のボタンを押せず、二度押しで退勤が残らない", async () => {
     await renderWithDemoData();
     const now = Date.now();
