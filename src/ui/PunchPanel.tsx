@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import {
@@ -7,9 +7,9 @@ import {
   WorkLocation,
   workLocationLabels,
 } from "../domain/punch";
-import { allowedNextKinds } from "../domain/punch-sequence";
 import { effectivePunchesOf } from "../usecases/attendance";
 import { recordPunch } from "../usecases/punch";
+import { dayLabel, punchStatusOf } from "./punch-status";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -18,11 +18,25 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
 }>;
 
+/** 時計を進める間隔。分までしか出さないので、30秒ごとに描き直す */
+const clockInterval = 30_000;
+
+/**
+ * 打刻の画面。開いてすぐ、今の時刻と状態と、次に押す大きなボタンが目に入るようにする
+ * 押せないボタンは出さず、今の状態で押せるボタンだけを出す
+ * 利用者：P-04 従業員、P-05 シフト・短時間（U-13、U-16）。受け入れ基準 AC-K44
+ */
 export function PunchPanel({ state, user, onError }: Props) {
   const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), clockInterval);
+    return () => clearInterval(timer);
+  }, []);
+  const now = state.dependencies.now();
   const punches = effectivePunchesOf(state.dependencies, user.id);
-  const today = toBusinessDate(state.dependencies.now());
-  const allowed = allowedNextKinds(punches, today);
+  const today = toBusinessDate(now);
+  const status = punchStatusOf(punches, today);
   const todays = punches.filter((p) => toBusinessDate(p.punchedAt) === today);
 
   const todaysHeading = useRef<HTMLHeadingElement>(null);
@@ -36,54 +50,74 @@ export function PunchPanel({ state, user, onError }: Props) {
       }),
     );
     onError(error);
-    // 押したボタンは押せなくなり、キーボードと読み上げの位置が消える。今日の打刻の見出しへ移す
+    // 押したボタンは消え、キーボードと読み上げの位置が消える。今日の打刻の見出しへ移す。AC-K32
     if (error === undefined) todaysHeading.current?.focus();
   };
 
   return (
-    <section aria-labelledby="punch-heading">
+    <section aria-labelledby="punch-heading" className="punch">
       <h2 id="punch-heading">打刻</h2>
-      <label>
-        働く場所
-        <select
-          value={location}
-          onChange={(event) => setLocation(event.target.value as WorkLocation)}
-        >
-          {Object.values(WorkLocation).map((value) => (
-            <option key={value} value={value}>
-              {workLocationLabels[value]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="buttons punch-buttons">
-        {Object.values(PunchKind).map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className="primary"
-            disabled={!allowed.includes(kind)}
-            onClick={() => punch(kind)}
+      <div className="punch-now">
+        <p className="punch-clock">
+          <time dateTime={now.toISOString()}>
+            {toBusinessTime(now.toISOString())}
+          </time>
+          <span className="punch-date">{dayLabel(today)}</span>
+        </p>
+        <p className="punch-state">{status.label}</p>
+        {status.continuedFrom && (
+          <p className="hint">
+            {dayLabel(status.continuedFrom)}
+            の出勤から続いています。夜勤でなければ、出勤を押して今日を始め、前の日の退勤は申請のタブの「打刻修正」で足します。
+          </p>
+        )}
+        <label className="punch-location">
+          働く場所
+          <select
+            value={location}
+            onChange={(event) =>
+              setLocation(event.target.value as WorkLocation)
+            }
           >
+            {Object.values(WorkLocation).map((value) => (
+              <option key={value} value={value}>
+                {workLocationLabels[value]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="punch-buttons">
+        <button
+          type="button"
+          className="primary punch-primary"
+          onClick={() => punch(status.primary)}
+        >
+          {punchKindLabels[status.primary]}
+        </button>
+        {status.others.map((kind) => (
+          <button key={kind} type="button" onClick={() => punch(kind)}>
             {punchKindLabels[kind]}
           </button>
         ))}
       </div>
-      <p className="hint">
-        押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
-      </p>
       <h3 ref={todaysHeading} tabIndex={-1}>
         今日の打刻
       </h3>
       {todays.length === 0 && <p>今日はまだ打刻していません。</p>}
-      <ul aria-label="今日の打刻" aria-live="polite">
+      <ul aria-label="今日の打刻" aria-live="polite" className="punch-today">
         {todays.map((p) => (
           <li key={p.id}>
-            {toBusinessTime(p.punchedAt)} {punchKindLabels[p.kind]}（
-            {workLocationLabels[p.location]}）
+            <span className="punch-today-time">
+              {toBusinessTime(p.punchedAt)}
+            </span>{" "}
+            {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}）
           </li>
         ))}
       </ul>
+      <p className="hint">
+        押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
+      </p>
     </section>
   );
 }

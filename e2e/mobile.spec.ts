@@ -82,3 +82,47 @@ test("紹介ページに載せる、スマートフォンでの打刻の画像�
     await logScreenshot(page, "about-punch-phone", "png");
   }
 });
+
+test(
+  "AC-K44 スマートフォンで開いてすぐ、今の状態と時刻と、親指の届く大きな打刻のボタンが見え、表は1行ずつ読める",
+  { tag: ["@UC-08", "@UC-11", "@P-04", "@P-05"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T08:55");
+    await openWithTestData(page);
+    await login(page, "E004");
+    const viewport = page.viewportSize();
+    if (viewport === null) throw new Error("画面の大きさが分かりません");
+
+    // 打刻：動かさずに、状態と時刻と大きなボタンが1画面目に入る。押せないボタンは出ない
+    await expect(page.getByText("勤務前", { exact: true })).toBeVisible();
+    await expect(page.locator(".punch-clock time")).toHaveText("08:55");
+    const clockIn = page.getByRole("button", { name: "出勤", exact: true });
+    const box = await clockIn.boundingBox();
+    expect(box).not.toBeNull();
+    if (box === null) return;
+    expect(box.height).toBeGreaterThanOrEqual(48);
+    expect(box.width).toBeGreaterThanOrEqual(viewport.width * 0.8);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    await expect(page.getByRole("button", { name: "退勤" })).toHaveCount(0);
+
+    await clockIn.click();
+    await expect(page.getByText("勤務中（08:55から）")).toBeVisible();
+    await expect(page.getByRole("button", { name: "退勤" })).toBeInViewport();
+    await expectNoSideScroll(page);
+
+    // 勤務表：日付の欄が1字ずつ縦に折れず、1行で読める。タブは上に留まる
+    await openTab(page, "勤務表");
+    const firstDate = page
+      .getByRole("table", { name: /勤務表/ })
+      .getByRole("cell", { name: "2026-12-01", exact: true });
+    const cell = await firstDate.boundingBox();
+    expect(cell).not.toBeNull();
+    if (cell === null) return;
+    expect(cell.height).toBeLessThan(48);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(
+      page.getByRole("navigation", { name: "画面の切り替え" }),
+    ).toBeInViewport();
+    await expectNoSideScroll(page);
+  },
+);

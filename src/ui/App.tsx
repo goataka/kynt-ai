@@ -216,25 +216,40 @@ export function App({
     }))
     .filter((group) => group.tabs.length > 0);
 
+  // 実証版の知らせの、1行目の後の文。ログインの後は画面の下に出す
+  const noticeDetail =
+    "データはこのブラウザの中にだけ保存され、サーバーには送られません。計算の結果は保証せず、法令の判断の助言でもありません。";
+  const noticeLink = (
+    <a href={`${import.meta.env.BASE_URL}#notice`}>ご利用にあたって</a>
+  );
   const demoNotice = (
     <p className="notice">
-      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。計算の結果は保証せず、法令の判断の助言でもありません。
-      <a href={`${import.meta.env.BASE_URL}#notice`}>ご利用にあたって</a>
+      実証版です。試しのデータだけを入れてください。{noticeDetail}
+      {noticeLink}
     </p>
   );
 
   const page = (
     <main>
-      <h1>kynt-ai 勤怠管理</h1>
-      {companyName && <p className="company-name">{companyName}</p>}
-      {user && demoNotice}
+      {/* 画面の上は1本の帯にまとめ、仕事の画面がすぐ目に入るようにする。AC-K44 */}
+      <header className="app-bar">
+        <div className="app-bar-title">
+          <h1>kynt-ai 勤怠管理</h1>
+          {companyName && <p className="company-name">{companyName}</p>}
+        </div>
+        {user && (
+          <p className="signed-in">
+            {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
+            <button type="button" onClick={() => signOut(user)}>
+              ログアウト
+            </button>
+          </p>
+        )}
+      </header>
       {user && (
-        <p className="about-link">
-          <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
-          {"・"}
-          <a href={featureReferenceUrl(manualSectionOfTab[shownTab])}>
-            この画面の使い方（機能リファレンス）
-          </a>
+        // 実証版であることは、どの画面でも1行で出す。AC-K07。保証の無いことなどの全文は画面の下に出す
+        <p className="notice notice-short">
+          実証版です。試しのデータだけを入れてください。{noticeLink}
         </p>
       )}
       {error && (
@@ -264,12 +279,6 @@ export function App({
         </>
       ) : (
         <>
-          <p className="signed-in">
-            {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
-            <button type="button" onClick={() => signOut(user)}>
-              ログアウト
-            </button>
-          </p>
           {mustChange ? (
             <FirstPasswordPanel state={state} user={user} onError={setError} />
           ) : (
@@ -373,7 +382,17 @@ export function App({
                   <PasswordPanel state={state} user={user} onError={setError} />
                 )}
               </div>
-              <OutOfScopeList />
+              <div className="page-foot">
+                <p className="about-link">
+                  <a href={featureReferenceUrl(manualSectionOfTab[shownTab])}>
+                    この画面の使い方（機能リファレンス）
+                  </a>
+                  {"・"}
+                  <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
+                </p>
+                <p className="hint">{noticeDetail}</p>
+                <OutOfScopeList />
+              </div>
             </>
           )}
         </>

@@ -93,6 +93,21 @@ test.describe("見た目の点検の画像（スマートフォンの幅）", ()
     await shoot(page, "phone-punch");
   });
 
+  test("従業員の勤務表", async ({ page }) => {
+    await prepare(page, "E004");
+    await openTab(page, "勤務表");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
+    await expect(page.getByRole("heading", { name: "勤務表" })).toBeVisible();
+    await shoot(page, "phone-timesheet");
+  });
+
+  test("上長の承認", async ({ page }) => {
+    await prepare(page, "E003");
+    await openTab(page, /^承認/);
+    await expect(page.getByRole("heading", { name: "承認" })).toBeVisible();
+    await shoot(page, "phone-approval");
+  });
+
   test("紹介ページ", async ({ page }) => {
     await page.goto("./");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
