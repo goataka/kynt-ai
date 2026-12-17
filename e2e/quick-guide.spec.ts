@@ -104,7 +104,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await expect(items).toBeVisible();
         await expect(
           items.getByRole("row").filter({ hasText: "承認待ちの申請" }),
-        ).toContainText("試験 三郎");
+        ).toContainText("田中 翔太");
         // 月80時間超は人事・労務にだけ出す（AC-F07 AC-M01 L-41）
         await expect(items).not.toContainText("月80時間超");
         await shootFrom(
@@ -125,7 +125,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
             })
             .getByRole("row")
             .filter({ hasText: "36協定の予告" }),
-        ).toContainText("試験 竹（E011）");
+        ).toContainText("吉田 美咲（E011）");
 
         await openTab(page, "36協定");
         await page.getByLabel("月", { exact: true }).fill("2026-12");
@@ -168,7 +168,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await expect(
           ledger.getByRole("row").filter({ hasText: "E007" }),
         ).toContainText("5日（比例付与）");
-        // 比例付与に変わった試験 桜さんの行が、画像の中ほどに入るようにする
+        // 比例付与に変わった山本 さくらさんの行が、画像の中ほどに入るようにする
         await shootFrom(
           page,
           ledger.getByRole("row").filter({ hasText: "E007" }).first(),

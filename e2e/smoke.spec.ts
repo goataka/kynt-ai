@@ -21,7 +21,7 @@ test.describe("公開した画面の基本の流れ", () => {
     { tag: ["@UC-18", "@P-10"] },
     async ({ page }) => {
       await page.goto("./app/");
-      await page.getByLabel("会社の名前（必須）").fill("試験株式会社");
+      await page.getByLabel("会社の名前（必須）").fill("サンプル商事株式会社");
       await page
         .getByLabel("管理者の番号（必須）", { exact: true })
         .fill("A001");
@@ -35,7 +35,7 @@ test.describe("公開した画面の基本の流れ", () => {
       ).toBeHidden();
       await login(page, "A001", "e2e-admin-pass");
       await expect(page.getByText("試験 管理者（")).toBeVisible();
-      await expect(page.getByText("試験株式会社")).toBeVisible();
+      await expect(page.getByText("サンプル商事株式会社")).toBeVisible();
     },
   );
 
@@ -177,7 +177,7 @@ test.describe("公開した画面の基本の流れ", () => {
     const other = await browser.newContext();
     const fresh = await other.newPage();
     await fresh.goto("./app/");
-    await fresh.getByLabel("会社の名前（必須）").fill("試験株式会社");
+    await fresh.getByLabel("会社の名前（必須）").fill("サンプル商事株式会社");
     await fresh
       .getByLabel("管理者の番号（必須）", { exact: true })
       .fill("A001");
@@ -197,7 +197,7 @@ test.describe("公開した画面の基本の流れ", () => {
       fresh.getByRole("heading", { name: "ログイン" }),
     ).toBeVisible();
     await login(fresh, "E004");
-    await expect(fresh.getByText(/試験 三郎（従業員）/)).toBeVisible();
+    await expect(fresh.getByText(/田中 翔太（従業員）/)).toBeVisible();
     await other.close();
   });
 });

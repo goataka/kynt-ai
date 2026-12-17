@@ -21,11 +21,13 @@ import { LeavePanel } from "./LeavePanel";
 import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
 import { FirstPasswordPanel } from "./FirstPasswordPanel";
 import { testPassword } from "../demo/test-data";
+import { isDemoData } from "../usecases/data-management";
 import { LoginPanel, loginIdFieldId } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
 import { StartPanel } from "./StartPanel";
+import { TryAsPanel, tryAsFirstButtonId } from "./TryAsPanel";
 import { StatusPanel } from "./StatusPanel";
 import { canSeeStatusSummary } from "../usecases/status-summary";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
@@ -108,6 +110,14 @@ export function App({
     field?.scrollIntoView?.({ block: "center" });
     field?.focus();
   }, [loginFocus]);
+  // 役割を選ぶ欄へ移る求め。試しのデータを読み込んだ時に増やす。AC-K42
+  const [tryFocus, setTryFocus] = useState(0);
+  useEffect(() => {
+    if (tryFocus === 0) return;
+    const button = document.getElementById(tryAsFirstButtonId);
+    button?.scrollIntoView?.({ block: "center" });
+    button?.focus();
+  }, [tryFocus]);
   useEffect(() => {
     if (tabChosen === 0) return;
     const heading = panelRef.current?.querySelector<HTMLElement>("h2");
@@ -161,11 +171,11 @@ export function App({
       panel.removeEventListener("focusin", remember);
     };
   }, [signedIn]);
-  const signIn = (employeeId: string) => {
+  const signIn = (employeeId: string, startTab: Tab = Tab.punch) => {
     showStart(undefined);
     session.set(employeeId);
     setUserId(employeeId);
-    setTab(Tab.punch);
+    setTab(startTab);
   };
   const signOut = (employee: Employee) => {
     let recorded = true;
@@ -180,9 +190,9 @@ export function App({
   };
   const demoLoaded = () => {
     showStart(
-      `試しのデータを読み込みました。下のログインの欄に、従業員番号（E001 から E011）とパスワード「${testPassword}」を入れてください。`,
+      `試しのデータを読み込みました。下の「役割を選んで試す」で役割を選ぶと、その人で入れます。番号で入る時は、従業員番号（E001 から E011）とパスワード「${testPassword}」を入れます。`,
     );
-    setLoginFocus((count) => count + 1);
+    setTryFocus((count) => count + 1);
   };
   const tabs = Object.values(Tab).filter(
     (t) =>
@@ -245,6 +255,9 @@ export function App({
               />
             )}
             <StatusMessage shown={startShown} />
+            {employees.length > 0 && isDemoData(state.dependencies) && (
+              <TryAsPanel state={state} onLogin={signIn} onError={setError} />
+            )}
             <LoginPanel state={state} onLogin={signIn} onError={setError} />
           </div>
           <WelcomePanel />

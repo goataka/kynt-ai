@@ -68,6 +68,9 @@ export const testMonthlyCloses = (raw.collections.monthlyCloses ??
 export const testShiftAssignments = (raw.collections.shiftAssignments ??
   []) as ShiftAssignment[];
 
+/** 試しのデータの会社の名前。架空の会社 */
+export const testCompanyName = "サンプル商事株式会社";
+
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
 
@@ -226,7 +229,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     settings: [
       {
         ...defaultCompanySettings,
-        companyName: "試験株式会社",
+        companyName: testCompanyName,
         demoData: true,
         startedOn: upToNow.startedOn,
         overtimeAgreement: {

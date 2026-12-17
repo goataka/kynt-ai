@@ -70,7 +70,7 @@ test(
     // ブラウザのデータが消えた時（Safari の7日の消去など）を、保存を消して開き直すことで作る
     await page.evaluate(() => localStorage.clear());
     await page.reload();
-    await page.getByLabel("会社の名前（必須）").fill("試験株式会社");
+    await page.getByLabel("会社の名前（必須）").fill("サンプル商事株式会社");
     await page.getByLabel("管理者の番号（必須）", { exact: true }).fill("A001");
     await page
       .getByLabel("管理者の氏名（必須）", { exact: true })

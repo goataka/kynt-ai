@@ -70,7 +70,7 @@ test(
   async ({ page }) => {
     test.setTimeout(120_000);
     const fiveDayNotice =
-      "試験 桜（E007）は、年次有給休暇をあと3.5日、2027-09-30までに取る必要があります。";
+      "山本 さくら（E007）は、年次有給休暇をあと3.5日、2027-09-30までに取る必要があります。";
     await at(page, "2026-12-21T09:00");
     await openWithTestData(page);
 
@@ -108,11 +108,11 @@ test(
 
       await switchUser(page, "E003");
       await openTab(page, /^承認/);
-      await pendingRequest(page, "試験 桜", "2026-12-25", "休暇")
+      await pendingRequest(page, "山本 さくら", "2026-12-25", "休暇")
         .getByRole("button", { name: "承認する" })
         .click();
       await page.getByRole("button", { name: "承認を確定する" }).click();
-      await expect(pendingRequest(page, "試験 桜")).toHaveCount(0);
+      await expect(pendingRequest(page, "山本 さくら")).toHaveCount(0);
     });
 
     await test.step("本人の休暇の画面で、年5日の数に1.5日入り、予定を引いた残りがすぐに8.5日になる。今日の時点の残りは休んだ日から8.5日になる（AC-E03 AC-E12 AC-E28）", async () => {
@@ -174,7 +174,7 @@ test(
       );
       await expect(row.getByRole("cell")).toHaveText([
         "E007",
-        "試験 桜",
+        "山本 さくら",
         "2026-10-01",
         "10日",
         "2026-12-17（午前半休）、2026-12-18（午後半休）、2026-12-25（午後半休）",
@@ -251,7 +251,7 @@ test(
     test.setTimeout(120_000);
     // 試しのデータの E011 は、12月1日から24日の平日に2時間ずつ残業し、時間外が36時間になる
     const warning =
-      "試験 竹（E011）：2026-12の時間外が36時間になり、月45時間の上限に近づいています。";
+      "吉田 美咲（E011）：2026-12の時間外が36時間になり、月45時間の上限に近づいています。";
     await at(page, "2026-12-25T09:00");
     await openWithTestData(page);
 
@@ -291,10 +291,10 @@ test(
 
       await switchUser(page, "E008");
       await openTab(page, /^承認/);
-      await pendingClose(page, "試験 竹")
+      await pendingClose(page, "吉田 美咲")
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
-      await expect(pendingClose(page, "試験 竹")).toHaveCount(0);
+      await expect(pendingClose(page, "吉田 美咲")).toHaveCount(0);
 
       await switchUser(page, "E002");
       await openTab(page, "締めと出力");
@@ -354,7 +354,7 @@ test(
       }>,
     ) {
       const cells = tableRow(
-        page.getByRole("table", { name: "試験 五郎さんの2026-12の勤務表" }),
+        page.getByRole("table", { name: "渡辺 拓也さんの2026-12の勤務表" }),
         date,
       ).getByRole("cell");
       await expect(cells.nth(1)).toHaveText(expected.dayType);
@@ -516,7 +516,7 @@ test(
       await expect(
         tableRow(
           page.getByRole("table", { name: "従業員の一覧" }),
-          "試験 六郎",
+          "中村 浩二",
         ),
       ).toContainText("2026-12-20");
     });
@@ -528,11 +528,11 @@ test(
 
       await switchUser(page, "E008");
       await openTab(page, /^承認/);
-      await pendingRequest(page, "試験 竹", "2026-12-18", "残業")
+      await pendingRequest(page, "吉田 美咲", "2026-12-18", "残業")
         .getByRole("button", { name: "承認する" })
         .click();
       await page.getByRole("button", { name: "承認を確定する" }).click();
-      await expect(pendingRequest(page, "試験 竹")).toHaveCount(0);
+      await expect(pendingRequest(page, "吉田 美咲")).toHaveCount(0);
     });
 
     await test.step("退職日の翌日は、上長はログインできない（AC-H03 L-30）", async () => {
@@ -553,11 +553,11 @@ test(
       // 前のログインの失敗の知らせは、次のログインを始めた時に消える。login は、ログインした時に知らせが無いことも確かめる（AC-J04）
       await login(page, "E003");
       await openTab(page, /^承認/);
-      await pendingRequest(page, "試験 竹", "2026-12-21", "残業")
+      await pendingRequest(page, "吉田 美咲", "2026-12-21", "残業")
         .getByRole("button", { name: "承認する" })
         .click();
       await page.getByRole("button", { name: "承認を確定する" }).click();
-      await expect(pendingRequest(page, "試験 竹")).toHaveCount(0);
+      await expect(pendingRequest(page, "吉田 美咲")).toHaveCount(0);
     });
 
     await test.step("部下の12月の確定も、代理承認者 E003 が承認する（AC-D18 AC-G01 L-20）", async () => {
@@ -567,10 +567,10 @@ test(
 
       await switchUser(page, "E003");
       await openTab(page, /^承認/);
-      await pendingClose(page, "試験 竹")
+      await pendingClose(page, "吉田 美咲")
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
-      await expect(pendingClose(page, "試験 竹")).toHaveCount(0);
+      await expect(pendingClose(page, "吉田 美咲")).toHaveCount(0);
 
       await switchUser(page, "E011");
       await openTab(page, "勤務表");

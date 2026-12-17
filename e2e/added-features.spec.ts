@@ -128,7 +128,7 @@ test(
         })
         .getByRole("row")
         .filter({ hasText: "36協定の予告" });
-      await expect(row).toContainText("試験 梅（E010）");
+      await expect(row).toContainText("加藤 恵（E010）");
       await expect(
         page.getByRole("table", {
           name: /^2026-12の、全員（\d+人）の締めの段階$/,
@@ -154,7 +154,7 @@ test(
           })
           .getByRole("row")
           .filter({ hasText: "36協定の予告" }),
-      ).toContainText("試験 梅（E010）");
+      ).toContainText("加藤 恵（E010）");
 
       await switchUser(page, "E008");
       await openTab(page, "状況");

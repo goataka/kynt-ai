@@ -55,9 +55,13 @@ export function StartPanel({ state, onError, onDemoLoaded }: Props) {
         <div>
           <h3>試しのデータで始める</h3>
           <p>
-            架空の会社「試験株式会社」の11人と、読み込んだ月の勤怠が入ります。全員のパスワードは「kynt-demo」です。
+            架空の会社「サンプル商事株式会社」の11人（経営、人事、開発、店舗）と、読み込んだ月の勤怠が入ります。読み込んだ後は、役割を選ぶだけで入れます。全員のパスワードは「kynt-demo」です。
           </p>
-          <button type="button" onClick={() => void loadSample()}>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void loadSample()}
+          >
             試しのデータを読み込む
           </button>
         </div>
