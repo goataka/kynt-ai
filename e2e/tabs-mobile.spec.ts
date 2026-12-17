@@ -82,10 +82,10 @@ for (const { label, viewport } of widths) {
         await expect(
           nav.getByRole("button", { name: tab, exact: true }),
         ).toHaveAttribute("aria-pressed", "true");
-        for (const summary of await page
-          .locator("details:not([open]) > summary")
-          .all()) {
-          await summary.click();
+        // 開くと数が減るため、閉じたものが無くなるまで先頭から開く
+        const closed = page.locator("details:not([open]) > summary");
+        while ((await closed.count()) > 0) {
+          await closed.first().click();
         }
         for (const name of formOpeners) {
           const opener = page.getByRole("button", { name, exact: true });
