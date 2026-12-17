@@ -408,7 +408,26 @@ p > button + button {
   max-width: 36rem;
 }
 
+/* パソコンでは、時刻と打刻のボタンを左に、今日の打刻と合計を右に並べ、横の空きを残さない */
+@media (min-width: 60rem) {
+  .punch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 var(--space-6);
+    max-width: none;
+  }
+
+  .punch > h2 {
+    grid-column: 1 / -1;
+  }
+
+  .punch-side > h3:first-child {
+    margin-top: 0;
+  }
+}
+
 .punch-now {
+  text-align: center;
   padding: var(--space-4);
   background: var(--bg-alt);
   border: 1px solid var(--border);
@@ -418,6 +437,7 @@ p > button + button {
 .punch-clock {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: baseline;
   gap: var(--space-3);
   margin: 0;
