@@ -181,3 +181,28 @@ test("AC-K37 スマートフォンで、版の切り替えは押す所の高さ�
     }
   }
 });
+
+test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で出る", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  // 試しのデータで役割がいちばん多い人（従業員、システム管理者、経営者）
+  await login(page, "E001");
+  const logout = page.getByRole("button", { name: "ログアウト" });
+  const lines = await logout.evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top)))
+      .size;
+  });
+  expect(lines).toBe(1);
+  const name = await page.locator(".signed-in-name").boundingBox();
+  const box = await logout.boundingBox();
+  expect(name).not.toBeNull();
+  expect(box).not.toBeNull();
+  if (name === null || box === null) return;
+  // 名前の行の右に並ぶ（名前の上の端からボタンの上の端までが、名前の高さより小さい）
+  expect(Math.abs(box.y - name.y)).toBeLessThan(name.height);
+  expect(box.x).toBeGreaterThan(name.x);
+  await logScreenshot(page, "header-roles-phone", "jpeg");
+});

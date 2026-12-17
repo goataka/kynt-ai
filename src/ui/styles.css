@@ -669,6 +669,24 @@ details summary {
     padding-bottom: var(--space-2);
   }
 
+  /* 役割の多い人でも、名前と役割は左で折り返し、ログアウトは同じ行の右に置く（採点 X-24） */
+  .signed-in {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .signed-in-name {
+    min-width: 0;
+  }
+
+  /* ボタンは縮めず、「ログアウト」が1文字ずつ折れないようにする。折れるのは名前の側だけ */
+  .signed-in button {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
   /* 製品の名前と会社の名前は1行に並べ、上の帯を低くする（使いやすさの目標 T-3） */
   .app-bar-title {
     display: flex;
