@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   at,
+  expectTimesheetFirstView,
   login,
   logScreenshot,
   openTab,
@@ -62,7 +63,8 @@ test("リリース情報とログインの前の画面は、スマートフォ�
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expectNoSideScroll(page);
   await page.goto("./app/");
-  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  // 従業員がまだいない時は、ログインの欄を出さず「はじめに」を出す（AC-K47）
+  await expect(page.getByRole("heading", { name: "はじめに" })).toBeVisible();
   await expectNoSideScroll(page);
 });
 
@@ -128,5 +130,17 @@ test(
       page.getByRole("navigation", { name: "画面の切り替え" }),
     ).toBeInViewport();
     await expectNoSideScroll(page);
+  },
+);
+
+test(
+  "AC-K46 スマートフォンの幅で勤務表を開くと、動かさずに今月の合計と日の行が1行見え、確定のボタンは表の後ろにある",
+  { tag: ["@UC-10", "@UC-11", "@P-04", "@P-05"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T08:55");
+    await openWithTestData(page);
+    await login(page, "E004");
+    // スマートフォンの幅では、日の行が1行入る（使いやすさの目標 T-3）
+    await expectTimesheetFirstView(page, 1);
   },
 );
