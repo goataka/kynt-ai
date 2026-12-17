@@ -552,6 +552,16 @@ table.dense td {
   text-decoration: none;
 }
 
+/* スマートフォンでは、押す所の高さを44px以上にする（使いやすさの目標 T-8） */
+@media (max-width: 600px) {
+  .site-switch a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    box-sizing: border-box;
+  }
+}
+
 .site-switch a + a {
   border-left: 1px solid var(--border-strong);
 }

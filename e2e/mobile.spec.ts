@@ -165,3 +165,19 @@ test(
     await expectTimesheetFirstView(page, 1);
   },
 );
+
+test("AC-K37 スマートフォンで、版の切り替えは押す所の高さが44px以上ある（使いやすさの目標 T-8）", async ({
+  page,
+}) => {
+  for (const path of ["./app/", "./"]) {
+    await page.goto(path);
+    const links = page
+      .getByRole("group", { name: "版の切り替え" })
+      .getByRole("link");
+    await expect(links).toHaveCount(2);
+    for (const link of await links.all()) {
+      const box = await link.boundingBox();
+      expect(box?.height ?? 0, path).toBeGreaterThanOrEqual(44);
+    }
+  }
+});

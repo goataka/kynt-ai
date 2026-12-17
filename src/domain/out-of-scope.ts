@@ -1,5 +1,5 @@
 /**
- * * まだ対応していない法令の項目。法令の対応表で「後に回す」としたもの
+ * まだ対応していない法令の項目。法令の対応表で「後に回す」としたもの
  * 画面と文書で範囲の外と示す。docs/compliance/legal-matrix.md
  */
 export type OutOfScopeItem = Readonly<{
