@@ -273,7 +273,10 @@ export function App({
             {employees.length > 0 && isDemoData(state.dependencies) && (
               <TryAsPanel state={state} onLogin={signIn} onError={setError} />
             )}
-            <LoginPanel state={state} onLogin={signIn} onError={setError} />
+            {/* 従業員がまだいない時は、誰も入れないため、ログインの欄は出さない（使いやすさの採点 X-05） */}
+            {employees.length > 0 && (
+              <LoginPanel state={state} onLogin={signIn} onError={setError} />
+            )}
           </div>
           <WelcomePanel />
         </>

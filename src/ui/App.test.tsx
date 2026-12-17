@@ -234,8 +234,15 @@ describe("App", () => {
       screen.getByRole("button", { name: "試しのデータを読み込む" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "登録して始める" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
+  });
+
+  it("AC-K47 従業員がまだいない時は、誰も入れないログインの欄を出さず、データを入れると出す", async () => {
+    render(<App store={createMemoryStore()} />);
+    expect(screen.queryByRole("button", { name: "ログイン" })).toBeNull();
+
+    await loadDemo();
+    expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
   });
 
   it("D-015 試しのデータの説明は、決まった月ではなく読み込んだ月の勤怠と書く", () => {
