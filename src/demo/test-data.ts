@@ -73,11 +73,38 @@ export const testPassword = "kynt-demo";
 export const testStartedOn = "2026-12-01";
 
 /**
+ * 読み込む時点で、まだ起きていないはずの記録を除く。試しのデータは決まった日付で作ってあるため、
+ * 本当の今日より先の打刻や申請があると、今日の打刻が先に埋まって打刻できない。不具合 D-008
+ * 打刻と申請と月の締めは今より後のものを除き、今より後に決めた申請は承認待ちに戻す。シフトと休暇の予定は先の日付でも残す
+ */
+export function testRecordsUpTo(now: Date) {
+  const punches = testPunches.filter((p) => new Date(p.punchedAt) <= now);
+  const requests = testRequests
+    .filter((r) => new Date(r.requestedAt) <= now)
+    .map((r): AttendanceRequest =>
+      r.decidedAt !== undefined && new Date(r.decidedAt) > now
+        ? {
+            ...r,
+            status: "pending",
+            deciderId: undefined,
+            decidedAt: undefined,
+            decisionComment: "",
+          }
+        : r,
+    );
+  const monthlyCloses = testMonthlyCloses.filter(
+    (c) => new Date(c.updatedAt) <= now,
+  );
+  return { punches, requests, monthlyCloses };
+}
+
+/**
  * 今のデータを消し、試しのデータに置き換える。パスワードはここで発行する
  * 監査ログは消さずに残す。要件 I-02、AC-I03
  */
 export async function loadTestData(store: CollectionStore, now: Date) {
   const changedAt = now.toISOString();
+  const upToNow = testRecordsUpTo(now);
   const credentials = await Promise.all(
     testEmployees.map(({ id }) =>
       createCredential(id, testPassword, changedAt),
@@ -85,9 +112,9 @@ export async function loadTestData(store: CollectionStore, now: Date) {
   );
   const collections: Readonly<Record<CollectionName, readonly unknown[]>> = {
     employees: testEmployees,
-    punches: testPunches,
+    punches: upToNow.punches,
     auditLogs: store.read(CollectionName.auditLogs),
-    requests: testRequests,
+    requests: upToNow.requests,
     workStyles: testWorkStyles,
     settings: [
       {
@@ -99,7 +126,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     ],
     credentials,
     monthlyRecords: testMonthlyRecords,
-    monthlyCloses: testMonthlyCloses,
+    monthlyCloses: upToNow.monthlyCloses,
     shiftAssignments: testShiftAssignments,
   };
   Object.values(CollectionName).forEach((name) =>

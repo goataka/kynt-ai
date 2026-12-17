@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { login, openTab, openWithTestData, switchUser } from "./helpers";
+import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
 
 /**
  * 紹介ページの「役割ごとに5分で試す」の手順を、書いてあるとおりに通す
@@ -42,7 +42,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
     },
     async ({ page }) => {
       test.setTimeout(120_000);
-      await page.clock.setFixedTime(new Date("2026-12-18T10:00:00+09:00"));
+      await at(page, "2026-12-18T10:00");
       await openWithTestData(page);
 
       await test.step("従業員（E004）：出勤を打刻し、勤務表を見て、残業を申請する", async () => {
@@ -85,6 +85,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
           .filter({ hasText: "打刻修正" })
           .getByRole("button", { name: "承認する" })
           .click();
+        await page.getByRole("button", { name: "承認を確定する" }).click();
         await expect(pending).not.toContainText("打刻修正");
 
         const closes = page.getByRole("list", { name: "承認待ちの月の確定" });
@@ -98,7 +99,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await openTab(page, "状況");
         await page.getByLabel("月", { exact: true }).fill("2026-12");
         const items = page.getByRole("table", {
-          name: "2026-12の、あなたが承認する人の気をつけること",
+          name: /^2026-12の、あなたが承認する人（\d+人）の気をつけること$/,
         });
         await expect(items).toBeVisible();
         await expect(
@@ -119,7 +120,9 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await page.getByLabel("月", { exact: true }).fill("2026-12");
         await expect(
           page
-            .getByRole("table", { name: "2026-12の、全員の気をつけること" })
+            .getByRole("table", {
+              name: /^2026-12の、全員（\d+人）の気をつけること$/,
+            })
             .getByRole("row")
             .filter({ hasText: "36協定の予告" }),
         ).toContainText("試験 竹（E011）");

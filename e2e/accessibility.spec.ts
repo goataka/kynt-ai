@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * 初めての人が最初に開く3ページ（ログインの前の画面、紹介ページ、リリース情報）の使いやすさの自動の確認
+ * 初めての人が最初に開く3ページ（ログインの前の画面、紹介ページ、リリース情報）と、使い方のページの使いやすさの自動の確認
  * WCAG 2.2 の A と AA に当たる項目（押す所の大きさを含む。QA-08）を axe で確かめる。コントラストは明るい配色と暗い配色の両方で見る
  * 利用者：キーボードや読み上げで使う人、弱視の人を含む、初めて kynt-ai を知った人
  */
@@ -10,6 +10,7 @@ const pages = [
   { name: "ログインの前の画面", path: "./app/" },
   { name: "紹介ページ", path: "./" },
   { name: "リリース情報", path: "./about/releases/" },
+  { name: "使い方（機能リファレンス）", path: "./manual/feature-reference/" },
 ] as const;
 
 async function violations(page: Page) {
@@ -89,7 +90,7 @@ test.describe("キーボードだけで使う", () => {
     ).toBeVisible();
   });
 
-  test("ログインの前の画面は、タブで入口のリンクを通ってログインの欄まで進める", async ({
+  test("AC-K39 ログインの前の画面は、タブで試しのデータの読み込みを通ってログインの欄まで進める", async ({
     page,
   }) => {
     await page.goto("./app/");
@@ -112,8 +113,9 @@ test.describe("キーボードだけで使う", () => {
         break;
       }
     }
-    expect(order[0]).toBe("ログインする");
-    expect(order[1]).toBe("kynt-ai のくわしい紹介");
+    // ログインの欄は紹介より先にある。紹介のリンクより前に、試しのデータの読み込みとログインの欄に着く
+    expect(order).toContain("試しのデータを読み込む");
+    expect(order).not.toContain("kynt-ai のくわしい紹介");
     await expect(
       page.getByRole("textbox", { name: "従業員番号" }),
     ).toBeFocused();

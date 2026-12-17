@@ -83,7 +83,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **リリースPRのマージコミット**：Pull Requests の「Allow merge commits」：オン。Default commit message は既定のまま
   - 理由：`release` へのリリースPRをマージコミットでマージする。スカッシュにすると main と `release` の履歴が分かれ、次のリリースPRで衝突が起きやすい。main は [main のルールセット](../.github/rulesets/main.json)でスカッシュだけのままにする。背景は記録 0051（承認済み）の[参考資料](references/0051-release-gate.md)、手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
   - 頼む時：初回のリリースの前の日に頼んでよい。main は main のルールセットでスカッシュだけなので、オンにしても main のマージは変わらない
-  - 状態：未済（初回のリリースの時に頼む。それまではオフのまま）
+  - 状態：済（2026-12-15 23:26 に読み直して、オンを確かめた）
 - **スカッシュのメッセージ**：「Allow squash merging」の Default commit message：Pull request title
   - 理由：コミットの題名を PR の題名とそろえる。共通ルールの設定条件の4
   - 状態：済
@@ -114,6 +114,11 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 理由：ワークフローが書き込んだり、PRを承認したりできないようにする。ワークフローごとの権限は各ファイルでも最小にしている
   - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 
+- **ロックファイルを必須にする**：Settings → Actions → Policies →「New policy」：名前「ロックファイル」、「Require lockfile」：オン、「Target workflows」：All workflows、「Enforcement status」：Active、「Create」
+  - 理由：ワークフローで動くアクションを、[.github/workflows/actions.lock](../.github/workflows/actions.lock) に固定したコミットだけにする。中で使うアクションがすり替えられても動かない
+  - 頼む時：次の版のリリースPRのマージの後。`release` に actions.lock が入る前に有効にすると、`release` の上の Deploy がロックファイルが無いため断られる
+  - 状態：未済（次の版の公開の後に頼む）
+
 ## 5. ルールセット
 
 - **取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/main.json](../.github/rulesets/main.json)
@@ -125,14 +130,15 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は1件、push で古い承認を取り消す、最後に push した人と別の人の承認を求める、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`。例外なし
   - 理由：公開を、オーナーがApproveしたリリースPRだけにする。AIのPRは goabot が push するので、承認できるのはオーナーだけになる。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は記録 0051（承認済み）の[参考資料](references/0051-release-gate.md)
   - 頼む時：AIが `release` を作った直後。取り込むまで `release` は守られていないので、AIは `release` に push しない
-  - 状態：未済（初回のリリースの時に頼む。`release` を作った後に取り込む）
+  - 状態：済（2026-12-15 23:26 に読み直して、release-protection が有効で、必須のチェックに `PRの記録` があることを確かめた）
 
 ## 5-2. PRの記録を必須にする
 
 - **必須のチェックに足す**：Settings → Rules → Rulesets → 既定のブランチのルールセット →「Require status checks to pass」→「Add checks」：`PRの記録` を足す。ほかの必須のチェック `check`、`gitleaks`、`e2e` はそのまま残す
   - 理由：PRごとに、変更の種類に応じた手順の記録と根拠、作った人と別のレビューの記録がそろっていないと、マージできないようにする。確かめは [PRの記録](../.github/workflows/pr-record.yml) が行い、中身は[開発の手順](process.md#実行の記録と機械の確かめ)にある
   - 取り込みのファイル：[.github/rulesets/main.json](../.github/rulesets/main.json) にも `PRの記録` を足してある。作り直す時は5の取り込みで一緒に入る
-  - 状態：未済（2026-12-15 に依頼）
+  - 足した後：AIが、開いているPRすべてで `PRの記録` を一度動かす（ブランチを main に追いつかせる）。必須にする前から開いていたPRは、一度も動いていないとマージできない（[不具合の記録](records/defects.md)の D-001）。ほかのチェックを必須に足す時も同じ
+  - 状態：済（2026-12-15 23:26 に読み直して確かめた）
 
 ## 6. Pages
 
@@ -143,7 +149,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **公開してよいブランチ**：Settings → Environments → github-pages → Deployment branches and tags：「Selected branches and tags」を選び、「Add deployment branch or tag rule」で Ref type：Branch、Name pattern：`release` を足す。main など、ほかのブランチの規則があれば消す
   - 理由：初回のリリースの後は、[Deploy](../.github/workflows/deploy.yml) が `release` からだけ公開する。環境でも `release` だけにし、main や作業のブランチから手動で動かしても公開できないようにする。手順は[リリースの手順](manual/release-procedure.md#初回のリリースの時の切り替え)
   - 頼む時：AIが `release` を作った直後。変えるまで、`release` からの公開と確認用の更新は環境に断られて失敗する（公開中の版は変わらず、main からも公開しない）。変えた後に、AIが `release` の上で Deploy を動かして公開できることを確かめる
-  - 状態：未済（初回のリリースの時に頼む。それまでは今のまま main から公開する）
+  - 状態：済（2026-12-15 23:34。環境は通信の設定で読めないため、`release` の上の Deploy の成功と、確認用の更新の成功で確かめた）
 - **確認用の場所**：設定の追加は要らない。確認用の場所（<https://goataka.github.io/kynt-ai/preview/>）は、公開版と同じ Pages の下に、同じ [Deploy](../.github/workflows/deploy.yml) で出す
   - 公開してよいブランチ：`release` だけのままで動く。`release` がある時は、確認用の更新も `release` の上の Deploy が動かすため
   - Actions の権限：main で `check` が通った時に Deploy を動かす [CI](../.github/workflows/ci.yml) の `request-preview` には、ワークフローの中でそのジョブにだけ `actions: write` を付ける。[4-2. Actions](#4-2-actions) の「Workflow permissions」の既定（読み取りだけ）は変えない

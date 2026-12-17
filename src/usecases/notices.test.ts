@@ -95,8 +95,9 @@ describe("L-04 L-12 AC-F01 AC-F02 AC-E04 知らせを受ける上長は、承認
       ),
     ).toEqual(["E008", "E003"]);
 
-    expect(messagesAbout(dependencies, "E003", "E011")).toHaveLength(1);
-    expect(messagesAbout(dependencies, "E008", "E011")).toHaveLength(1);
+    // 月36時間の予告と、年6回に達した予告（AC-F20）
+    expect(messagesAbout(dependencies, "E003", "E011")).toHaveLength(2);
+    expect(messagesAbout(dependencies, "E008", "E011")).toHaveLength(2);
     expect(messagesAbout(dependencies, "E004", "E011")).toEqual([]);
   });
 
@@ -112,7 +113,7 @@ describe("L-04 L-12 AC-F01 AC-F02 AC-E04 知らせを受ける上長は、承認
     });
 
     expect(messagesAbout(dependencies, "E003", "E011")).toEqual([]);
-    expect(messagesAbout(dependencies, "E008", "E011")).toHaveLength(1);
+    expect(messagesAbout(dependencies, "E008", "E011")).toHaveLength(2);
   });
 
   it("L-04 AC-F07 月80時間を超えた時間は、承認者にも出さない", async () => {
@@ -242,15 +243,9 @@ describe("L-41 AC-F17 前の期間の月80時間の知らせは、期間が終�
   });
 
   it("L-41 AC-F17 AC-G07 20日締めでは、10月分（9月21日から10月20日）の知らせを11月3日まで出す", async () => {
+    // 10月25日に読み込むので、12月3日に締めた11月分はまだ無く、そのまま締め日を変えられる（D-008）
     const { dependencies, setNow } = await setup("2026-10-25T03:00:00Z");
-    const e002 = find(dependencies, "E002");
-    changeCloseStage(dependencies, e002, {
-      action: CloseAction.reopen,
-      employeeId: "E004",
-      month: "2026-11",
-      reason: "締め日を変えるため",
-    });
-    saveClosingDay(dependencies, e002, 20);
+    saveClosingDay(dependencies, find(dependencies, "E002"), 20);
     const anyHealth = () =>
       messagesAbout(dependencies, "E003", "E003").filter((m) =>
         m.includes("2026-10の、週40時間を超えて働いた時間"),

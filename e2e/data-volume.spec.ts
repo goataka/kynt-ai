@@ -177,7 +177,9 @@ for (const count of screenCounts) {
     await measure("状況を開く", async () => {
       await openTab(page, "状況");
       await expect(
-        page.getByRole("table", { name: "2026-11の締めの段階" }),
+        page.getByRole("table", {
+          name: /^2026-11の、.+（\d+人）の締めの段階$/,
+        }),
       ).toBeVisible(limit);
     });
     await measure("締めと出力を開く", async () => {

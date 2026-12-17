@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, openWithTestData, switchUser } from "./helpers";
+import { at, login, openWithTestData, switchUser } from "./helpers";
 
 /**
  * リリース情報のページの「試すなら」に書いた従業員番号でログインすると、
@@ -33,7 +33,7 @@ test("リリース情報の「試すなら」の番号でログインすると�
   // 番号とタブを書いた機能が、少なくとも半分はある
   expect(steps.length).toBeGreaterThan(texts.length / 2);
 
-  await page.clock.setFixedTime(new Date("2026-12-18T10:00:00+09:00"));
+  await at(page, "2026-12-18T10:00");
   await openWithTestData(page);
   const accounts = [...new Set(steps.map((step) => step.account))];
   for (const [index, account] of accounts.entries()) {

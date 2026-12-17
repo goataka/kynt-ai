@@ -82,3 +82,33 @@ export function flagsOf(
     discrepancyOf(day, style, requests, today),
   ].filter((flag) => flag !== undefined);
 }
+
+/** 出勤日なのに打刻も休暇も無い過ぎた日に出す印。欠勤かどうかは会社の決まりで決めるので、記録が無いことだけを示す */
+export const unrecordedLabel = "記録なし";
+
+/**
+ * 出勤日に、打刻も休暇も無いまま過ぎた日か。勤務表の空欄が、欠勤か、有休か、打刻を忘れたのかを迷わないようにする
+ * 利用者：人事・労務と上長、本人。出どころ：外部の利用者 Muse のフィードバック（2026-12-16、勤務表の空欄）
+ * 入社の前、退職の後、このシステムを使い始めた日より前、今日とそれより後の日は出さない
+ */
+export function isUnrecordedWorkday(
+  day: DailyResult,
+  input: Readonly<{
+    today: string;
+    hireDate: string;
+    retireDate?: string | undefined;
+    startedOn?: string | undefined;
+    hasPunch: boolean;
+    hasLeave: boolean;
+  }>,
+): boolean {
+  return (
+    day.dayType === DayType.workday &&
+    day.date < input.today &&
+    day.date >= input.hireDate &&
+    (input.retireDate === undefined || day.date <= input.retireDate) &&
+    (input.startedOn === undefined || day.date >= input.startedOn) &&
+    !input.hasPunch &&
+    !input.hasLeave
+  );
+}

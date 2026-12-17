@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, openTab, openWithTestData, switchUser } from "./helpers";
+import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
 
 /** ページ全体が横に広がらず、横に動かさずに使える */
 async function expectNoSideScroll(page: Page) {
@@ -34,6 +34,7 @@ test(
     await switchUser(page, "E001");
     await openTab(page, "承認（1件）");
     await page.getByRole("button", { name: "承認する" }).click();
+    await page.getByRole("button", { name: "承認を確定する" }).click();
     await expect(page.getByText("承認待ちの申請はありません。")).toBeVisible();
     await expectNoSideScroll(page);
   },
@@ -62,7 +63,7 @@ test("紹介ページに載せる、スマートフォンでの打刻の画像�
   page,
 }) => {
   // 試しのデータ（架空の会社と人）で撮る。手順は e2e/about-screenshots.spec.ts
-  await page.clock.setFixedTime(new Date("2026-12-18T08:55:00+09:00"));
+  await at(page, "2026-12-18T08:55");
   await openWithTestData(page);
   await login(page, "E004");
   await expect(

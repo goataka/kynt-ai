@@ -182,6 +182,8 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
       .filter({ hasText: "打刻修正" });
     await tabTo(request.getByRole("button", { name: "承認する" }));
     await page.keyboard.press("Enter");
+    // 確かめの段では「承認を確定する」に移るので、もう一度 Enter で確定する
+    await page.keyboard.press("Enter");
     await expect(page.getByRole("status")).toHaveText("承認しました。");
     await logoutByKeyboard(page);
   });

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
-import type { PersonRef } from "../domain/status-summary";
+import { isCountedByCase, type PersonRef } from "../domain/status-summary";
 import { statusSummaryOf } from "../usecases/status-summary";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
@@ -26,6 +26,9 @@ export function StatusPanel({ state, user }: Props) {
   const summary = statusSummaryOf(dependencies, user, month);
   const wide = wideRoles.some((role) => user.roles.includes(role));
   const who = wide ? "全員" : "あなたが承認する人";
+  // 見る人の役割で、数える範囲が変わる。範囲と人数を表の見出しに出す。不具合 D-009
+  const headcount = summary.stages.reduce((n, s) => n + s.people.length, 0);
+  const scope = `${who}（${headcount}人）`;
 
   return (
     <section aria-labelledby="status-heading">
@@ -41,7 +44,7 @@ export function StatusPanel({ state, user }: Props) {
       <div className="table-scroll">
         <table>
           <caption>
-            {month}の、{who}の気をつけること
+            {month}の、{scope}の気をつけること
           </caption>
           <thead>
             <tr>
@@ -56,7 +59,7 @@ export function StatusPanel({ state, user }: Props) {
                 <td>{item.label}</td>
                 <td>
                   {item.count}
-                  {item.kind === "pendingRequests" ? "件" : "人"}
+                  {isCountedByCase(item.kind) ? "件" : "人"}
                 </td>
                 <td>{peopleText(item.people)}</td>
               </tr>
@@ -65,11 +68,15 @@ export function StatusPanel({ state, user }: Props) {
         </table>
       </div>
       <p className="hint">
-        承認待ちの申請と年5日の不足は、今の状況です。ほかは選んだ月の分です。くわしくは、承認、勤務表、休暇、36協定のタブで確かめます。
+        承認待ちの申請と月の確定、年5日の不足は、今の状況です。ほかは選んだ月の分です。くわしくは、承認、勤務表、休暇、36協定のタブで確かめます。
+        {wide &&
+          "この一覧は全員の分を数えます。承認のタブの件数は、あなたが承認できるものだけです。"}
       </p>
       <div className="table-scroll">
         <table>
-          <caption>{month}の締めの段階</caption>
+          <caption>
+            {month}の、{scope}の締めの段階
+          </caption>
           <thead>
             <tr>
               <th>段階</th>
@@ -90,7 +97,9 @@ export function StatusPanel({ state, user }: Props) {
       </div>
       <div className="table-scroll">
         <table>
-          <caption>{month}の所属ごとの時間</caption>
+          <caption>
+            {month}の、{scope}の所属ごとの時間
+          </caption>
           <thead>
             <tr>
               <th>所属</th>

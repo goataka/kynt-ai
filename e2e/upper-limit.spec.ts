@@ -181,7 +181,7 @@ test("AC-K26 上限の想定 30人で3か月のデータで、打刻、月の集
   await measure("状況を開く", async () => {
     await openTab(page, "状況");
     await expect(
-      page.getByRole("table", { name: "2026-11の締めの段階" }),
+      page.getByRole("table", { name: /^2026-11の、.+（\d+人）の締めの段階$/ }),
     ).toBeVisible(limit);
   });
   await measure("締めと出力を開く", async () => {
@@ -249,6 +249,7 @@ test("AC-K26 上限の想定 30人で3か月のデータで、打刻、月の集
   });
   await measure("申請を1件承認する", async () => {
     await requests.getByRole("button", { name: "承認する" }).first().click();
+    await page.getByRole("button", { name: "承認を確定する" }).click();
     await expect(requests.getByRole("listitem")).toHaveCount(8, limit);
   });
 

@@ -5,7 +5,10 @@ import { changeCloseStage } from "./monthly-close";
 import { StorageFullError } from "../data/collection-store";
 import {
   exportPayrollCsv,
+  formatPayrollMinutes,
+  payrollColumns,
   PayrollRuleError,
+  PayrollTimeFormat,
   payrollCsvFileOf,
   payrollMonthStateOf,
   payrollRowsOf,
@@ -127,6 +130,92 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
       },
     ]);
     expect(csv).toContain('X1,"試し, ""太郎""",2026-12');
+  });
+});
+
+describe("L-20 AC-G11 給与向けのCSVの時間の形", () => {
+  it("L-20 AC-G11 時間の小数は小数第2位までで、端数は切り上げ、少なく出さない", () => {
+    expect(formatPayrollMinutes(450, PayrollTimeFormat.decimalHours)).toBe(
+      "7.50",
+    );
+    expect(formatPayrollMinutes(0, PayrollTimeFormat.decimalHours)).toBe(
+      "0.00",
+    );
+    expect(formatPayrollMinutes(1, PayrollTimeFormat.decimalHours)).toBe(
+      "0.02",
+    );
+    expect(formatPayrollMinutes(20, PayrollTimeFormat.decimalHours)).toBe(
+      "0.34",
+    );
+    expect(formatPayrollMinutes(60, PayrollTimeFormat.decimalHours)).toBe(
+      "1.00",
+    );
+    for (let minutes = 0; minutes <= 6000; minutes += 1) {
+      const hours = Number(
+        formatPayrollMinutes(minutes, PayrollTimeFormat.decimalHours),
+      );
+      expect(hours * 60).toBeGreaterThanOrEqual(minutes - 1e-9);
+      expect(hours * 60 - minutes).toBeLessThan(0.6);
+    }
+  });
+
+  it("L-20 AC-G11 時:分は、分を2桁にし、時間は24を超えても繰り上げない", () => {
+    expect(formatPayrollMinutes(450, PayrollTimeFormat.hoursMinutes)).toBe(
+      "7:30",
+    );
+    expect(formatPayrollMinutes(5, PayrollTimeFormat.hoursMinutes)).toBe(
+      "0:05",
+    );
+    expect(formatPayrollMinutes(10_000, PayrollTimeFormat.hoursMinutes)).toBe(
+      "166:40",
+    );
+  });
+
+  it("L-20 AC-G11 選んだ形は時間の列だけに使い、日数の列と列の並びは変えない。ファイル名に形の目印が付く", async () => {
+    const dependencies = await setup();
+    const hr = find(dependencies, "E002");
+    const rows = payrollRowsOf(dependencies, hr, "2026-12");
+    const minutesCsv = toPayrollCsv(rows);
+    expect(toPayrollCsv(rows, PayrollTimeFormat.minutes)).toBe(minutesCsv);
+    const toLines = (csv: string) =>
+      csv
+        .replace("\uFEFF", "")
+        .split("\r\n")
+        .filter((line) => line !== "")
+        .map((line) => line.split(","));
+    const [header, ...minuteLines] = toLines(minutesCsv);
+    for (const format of [
+      PayrollTimeFormat.decimalHours,
+      PayrollTimeFormat.hoursMinutes,
+    ]) {
+      const [formatHeader, ...lines] = toLines(toPayrollCsv(rows, format));
+      expect(formatHeader).toEqual(header);
+      expect(lines).toHaveLength(minuteLines.length);
+      lines.forEach((cells, i) => {
+        const minuteCells = minuteLines[i] ?? [];
+        payrollColumns.forEach(([, key], column) => {
+          const minuteCell = minuteCells[column] ?? "";
+          const expected = key.endsWith("Minutes")
+            ? String(formatPayrollMinutes(Number(minuteCell), format))
+            : minuteCell;
+          expect(cells[column]).toBe(expected);
+        });
+      });
+    }
+    const fileOf = (timeFormat: PayrollTimeFormat) =>
+      payrollCsvFileOf(dependencies, hr, "2026-12", {
+        unconfirmedAccepted: true,
+        timeFormat,
+      }).fileName;
+    expect(fileOf(PayrollTimeFormat.minutes)).toBe(
+      "kynt-ai-payroll-2026-12-未確定.csv",
+    );
+    expect(fileOf(PayrollTimeFormat.decimalHours)).toBe(
+      "kynt-ai-payroll-2026-12-未確定-時間の小数.csv",
+    );
+    expect(fileOf(PayrollTimeFormat.hoursMinutes)).toBe(
+      "kynt-ai-payroll-2026-12-未確定-時分.csv",
+    );
   });
 });
 

@@ -11,6 +11,7 @@ import {
   previewBannerCssFile,
   siteOf,
 } from "./src/build/site.ts";
+import { manualPages, renderManualPage } from "./src/build/manual.ts";
 
 // どの公開先のために作るか。KYNT_SITE=preview で確認用の版を作る（pnpm build:preview）。根拠は src/build/site.ts
 const site = siteOf(process.env.KYNT_SITE);
@@ -55,6 +56,25 @@ const securityMeta = {
         injectTo: "head-prepend" as const,
       },
     ];
+  },
+};
+
+// 使い方の文書（docs/manual）を、サイトの中のページ manual/〈名前〉/ として出す。根拠は src/build/manual.ts
+const manualPagesPlugin: Plugin = {
+  name: "kynt-ai-manual-pages",
+  apply: "build",
+  generateBundle() {
+    manualPages.forEach((page) => {
+      this.emitFile({
+        type: "asset",
+        fileName: `manual/${page.name}/index.html`,
+        source: renderManualPage(
+          page,
+          readFileSync(new URL(page.source, import.meta.url), "utf8"),
+          contentSecurityPolicy,
+        ),
+      });
+    });
   },
 };
 
@@ -110,7 +130,7 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify(commit),
     __APP_SITE__: JSON.stringify(site),
   },
-  plugins: [react(), securityMeta, previewBanner],
+  plugins: [react(), securityMeta, manualPagesPlugin, previewBanner],
   build: {
     rollupOptions: {
       input: {

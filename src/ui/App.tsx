@@ -20,13 +20,15 @@ import { canSeeClosing, ClosingPanel } from "./ClosingPanel";
 import { LeavePanel } from "./LeavePanel";
 import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
 import { FirstPasswordPanel } from "./FirstPasswordPanel";
-import { LoginPanel } from "./LoginPanel";
+import { testPassword } from "../demo/test-data";
+import { LoginPanel, loginIdFieldId } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
 import { StartPanel } from "./StartPanel";
 import { StatusPanel } from "./StatusPanel";
 import { canSeeStatusSummary } from "../usecases/status-summary";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { WelcomePanel } from "./WelcomePanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
@@ -38,49 +40,10 @@ import { RequestPanel } from "./RequestPanel";
 import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
+import { featureReferenceUrl, manualSectionOfTab } from "./manual-links";
+import { Tab, tabGroups, tabLabels } from "./tabs";
 import { useAppState } from "./useAppState";
 import { canSeeWorkStyles, WorkStylesPanel } from "./WorkStylesPanel";
-
-const Tab = {
-  punch: "punch",
-  timesheet: "timesheet",
-  request: "request",
-  leave: "leave",
-  overtime: "overtime",
-  approval: "approval",
-  status: "status",
-  shifts: "shifts",
-  closing: "closing",
-  audit: "audit",
-  employees: "employees",
-  company: "company",
-  workStyles: "workStyles",
-  data: "data",
-  password: "password",
-} as const;
-type Tab = (typeof Tab)[keyof typeof Tab];
-
-// アプリの中から使い方を引けるようにする（10原則の「ヘルプと文書」）
-const featureReferenceUrl =
-  "https://github.com/goataka/kynt-ai/blob/main/docs/manual/feature-reference.md";
-
-const tabLabels: Readonly<Record<Tab, string>> = {
-  punch: "打刻",
-  timesheet: "勤務表",
-  request: "申請",
-  leave: "休暇",
-  overtime: "36協定",
-  approval: "承認",
-  status: "状況",
-  shifts: "シフト",
-  closing: "締めと出力",
-  audit: "監査ログ",
-  employees: "従業員",
-  company: "休日と休暇",
-  workStyles: "勤務形態",
-  data: "データ管理",
-  password: "パスワード",
-};
 
 function canOpen(
   tab: Tab,
@@ -125,6 +88,10 @@ export function App({
   const [userId, setUserId] = useState(session.get);
   const [tab, setTab] = useState<Tab>(Tab.punch);
   const [error, setError] = useState<string>();
+  // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
+  const [startShown, showStart] = useStatusMessage();
+  // ログインの欄へ移る求め。試しのデータを読み込んだ時とログアウトした時に増やす
+  const [loginFocus, setLoginFocus] = useState(0);
   // タブを押した時だけ、中の画面の見出しへ移る。最初の表示やログインでは移らない
   const [tabChosen, setTabChosen] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -135,6 +102,12 @@ export function App({
     alertRef.current?.scrollIntoView?.({ block: "center" });
     alertRef.current?.focus();
   }, [error]);
+  useEffect(() => {
+    if (loginFocus === 0) return;
+    const field = document.getElementById(loginIdFieldId);
+    field?.scrollIntoView?.({ block: "center" });
+    field?.focus();
+  }, [loginFocus]);
   useEffect(() => {
     if (tabChosen === 0) return;
     const heading = panelRef.current?.querySelector<HTMLElement>("h2");
@@ -189,6 +162,7 @@ export function App({
     };
   }, [signedIn]);
   const signIn = (employeeId: string) => {
+    showStart(undefined);
     session.set(employeeId);
     setUserId(employeeId);
     setTab(Tab.punch);
@@ -202,6 +176,13 @@ export function App({
     setError(failure ?? (recorded ? undefined : logoutUnrecordedMessage));
     session.clear();
     setUserId(undefined);
+    setLoginFocus((count) => count + 1);
+  };
+  const demoLoaded = () => {
+    showStart(
+      `試しのデータを読み込みました。下のログインの欄に、従業員番号（E001 から E011）とパスワード「${testPassword}」を入れてください。`,
+    );
+    setLoginFocus((count) => count + 1);
   };
   const tabs = Object.values(Tab).filter(
     (t) =>
@@ -217,6 +198,13 @@ export function App({
       ? `${tabLabels[t]}（${approvalCount}件）`
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
+  // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
+  const shownGroups = tabGroups
+    .map((group) => ({
+      label: group.label,
+      tabs: group.tabs.filter((t) => tabs.includes(t)),
+    }))
+    .filter((group) => group.tabs.length > 0);
 
   const demoNotice = (
     <p className="notice">
@@ -230,14 +218,14 @@ export function App({
       <h1>kynt-ai 勤怠管理</h1>
       {companyName && <p className="company-name">{companyName}</p>}
       {user && demoNotice}
-      {user ? (
+      {user && (
         <p className="about-link">
           <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
           {"・"}
-          <a href={featureReferenceUrl}>画面ごとの使い方（機能リファレンス）</a>
+          <a href={featureReferenceUrl(manualSectionOfTab[shownTab])}>
+            この画面の使い方（機能リファレンス）
+          </a>
         </p>
-      ) : (
-        <WelcomePanel />
       )}
       {error && (
         <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
@@ -245,14 +233,22 @@ export function App({
         </p>
       )}
       {!user ? (
-        // 入口の「ログインする」から飛ぶ先。実証版の知らせは、データを入れる手前に出す
-        <div id="sign-in" tabIndex={-1}>
-          {demoNotice}
-          {employees.length === 0 && (
-            <StartPanel state={state} onError={setError} />
-          )}
-          <LoginPanel state={state} onLogin={signIn} onError={setError} />
-        </div>
+        // ログインの欄は紹介より先に出し、ログアウトの後もすぐ入れられるようにする。実証版の知らせは、データを入れる手前に出す
+        <>
+          <div id="sign-in" tabIndex={-1}>
+            {demoNotice}
+            {employees.length === 0 && (
+              <StartPanel
+                state={state}
+                onError={setError}
+                onDemoLoaded={demoLoaded}
+              />
+            )}
+            <StatusMessage shown={startShown} />
+            <LoginPanel state={state} onLogin={signIn} onError={setError} />
+          </div>
+          <WelcomePanel />
+        </>
       ) : (
         <>
           <p className="signed-in">
@@ -266,19 +262,38 @@ export function App({
           ) : (
             <>
               <Notices state={state} user={user} storageUsage={storageUsage} />
-              <nav>
-                {tabs.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={t === shownTab}
-                    onClick={() => {
-                      setTab(t);
-                      setTabChosen((n) => n + 1);
-                    }}
+              <nav aria-label="画面の切り替え" className="tab-groups">
+                {shownGroups.map(({ label, tabs: groupTabs }, index) => (
+                  <div
+                    key={label}
+                    role="group"
+                    aria-labelledby={
+                      shownGroups.length > 1 ? `tab-group-${index}` : undefined
+                    }
+                    className="tab-group"
                   >
-                    {labelOf(t)}
-                  </button>
+                    {shownGroups.length > 1 && (
+                      <span
+                        id={`tab-group-${index}`}
+                        className="tab-group-label"
+                      >
+                        {label}
+                      </span>
+                    )}
+                    {groupTabs.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={t === shownTab}
+                        onClick={() => {
+                          setTab(t);
+                          setTabChosen((n) => n + 1);
+                        }}
+                      >
+                        {labelOf(t)}
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </nav>
               <div ref={panelRef}>

@@ -114,6 +114,7 @@ test.describe("公開した画面の基本の流れ", () => {
       await switchUser(page, "E001");
       await openTab(page, "承認（1件）");
       await page.getByRole("button", { name: "承認する" }).click();
+      await page.getByRole("button", { name: "承認を確定する" }).click();
       await expect(
         page.getByText("承認待ちの申請はありません。"),
       ).toBeVisible();
@@ -196,7 +197,7 @@ test.describe("公開した画面の基本の流れ", () => {
       fresh.getByRole("heading", { name: "ログイン" }),
     ).toBeVisible();
     await login(fresh, "E004");
-    await expect(fresh.getByText(/試験 三郎（/)).toBeVisible();
+    await expect(fresh.getByText(/試験 三郎（従業員）/)).toBeVisible();
     await other.close();
   });
 });

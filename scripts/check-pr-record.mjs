@@ -19,7 +19,7 @@ export const kinds = [
 /** 種類ごとに要る手順。docs/process.md の表と同じにする */
 export const requiredSteps = {
   機能: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S10"],
-  不具合: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S10"],
+  不具合: ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S10", "S12"],
   文書: ["S5", "S6", "S7", "S10"],
   設定: ["S2", "S6", "S7", "S8", "S10"],
   依存: ["S2", "S6", "S7", "S10"],
@@ -149,6 +149,10 @@ export function problems({
     )
       found.push(
         "S11：実行の記録（docs/records/releases/版.md）へのリンクがありません",
+      );
+    else if (id === "S12" && !/docs\/records\/defects\.md/.test(step.evidence))
+      found.push(
+        "S12：不具合の記録（docs/records/defects.md）へのリンクがありません",
       );
   }
   if (!needed.includes("S10")) return found;
