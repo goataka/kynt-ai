@@ -109,7 +109,7 @@ test.describe("公開した画面の基本の流れ", () => {
       await login(page, "E010");
       await openTab(page, "申請");
       await page.getByLabel("理由", { exact: true }).fill("月末の締め");
-      await page.getByRole("button", { name: "申請する" }).click();
+      await page.getByRole("button", { name: "申請する", exact: true }).click();
 
       await switchUser(page, "E001");
       await openTab(page, "承認（1件）");
