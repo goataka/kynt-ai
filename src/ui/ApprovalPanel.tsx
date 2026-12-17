@@ -132,6 +132,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 を承認します。承認すると本人の勤務表に反映されます。
                 <button
                   type="button"
+                  className="primary"
                   ref={confirmRef}
                   aria-describedby={`request-${r.id}`}
                   onClick={() => decide(r.id, "approved")}
@@ -146,6 +147,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               <>
                 <button
                   type="button"
+                  className="primary"
                   aria-describedby={`request-${r.id}`}
                   onClick={() => setConfirming(r.id)}
                 >
@@ -191,6 +193,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             </p>
             <button
               type="button"
+              className="primary"
               onClick={() =>
                 decideClose(c.employeeId, c.month, CloseAction.approve)
               }
