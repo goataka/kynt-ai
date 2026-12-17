@@ -26,6 +26,7 @@ import { LoginPanel, loginIdFieldId } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
+import { SiteSwitch } from "./SiteSwitch";
 import { StartPanel } from "./StartPanel";
 import { TryAsPanel, tryAsFirstButtonId } from "./TryAsPanel";
 import { StatusPanel } from "./StatusPanel";
@@ -226,16 +227,11 @@ export function App({
     }))
     .filter((group) => group.tabs.length > 0);
 
-  // 実証版の知らせの、1行目の後の文。ログインの後は画面の下に出す
-  const noticeDetail =
-    "データはこのブラウザの中にだけ保存され、サーバーには送られません。計算の結果は保証せず、法令の判断の助言でもありません。";
-  const noticeLink = (
-    <a href={`${import.meta.env.BASE_URL}#notice`}>ご利用にあたって</a>
-  );
-  const demoNotice = (
-    <p className="notice">
-      実証版です。試しのデータだけを入れてください。{noticeDetail}
-      {noticeLink}
+  // 実証版の知らせは、画面のいちばん下の1行だけにまとめる。AC-K07。理由は docs/references/demo-notice-review.md
+  const demoLine = (
+    <p className="demo-line">
+      実証版です。試しのデータで使ってください。データはこのブラウザの中だけに保存されます。計算の結果は保証せず、法令の判断の助言でもありません。
+      <a href={`${import.meta.env.BASE_URL}#notice`}>ご利用にあたって</a>
     </p>
   );
 
@@ -247,6 +243,7 @@ export function App({
           <h1>kynt-ai 勤怠管理</h1>
           {companyName && <p className="company-name">{companyName}</p>}
         </div>
+        <SiteSwitch />
         {user && (
           <p className="signed-in">
             <span className="signed-in-name">
@@ -257,13 +254,6 @@ export function App({
             </button>
           </p>
         )}
-        {user && (
-          // 実証版であることは、どの画面でも1行で出す。AC-K07。保証の無いことなどの全文は画面の下に出す
-          // 上の帯の中に置き、仕事の画面の上に積む帯を増やさない（使いやすさの目標 T-7、採点 X-11）
-          <p className="notice-short">
-            実証版です。試しのデータだけを入れてください。{noticeLink}
-          </p>
-        )}
       </header>
       {error && (
         <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
@@ -271,10 +261,9 @@ export function App({
         </p>
       )}
       {!user ? (
-        // ログインの欄は紹介より先に出し、ログアウトの後もすぐ入れられるようにする。実証版の知らせは、データを入れる手前に出す
+        // ログインの欄は紹介より先に出し、ログアウトの後もすぐ入れられるようにする
         <>
           <div id="sign-in" tabIndex={-1}>
-            {demoNotice}
             {employees.length === 0 && (
               <StartPanel
                 state={state}
@@ -422,7 +411,6 @@ export function App({
                   {"・"}
                   <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
                 </p>
-                <p className="hint">{noticeDetail}</p>
                 <OutOfScopeList />
               </div>
             </>
@@ -436,6 +424,7 @@ export function App({
     <ShownErrorContext.Provider value={error}>
       {page}
       <footer className="app-footer">
+        {demoLine}
         <p className="hint">{versionLabel(buildInfo)}</p>
       </footer>
     </ShownErrorContext.Provider>

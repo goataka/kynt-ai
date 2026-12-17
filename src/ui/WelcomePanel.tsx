@@ -42,7 +42,7 @@ export function WelcomePanel() {
   return (
     <section className="welcome" aria-labelledby="welcome-heading">
       <p className="welcome-eyebrow">
-        従業員31名から1000名の会社のための勤怠管理（実証版で扱えるのは30人ほどで3か月分まで）
+        従業員31名から1000名の会社のための勤怠管理
       </p>
       <h2 id="welcome-heading" className="welcome-lead">
         AIが運用し、自社に合わせて変えてくれる勤怠管理です

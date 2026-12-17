@@ -64,7 +64,7 @@ export function PasswordPanel({ state, user, onError }: Props) {
         <button type="submit">変える</button>
       </form>
       <p className="hint">
-        実証版のため、パスワードはこのブラウザの中にハッシュで保存します。ほかのサービスで使っているパスワードは使わないでください。
+        パスワードはこのブラウザの中にハッシュで保存します。ほかのサービスで使っているパスワードは使わないでください。
       </p>
       {user.roles.includes("admin") && (
         <ResetPasswordForm
