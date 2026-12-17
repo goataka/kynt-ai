@@ -1,35 +1,152 @@
+/*
+ * 見た目の決まり（色、文字、間隔、部品）。紹介ページ（public/about/about.css）と同じ値を使う
+ * 決まりの説明と、変える時の確かめ方は docs/design/visual-guidelines.md
+ * 色の組み合わせは、明るい配色でも暗い配色でも、文字と背景で4.5:1以上、線や部品の縁で3:1以上にする
+ */
 :root {
-  font-family: system-ui, sans-serif;
+  /* 色 */
+  --bg: #ffffff;
+  --bg-alt: #f3f6f8;
+  --text: #1b2329;
+  --muted: #4a5864;
+  --accent: #0b6b62;
+  --accent-hover: #095a52;
+  --accent-text: #ffffff;
+  --accent-soft: #e2f2ef;
+  --border: #d5dde3;
+  --border-strong: #6b7b88;
+  --warn-bg: #fff6dc;
+  --warn-border: #b98900;
+  --warn-text: #7a5400;
+  --danger: #b3261e;
+  --danger-bg: #fdecea;
+  /* 文字 */
+  --font:
+    system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI",
+    sans-serif;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  /* 間隔と角 */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --radius: 0.375rem;
+  --radius-lg: 0.75rem;
+
+  font-family: var(--font);
   line-height: 1.6;
   color-scheme: light dark;
+  color: var(--text);
+  background-color: var(--bg-alt);
 }
 
+/*
+ * 暗い配色のブラウザでも、文字と背景のコントラストを4.5:1以上にする
+ * 背景と文字の色を明示する。ブラウザ任せの暗い背景は、自動の確認（axe）からは
+ * 白に見え、暗い配色向けの文字の色がコントラスト不足と判定される
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12181d;
+    --bg-alt: #1a2228;
+    --text: #e6ecf0;
+    --muted: #b2bec8;
+    --accent: #5cc7b8;
+    --accent-hover: #7dd6ca;
+    --accent-text: #0b1a18;
+    --accent-soft: #173a36;
+    --border: #33414b;
+    --border-strong: #8a9aa6;
+    --warn-bg: #3a3010;
+    --warn-border: #e0b84a;
+    --warn-text: #ffcc66;
+    --danger: #ff8a80;
+    --danger-bg: #3b1714;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* 画面の本体は白い面に置き、背景の色と分けて、まとまりを見せる */
 main {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 1rem;
+  max-width: 64rem;
+  margin: var(--space-4) auto;
+  padding: var(--space-6);
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   /* 長い英数字（番号やファイル名）も画面の幅で折り返し、横にはみ出さない。AC-K06 */
   overflow-wrap: break-word;
+}
+
+/* 見出しの大きさの段。画面の名前（h1）、タブの画面の名前（h2）、その中のまとまり（h3） */
+h1 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-xl);
+  line-height: 1.4;
+}
+
+h2 {
+  margin: var(--space-6) 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  font-size: var(--text-lg);
+  line-height: 1.4;
+  border-bottom: 1px solid var(--border);
+}
+
+h3 {
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: 1.05rem;
 }
 
 /* 欄の囲みは、中身の最も長い行より狭くならないのが標準で、スマートフォンの幅からはみ出す。AC-K06 */
 fieldset {
   min-inline-size: 0;
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+legend {
+  padding: 0 var(--space-2);
+  font-weight: 700;
 }
 
 /* 誤りのある欄と、欄でない誤りの所（権限の囲み、足した勤務形態の変更の行）。色だけに頼らないよう、太い枠にする。誤りの文は aria-describedby で結び付ける */
 [aria-invalid="true"],
 .invalid-entry {
-  border: 2px solid #b3261e;
+  border: 2px solid var(--danger);
 }
 
+/* 実証版の知らせ。注意の色の帯にし、左の太い線で、色を見分けにくい人にも囲みと分かるようにする */
 .notice {
-  padding: 0.5rem;
-  border: 1px solid currentColor;
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
 }
 
 [role="alert"] {
-  color: #b3261e;
+  padding: var(--space-3) var(--space-4);
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius);
   white-space: pre-line;
 }
 
@@ -44,6 +161,11 @@ nav,
 /* タブは使う場面のまとまりごとに1行にし、行の頭にまとまりの名前を出す。AC-K41 */
 nav.tab-groups {
   display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .tab-group {
@@ -55,13 +177,86 @@ nav.tab-groups {
 
 .tab-group-label {
   min-width: 7em;
-  font-size: 0.9rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
   font-weight: bold;
 }
 
+/*
+ * ボタンの部品。ふだんは白地に縁取りの「副」のボタンにする
+ * その画面でいちばん押すもの（ログイン、打刻、承認など）だけを、塗りの「主」のボタンにする
+ */
 button {
-  padding: 0.5rem 1rem;
-  font-size: 1rem;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-alt);
+}
+
+button[type="submit"],
+button.primary {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button[type="submit"]:hover:not(:disabled),
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+/* 押せないボタンは薄くし、押せないことを形でも見せる（縁を点線にする） */
+button:disabled {
+  color: var(--muted);
+  background: var(--bg-alt);
+  border-style: dashed;
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
+/* 並んだボタンの間を空ける。並びの部品（.buttons、タブ）は gap で空ける */
+li > button + button,
+form > button + button,
+p > button + button {
+  margin-left: var(--space-2);
+}
+
+/* 打刻のボタンは、毎日いちばん押すので大きくする */
+.punch-buttons button {
+  min-width: 7rem;
+  min-height: 3rem;
+  font-size: 1.05rem;
+}
+
+input,
+select,
+textarea {
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+/* 欄の名前と欄の間を空ける。チェックとラジオは欄が先に来るので空けない */
+label > input:not([type="checkbox"], [type="radio"]),
+label > select,
+label > textarea {
+  margin-left: var(--space-2);
 }
 
 /*
@@ -74,30 +269,66 @@ button {
   outline-offset: 2px;
 }
 
+/* 開いているタブ。塗りに加えて、下線でも分かるようにし、色だけに頼らない */
 button[aria-pressed="true"] {
-  font-weight: bold;
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
   text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+button[aria-pressed="true"]:hover {
+  background: var(--accent-hover);
 }
 
 label {
   display: block;
-  margin: 0.5rem 0;
+  margin: var(--space-3) 0;
 }
 
+/* 表の部品。見出しの行は淡い面にし、数字は桁をそろえる */
 table {
   width: 100%;
   border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+caption {
+  padding: var(--space-2) 0;
+  font-weight: 700;
+  text-align: left;
 }
 
 th,
 td {
-  padding: 0.25rem;
-  border-bottom: 1px solid #8888;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
   text-align: left;
+  vertical-align: top;
+}
+
+thead th {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  background: var(--bg-alt);
+  border-bottom-color: var(--border-strong);
 }
 
 .table-scroll {
   overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.table-scroll caption {
+  padding-left: var(--space-2);
+}
+
+/* 見出しと氏名は1字ずつ縦に折れないよう、折り返さない。はみ出した分は枠を横に動かして見る */
+.table-scroll th,
+.table-scroll .nowrap {
+  white-space: nowrap;
 }
 
 .totals {
@@ -121,10 +352,18 @@ td {
   font-weight: 700;
 }
 
+.company-name {
+  color: var(--muted);
+}
+
 .signed-in {
   display: flex;
-  gap: 1rem;
+  gap: var(--space-4);
   align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 
 /* 画面のいちばん下の版。不具合の報告に書いてもらう。NF-02 */
@@ -134,71 +373,38 @@ td {
 }
 
 .app-footer {
-  max-width: 48rem;
+  max-width: 64rem;
   margin: 0 auto;
-  padding: 0 1rem 1rem;
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .hint {
-  color: #555;
-  font-size: 0.9rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
+/* 知らせの一覧。注意の色の帯にまとめ、画面の上でまとめて目に入るようにする */
 .notices ul {
-  padding-left: 1.25rem;
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  background: var(--warn-bg);
+  border-left: 4px solid var(--warn-border);
+  border-radius: var(--radius);
 }
 
 .notices .warning {
-  color: #8a5a00;
+  color: var(--warn-text);
 }
 
 .notices .violation {
-  color: #b00020;
+  color: var(--danger);
   font-weight: bold;
 }
 
-/*
- * 暗い配色のブラウザでも、文字と背景のコントラストを4.5:1以上にする
- * 明るい配色の色は、暗い背景（#121212）では2.5から3.2:1しかない
- */
-@media (prefers-color-scheme: dark) {
-  /*
-   * 背景と文字の色を明示する。ブラウザ任せの暗い背景は、自動の確認（axe）からは
-   * 白に見え、暗い配色向けの文字の色がコントラスト不足と判定される
-   */
-  :root {
-    background-color: #121212;
-    color: #e8e8e8;
-  }
-
-  a {
-    color: #8ab4f8;
-  }
-
-  a:visited {
-    color: #c58af9;
-  }
-
-  [role="alert"] {
-    color: #ff8a80;
-  }
-
-  [aria-invalid="true"],
-  .invalid-entry {
-    border-color: #ff8a80;
-  }
-
-  .hint {
-    color: #bdbdbd;
-  }
-
-  .notices .warning {
-    color: #ffcc66;
-  }
-
-  .notices .violation {
-    color: #ff8a80;
-  }
+details summary {
+  cursor: pointer;
 }
 
 /*
@@ -206,12 +412,16 @@ td {
  * 打刻、勤務表、申請、承認を指で押しやすく、横に切れないようにする
  */
 @media (max-width: 600px) {
+  /* 幅の狭い画面では、白い面の外の余白をなくし、使える幅を広くする */
   main {
-    padding: 0.5rem;
+    margin: 0;
+    padding: var(--space-3);
+    border: 0;
+    border-radius: 0;
   }
 
   h1 {
-    font-size: 1.4rem;
+    font-size: var(--text-lg);
   }
 
   button {
@@ -241,9 +451,20 @@ td {
     min-height: auto;
   }
 
+  /* 欄を横いっぱいにするので、欄の名前との間は空けない */
+  label > input:not([type="checkbox"], [type="radio"]),
+  label > select,
+  label > textarea {
+    margin-left: 0;
+  }
+
   .signed-in {
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: var(--space-2);
+  }
+
+  .punch-buttons button {
+    min-width: 0;
   }
 
   table {
@@ -266,7 +487,7 @@ td {
 
 /*
  * ログインの前の入口。何ができるかと試し方を、最初に目に入る位置に出す
- * 暗い配色でも読めるよう、文字の色は決めず、線と太さで区切る
+ * 色は見た目の決まりの値を使い、暗い配色でも読めるようにする
  */
 .welcome {
   margin: 1rem 0 1.5rem;
@@ -274,6 +495,7 @@ td {
 
 .welcome-eyebrow {
   margin: 0 0 0.25rem;
+  color: var(--accent);
   font-weight: bold;
 }
 
@@ -281,6 +503,8 @@ td {
   font-size: 1.5rem;
   line-height: 1.5;
   margin: 0 0 0.75rem;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .welcome h3 {
@@ -312,8 +536,9 @@ td {
 
 .benefits li {
   padding: 0.75rem;
-  border: 1px solid;
-  border-radius: 0.5rem;
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .benefits strong {
@@ -331,9 +556,14 @@ td {
 .entry-link {
   display: inline-block;
   padding: 0.5rem 1rem;
-  border: 2px solid;
-  border-radius: 0.5rem;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
   font-weight: bold;
+  text-decoration: none;
+}
+
+.entry-link:hover {
+  background: var(--accent-soft);
 }
 
 .entry-link-main {
@@ -342,8 +572,8 @@ td {
 
 .try-accounts {
   padding: 0.5rem 0.75rem;
-  border: 1px dashed;
-  border-radius: 0.5rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
 }
 
 .try-accounts summary {

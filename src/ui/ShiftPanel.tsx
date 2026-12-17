@@ -17,6 +17,7 @@ import { personalDayTypeFor } from "../usecases/substitute-holiday";
 import type { AppState } from "./useAppState";
 import { canSeeWorkStyles } from "./WorkStylesPanel";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
   state: AppState;
@@ -189,7 +190,7 @@ function ShiftMonthForm({
             : "この勤務形態には勤務パターンがありません。人事・労務に、勤務形態のタブで足すよう頼んでください。"}
         </p>
       )}
-      <div className="table-scroll">
+      <TableScroll label={`${employee.name}さんの${month}のシフト`}>
         <table>
           <caption>{`${employee.name}さんの${month}のシフト`}</caption>
           <thead>
@@ -237,7 +238,7 @@ function ShiftMonthForm({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <button type="submit">シフトを保存する</button>
     </form>
   );

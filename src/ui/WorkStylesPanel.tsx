@@ -17,6 +17,7 @@ import { useFieldErrors } from "./field-error";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
   state: AppState;
@@ -90,7 +91,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
           }}
         />
       )}
-      <div className="table-scroll">
+      <TableScroll label="勤務形態の一覧">
         <table>
           <caption>勤務形態の一覧</caption>
           <thead>
@@ -134,7 +135,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <p className="hint">
         従業員の勤務形態を変える時は、従業員のタブで適用日を付けて足します。締めた月の計算は変わりません。
       </p>
