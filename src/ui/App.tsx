@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
@@ -336,7 +336,12 @@ export function App({
                         className={
                           barTabs.includes(t) ? undefined : "tab-secondary"
                         }
-                        style={{ order: barTabs.indexOf(t) + 1 || undefined }}
+                        // 並びはスマートフォンの下の帯だけで使う。パソコンの左の帯はまとまりの順のまま
+                        style={
+                          {
+                            "--bar-order": barTabs.indexOf(t) + 1 || 50,
+                          } as CSSProperties
+                        }
                         onClick={() => {
                           clearCorrection();
                           setTab(t);

@@ -296,6 +296,10 @@ nav.tab-groups .tab-more {
     text-align: center;
   }
 
+  nav.tab-groups button {
+    order: var(--bar-order, 50);
+  }
+
   nav.tab-groups .tab-more {
     order: 99;
   }
@@ -750,6 +754,12 @@ table.dense td {
   padding: var(--space-1) var(--space-2);
 }
 
+/* 日付と区分は折り返さず、1日を1行で読めるようにする */
+table.dense td:nth-child(-n + 2),
+table.dense th:nth-child(-n + 2) {
+  white-space: nowrap;
+}
+
 /* 表の見方は月の帯の右に置き、開いた時だけ帯の幅いっぱいに出す */
 .table-legend[open] {
   flex-basis: 100%;
@@ -762,6 +772,11 @@ table.dense td {
     gap: var(--space-2);
     align-items: baseline;
   }
+}
+
+/* 打刻の右の列は狭いため、合計の名前の下に値を置く */
+.punch-side .summary-tiles div {
+  display: block;
 }
 
 .start-choices {
