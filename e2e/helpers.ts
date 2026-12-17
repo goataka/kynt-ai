@@ -98,6 +98,7 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
   const layout = await page.evaluate(() =>
     [
       "header",
+      ".notice-short",
       ".notices",
       ".tab-groups",
       "h2",
@@ -109,10 +110,16 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
       return `${selector}:${Math.round(box?.top ?? -1)}+${Math.round(box?.height ?? -1)}`;
     }),
   );
-  await expect(
-    table.locator("tbody tr").nth(rows - 1),
-    `表より上の部分（上端+高さ）：${layout.join(" ")}、画面の高さ：${page.viewportSize()?.height}`,
-  ).toBeInViewport({ ratio: 1 });
+  // 表は横に動かして読むため（AC-K44）、行が縦に画面の中に収まっているかで確かめる
+  const row = await table
+    .locator("tbody tr")
+    .nth(rows - 1)
+    .boundingBox();
+  const height = page.viewportSize()?.height ?? 0;
+  expect(
+    row !== null && row.y >= 0 && row.y + row.height <= height,
+    `表より上の部分（上端+高さ）：${layout.join(" ")}、${rows}行目：${Math.round(row?.y ?? -1)}+${Math.round(row?.height ?? -1)}、画面の高さ：${height}`,
+  ).toBe(true);
   const tableBox = await table.boundingBox();
   const confirm = await page
     .getByRole("button", { name: "この月の勤務表を確定する" })

@@ -146,7 +146,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           <span>勤務形態：{workStyleLabel}</span>
         </p>
         <details className="table-legend">
-          <summary>表の見方（空いた欄と「{unrecordedLabel}」）</summary>
+          <summary>表の見方</summary>
           <p className="hint">
             出勤や退勤の欄が空いている日は、打刻が無い日です。休暇の日は、状態の欄に休暇の名前が出ます。出勤日に打刻も休暇も無いまま過ぎた日は、状態の欄に「
             {unrecordedLabel}
@@ -173,7 +173,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         </div>
       </dl>
       <TableScroll label={`${target.name}さんの${month}の勤務表`}>
-        <table>
+        <table className="dense">
           <caption className="sr-only">{`${target.name}さんの${month}の勤務表`}</caption>
           <thead>
             <tr>
