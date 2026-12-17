@@ -25,6 +25,7 @@ import { addDays, DayType, dayTypeOf, weekdayOf } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
 import { payrollColumns } from "../usecases/payroll";
 import { App } from "./App";
+import { doublePressGuard } from "./PunchPanel";
 import { createMemorySession, createStorageSession } from "./session";
 
 // 試しのデータは 2026年12月の決まった日付で作ってあるため、時計をデータの「今日」に合わせる。
@@ -358,17 +359,42 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "出勤" })).toBeTruthy();
   });
 
-  it("出勤を押すと、今日の打刻に出て、出勤のボタンが押せなくなる", async () => {
+  it("AC-K44 出勤を押すと、今日の打刻に出て、出勤のボタンが消え、勤務中と退勤の大きなボタンになる", async () => {
     await renderWithDemoData();
 
     fireEvent.click(screen.getByRole("button", { name: "出勤" }));
 
     const todays = screen.getByRole("list", { name: "今日の打刻" });
     expect(within(todays).getByText(/出勤（出社）/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "出勤" })).toHaveProperty(
-      "disabled",
-      true,
+    expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
+    expect(screen.getByText(/^勤務中（\d\d:\d\dから）$/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "退勤" }).classList).toContain(
+      "punch-primary",
     );
+    expect(screen.getByRole("button", { name: "休憩の開始" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "休憩の終了" })).toBeNull();
+  });
+
+  it("AC-K44 打刻した直後の少しの間は、打刻のボタンを押せず、二度押しで退勤が残らない", async () => {
+    await renderWithDemoData();
+    const now = Date.now();
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    const clockOut = screen.getByRole("button", { name: "退勤" });
+    expect((clockOut as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(clockOut);
+    const todays = screen.getByRole("list", { name: "今日の打刻" });
+    expect(within(todays).queryByText(/退勤/)).toBeNull();
+
+    act(() => vi.advanceTimersByTime(doublePressGuard));
+    expect(
+      (screen.getByRole("button", { name: "退勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
   });
 
   it("L-21 AC-K03 K-09 I-01 監査ログを保存できない時は、打刻も残さず、保存できなかったことを出す", async () => {
@@ -1808,19 +1834,13 @@ describe("開いたまま日付が変わった時", () => {
         "listitem",
       );
     expect(todays()).toHaveLength(1);
-    expect(
-      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
 
     vi.setSystemTime(new Date("2027-01-06T08:30:00+09:00"));
     fireEvent(document, new Event("visibilitychange"));
 
     await waitFor(() => expect(todays()).toHaveLength(0));
-    expect(
-      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(screen.getByRole("button", { name: "出勤" })).toBeTruthy();
   });
 });
 
@@ -1846,10 +1866,7 @@ describe("開いたまま日付が変わった時（1分ごととウィンドウ
     act(() => vi.advanceTimersByTime(60_000));
 
     expect(todaysPunches()).toHaveLength(0);
-    expect(
-      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(screen.getByRole("button", { name: "出勤" })).toBeTruthy();
   });
 
   it("AC-K22 ほかのウィンドウから戻って選んだ時も、日付を確かめて読み直す", async () => {

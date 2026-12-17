@@ -229,11 +229,83 @@ p > button + button {
   margin-left: var(--space-2);
 }
 
-/* 打刻のボタンは、毎日いちばん押すので大きくする */
+/*
+ * 打刻の画面。毎日いちばん使うので、開いてすぐ今の時刻と状態と、次に押す大きなボタンが目に入るようにする
+ * 押せないボタンは出さない。AC-K44
+ */
+.punch {
+  max-width: 36rem;
+}
+
+.punch-now {
+  padding: var(--space-4);
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.punch-clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.punch-clock time {
+  font-size: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.punch-date {
+  color: var(--muted);
+}
+
+.punch-state {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.punch-location {
+  margin: var(--space-3) 0 0;
+}
+
+.punch-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
 .punch-buttons button {
-  min-width: 7rem;
-  min-height: 3rem;
-  font-size: 1.05rem;
+  min-height: 3.5rem;
+  font-size: var(--text-lg);
+}
+
+.punch-buttons .punch-primary {
+  grid-column: 1 / -1;
+  min-height: 4.5rem;
+  font-size: var(--text-xl);
+}
+
+.punch-today {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.punch-today li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.punch-today-time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 input,
@@ -347,23 +419,56 @@ thead th {
   gap: 0 2rem;
 }
 
-.company-name {
+/*
+ * 画面の上の帯。製品の名前と会社の名前、ログインしている人とログアウトを1本にまとめる
+ * 仕事の画面（打刻など）の上に積む帯を減らし、すぐ目に入るようにする。AC-K44
+ */
+.app-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-bar h1 {
   margin: 0;
-  font-weight: 700;
+  font-size: var(--text-lg);
 }
 
 .company-name {
+  margin: 0;
   color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
 }
 
 .signed-in {
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-3);
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-2) 0;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* ログインの後の実証版の知らせは1行にし、全文は画面の下に出す */
+.notice-short {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.notice-short a {
+  margin-left: var(--space-2);
+}
+
+/* 画面の下。使い方への入口、実証版の知らせの全文、範囲の外の項目 */
+.page-foot {
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
 }
 
 /* 画面のいちばん下の版。不具合の報告に書いてもらう。NF-02 */
@@ -420,20 +525,55 @@ details summary {
     border-radius: 0;
   }
 
-  h1 {
-    font-size: var(--text-lg);
+  /* 見出しへ移った時に、上に留めたタブの下に隠れないようにする */
+  html {
+    scroll-padding-top: 4.5rem;
+  }
+
+  .app-bar h1 {
+    font-size: var(--text-md);
   }
 
   button {
     min-height: 2.75rem;
   }
 
-  nav button {
-    flex: 1 1 auto;
+  /*
+   * タブは1行にして横に動かし、画面の上に留める。どの画面からも親指で切り替えられ、
+   * 仕事の画面を下へ押し下げない。まとまりの名前は行の中の小さな印にする（AC-K41、AC-K44）
+   */
+  nav.tab-groups {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+    margin: var(--space-3) calc(-1 * var(--space-3));
+    padding: var(--space-2) var(--space-3);
+    overflow-x: auto;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+
+  .tab-group {
+    flex-wrap: nowrap;
+    flex: 0 0 auto;
   }
 
   .tab-group-label {
-    flex-basis: 100%;
+    min-width: auto;
+    white-space: nowrap;
+  }
+
+  nav.tab-groups button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .notices ul {
+    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6);
+    font-size: var(--text-sm);
   }
 
   input,
@@ -458,13 +598,24 @@ details summary {
     margin-left: 0;
   }
 
-  .signed-in {
-    flex-wrap: wrap;
+  h2 {
+    margin-top: var(--space-4);
+  }
+
+  .punch-clock time {
+    font-size: 2.25rem;
+  }
+
+  /* 働く場所は名前と欄を1行に並べ、打刻のボタンを上に寄せる */
+  .punch-location {
+    display: flex;
+    align-items: center;
     gap: var(--space-2);
   }
 
-  .punch-buttons button {
-    min-width: 0;
+  .punch-location select {
+    flex: 1;
+    width: auto;
   }
 
   table {
@@ -474,6 +625,24 @@ details summary {
 
   .table-scroll table {
     display: table;
+  }
+
+  /*
+   * 表は1字ずつ縦に折れて読めなくなるので、枠の中では折り返さず、横に動かして読む
+   * 枠はキーボードでも動かせる（TableScroll）。左の列は留め、どの行かが分かるようにする（AC-K44）
+   */
+  .table-scroll td {
+    white-space: nowrap;
+  }
+
+  .table-scroll tr > :first-child {
+    position: sticky;
+    left: 0;
+    background: var(--bg);
+  }
+
+  .table-scroll thead tr > :first-child {
+    background: var(--bg-alt);
   }
 
   .totals {
