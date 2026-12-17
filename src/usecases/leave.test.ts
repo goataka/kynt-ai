@@ -14,7 +14,7 @@ import { createTestDependencies } from "./test-dependencies";
 /** 試しのデータを読み込んだ状態を作る。now は業務日付の前日15時（UTC） */
 async function setup(now: string) {
   const { dependencies, store, setNow } = createTestDependencies(now);
-  // 2027年より後の時点を試す時も、2026年12月の日付のまま読み込む。D-013
+  // 2027年より後の時点を試す時も、2026年12月の日付のまま読み込む。D-014
   await loadTestData(
     store,
     new Date(now < testDataMonthEnd ? now : testDataMonthEnd),

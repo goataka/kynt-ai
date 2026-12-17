@@ -20,7 +20,7 @@ import { monthlyTimesheetOf } from "./timesheet";
 
 async function setup(now = "2026-12-25T03:00:00Z") {
   const { dependencies, store } = createTestDependencies(now);
-  // 2027年より後の時点を試す時も、2026年12月の日付のまま読み込む。D-013
+  // 2027年より後の時点を試す時も、2026年12月の日付のまま読み込む。D-014
   await loadTestData(
     store,
     new Date(now < testDataMonthEnd ? now : testDataMonthEnd),
