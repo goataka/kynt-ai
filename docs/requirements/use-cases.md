@@ -25,7 +25,7 @@
 
 | UC | 利用者像 | 目的 | 主な流れ | 要件と受け入れ基準 | 検証のシナリオ | 影響する場所 |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-01 | P-01 経営者 | 自社に合うか、導入を判断する | 紹介ページで、できることとできないこと、費用、データの置き場所、試し方を読み、試しのデータで役割を選んで試す | K-12、AC-K16、K-23、AC-K42 | V-01 | `public/index.html`、`public/about/**`、`src/ui/WelcomePanel.tsx`、`src/ui/TryAsPanel.tsx` |
+| UC-01 | P-01 経営者 | 自社に合うか、導入を判断する | 紹介ページで、できることとできないこと、費用、データの置き場所、試し方を読み、試しのデータで役割を選んで試す | K-12、AC-K16、K-23、AC-K42、K-24、AC-K43 | V-01 | `public/index.html`、`public/about/**`、`src/ui/WelcomePanel.tsx`、`src/ui/TryAsPanel.tsx` |
 | UC-02 | P-01 経営者 | 法令違反の兆しを、月の途中で知る | 状況の一覧と知らせで、36協定の予告と月80時間超の人を見る | F-02、F-04、M-01、AC-F15、AC-M01 | V-08、V-21 | `src/ui/StatusPanel.tsx`、`src/ui/Notices.tsx`、`src/ui/OvertimePanel.tsx`、`src/domain/overtime-agreement.ts`、`src/domain/status-summary.ts`、`src/usecases/overtime.ts`、`src/usecases/status-summary.ts`、`src/usecases/notices.ts` |
 | UC-03 | P-02 人事・労務 | 月を締め、給与向けのCSVを渡す | 締めと出力で対象月を選び、人ごとに締め、CSVを書き出す。締めていない人がいる時は確かめてから書き出す | G-01 から G-04、AC-G01 から AC-G10 | V-10、V-22、V-23 | `src/ui/ClosingPanel.tsx`、`src/domain/closing.ts`、`src/domain/monthly-close.ts`、`src/domain/monthly-record.ts`、`src/usecases/monthly-close.ts`、`src/usecases/payroll.ts`、`src/usecases/csv.ts` |
 | UC-04 | P-02 人事・労務 | 年次有給休暇の付与と年5日を管理する | 休暇のタブで付与、残り、年5日、管理簿を見る | E-01 から E-04、E-07、AC-E01 から AC-E09、AC-E18、AC-E19 | V-07、V-26 | `src/ui/LeavePanel.tsx`、`src/ui/AnnualLeaveRemaining.tsx`、`src/domain/leave.ts`、`src/usecases/leave.ts` |

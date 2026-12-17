@@ -482,14 +482,14 @@ test(
       await expect(
         page.getByRole("note").filter({ hasText: "締めていない人" }),
       ).toContainText(
-        "締めていない人が11人います。その人の数は未確定で、締めるまでに変わることがあります。",
+        "締めていない人が31人います。その人の数は未確定で、締めるまでに変わることがあります。",
       );
       const downloading = page.waitForEvent("download");
       await page
         .getByRole("button", { name: "給与向けのCSVを書き出す" })
         .click();
       await expect(page.getByRole("alert")).toContainText(
-        "2027-01分は、まだ締めていない人が11人います",
+        "2027-01分は、まだ締めていない人が31人います",
       );
       await page.getByRole("button", { name: "未確定のまま書き出す" }).click();
       expect((await downloading).suggestedFilename()).toBe(

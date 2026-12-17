@@ -42,8 +42,8 @@ const dayOf = (employeeId: string, date: string) =>
   monthOf(employeeId).days.find((d) => d.date === date)!;
 
 describe("試しのデータ", () => {
-  it("11人で、全員に勤務形態と、いる上長がある", () => {
-    expect(testEmployees).toHaveLength(11);
+  it("31人で、全員に勤務形態と、いる上長がある", () => {
+    expect(testEmployees).toHaveLength(31);
     const ids = new Set(testEmployees.map(({ id }) => id));
     testEmployees.forEach((employee) => {
       expect(testWorkStyles.map(({ id }) => id)).toContain(
@@ -109,6 +109,53 @@ describe("試しのデータ", () => {
     expect(monthOf("E011").legalOvertimeMinutes).toBe(36 * 60);
   });
 
+  it("AC-K43 実際の会社に近い人数と所属で、場面に使わない人にもふだんの勤怠が入る", () => {
+    const staff = testEmployees.filter(({ id }) => id >= "E021");
+    expect(testEmployees.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(testEmployees.map((e) => e.department)).size).toBe(6);
+    const weekdays = Array.from({ length: 24 }, (_, i) =>
+      addDays("2026-12-01", i),
+    ).filter((date) => ![0, 6].includes(weekdayOf(date)));
+    staff
+      .filter((e) => e.workStyleId !== "W06" && !e.roles.includes("manager"))
+      .forEach(({ id }) => {
+        const worked = monthOf(id).days.filter(
+          (d) => weekdays.includes(d.date) && d.actualMinutes > 0,
+        );
+        // 休暇と打ち忘れの日のほかは、平日に働いている
+        expect(worked.length).toBeGreaterThanOrEqual(weekdays.length - 2);
+        // 残業は少しで、36協定の予告（月36時間）に届かない
+        expect(monthOf(id).legalOvertimeMinutes).toBeLessThan(36 * 60);
+      });
+    // 承認を待つ申請が、場面の上長のほかの上長にもある
+    const approvers = new Set(
+      testRequests
+        .filter((r) => r.status === "pending")
+        .map(
+          (r) =>
+            testEmployees.find(({ id }) => id === r.applicantId)!.managerId,
+        ),
+    );
+    expect([...approvers].sort()).toEqual(["E003", "E021", "E029"]);
+    // 承認済みの休暇の日には打刻が無い
+    testRequests
+      .filter(
+        (r) =>
+          r.applicantId >= "E021" &&
+          r.kind === "leave" &&
+          r.status === "approved",
+      )
+      .forEach((r) =>
+        expect(
+          testPunches.some(
+            (p) =>
+              p.employeeId === r.applicantId &&
+              toBusinessDate(new Date(p.punchedAt)) === r.targetDate,
+          ),
+        ).toBe(false),
+      );
+  });
+
   it("AC-I03 読み込むと今のデータを置き換え、全員が同じパスワードで入れるようにする。監査ログは残す", async () => {
     const store = createMemoryStore();
     const repositories = createCollectionRepositories(store);
@@ -123,7 +170,7 @@ describe("試しのデータ", () => {
 
     await loadTestData(store, new Date("2026-12-13T00:00:00Z"));
 
-    expect(repositories.employees.list()).toHaveLength(11);
+    expect(repositories.employees.list()).toHaveLength(31);
     expect(repositories.auditLogs.list().map(({ id }) => id)).toEqual(["old"]);
     expect(repositories.credentials.find("E004")?.hash).toBeTruthy();
     expect(JSON.stringify(store.read("credentials"))).not.toContain(
