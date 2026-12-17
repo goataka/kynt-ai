@@ -297,6 +297,21 @@ describe("App", () => {
     },
   );
 
+  it("AC-K54 T-11 働き方を選ぶと、パスワードを入れずにその働き方の人で入り、勤務表が開く", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    expect(screen.getByText(/^働き方を選んで試す（8つ）/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "フレックスで試す" }));
+
+    await screen.findByRole("button", { name: "ログアウト" });
+    expect(screen.getAllByText(/^林 千尋（/).length).toBeGreaterThan(0);
+    expect(
+      screen
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent),
+    ).toEqual([expect.stringMatching(/^勤務表/)]);
+  });
+
   it("AC-K42 自社で始めた会社では、役割を選ぶ欄を出さない", async () => {
     render(<App store={createMemoryStore()} />);
     fireEvent.change(screen.getByLabelText("会社の名前（必須）"), {

@@ -43,6 +43,54 @@ export const trialRoles = [
   },
 ] as const;
 
+/**
+ * 試しのデータで、働き方ごとに1か月の勤怠が入った人。T-11
+ * 利用者：導入を考える人事・労務と経営者。自社の働き方（フレックス、変形など）で、計算と画面が合うかを確かめたい（U-31）
+ * 対応表は docs/requirements/test-data.md の「働き方ごとの試し」
+ */
+export const trialWorkStyles = [
+  {
+    id: "E004",
+    style: "固定時間",
+    check: "1日8時間と週40時間を超えた法定外、深夜、打刻漏れ",
+  },
+  {
+    id: "E026",
+    style: "短時間勤務",
+    check: "所定6時間を超えて8時間までの所定外と、法定外の違い",
+  },
+  {
+    id: "E024",
+    style: "フレックス",
+    check: "日ごとに違う始業と終業、月の総枠と法定外",
+  },
+  {
+    id: "E036",
+    style: "1か月単位の変形",
+    check: "長い日と短い日の割り当てと、日、週、月の法定外",
+  },
+  {
+    id: "E034",
+    style: "シフト",
+    check: "早番と遅番の割り当てと、その日の所定",
+  },
+  {
+    id: "E040",
+    style: "裁量労働（みなし）",
+    check: "実際の時間にかかわらず、みなし9時間で数えること",
+  },
+  {
+    id: "E021",
+    style: "管理監督者",
+    check: "時間外は付かず、深夜の時間だけを数えること",
+  },
+  {
+    id: "E031",
+    style: "テレワーク",
+    check: "在宅と会社の打刻が、働く場所ごとに残ること",
+  },
+] as const;
+
 type Props = Readonly<{
   state: AppState;
   onLogin: (employeeId: string, tab: Tab) => void;
@@ -94,6 +142,34 @@ export function TryAsPanel({ state, onLogin, onError }: Props) {
           );
         })}
       </ul>
+      {/* 働き方ごとの試しは畳み、役割を選ぶことを主にする（デザインの方針「1画面に置く量」）。T-11 */}
+      <details className="try-as-styles">
+        <summary>働き方を選んで試す（{trialWorkStyles.length}つ）</summary>
+        <p>
+          その働き方の人として入り、12月の勤務表を開きます。計算が自社の働き方に合うかを確かめられます。
+        </p>
+        <ul className="try-as-list">
+          {trialWorkStyles.map((item) => {
+            const person = employees.find((e) => e.id === item.id);
+            if (!person) return null;
+            return (
+              <li key={item.id}>
+                <span className="try-as-role">{item.style}</span>
+                <span className="try-as-person">
+                  {person.name}（{person.department}）
+                </span>
+                <span className="try-as-does">見るところ：{item.check}</span>
+                <button
+                  type="button"
+                  onClick={() => void tryAs(item.id, Tab.timesheet)}
+                >
+                  {item.style}で試す
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
     </section>
   );
 }

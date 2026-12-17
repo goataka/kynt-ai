@@ -1285,3 +1285,8 @@ details summary {
 .history {
   margin-top: var(--space-6);
 }
+
+/* 働き方を選んで試す。役割を選ぶことを主にするため畳む。T-11 */
+.try-as-styles {
+  margin-top: var(--space-4);
+}
