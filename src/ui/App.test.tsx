@@ -403,6 +403,22 @@ describe("App", () => {
     );
   });
 
+  it("AC-K48 打刻の画面で、今日と今月の働いた時間が見え、今月の分は勤務表の合計と同じ", async () => {
+    await renderWithDemoData("E004");
+
+    const hours = screen.getByLabelText("働いた時間");
+    expect(within(hours).getByText("今日の実労働（退勤後）")).toBeTruthy();
+    const monthOnPunch =
+      within(hours).getByText("今月の実労働").nextElementSibling?.textContent;
+    expect(monthOnPunch).toMatch(/^\d+:\d\d$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const totals = screen.getByLabelText(/の合計$/);
+    expect(
+      within(totals).getByText("実労働").nextElementSibling?.textContent,
+    ).toBe(monthOnPunch);
+  });
+
   it("AC-K44 打刻した直後の少しの間は、打刻のボタンを押せず、二度押しで退勤が残らない", async () => {
     await renderWithDemoData();
     const now = Date.now();

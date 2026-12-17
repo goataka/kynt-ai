@@ -415,6 +415,7 @@ thead th {
 
 /*
  * 勤務表の上。月を選ぶ欄と、今月の合計を並べ、日の行を1画面目に入れる（使いやすさの目標 T-3、AC-K46）
+ * 合計の枠は、打刻の画面の今日と今月の働いた時間にも使う（T-2、AC-K48）
  * 説明は「表の見方」に畳み、確定のボタンは表と合計の後ろに置く
  */
 .month-bar {
@@ -448,7 +449,7 @@ thead th {
 
 .summary-tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
   gap: var(--space-2);
   margin: var(--space-2) 0;
 }

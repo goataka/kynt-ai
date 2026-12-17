@@ -8,7 +8,10 @@ import {
   workLocationLabels,
 } from "../domain/punch";
 import { effectivePunchesOf } from "../usecases/attendance";
+import { currentMonthOf } from "../usecases/monthly-close";
 import { recordPunch } from "../usecases/punch";
+import { monthlyTimesheetOf } from "../usecases/timesheet";
+import { formatMinutes } from "./format";
 import { dayLabel, punchStatusOf } from "./punch-status";
 import type { AppState } from "./useAppState";
 
@@ -54,6 +57,14 @@ export function PunchPanel({ state, user, onError }: Props) {
   const today = toBusinessDate(now);
   const status = punchStatusOf(punches, today);
   const todays = punches.filter((p) => toBusinessDate(p.punchedAt) === today);
+  // 今日と今月の働いた時間。勤務表と同じ計算で、退勤の後に今日の分が入る（使いやすさの目標 T-2、AC-K48）
+  const { result: monthResult } = monthlyTimesheetOf(
+    state.dependencies,
+    user,
+    currentMonthOf(state.dependencies),
+  );
+  const todayMinutes =
+    monthResult.days.find((day) => day.date === today)?.actualMinutes ?? 0;
 
   const todaysHeading = useRef<HTMLHeadingElement>(null);
 
@@ -142,6 +153,20 @@ export function PunchPanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
+      <dl className="summary-tiles" aria-label="働いた時間">
+        <div>
+          <dt>今日の実労働（退勤後）</dt>
+          <dd>{todayMinutes > 0 ? formatMinutes(todayMinutes) : "—"}</dd>
+        </div>
+        <div>
+          <dt>今月の実労働</dt>
+          <dd>{formatMinutes(monthResult.actualMinutes)}</dd>
+        </div>
+        <div>
+          <dt>今月の法定外</dt>
+          <dd>{formatMinutes(monthResult.legalOvertimeMinutes)}</dd>
+        </div>
+      </dl>
       <p className="hint">
         押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
       </p>
