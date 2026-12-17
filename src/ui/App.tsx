@@ -20,7 +20,8 @@ import { canSeeClosing, ClosingPanel } from "./ClosingPanel";
 import { LeavePanel } from "./LeavePanel";
 import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
 import { FirstPasswordPanel } from "./FirstPasswordPanel";
-import { testCompanyName, testPassword } from "../demo/test-data";
+import { testPassword } from "../demo/test-data";
+import { isDemoData } from "../usecases/data-management";
 import { LoginPanel, loginIdFieldId } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
@@ -254,7 +255,7 @@ export function App({
               />
             )}
             <StatusMessage shown={startShown} />
-            {employees.length > 0 && companyName === testCompanyName && (
+            {employees.length > 0 && isDemoData(state.dependencies) && (
               <TryAsPanel state={state} onLogin={signIn} onError={setError} />
             )}
             <LoginPanel state={state} onLogin={signIn} onError={setError} />
