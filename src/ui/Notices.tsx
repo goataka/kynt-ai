@@ -1,6 +1,6 @@
 import type { Employee } from "../domain/employee";
 import { backupReminderFor } from "../usecases/data-management";
-import { noticesFor } from "../usecases/notices";
+import { rankedNoticesFor } from "../usecases/notices";
 import { storageWarningFor } from "./storage-notice";
 import type { AppState } from "./useAppState";
 
@@ -13,24 +13,26 @@ type Props = Readonly<{
 /**
  * ログインした人に見せる知らせ。年5日の有休など。AC-E04
  * システム管理者には、データを失わないための知らせも出す。容量の予告（AC-K19）と、書き出しの促し（AC-K18）
- * 上限を超えた知らせをいちばん上にし、2件目からは畳む（AC-K45）
+ * 上限を超えた知らせはすべて出し、ほかは法令の知らせを先にして1件だけを出し、残りは畳む（AC-K45）
  */
 export function Notices({ state, user, storageUsage }: Props) {
   const dataNotices = [
     storageWarningFor(user, storageUsage()),
     backupReminderFor(state.dependencies, user),
   ].filter((message) => message !== undefined);
-  const notices = noticesFor(state.dependencies, user).map(
-    ({ message, level }) => ({ message, level }),
-  );
+  // 上限超過、法令で知らせるもの、打刻漏れ、データの知らせの順。AC-K45
   const items = [
-    ...notices.filter((notice) => notice.level === "violation"),
+    ...rankedNoticesFor(state.dependencies, user).map(({ message, level }) => ({
+      message,
+      level,
+    })),
     ...dataNotices.map((message) => ({ message, level: "warning" })),
-    ...notices.filter((notice) => notice.level !== "violation"),
   ];
-  // 主の操作を押し下げないよう、いちばん重い1件だけを出し、ほかは件数を出して畳む。AC-K45
-  const [first, ...rest] = items;
-  if (first === undefined) return null;
+  // 主の操作を押し下げないよう、上限超過はすべて、ほかは先頭の1件だけを出し、残りは件数を出して畳む
+  const violations = items.filter((item) => item.level === "violation");
+  const shown = violations.length > 0 ? violations : items.slice(0, 1);
+  const rest = items.slice(shown.length);
+  if (shown.length === 0) return null;
   const itemOf = ({ message, level }: (typeof items)[number]) => (
     <li key={message} className={level}>
       {message}
@@ -38,7 +40,7 @@ export function Notices({ state, user, storageUsage }: Props) {
   );
   return (
     <section aria-label="お知らせ" className="notices">
-      <ul>{itemOf(first)}</ul>
+      <ul>{shown.map(itemOf)}</ul>
       {rest.length > 0 && (
         <details>
           <summary>ほかのお知らせ（{rest.length}件）</summary>

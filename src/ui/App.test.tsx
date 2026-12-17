@@ -375,22 +375,25 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "休憩の終了" })).toBeNull();
   });
 
-  it("AC-K45 知らせが2件以上ある時は、上限を超えたものを先に1件だけ出し、ほかは件数を出して畳む", async () => {
-    await renderWithDemoData("E003");
+  it("AC-K45 L-04 L-12 知らせは1件だけを出し、ほかは件数を出して畳み、法令の知らせを打刻漏れより先にする", async () => {
+    // 人事・労務の E002 には、試しのデータで36協定の予告2件と打刻漏れ2件が出る。上限超過の並びは notices.test の AC-K45
+    await renderWithDemoData("E002");
 
     const region = screen.getByRole("region", { name: "お知らせ" });
-    const shown = region.querySelectorAll(":scope > ul > li");
+    const shown = [...region.querySelectorAll(":scope > ul > li")];
     expect(shown).toHaveLength(1);
+    expect(shown[0]?.textContent).toMatch(/E011/);
     const folded = region.querySelector("details");
-    expect(folded).not.toBeNull();
-    const rest = folded?.querySelectorAll("li") ?? [];
-    expect(rest.length).toBeGreaterThan(0);
+    const rest = [...(folded?.querySelectorAll("li") ?? [])];
     expect(folded?.querySelector("summary")?.textContent).toBe(
       `ほかのお知らせ（${rest.length}件）`,
     );
-    const violations = region.querySelectorAll("li.violation");
-    if (violations.length > 0)
-      expect(shown[0]?.classList).toContain("violation");
+    const texts = rest.map((li) => li.textContent ?? "");
+    const firstPunch = texts.findIndex((text) => text.includes("打刻漏れ"));
+    expect(firstPunch).toBeGreaterThan(0);
+    expect(texts.slice(firstPunch).every((t) => t.includes("打刻漏れ"))).toBe(
+      true,
+    );
   });
 
   it("AC-K44 打刻した直後の少しの間は、打刻のボタンを押せず、二度押しで退勤が残らない", async () => {
