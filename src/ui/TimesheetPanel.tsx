@@ -33,6 +33,7 @@ import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import type { AppState } from "./useAppState";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
   state: AppState;
@@ -167,7 +168,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         </button>
       )}
       <StatusMessage shown={status} />
-      <div className="table-scroll">
+      <TableScroll label={`${target.name}さんの${month}の勤務表`}>
         <table>
           <caption>{`${target.name}さんの${month}の勤務表`}</caption>
           <thead>
@@ -222,7 +223,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <dl className="totals">
         <dt>出勤日数</dt>
         <dd>{result.workDays}日</dd>
@@ -254,7 +255,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <p>
           元の打刻は消さずに残します。承認された打刻修正があると、その時刻で計算します。
         </p>
-        <div className="table-scroll">
+        <TableScroll label={`${month}の打刻の履歴`}>
           <table>
             <caption>{month}の打刻の履歴</caption>
             <thead>
@@ -283,7 +284,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </details>
     </section>
   );

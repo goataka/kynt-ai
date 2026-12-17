@@ -13,6 +13,7 @@ import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
   state: AppState;
@@ -84,7 +85,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
         36協定の「1か月」は、締めの期間と同じとみなして数えます。{month}
         分は{period.first}から{period.last}です。
       </p>
-      <div className="table-scroll">
+      <TableScroll label={`${month}の時間外と休日労働`}>
         <table>
           <caption>{month}の時間外と休日労働</caption>
           <thead>
@@ -106,7 +107,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
               ({ employee, status, forecastMinutes, healthExcessMinutes }) => (
                 <tr key={employee.id}>
                   <td>{employee.id}</td>
-                  <td>{employee.name}</td>
+                  <td className="nowrap">{employee.name}</td>
                   {status ? (
                     <>
                       <td>{formatMinutes(status.monthlyMinutes)}</td>
@@ -146,7 +147,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <p className="hint">
         月末の見込みは、今日より前の出勤日の法定外を出勤日の数で割り、その月の出勤日の数を掛けた目安です。フレックスの人は総労働を同じように伸ばし、総枠を超える分を見込みにします。見込みが月の上限の8割に届く人は、本人、上長、人事・労務に予告します。
       </p>
