@@ -237,6 +237,15 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
   });
 
+  it("D-015 試しのデータの説明は、決まった月ではなく読み込んだ月の勤怠と書く", () => {
+    render(<App store={createMemoryStore()} />);
+
+    expect(
+      screen.getByText(/11人と、読み込んだ月の勤怠が入ります/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/2026年12月の勤怠/)).toBeNull();
+  });
+
   it("AC-K39 試しのデータを読み込むと、済んだことと次にすることを出し、従業員番号の欄へ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
