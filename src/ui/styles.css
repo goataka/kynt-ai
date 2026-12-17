@@ -672,10 +672,24 @@ thead th {
   padding-left: var(--space-2);
 }
 
-/* 見出しと氏名は1字ずつ縦に折れないよう、折り返さない。はみ出した分は枠を横に動かして見る */
+/*
+ * 表は1字ずつ縦に折れて読めなくなるので、どの幅でも枠の中では折り返さず、横に動かして読む
+ * パソコンも左の帯で本文が狭いため同じにする（D-020）。枠はキーボードでも動かせる（TableScroll）
+ * 左の列は留め、どの行かが分かるようにする（AC-K44、AC-K56）
+ */
 .table-scroll th,
-.table-scroll .nowrap {
+.table-scroll td {
   white-space: nowrap;
+}
+
+.table-scroll tr > :first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+}
+
+.table-scroll thead tr > :first-child {
+  background: var(--bg-alt);
 }
 
 .totals {
@@ -1061,24 +1075,6 @@ details summary {
 
   .table-scroll table {
     display: table;
-  }
-
-  /*
-   * 表は1字ずつ縦に折れて読めなくなるので、枠の中では折り返さず、横に動かして読む
-   * 枠はキーボードでも動かせる（TableScroll）。左の列は留め、どの行かが分かるようにする（AC-K44）
-   */
-  .table-scroll td {
-    white-space: nowrap;
-  }
-
-  .table-scroll tr > :first-child {
-    position: sticky;
-    left: 0;
-    background: var(--bg);
-  }
-
-  .table-scroll thead tr > :first-child {
-    background: var(--bg-alt);
   }
 
   .totals {
