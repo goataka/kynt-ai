@@ -1749,6 +1749,33 @@ describe("ホームの知らせと、退職した人のログインの状態", (
   const noticesText = () =>
     screen.queryByRole("region", { name: "お知らせ" })?.textContent ?? "";
 
+  it("AC-K50 本人の打刻漏れの知らせから、その日の退勤の打刻修正を1回で開ける", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const clockedInAt = new Date(Date.now() - 2 * dayMs);
+    createCollectionRepositories(store).punches.append({
+      id: "AC-K50-clockIn",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: clockedInAt.toISOString(),
+    });
+    const date = toBusinessDate(clockedInAt);
+
+    await loginAs("E010");
+    fireEvent.click(
+      screen.getByRole("button", { name: `${date}の打刻修正を申請する` }),
+    );
+
+    const valueOf = (label: string) =>
+      (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement)
+        .value;
+    expect(valueOf("申請の種類")).toBe("punchCorrection");
+    expect(valueOf("対象の日")).toBe(date);
+    expect(valueOf("打刻の種類")).toBe("clockOut");
+  });
+
   it("L-32 AC-C14 前の日までの打刻漏れは、本人と承認者のホームに知らせが出る", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);
@@ -1762,10 +1789,14 @@ describe("ホームの知らせと、退職した人のログインの状態", (
       location: "office",
       punchedAt: clockedInAt.toISOString(),
     });
-    const expected = `${toBusinessDate(clockedInAt)}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）`;
+    const date = toBusinessDate(clockedInAt);
+    const expected = `${date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）`;
 
     await loginAs("E010");
-    expect(noticesText()).toContain(expected);
+    // 本人には、本人に向けた書き方で出す（AC-K50）
+    expect(noticesText()).toContain(
+      `${date}の退勤の打刻がありません（打刻漏れ）`,
+    );
 
     await switchUser("E001");
     expect(noticesText()).toContain(expected);

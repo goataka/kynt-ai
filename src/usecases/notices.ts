@@ -75,7 +75,7 @@ function leaveNotices(
 function missingClockOutNotices(
   dependencies: Dependencies,
   employee: Employee,
-): AddressedNotice[] {
+): (AddressedNotice & Readonly<{ date: string }>)[] {
   const current = currentMonthOf(dependencies);
   const previous = addMonthsTo(current, -1);
   const who = `${employee.name}（${employee.id}）`;
@@ -88,6 +88,7 @@ function missingClockOutNotices(
       employeeId: employee.id,
       level: "warning",
       audience: toManagerAndHr,
+      date: day.date,
       message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。本人が、申請のタブの打刻修正で退勤を足します。`,
     }));
 }
@@ -242,8 +243,12 @@ export function rankedNoticesFor(
   );
 }
 
-/** 法令で知らせるものかの印を付けた知らせ。年5日と36協定と月80時間は法令、打刻漏れは法令でない */
-type LabeledNotice = Notice & Readonly<{ legal: boolean }>;
+/**
+ * 法令で知らせるものかの印を付けた知らせ。年5日と36協定と月80時間は法令、打刻漏れは法令でない
+ * correctionDate は、本人の打刻漏れの日。画面はこの日の打刻修正へ1回で進めるようにする（X-09、使いやすさの目標 T-5）
+ */
+type LabeledNotice = Notice &
+  Readonly<{ legal: boolean; correctionDate: string | undefined }>;
 
 function labeledNoticesFor(
   dependencies: Dependencies,
@@ -257,23 +262,35 @@ function labeledNoticesFor(
     .filter((employee) => canSee(user, employee, widest, employees, today))
     .flatMap((employee) =>
       [
-        ...missingClockOutNotices(dependencies, employee).map((notice) => ({
-          ...notice,
-          legal: false,
-        })),
+        ...missingClockOutNotices(dependencies, employee).map(
+          ({ date, ...notice }) =>
+            employee.id === user.id
+              ? {
+                  ...notice,
+                  message: `${date}の退勤の打刻がありません（打刻漏れ）。打刻修正で退勤の時刻を足してください。`,
+                  legal: false,
+                  correctionDate: date,
+                }
+              : { ...notice, legal: false, correctionDate: undefined },
+        ),
         ...[
           ...leaveNotices(dependencies, employee),
           ...overtimeNotices(dependencies, employee),
-        ].map((notice) => ({ ...notice, legal: true })),
+        ].map((notice) => ({
+          ...notice,
+          legal: true,
+          correctionDate: undefined,
+        })),
       ]
         .filter((notice) =>
           canSee(user, employee, notice.audience, employees, today),
         )
-        .map(({ employeeId, level, message, legal }) => ({
+        .map(({ employeeId, level, message, legal, correctionDate }) => ({
           employeeId,
           level,
           message,
           legal,
+          correctionDate,
         })),
     );
 }
