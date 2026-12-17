@@ -63,7 +63,8 @@ test("リリース情報とログインの前の画面は、スマートフォ�
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expectNoSideScroll(page);
   await page.goto("./app/");
-  await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+  // 従業員がまだいない時は、ログインの欄を出さず「はじめに」を出す（AC-K47）
+  await expect(page.getByRole("heading", { name: "はじめに" })).toBeVisible();
   await expectNoSideScroll(page);
 });
 

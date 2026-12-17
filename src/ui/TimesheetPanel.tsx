@@ -145,6 +145,14 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           </span>
           <span>勤務形態：{workStyleLabel}</span>
         </p>
+        <details className="table-legend">
+          <summary>表の見方（空いた欄と「{unrecordedLabel}」）</summary>
+          <p className="hint">
+            出勤や退勤の欄が空いている日は、打刻が無い日です。休暇の日は、状態の欄に休暇の名前が出ます。出勤日に打刻も休暇も無いまま過ぎた日は、状態の欄に「
+            {unrecordedLabel}
+            」と出ます。欠勤とするかは会社の決まりで決め、打刻を忘れた時は打刻修正を申請します。
+          </p>
+        </details>
       </div>
       <dl className="summary-tiles" aria-label={`${month}の合計`}>
         <div>
@@ -164,17 +172,9 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           <dd>{closeStageLabels[stage]}</dd>
         </div>
       </dl>
-      <details className="table-legend">
-        <summary>表の見方（空いた欄と「{unrecordedLabel}」）</summary>
-        <p className="hint">
-          出勤や退勤の欄が空いている日は、打刻が無い日です。休暇の日は、状態の欄に休暇の名前が出ます。出勤日に打刻も休暇も無いまま過ぎた日は、状態の欄に「
-          {unrecordedLabel}
-          」と出ます。欠勤とするかは会社の決まりで決め、打刻を忘れた時は打刻修正を申請します。
-        </p>
-      </details>
       <TableScroll label={`${target.name}さんの${month}の勤務表`}>
         <table>
-          <caption>{`${target.name}さんの${month}の勤務表`}</caption>
+          <caption className="sr-only">{`${target.name}さんの${month}の勤務表`}</caption>
           <thead>
             <tr>
               <th>日付</th>

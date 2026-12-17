@@ -424,7 +424,7 @@ thead th {
   align-items: center;
 }
 
-.month-bar p {
+.month-bar > p {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-4);
@@ -455,8 +455,18 @@ thead th {
   font-weight: bold;
 }
 
-.table-legend {
-  margin: var(--space-2) 0;
+/* 表の見方は月の帯の右に置き、開いた時だけ帯の幅いっぱいに出す */
+.table-legend[open] {
+  flex-basis: 100%;
+}
+
+/* 広い画面では、合計の名前と値を1行に並べ、表を上に寄せる（使いやすさの目標 T-3） */
+@media (min-width: 601px) {
+  .summary-tiles div {
+    display: flex;
+    gap: var(--space-2);
+    align-items: baseline;
+  }
 }
 
 .start-choices {
