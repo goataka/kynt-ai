@@ -604,6 +604,31 @@ label {
   margin: var(--space-3) 0;
 }
 
+/* 入力の画面では、項目の名前を上、欄を下に置き、欄の幅をそろえる（他社の入力の画面と同じ形） */
+form label > input:not([type="checkbox"], [type="radio"]),
+form label > select,
+form label > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: min(100%, 24rem);
+  margin-top: var(--space-1);
+}
+
+/* 時間と分のように、続けて入れる短い欄は横に並べる */
+form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+
+form fieldset > legend {
+  flex-basis: 100%;
+}
+
+form fieldset > label > input:not([type="checkbox"], [type="radio"]) {
+  width: 8rem;
+}
+
 /* 表の部品。見出しの行は淡い面にし、数字は桁をそろえる */
 table {
   width: 100%;
