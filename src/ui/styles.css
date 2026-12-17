@@ -148,27 +148,188 @@ nav,
 }
 
 /* タブは使う場面のまとまりごとに1行にし、行の頭にまとまりの名前を出す。AC-K41 */
+/*
+ * 画面の切り替え。パソコンでは左の帯、スマートフォンでは下の帯にする（AC-K41、AC-K54）
+ * 決まりは docs/design/visual-guidelines.md の「画面の骨格」
+ */
 nav.tab-groups {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  background: var(--bg-alt);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 .tab-group {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .tab-group-label {
-  min-width: 7em;
+  padding: 0 var(--space-3);
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: bold;
+}
+
+nav.tab-groups button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+nav.tab-groups button:hover:not([aria-pressed="true"]) {
+  background: var(--bg-alt);
+}
+
+/* 今の画面は、淡い面と太字と左の線で示す。色だけに頼らない */
+nav.tab-groups button[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: bold;
+  text-decoration: none;
+  background: var(--accent-soft);
+  border-color: transparent;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+nav.tab-groups .tab-more {
+  display: none;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* パソコンでは、左に画面の切り替え、右に知らせと画面を並べる */
+@media (min-width: 60rem) {
+  main:has(.workspace) {
+    max-width: 80rem;
+  }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+
+  .workspace > * {
+    grid-column: 2;
+  }
+
+  .workspace > nav.tab-groups {
+    position: sticky;
+    top: var(--space-4);
+    grid-row: 1 / span 6;
+    grid-column: 1;
+    margin-top: var(--space-4);
+  }
+}
+
+/*
+ * スマートフォンでは、画面の下に留めた帯にする。親指で届き、仕事の画面を押し下げない
+ * 毎日使う4つと「その他」だけを置き、「その他」を押すと、帯が全部の画面の一覧になる
+ */
+@media (max-width: 59.99rem) {
+  nav.tab-groups {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    flex-direction: row;
+    gap: 0;
+    padding: var(--space-1) var(--space-2)
+      calc(var(--space-1) + env(safe-area-inset-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .tab-group {
+    display: contents;
+  }
+
+  .tab-group-label,
+  nav.tab-groups .tab-secondary {
+    display: none;
+  }
+
+  nav.tab-groups button,
+  nav.tab-groups .tab-more {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.125rem;
+    justify-content: center;
+    min-width: 0;
+    min-height: 3.5rem;
+    padding: var(--space-1);
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
+  nav.tab-groups .tab-more {
+    order: 99;
+  }
+
+  nav.tab-groups button[aria-pressed="true"] {
+    box-shadow: inset 0 3px 0 var(--accent);
+  }
+
+  .tab-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 下の帯に、画面の下の文が隠れないようにする */
+  body:has(nav.tab-groups) {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  nav.tab-groups.more-open {
+    flex-direction: column;
+    gap: var(--space-3);
+    max-height: 80vh;
+    padding: var(--space-4) var(--space-4)
+      calc(var(--space-2) + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .more-open .tab-group {
+    display: flex;
+  }
+
+  .more-open .tab-group-label {
+    display: block;
+  }
+
+  nav.tab-groups.more-open button,
+  nav.tab-groups.more-open .tab-secondary {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: var(--space-3);
+    justify-content: flex-start;
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-md);
+    text-align: left;
+  }
+
+  nav.tab-groups.more-open button[aria-pressed="true"] {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
 }
 
 /*
@@ -646,9 +807,9 @@ details summary {
     border-radius: 0;
   }
 
-  /* 見出しへ移った時に、上に留めたタブの下に隠れないようにする */
+  /* 見出しや欄へ移った時に、下の帯に隠れないようにする */
   html {
-    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 5rem;
   }
 
   .app-bar h1 {
@@ -712,39 +873,6 @@ details summary {
 
   button {
     min-height: 2.75rem;
-  }
-
-  /*
-   * タブは1行にして横に動かし、画面の上に留める。どの画面からも親指で切り替えられ、
-   * 仕事の画面を下へ押し下げない。まとまりの名前は行の中の小さな印にする（AC-K41、AC-K44）
-   */
-  nav.tab-groups {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    flex-wrap: nowrap;
-    gap: var(--space-3);
-    margin: var(--space-3) calc(-1 * var(--space-3));
-    padding: var(--space-2) var(--space-3);
-    overflow-x: auto;
-    border-width: 0 0 1px;
-    border-radius: 0;
-  }
-
-  .tab-group {
-    flex-wrap: nowrap;
-    flex: 0 0 auto;
-  }
-
-  .tab-group-label {
-    min-width: auto;
-    white-space: nowrap;
-  }
-
-  nav.tab-groups button {
-    flex: 0 0 auto;
-    white-space: nowrap;
   }
 
   /* 知らせは本文と同じ16pxにする（使いやすさの目標 T-8、採点 X-12） */
