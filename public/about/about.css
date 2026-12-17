@@ -595,6 +595,16 @@ thead th {
   color: var(--bg);
 }
 
+/* スマートフォンでは、押す所の高さを44px以上にする（使いやすさの目標 T-8） */
+@media (max-width: 600px) {
+  .header-nav .site-switch a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    box-sizing: border-box;
+  }
+}
+
 .more-link {
   margin: 1.5rem 0 0;
   font-weight: 700;
