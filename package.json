@@ -15,7 +15,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "format": "prettier --write .",
-    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets && pnpm run lint:personal-info && pnpm run lint:release-info && pnpm run lint:doc-links && pnpm run lint:compliance && pnpm run lint:use-cases",
+    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets && pnpm run lint:personal-info && pnpm run lint:release-info && pnpm run lint:doc-links && pnpm run lint:compliance && pnpm run lint:use-cases && pnpm run lint:style-tokens",
     "lint:format": "prettier --check .",
     "lint:markdown": "markdownlint \"**/*.md\" --ignore node_modules --ignore dist",
     "lint:actionlint": "node-actionlint",
@@ -25,6 +25,7 @@
     "lint:doc-links": "node scripts/check-doc-links.mjs",
     "lint:compliance": "node scripts/check-compliance-tests.mjs",
     "lint:use-cases": "node scripts/check-use-cases.mjs",
+    "lint:style-tokens": "node scripts/check-style-tokens.mjs",
     "pr:body": "node scripts/check-pr-body.mjs",
     "prepare": "husky",
     "e2e": "playwright test"

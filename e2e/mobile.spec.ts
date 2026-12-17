@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
+import {
+  at,
+  login,
+  logScreenshot,
+  openTab,
+  openWithTestData,
+  switchUser,
+} from "./helpers";
 
 /** ページ全体が横に広がらず、横に動かさずに使える */
 async function expectNoSideScroll(page: Page) {
@@ -70,4 +77,8 @@ test("紹介ページに載せる、スマートフォンでの打刻の画像�
     page.getByRole("heading", { name: "打刻", exact: true }),
   ).toBeVisible();
   await page.screenshot({ path: "test-results/about-images/punch-phone.png" });
+  // 紹介ページの画像の大きさ（540×1099）は Pixel 7 の幅と高さで決めてあるため、iPhone の回はログに出さない
+  if (test.info().project.name === "スマートフォン") {
+    await logScreenshot(page, "about-punch-phone", "png");
+  }
 });

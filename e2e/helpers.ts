@@ -63,3 +63,24 @@ export async function punch(page: Page, dateTime: string, kind: string) {
     page.getByRole("list", { name: "今日の打刻" }).getByText(kind),
   ).toBeVisible();
 }
+
+/**
+ * 撮った画像を、CI のログにも文字（base64）で出す。CI の外では何もしない
+ * 成果物を取り出せない所からでも、ログから画像に戻せるようにする。比べるだけなら小さな JPEG、紹介ページに載せる画像は PNG にする
+ * 1行を短く区切り、「VISUAL 名前 番号 文字」の形にする。戻し方は docs/design/visual-guidelines.md
+ */
+export async function logScreenshot(
+  page: Page,
+  name: string,
+  type: "jpeg" | "png",
+) {
+  if (!process.env.CI) return;
+  const image = await page.screenshot(
+    type === "jpeg" ? { type, quality: 70, scale: "css" } : { type },
+  );
+  const data = image.toString("base64");
+  const size = 4000;
+  for (let i = 0; i * size < data.length; i += 1) {
+    console.log(`VISUAL ${name} ${i} ${data.slice(i * size, (i + 1) * size)}`);
+  }
+}

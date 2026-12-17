@@ -10,6 +10,8 @@
   --border: #d5dde3;
   --warn-bg: #fff6dc;
   --warn-border: #b98900;
+  /* 画面の画像の下地。画像は明るい配色で撮るので、暗い配色でも白にする */
+  --image-bg: #ffffff;
   font-family:
     system-ui,
     -apple-system,
@@ -459,7 +461,7 @@ thead th {
   height: auto;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
-  background: #ffffff;
+  background: var(--image-bg);
 }
 
 .screen-phone img {
