@@ -535,7 +535,6 @@ table.dense td {
 .notice-short {
   margin: var(--space-2) 0;
   padding: var(--space-1) var(--space-3);
-  font-size: var(--text-sm);
 }
 
 .notice-short a {
@@ -621,6 +620,10 @@ details summary {
 
   .app-bar h1 {
     font-size: var(--text-md);
+  }
+
+  .app-bar {
+    padding-bottom: var(--space-2);
   }
 
   /* 製品の名前と会社の名前は1行に並べ、上の帯を低くする（使いやすさの目標 T-3） */
