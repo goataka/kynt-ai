@@ -46,7 +46,7 @@ async function requestOvertime(page: Page, date: string, reason: string) {
   await page.getByLabel("時間", { exact: true }).fill("2");
   await page.getByLabel("分", { exact: true }).fill("0");
   await page.getByLabel(/^理由/).fill(reason);
-  await page.getByRole("button", { name: "申請する" }).click();
+  await page.getByRole("button", { name: "申請する", exact: true }).click();
   await expect(page.getByText("申請しました。")).toBeVisible();
 }
 
@@ -97,7 +97,7 @@ test(
         .selectOption({ label: "年次有給休暇" });
       await page.getByLabel("単位").selectOption({ label: "午後半休" });
       await page.getByLabel(/^理由/).fill("私用");
-      await page.getByRole("button", { name: "申請する" }).click();
+      await page.getByRole("button", { name: "申請する", exact: true }).click();
       await expect(page.getByText("申請しました。")).toBeVisible();
       // 承認待ちは、どちらの残りにも入れない（AC-E28）
       await expect(

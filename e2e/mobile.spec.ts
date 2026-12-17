@@ -35,7 +35,7 @@ test(
 
     await openTab(page, "申請");
     await page.getByLabel("理由", { exact: true }).fill("月末の締め");
-    await page.getByRole("button", { name: "申請する" }).click();
+    await page.getByRole("button", { name: "申請する", exact: true }).click();
     await expectNoSideScroll(page);
 
     await switchUser(page, "E001");
