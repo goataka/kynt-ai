@@ -441,6 +441,23 @@ describe("App", () => {
     ).toBe(false);
   });
 
+  it("AC-K51 打刻すると、打刻したことと、押せない間はその理由が文で出る", async () => {
+    await renderWithDemoData();
+    const now = Date.now();
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    expect(screen.getByRole("status").textContent).toBe("出勤を打刻しました。");
+    const reason = "二度押しを防ぐため、少しの間ボタンを押せません。";
+    expect(screen.getByText(reason)).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(doublePressGuard));
+    expect(screen.queryByText(reason)).toBeNull();
+  });
+
   it("L-21 AC-K03 K-09 I-01 監査ログを保存できない時は、打刻も残さず、保存できなかったことを出す", async () => {
     const inner = createMemoryStore();
     let full = false;
@@ -2077,7 +2094,7 @@ describe("キーボードと読み上げの位置", () => {
 });
 
 describe("打刻修正の働く場所", () => {
-  it("AC-K49 打刻修正の承認で、直す後の時刻と並べて、その日の今の打刻が見える", async () => {
+  it("AC-K49 AC-K52 打刻修正の承認で、直す後の時刻と並べて、その日の今の打刻が見え、申請ごとの承認のボタンは副の見た目", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
     await loginAs("E010");
@@ -2106,6 +2123,16 @@ describe("打刻修正の働く場所", () => {
         /^今の出勤の打刻：(\d\d:\d\d(、\d\d:\d\d)*|なし)$/,
       ),
     ).toBeTruthy();
+
+    // 申請ごとの承認のボタンは副の見た目にし、確かめる時だけ主の見た目にする（AC-K52）
+    const approve = within(item).getByRole("button", { name: "承認する" });
+    expect(approve.classList.contains("primary")).toBe(false);
+    fireEvent.click(approve);
+    expect(
+      within(item)
+        .getByRole("button", { name: "承認を確定する" })
+        .classList.contains("primary"),
+    ).toBe(true);
   });
 
   it("AC-D19 打刻を足す打刻修正で、働く場所にテレワークを選んで申請できる", async () => {

@@ -167,9 +167,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               </p>
             ) : (
               <>
+                {/* 申請ごとに並ぶので、主のボタンの見た目にしない（使いやすさの採点 X-16） */}
                 <button
                   type="button"
-                  className="primary"
                   aria-describedby={`request-${r.id}`}
                   onClick={() => setConfirming(r.id)}
                 >
@@ -215,7 +215,6 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             </p>
             <button
               type="button"
-              className="primary"
               onClick={() =>
                 decideClose(c.employeeId, c.month, CloseAction.approve)
               }

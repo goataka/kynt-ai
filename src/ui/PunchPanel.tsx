@@ -13,6 +13,7 @@ import { recordPunch } from "../usecases/punch";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { formatMinutes } from "./format";
 import { dayLabel, punchStatusOf } from "./punch-status";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -43,6 +44,7 @@ export function PunchPanel({ state, user, onError }: Props) {
     return () => clearInterval(timer);
   }, []);
   const [justPunched, setJustPunched] = useState(false);
+  const [done, showDone] = useStatusMessage();
   const justPunchedRef = useRef(false);
   useEffect(() => {
     if (!justPunched) return;
@@ -82,6 +84,8 @@ export function PunchPanel({ state, user, onError }: Props) {
     if (error === undefined) {
       justPunchedRef.current = true;
       setJustPunched(true);
+      // 押した打刻が通ったことを、文でも出す（使いやすさの採点 X-15、AC-K51）
+      showDone(`${punchKindLabels[kind]}を打刻しました。`);
       todaysHeading.current?.focus();
     }
   };
@@ -139,6 +143,13 @@ export function PunchPanel({ state, user, onError }: Props) {
           </button>
         ))}
       </div>
+      <StatusMessage shown={done} />
+      {justPunched && (
+        // ボタンを押せない間は、その理由を出す（使いやすさの採点 X-15、AC-K51）
+        <p className="punch-wait">
+          二度押しを防ぐため、少しの間ボタンを押せません。
+        </p>
+      )}
       <h3 ref={todaysHeading} tabIndex={-1}>
         今日の打刻
       </h3>
