@@ -187,6 +187,8 @@ nav.tab-groups {
  * その画面でいちばん押すもの（ログイン、打刻、承認など）だけを、塗りの「主」のボタンにする
  */
 button {
+  /* 押す所は PC でも44px以上にする（使いやすさの目標 T-8、採点 X-13） */
+  min-height: 2.75rem;
   padding: var(--space-2) var(--space-4);
   font: inherit;
   font-weight: 600;
@@ -532,10 +534,17 @@ table.dense td {
   font-size: var(--text-sm);
 }
 
-/* ログインの後の実証版の知らせは1行にし、全文は画面の下に出す */
+/*
+ * ログインの後の実証版の知らせは1行にし、全文は画面の下に出す
+ * 上の帯の中で、帯の幅いっぱいの行にする。注意の色の左の線で、知らせと分かるようにする
+ */
 .notice-short {
-  margin: var(--space-2) 0;
+  flex-basis: 100%;
+  margin: 0;
   padding: var(--space-1) var(--space-3);
+  background: var(--warn-bg);
+  border-left: 4px solid var(--warn-border);
+  border-radius: var(--radius);
 }
 
 .notice-short a {
@@ -585,7 +594,6 @@ table.dense td {
 .notices summary {
   margin-top: var(--space-2);
   color: var(--warn-text);
-  font-size: var(--text-sm);
 }
 
 .notices .warning {
@@ -697,9 +705,9 @@ details summary {
     white-space: nowrap;
   }
 
+  /* 知らせは本文と同じ16pxにする（使いやすさの目標 T-8、採点 X-12） */
   .notices {
     padding: var(--space-2) var(--space-3);
-    font-size: var(--text-sm);
   }
 
   input,

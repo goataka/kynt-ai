@@ -255,13 +255,14 @@ export function App({
             </button>
           </p>
         )}
+        {user && (
+          // 実証版であることは、どの画面でも1行で出す。AC-K07。保証の無いことなどの全文は画面の下に出す
+          // 上の帯の中に置き、仕事の画面の上に積む帯を増やさない（使いやすさの目標 T-7、採点 X-11）
+          <p className="notice-short">
+            実証版です。試しのデータだけを入れてください。{noticeLink}
+          </p>
+        )}
       </header>
-      {user && (
-        // 実証版であることは、どの画面でも1行で出す。AC-K07。保証の無いことなどの全文は画面の下に出す
-        <p className="notice notice-short">
-          実証版です。試しのデータだけを入れてください。{noticeLink}
-        </p>
-      )}
       {error && (
         <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
           {error}
