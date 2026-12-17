@@ -114,23 +114,24 @@ export function TimesheetPanel({ state, user, onError }: Props) {
 
   return (
     <section aria-labelledby="timesheet-heading">
-      <h2 id="timesheet-heading">勤務表</h2>
-      {targets.length > 1 && (
-        <label>
-          対象の人
-          <select
-            value={target.id}
-            onChange={(event) => setTargetId(event.target.value)}
-          >
-            {targets.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.id} {e.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {/* 見出しと、人と月を選ぶ欄を1本の帯に並べ、日の行を1画面目に入れる（使いやすさの目標 T-3） */}
       <div className="month-bar">
+        <h2 id="timesheet-heading">勤務表</h2>
+        {targets.length > 1 && (
+          <label>
+            対象の人
+            <select
+              value={target.id}
+              onChange={(event) => setTargetId(event.target.value)}
+            >
+              {targets.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.id} {e.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           月
           <input

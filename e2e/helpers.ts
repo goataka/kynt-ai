@@ -92,7 +92,6 @@ export async function logScreenshot(
 export async function expectTimesheetFirstView(page: Page, rows: number) {
   await openTab(page, "勤務表");
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(page.locator(".summary-tiles")).toBeInViewport({ ratio: 1 });
   const table = page.getByRole("table", { name: /勤務表/ });
   // 落ちた時に、どの帯が高いかが分かるよう、表より上の部分の位置と高さを添える
   const layout = await page.evaluate(() =>
@@ -110,6 +109,10 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
       return `${selector}:${Math.round(box?.top ?? -1)}+${Math.round(box?.height ?? -1)}`;
     }),
   );
+  await expect(
+    page.locator(".summary-tiles"),
+    `表より上の部分（上端+高さ）：${layout.join(" ")}、画面の高さ：${page.viewportSize()?.height}`,
+  ).toBeInViewport({ ratio: 1 });
   // 表は横に動かして読むため（AC-K44）、行が縦に画面の中に収まっているかで確かめる
   const row = await table
     .locator("tbody tr")
