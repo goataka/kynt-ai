@@ -54,15 +54,6 @@ test.describe("見た目の点検の画像（パソコン）", () => {
     await shoot(page, "desktop-approval");
   });
 
-  test("人事の「その他」を開いた一覧", async ({ page }) => {
-    await prepare(page, "E002");
-    await page
-      .getByRole("navigation", { name: "画面の切り替え" })
-      .getByRole("button", { name: "その他" })
-      .click();
-    await shoot(page, "phone-more");
-  });
-
   test("管理者の従業員", async ({ page }) => {
     await prepare(page, "E001");
     await openTab(page, "従業員");
@@ -100,6 +91,15 @@ test.describe("見た目の点検の画像（スマートフォンの幅）", ()
       page.getByRole("heading", { name: "打刻", exact: true }),
     ).toBeVisible();
     await shoot(page, "phone-punch");
+  });
+
+  test("人事の「その他」を開いた一覧", async ({ page }) => {
+    await prepare(page, "E002");
+    await page
+      .getByRole("navigation", { name: "画面の切り替え" })
+      .getByRole("button", { name: "その他" })
+      .click();
+    await shoot(page, "phone-more");
   });
 
   test("従業員の勤務表", async ({ page }) => {

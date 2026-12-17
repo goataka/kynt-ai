@@ -47,7 +47,12 @@ export async function switchUser(
 
 export async function openTab(page: Page, name: string | RegExp) {
   const nav = page.getByRole("navigation", { name: "画面の切り替え" });
-  const button = nav.getByRole("button", { name });
+  // 名前の頭で探す。「休暇」と「休日と休暇」のように、名前の中に別の名前を含む画面があるため
+  const pattern =
+    typeof name === "string"
+      ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)
+      : name;
+  const button = nav.getByRole("button", { name: pattern });
   // スマートフォンでは、下の帯に無い画面は「その他」を開いてから選ぶ（AC-K55）
   if (!(await button.isVisible())) {
     await nav.getByRole("button", { name: "その他" }).click();
