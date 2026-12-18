@@ -1,6 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { at, testPassword } from "./helpers";
 
+/** 確定、承認、締めの前の知らせ（AC-G12）が出ていたら、位置が移った進めるボタンをキーで押す */
+async function passCloseWarningByKeyboard(page: Page, proceed: string) {
+  const button = page.getByRole("button", { name: proceed });
+  if (!(await button.isVisible())) return;
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
 /**
  * キーボードだけで主な流れができるかの確認（要件 K-10、受け入れ基準 AC-K13、リリース計画 Q-04）
  * マウスを使わず、Tab で移り、Enter か Space で押す。選ぶ欄は矢印キー、文字と時刻は打って入れる
@@ -193,6 +201,7 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
     await openTabByKeyboard(page, "勤務表");
     await tabTo(page.getByRole("button", { name: "この月の勤務表を確定する" }));
     await page.keyboard.press("Space");
+    await passCloseWarningByKeyboard(page, "このまま確定する");
     await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
     // 押したボタンは消えるので、位置は勤務表の見出しへ戻り、済んだことが読み上げに届く（AC-K31 AC-K32）
     await expect(
@@ -213,6 +222,7 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
         .getByRole("button", { name: "月の確定を承認する" }),
     );
     await page.keyboard.press("Enter");
+    await passCloseWarningByKeyboard(page, "このまま承認する");
     await expect(
       page
         .getByRole("list", { name: "承認待ちの月の確定" })
@@ -230,6 +240,7 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
       max: 300,
     });
     await page.keyboard.press("Enter");
+    await passCloseWarningByKeyboard(page, "このまま締める");
     await expect(
       page.getByRole("button", { name: `${employee.id}の締めを解除する` }),
     ).toBeVisible();

@@ -6,6 +6,7 @@ import {
   openWithTestData,
   punch,
   switchUser,
+  passCloseWarning,
 } from "./helpers";
 
 /**
@@ -242,6 +243,7 @@ test(
       await page
         .getByRole("button", { name: "この月の勤務表を確定する" })
         .click();
+      await passCloseWarning(page, "このまま確定する");
       await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
 
       await switchUser(page, "E003");
@@ -252,6 +254,7 @@ test(
         .filter({ hasText: newcomer.name })
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
+      await passCloseWarning(page, "このまま承認する");
     });
 
     await test.step("人事が締めて、給与向けのCSVを書き出す（AC-G01 AC-G04 AC-C01）", async () => {
@@ -261,6 +264,7 @@ test(
       await page
         .getByRole("button", { name: `${newcomer.id}を締める` })
         .click();
+      await passCloseWarning(page, "このまま締める");
       await expect(
         page.getByRole("button", { name: `${newcomer.id}の締めを解除する` }),
       ).toBeVisible();
@@ -296,3 +300,51 @@ test(
     });
   },
 );
+
+test("確定の前の知らせ 期間の途中の月を確定しようとすると知らせが出て、やめると確定されず、先の月はこのまま進めても確定できない（AC-G12 L-20）", async ({
+  page,
+}) => {
+  await at(page, "2026-12-18T10:00");
+  await openWithTestData(page);
+  await login(page, "E004");
+  await openTab(page, "勤務表");
+  const month = page.getByLabel("月", { exact: true });
+  const confirm = page.getByRole("button", {
+    name: "この月の勤務表を確定する",
+  });
+
+  await test.step("12月は期間の途中で、要確認の日もあるので、知らせが出る", async () => {
+    await month.fill("2026-12");
+    await confirm.click();
+    const warning = page
+      .getByRole("alert")
+      .filter({ hasText: "まだ終わっていません" });
+    await expect(warning).toContainText(
+      "2026-12分の期間は2026-12-31までで、まだ終わっていません。",
+    );
+    await expect(warning).toContainText("勤務表に「要確認」の日が");
+    await expect(
+      warning.getByRole("button", { name: "このまま確定する" }),
+    ).toBeVisible();
+
+    await warning.getByRole("button", { name: "やめる" }).click();
+    await expect(warning).toBeHidden();
+    await expect(page.getByText("締めの状態：未確定")).toBeVisible();
+    await expect(confirm).toBeVisible();
+  });
+
+  await test.step("期間が始まっていない1月は、このまま確定するを押しても確定できない", async () => {
+    await month.fill("2027-01");
+    await confirm.click();
+    await page
+      .getByRole("alert")
+      .getByRole("button", { name: "このまま確定する" })
+      .click();
+    await expect(
+      page.getByText(
+        "2027-01分は、まだ期間が始まっていないため確定できません。",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("締めの状態：未確定")).toBeVisible();
+  });
+});

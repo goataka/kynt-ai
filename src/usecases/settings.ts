@@ -41,10 +41,25 @@ export function saveOvertimeAgreement(
     actorId: actor.id,
     action: "overtimeAgreementChanged",
     targetId: "company",
-    detail: JSON.stringify(agreement),
-    before: JSON.stringify(before),
-    after: JSON.stringify(agreement),
+    detail: "",
+    before: describeAgreement(before),
+    after: describeAgreement(agreement),
   });
+}
+
+/** 36協定を、監査ログで読める日本語にする。英語の項目名を出さない。D-027 */
+function describeAgreement(agreement: OvertimeAgreement | undefined) {
+  if (agreement === undefined) return "";
+  const hours = (minutes: number) => `${minutes / 60}時間`;
+  const special = agreement.specialClause;
+  return [
+    `起算月${agreement.startMonth}月`,
+    `月${hours(agreement.monthlyLimitMinutes)}`,
+    `年${hours(agreement.yearlyLimitMinutes)}`,
+    special === undefined
+      ? "特別条項なし"
+      : `特別条項：年${hours(special.yearlyLimitMinutes)}、休日労働を含め月${hours(special.monthlyWithHolidayCapMinutes)}で上限超過、年${special.monthsPerYear}回まで`,
+  ].join("、");
 }
 
 /**

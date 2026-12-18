@@ -361,3 +361,40 @@ describe("L-22 leaveLedgerOf 施行規則第24条の7、第71条", () => {
     expect(grantDates("2027-10-01")[0]).toBe("2024-10-01");
   });
 });
+
+describe("先の日付の休暇を取得に数えない（D-024）", () => {
+  const grants = annualLeaveGrants(
+    "2020-04-01",
+    "2026-12-20",
+    (): WeeklySchedule => ({ days: 5, minutes: 40 * 60 }),
+  ).filter((g) => g.grantDate === "2026-10-01");
+  const taken = [
+    annual("2026-11-02"),
+    annual("2026-12-20"),
+    annual("2027-01-04"),
+    annual("2027-01-05"),
+    annual("2027-01-06"),
+  ];
+
+  it("L-12 AC-E29 年5日は今日までの日だけを取得と数え、先の予定は別に数える", () => {
+    const [status] = fiveDayStatuses(grants, taken, "2026-12-20");
+    expect(status?.takenDays).toBe(2);
+    expect(status?.plannedDays).toBe(3);
+  });
+
+  it("L-12 AC-E29 取った日と予定を足して5日に足りない時だけ、期限の3か月前から知らせる", () => {
+    const [planned] = fiveDayStatuses(grants, taken, "2027-07-01");
+    const [short] = fiveDayStatuses(grants, taken.slice(0, 4), "2027-07-01");
+    expect(planned?.needsNotice).toBe(false);
+    expect(short?.needsNotice).toBe(true);
+  });
+
+  it("L-22 AC-E29 管理簿の時季には、今日までに取った日だけを載せる", () => {
+    const [row] = leaveLedgerOf(grants, taken, "2026-12-20");
+    expect(row?.taken.map(({ date }) => date)).toEqual([
+      "2026-11-02",
+      "2026-12-20",
+    ]);
+    expect(row?.takenDays).toBe(2);
+  });
+});
