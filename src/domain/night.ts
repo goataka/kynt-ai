@@ -45,10 +45,11 @@ export const isNightWorkDay = (day: Readonly<{ nightMinutes: number }>) =>
 
 /**
  * 深夜を含む勤務が暦の上で続いた、いちばん長い並び。days は日付の古い順
- * 同じ長さなら後の並びを返す。並びが無い時は undefined
+ * 同じ長さなら後の並びを返す。endingFrom を渡すと、最後の日がその日以後の並びだけを比べる。並びが無い時は undefined
  */
 export function longestNightStreakOf(
   days: readonly Readonly<{ date: string; nightMinutes: number }>[],
+  endingFrom = "",
 ): Readonly<{ days: number; lastDate: string }> | undefined {
   let best: { days: number; lastDate: string } | undefined;
   let current: { days: number; lastDate: string } | undefined;
@@ -61,6 +62,7 @@ export function longestNightStreakOf(
       current !== undefined && addDays(current.lastDate, 1) === day.date
         ? { days: current.days + 1, lastDate: day.date }
         : { days: 1, lastDate: day.date };
+    if (current.lastDate < endingFrom) continue;
     if (best === undefined || current.days >= best.days) best = current;
   }
   return best;

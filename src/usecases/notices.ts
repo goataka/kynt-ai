@@ -272,12 +272,8 @@ function nightStreakNotices(
   const days = [addMonthsTo(current, -1), current].flatMap(
     (month) => monthlyTimesheetOf(dependencies, employee, month).result.days,
   );
-  const streak = longestNightStreakOf(days);
-  if (
-    streak === undefined ||
-    streak.days < nightStreakDaysToWarn ||
-    streak.lastDate < first
-  ) {
+  const streak = longestNightStreakOf(days, first);
+  if (streak === undefined || streak.days < nightStreakDaysToWarn) {
     return [];
   }
   return [
