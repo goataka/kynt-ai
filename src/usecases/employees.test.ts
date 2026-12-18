@@ -194,7 +194,9 @@ describe("従業員の管理", () => {
     save(job);
     close("2026-12");
     expect(() => save(undefined)).toThrow("締めた月（2026-12分）");
-    expect(() => save({ ...job, from: "2026-12-02" })).toThrow(
+    // 期間の途中で始まる月も、月の全体に当てはめる。12月の計算は変わらない
+    save({ ...job, from: "2026-12-10" });
+    expect(() => save({ ...job, from: "2027-01-01" })).toThrow(
       "締めた月（2026-12分）",
     );
     save({ ...job, until: "2026-12-31" });

@@ -443,10 +443,18 @@ describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
     expect(secondJob(dependencies, "E004")).toEqual([]);
   });
 
-  it("L-56 AC-F21 AC-H17 開始日が今月の期間の初日より後なら、今月には当てはめず知らせない", async () => {
+  it("L-56 AC-F21 AC-H17 開始日が今月の期間より後なら、今月には当てはめず知らせない", async () => {
     const { dependencies } = await setup();
     withSecondJob(dependencies, "later", 0, "2027-01-01");
     expect(secondJob(dependencies, "E004")).toEqual([]);
+  });
+
+  it("L-56 AC-F21 AC-H17 開始日が今月の期間の途中でも、今月の全体に当てはめて知らせる", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "later", 10, "2026-12-20");
+    expect(secondJob(dependencies, "E004")).toEqual([
+      expect.stringContaining("自社の上限10時間を超えました"),
+    ]);
   });
 
   it("L-56 AC-F21 AC-C28 自社が後の人は、働いた時間のすべてを自社の上限と比べる", async () => {

@@ -45,23 +45,24 @@ export type SecondJob = Readonly<{
   ownLimitHours: number;
   /** 相手の会社の月の上限（時間）。本人を通して知らせてもらう */
   otherLimitHours: number;
-  /** 当てはめ始める日。締めの期間の初日がこの日以後の月に当てはめる。AC-H17 */
+  /** 副業を始めた日。締めの期間がこの日以後と重なる月に当てはめる。AC-H17 */
   from: string;
-  /** 当てはめ終える日。締めの期間の初日がこの日以前の月まで。無い時は終わりなし */
+  /** 副業を終えた日。締めの期間がこの日以前と重なる月まで。無い時は終わりなし */
   until?: string | undefined;
 }>;
 
 /**
- * その月（締めの期間）に副業・兼業の設定を当てはめるか。期間の初日が開始日から終了日の間にある月に当てはめる
- * 締めた月の計算が後から変わらないように、変更はこの関数で比べる（AC-H17）
+ * その月（締めの期間）に副業・兼業の設定を当てはめるか。期間が開始日から終了日と1日でも重なる月に、月の全体で当てはめる
+ * 期間の途中で始まる月と終わる月も、後の会社なら月の全体を法定外として数える。割増を多めに払う側に倒す（AC-H17）
+ * 締めた月の計算が後から変わらないように、変更はこの関数で比べる
  */
 export function secondJobIn(
   employee: Employee,
-  period: Readonly<{ first: string }>,
+  period: Readonly<{ first: string; last: string }>,
 ): SecondJob | undefined {
   const job = employee.secondJob;
   if (job === undefined) return undefined;
-  if (period.first < job.from) return undefined;
+  if (period.last < job.from) return undefined;
   if (job.until !== undefined && job.until < period.first) return undefined;
   return job;
 }

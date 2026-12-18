@@ -315,7 +315,7 @@ function checkClosedSecondJob(
   after: Employee,
 ) {
   if (!before) return;
-  const later = (employee: Employee, period: { first: string }) =>
+  const later = (employee: Employee, period: { first: string; last: string }) =>
     secondJobIn(employee, period)?.order === SecondJobOrder.later;
   const { closingDay } = dependencies.repositories.settings.get();
   const changed = dependencies.repositories.monthlyCloses
