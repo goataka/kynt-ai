@@ -117,7 +117,7 @@ test(
       await expect(pendingRequest(page, "山本 さくら")).toHaveCount(0);
     });
 
-    await test.step("本人の休暇の画面で、年5日の数に1.5日入り、予定を引いた残りがすぐに8.5日になる。今日の時点の残りは休んだ日から8.5日になる（AC-E03 AC-E12 AC-E28）", async () => {
+    await test.step("本人の休暇の画面で、予定を引いた残りがすぐに8.5日になり、年5日には予定として出る。休んだ日から、今日の時点の残りは8.5日、年5日の取得は1.5日になる（AC-E03 AC-E12 AC-E28 AC-E29）", async () => {
       await switchUser(page, "E007");
       await openTab(page, /^休暇$/);
       await expect(
@@ -125,8 +125,9 @@ test(
           .getByRole("list", { name: "取得した休暇" })
           .getByText("2026-12-25 年次有給休暇（午後半休）"),
       ).toBeVisible();
+      // 先の日の休暇は、その日が来るまで年5日の取得に数えない（AC-E29）
       await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
-        "2026-10-01の付与：2027-09-30までに1.5日取得（5日に足りない）",
+        "2026-10-01の付与：2027-09-30までに1日取得、0.5日予定（5日に足りない）",
       );
       // 今日の時点の残りは、その日までに取った分で数える。予定を引いた残りは、先の日の承認済みの分も引く
       await expect(
@@ -146,6 +147,9 @@ test(
       await expect(
         page.getByText("年次有給休暇の承認済みの予定を引いた残り：8.5日"),
       ).toBeVisible();
+      await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
+        "2026-10-01の付与：2027-09-30までに1.5日取得（5日に足りない）",
+      );
     });
 
     await test.step("期限の3か月前の前の日は、年5日の知らせが出ない（AC-E04）", async () => {
