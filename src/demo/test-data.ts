@@ -68,6 +68,9 @@ export const testMonthlyCloses = (raw.collections.monthlyCloses ??
 export const testShiftAssignments = (raw.collections.shiftAssignments ??
   []) as ShiftAssignment[];
 
+/** 試しのデータの会社の名前。架空の会社 */
+export const testCompanyName = "サンプル商事株式会社";
+
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
 
@@ -212,11 +215,10 @@ export function testRecordsUpTo(now: Date) {
 export async function loadTestData(store: CollectionStore, now: Date) {
   const changedAt = now.toISOString();
   const upToNow = testRecordsUpTo(now);
-  const credentials = await Promise.all(
-    testEmployees.map(({ id }) =>
-      createCredential(id, testPassword, changedAt),
-    ),
-  );
+  // 全員が同じ公開の試し用のパスワードのため、ハッシュは1回だけ作り、番号だけを替えて配る
+  // 人数が増えても、読み込みの時間が延びないようにする
+  const shared = await createCredential("", testPassword, changedAt);
+  const credentials = testEmployees.map(({ id }) => ({ ...shared, id }));
   const collections: Readonly<Record<CollectionName, readonly unknown[]>> = {
     employees: upToNow.employees,
     punches: upToNow.punches,
@@ -226,7 +228,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     settings: [
       {
         ...defaultCompanySettings,
-        companyName: "試験株式会社",
+        companyName: testCompanyName,
         demoData: true,
         startedOn: upToNow.startedOn,
         overtimeAgreement: {

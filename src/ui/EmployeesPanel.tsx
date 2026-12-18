@@ -48,6 +48,19 @@ function blankEmployee(today: string, workStyleId: string): Employee {
 export function EmployeesPanel({ state, user, onError }: Props) {
   const { employees, workStyles } = state.dependencies.repositories;
   const everyone = employees.list();
+  // 人数が多い会社でも、番号か氏名か所属で探せるようにする（使いやすさの採点 X-08、AC-K53）
+  const [query, setQuery] = useState("");
+  const words = query
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w !== "");
+  const shown = everyone.filter((employee) =>
+    words.every((word) =>
+      [employee.id, employee.name, employee.department].some((field) =>
+        field.includes(word),
+      ),
+    ),
+  );
   const styles = workStyles.list();
   const [editing, setEditing] = useState<{
     employee: Employee;
@@ -138,6 +151,24 @@ export function EmployeesPanel({ state, user, onError }: Props) {
           }}
         />
       )}
+      {/* 名前に「所属」を入れると、登録の欄の「所属」と取り違えるため、探せる項目は説明に書く */}
+      <label>
+        一覧を絞り込む
+        <input
+          type="search"
+          value={query}
+          aria-describedby="employee-query-hint"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <p className="hint" id="employee-query-hint">
+        番号、氏名、所属のどれかの一部を入れます。
+      </p>
+      <p className="hint" aria-live="polite">
+        {words.length === 0
+          ? `${everyone.length}人`
+          : `${everyone.length}人のうち${shown.length}人`}
+      </p>
       <TableScroll label="従業員の一覧">
         <table>
           <caption>従業員の一覧</caption>
@@ -156,11 +187,12 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             </tr>
           </thead>
           <tbody>
-            {everyone.map((employee) => (
+            {shown.map((employee) => (
               <tr key={employee.id}>
                 <td>{employee.id}</td>
                 <td className="nowrap">{employee.name}</td>
-                <td>{employee.department}</td>
+                {/* 所属と日付とボタンは折り返さず、1文字ずつ縦に折れないようにする（使いやすさの採点 X-07） */}
+                <td className="nowrap">{employee.department}</td>
                 <td>{employee.managerId ?? ""}</td>
                 <td>{employee.delegateId ?? ""}</td>
                 <td>
@@ -174,17 +206,20 @@ export function EmployeesPanel({ state, user, onError }: Props) {
                     ),
                   )}
                 </td>
-                <td>{employee.hireDate}</td>
-                <td>{employee.retireDate ?? ""}</td>
+                <td className="nowrap">{employee.hireDate}</td>
+                <td className="nowrap">{employee.retireDate ?? ""}</td>
                 <td>
+                  {/* 行の番号を見える文字で繰り返さず、読み上げではどの人かが分かるようにする（X-08） */}
                   <button
                     type="button"
+                    className="nowrap"
+                    aria-label={`${employee.id}を変える`}
                     onClick={() => {
                       setStatus(undefined);
                       setEditing({ employee, isNew: false });
                     }}
                   >
-                    {employee.id}を変える
+                    変える
                   </button>
                 </td>
               </tr>

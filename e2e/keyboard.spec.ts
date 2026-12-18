@@ -9,7 +9,7 @@ import { at, testPassword } from "./helpers";
  * 利用者：マウスを使わず、キーボードや読み上げで使う人。弱視で画面を拡大して使う人
  */
 
-const employee = { id: "E007", name: "試験 桜" };
+const employee = { id: "E007", name: "山本 さくら" };
 const manager = "E003";
 const hr = "E002";
 const day = "2026-12-28";
@@ -161,7 +161,7 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
     await chooseByArrow(replaces, "18:00 退勤");
     await tabTo(page.getByLabel(/^理由/));
     await page.keyboard.type("退勤の打刻が早すぎた");
-    await tabTo(page.getByRole("button", { name: "申請する" }));
+    await tabTo(page.getByRole("button", { name: "申請する", exact: true }));
     await page.keyboard.press("Enter");
     const accepted = page.getByRole("status");
     const refused = page.getByRole("alert");

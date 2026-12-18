@@ -12,6 +12,7 @@ const workStyles = [
   ["W04", "裁量労働", "discretionary", 480, 540],
   ["W05", "管理監督者", "manager", 480, 0],
   ["W06", "シフト", "shift", 480, 0],
+  ["W07", "1か月単位の変形", "variableMonthly", 480, 0],
 ].map(([id, name, kind, scheduledMinutes, deemedMinutes]) => ({
   id,
   name,
@@ -32,6 +33,20 @@ const workStyles = [
       breakMinutes: 60,
     })),
   }),
+  // 1か月単位の変形の勤務パターン。長い日、短い日、ふつうの日。test-data.md の W07
+  ...(kind === "variableMonthly" && {
+    patterns: [
+      ["V1", "長い日", "09:00", "20:00"],
+      ["V2", "短い日", "09:00", "15:00"],
+      ["V3", "ふつうの日", "09:00", "18:00"],
+    ].map(([patternId, patternName, startTime, endTime]) => ({
+      id: patternId,
+      name: patternName,
+      startTime,
+      endTime,
+      breakMinutes: 60,
+    })),
+  }),
   // AC-B06：フレックスのコアタイム
   ...(kind === "flex" && { coreStartTime: "11:00", coreEndTime: "15:00" }),
 }));
@@ -40,7 +55,7 @@ const workStyles = [
 const employees = [
   [
     "E001",
-    "試験 一郎",
+    "高橋 誠",
     "経営",
     null,
     null,
@@ -48,15 +63,15 @@ const employees = [
     ["admin", "executive"],
     "2015-04-01",
   ],
-  ["E002", "試験 花子", "人事", "E001", null, "W01", ["hr"], "2018-04-01"],
-  ["E003", "試験 次郎", "開発", "E001", null, "W05", ["manager"], "2016-04-01"],
-  ["E004", "試験 三郎", "開発", "E003", null, "W01", [], "2024-04-01"],
-  ["E005", "試験 四郎", "開発", "E003", null, "W03", [], "2022-10-01"],
-  ["E006", "試験 五郎", "開発", "E003", null, "W04", [], "2020-04-01"],
-  ["E007", "試験 桜", "開発", "E003", null, "W02", [], "2026-04-01"],
+  ["E002", "佐藤 由美", "人事", "E001", null, "W01", ["hr"], "2018-04-01"],
+  ["E003", "鈴木 健一", "開発", "E001", null, "W05", ["manager"], "2016-04-01"],
+  ["E004", "田中 翔太", "開発", "E003", null, "W01", [], "2024-04-01"],
+  ["E005", "伊藤 大輔", "開発", "E003", null, "W03", [], "2022-10-01"],
+  ["E006", "渡辺 拓也", "開発", "E003", null, "W04", [], "2020-04-01"],
+  ["E007", "山本 さくら", "開発", "E003", null, "W02", [], "2026-04-01"],
   [
     "E008",
-    "試験 六郎",
+    "中村 浩二",
     "店舗",
     "E001",
     "E003",
@@ -64,9 +79,9 @@ const employees = [
     ["manager"],
     "2017-04-01",
   ],
-  ["E009", "試験 七郎", "店舗", "E008", null, "W06", [], "2025-04-01"],
-  ["E010", "試験 梅", "経営", "E001", null, "W01", ["auditor"], "2019-04-01"],
-  ["E011", "試験 竹", "店舗", "E008", null, "W01", [], "2021-04-01"],
+  ["E009", "小林 亮", "店舗", "E008", null, "W06", [], "2025-04-01"],
+  ["E010", "加藤 恵", "経営", "E001", null, "W01", ["auditor"], "2019-04-01"],
+  ["E011", "吉田 美咲", "店舗", "E008", null, "W01", [], "2021-04-01"],
 ].map(
   ([
     id,
@@ -99,14 +114,14 @@ const nextDay = (date) => {
 
 const punches = [];
 /** 出勤、休憩、退勤。時刻が出勤より前なら翌日とする */
-function shift(employeeId, date, start, end, rest) {
+function shift(employeeId, date, start, end, rest, location = "office") {
   const dateOf = (time) => (time < start ? nextDay(date) : date);
   const add = (kind, time) =>
     punches.push({
       id: `T-${employeeId}-${date}-${kind}`,
       employeeId,
       kind,
-      location: "office",
+      location,
       punchedAt: instant(dateOf(time), time),
     });
   add("clockIn", start);
@@ -325,6 +340,275 @@ const shiftAssignments = [
   date,
   patternId,
 }));
+
+// 実際の会社に近づけるための人と勤怠。受け入れ基準の場面（E001 から E011）には触れない
+// 番号は E021 から E040。テストで足す人（E012 から E014）とぶつけない
+const staff = [
+  // 営業
+  ["E021", "松本 隆", "営業", "E001", "W05", ["manager"], "2014-04-01"],
+  ["E022", "井上 美穂", "営業", "E021", "W01", [], "2019-04-01"],
+  ["E023", "木村 拓真", "営業", "E021", "W01", [], "2021-04-01"],
+  ["E024", "林 千尋", "営業", "E021", "W03", [], "2020-10-01"],
+  ["E025", "斎藤 健太", "営業", "E021", "W01", [], "2023-04-01"],
+  ["E026", "清水 彩", "営業", "E021", "W02", [], "2022-06-01"],
+  ["E027", "山口 直樹", "営業", "E021", "W01", [], "2018-04-01"],
+  ["E028", "森 優子", "営業", "E021", "W01", [], "2025-04-01"],
+  // 管理（総務と経理）
+  ["E029", "池田 和也", "管理", "E001", "W05", ["manager"], "2012-04-01"],
+  ["E030", "橋本 真理子", "管理", "E029", "W01", [], "2016-04-01"],
+  ["E031", "阿部 修", "管理", "E029", "W01", [], "2019-10-01"],
+  ["E032", "石川 葵", "管理", "E029", "W02", [], "2024-04-01"],
+  // 店舗（2つ目の店）
+  ["E033", "山崎 剛", "店舗", "E001", "W05", ["manager"], "2013-04-01"],
+  ["E034", "中島 結衣", "店舗", "E033", "W06", [], "2023-04-01"],
+  ["E035", "前田 陽介", "店舗", "E033", "W06", [], "2024-10-01"],
+  ["E036", "藤田 舞", "店舗", "E033", "W07", [], "2022-04-01"],
+  ["E037", "後藤 涼", "店舗", "E033", "W02", [], "2025-10-01"],
+  // 開発
+  ["E038", "岡田 智也", "開発", "E003", "W03", [], "2021-04-01"],
+  ["E039", "長谷川 香織", "開発", "E003", "W01", [], "2023-10-01"],
+  ["E040", "村上 大樹", "開発", "E003", "W04", [], "2019-04-01"],
+];
+for (const [
+  id,
+  name,
+  department,
+  managerId,
+  workStyleId,
+  roles,
+  hireDate,
+] of staff) {
+  employees.push({
+    id,
+    name,
+    department,
+    managerId,
+    roles: ["employee", ...roles],
+    hireDate,
+    workStyleId,
+  });
+}
+
+/** 毎回同じ並びになる、0 以上 1 未満の数 */
+function seeded(text) {
+  let n = [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return () => {
+    n = (n * 1103515245 + 12345) >>> 0;
+    return n / 2 ** 32;
+  };
+}
+const clock = (minutes) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+// 休んだ日。承認済みの年次有給休暇で、打刻は入れない
+const staffLeaves = [
+  ["E023", "2026-12-04", "full"],
+  ["E027", "2026-12-11", "full"],
+  ["E030", "2026-12-08", "full"],
+  ["E039", "2026-12-15", "full"],
+  ["E031", "2026-12-18", "full"],
+];
+const onLeave = (id, date) =>
+  staffLeaves.some(([e, d]) => e === id && d === date);
+staffLeaves.forEach(([id, date, unit], i) => {
+  const managerId = staff.find(([e]) => e === id)[3];
+  requests.push({
+    ...request(
+      `T-R2${String(i + 1).padStart(2, "0")}`,
+      id,
+      "leave",
+      date,
+      "私用のため",
+      {
+        leave: { typeId: "annual", unit },
+        requestedAt: instant(addDaysTo(date, -7), "09:00"),
+      },
+    ),
+    status: "approved",
+    deciderId: managerId,
+    decidedAt: instant(addDaysTo(date, -7), "12:00"),
+  });
+});
+
+// 平日の打刻。出勤と退勤は人ごとに少しずつずれ、残業は月に十数時間まで
+const officeDays = dates("2026-12-01", "2026-12-24").filter(isWeekday);
+// 働き方ごとに1か月の勤怠を見せる人（test-data.md の「働き方ごとの試し」）は、下で別に作る
+const styleShowcase = ["E021", "E024", "E031", "E040"];
+for (const [id, , , , workStyleId] of staff) {
+  if (workStyleId === "W06" || workStyleId === "W07") continue;
+  if (styleShowcase.includes(id)) continue;
+  const random = seeded(id);
+  for (const date of officeDays) {
+    if (onLeave(id, date)) continue;
+    // E030 の12月10日は退勤の打ち忘れ。直す申請が上長の承認を待つ
+    if (id === "E030" && date === "2026-12-10") {
+      shift(id, date, "08:52", null, lunch);
+      continue;
+    }
+    const r = random();
+    if (workStyleId === "W02") {
+      const start = 9 * 60 + 30 + Math.floor(random() * 3) * 5;
+      // 短時間勤務（E026）は、所定6時間を超える日を入れる。9日は所定外だけ、16日は8時間を超えて法定外も付く
+      const extra =
+        id === "E026" && date === "2026-12-09"
+          ? 60
+          : id === "E026" && date === "2026-12-16"
+            ? 180
+            : 0;
+      shift(id, date, clock(start), clock(start + 7 * 60 + extra), lunch);
+      continue;
+    }
+    const base =
+      workStyleId === "W03"
+        ? 8 * 60 + 30 + Math.floor(random() * 10) * 10
+        : workStyleId === "W04"
+          ? 9 * 60 + 30 + Math.floor(random() * 6) * 10
+          : 8 * 60 + 40 + Math.floor(random() * 5) * 5;
+    const overtime =
+      workStyleId === "W05"
+        ? 60 + Math.floor(r * 4) * 15
+        : r < 0.5
+          ? 0
+          : r < 0.85
+            ? 15 + Math.floor(random() * 3) * 15
+            : 60 + Math.floor(random() * 3) * 15;
+    shift(id, date, clock(base), clock(base + 9 * 60 + overtime), lunch);
+  }
+}
+
+// フレックス（E024）：コアタイム11時から15時を守り、始業と終業を日ごとに変える。短い日と長い日がある
+{
+  const random = seeded("E024-flex");
+  for (const date of officeDays) {
+    const start = 7 * 60 + 30 + Math.floor(random() * 7) * 30;
+    const hours = [6, 7, 7.5, 8, 8, 8.5, 9, 10][Math.floor(random() * 8)];
+    const end = Math.max(start + hours * 60 + 60, 15 * 60);
+    shift("E024", date, clock(start), clock(end), lunch);
+  }
+}
+
+// テレワーク（E031）：月、水、金は在宅で打刻する。ほかの日は会社で働く
+for (const date of officeDays) {
+  if (onLeave("E031", date)) continue;
+  const remote = [1, 3, 5].includes(weekday(date));
+  shift(
+    "E031",
+    date,
+    remote ? "08:30" : "08:55",
+    remote ? "17:30" : "18:05",
+    lunch,
+    remote ? "remote" : "office",
+  );
+}
+
+// 裁量労働（E040）：遅く始めて長い日もある。土曜の12日にも少し働く。時間はみなし9時間で数える
+{
+  const random = seeded("E040-discretionary");
+  for (const date of officeDays) {
+    const start = 9 * 60 + 30 + Math.floor(random() * 5) * 15;
+    const hours = [7, 8, 9, 10, 11][Math.floor(random() * 5)];
+    shift("E040", date, clock(start), clock(start + hours * 60 + 60), lunch);
+  }
+  shift("E040", "2026-12-12", "10:00", "14:00");
+}
+
+// 管理監督者（E021）：毎日1時間ほど長く、深夜まで働く日が2日ある。深夜の割増だけが付く
+for (const date of officeDays) {
+  const late = date === "2026-12-09" || date === "2026-12-17";
+  shift("E021", date, "08:45", late ? "23:15" : "19:00", lunch);
+}
+
+// 1か月単位の変形（E036）：期間の前に、平日に長い日、短い日、ふつうの日を割り当てる。土日は休み
+// 所定の合計は総枠（40時間×31日÷7）の中。10日は長い日を延ばし、8日は短い日に8時間を超えて働く
+{
+  const plan = { 1: "V1", 2: "V2", 3: "V3", 4: "V1", 5: "V2" };
+  const times = {
+    V1: ["09:00", "20:00"],
+    V2: ["09:00", "15:00"],
+    V3: ["09:00", "18:00"],
+  };
+  for (const date of dates("2026-12-01", "2026-12-31")) {
+    const patternId = plan[weekday(date)];
+    if (!patternId) continue;
+    shiftAssignments.push({
+      id: `E036:${date}`,
+      employeeId: "E036",
+      date,
+      patternId,
+    });
+    if (date > "2026-12-24") continue;
+    const [start, end] = times[patternId];
+    const actualEnd =
+      date === "2026-12-10" ? "21:30" : date === "2026-12-08" ? "19:00" : end;
+    shift("E036", date, start, actualEnd, lunch);
+  }
+}
+
+// 2つ目の店のシフト。早番と遅番を週5日。日曜と、ほかの平日を1日休む
+const storeStaff = ["E034", "E035"];
+storeStaff.forEach((id, i) => {
+  for (const date of dates("2026-12-01", "2026-12-31")) {
+    const day = weekday(date);
+    if (day === 0 || day === ((i + 2) % 6) + 1) continue;
+    const patternId = (day + i) % 2 === 0 ? "P1" : "P2";
+    shiftAssignments.push({
+      id: `${id}:${date}`,
+      employeeId: id,
+      date,
+      patternId,
+    });
+    if (date > "2026-12-24") continue;
+    if (patternId === "P1") shift(id, date, "06:55", "16:00", lunch);
+    else shift(id, date, "12:55", "22:00", ["17:00", "18:00"]);
+  }
+});
+
+// 上長が承認を待つ申請
+requests.push(
+  request("T-R301", "E022", "leave", "2026-12-28", "年末の帰省のため", {
+    leave: { typeId: "annual", unit: "full" },
+    requestedAt: instant("2026-12-14", "09:10"),
+  }),
+  request("T-R302", "E025", "overtime", "2026-12-16", "見積もりの作成", {
+    plannedMinutes: 90,
+    requestedAt: instant("2026-12-16", "16:00"),
+  }),
+  request(
+    "T-R303",
+    "E030",
+    "punchCorrection",
+    "2026-12-10",
+    "退勤の打刻を忘れた",
+    {
+      correctedPunch: {
+        kind: "clockOut",
+        location: "office",
+        punchedAt: instant("2026-12-10", "18:05"),
+      },
+      requestedAt: instant("2026-12-11", "09:00"),
+    },
+  ),
+);
+
+// 前の月までの合計。時間外は月に数時間から20時間ほど
+for (const [id, , , , workStyleId] of staff) {
+  if (workStyleId === "W05") continue;
+  const random = seeded(`${id}-months`);
+  for (const month of [
+    "2026-04",
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11",
+  ]) {
+    monthlyRecords.push(
+      monthlyRecord(id, month, 2 + Math.floor(random() * 18), 0),
+    );
+  }
+}
 
 const data = {
   format: "kynt-ai-test-data",

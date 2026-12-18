@@ -75,7 +75,7 @@ function leaveNotices(
 function missingClockOutNotices(
   dependencies: Dependencies,
   employee: Employee,
-): AddressedNotice[] {
+): (AddressedNotice & Readonly<{ date: string }>)[] {
   const current = currentMonthOf(dependencies);
   const previous = addMonthsTo(current, -1);
   const who = `${employee.name}（${employee.id}）`;
@@ -88,6 +88,7 @@ function missingClockOutNotices(
       employeeId: employee.id,
       level: "warning",
       audience: toManagerAndHr,
+      date: day.date,
       message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。本人が、申請のタブの打刻修正で退勤を足します。`,
     }));
 }
@@ -222,6 +223,37 @@ export function noticesFor(
   dependencies: Dependencies,
   user: Employee,
 ): Notice[] {
+  return labeledNoticesFor(dependencies, user).map(
+    ({ employeeId, level, message }) => ({ employeeId, level, message }),
+  );
+}
+
+/**
+ * 画面に出す順に並べた知らせ。上限超過、法令で知らせるもの（年5日、36協定の予告、月80時間）、打刻漏れの順
+ * 画面の上に1件だけを出して畳む時に、法令の知らせが後ろに回らないようにする。AC-K45、L-04、L-05、L-12、L-41
+ */
+export function rankedNoticesFor(
+  dependencies: Dependencies,
+  user: Employee,
+): LabeledNotice[] {
+  const rank = (notice: LabeledNotice) =>
+    notice.level === "violation" ? 0 : notice.legal ? 1 : 2;
+  return labeledNoticesFor(dependencies, user).sort(
+    (a, b) => rank(a) - rank(b),
+  );
+}
+
+/**
+ * 法令で知らせるものかの印を付けた知らせ。年5日と36協定と月80時間は法令、打刻漏れは法令でない
+ * correctionDate は、本人の打刻漏れの日。画面はこの日の打刻修正へ1回で進めるようにする（X-09、使いやすさの目標 T-5）
+ */
+type LabeledNotice = Notice &
+  Readonly<{ legal: boolean; correctionDate: string | undefined }>;
+
+function labeledNoticesFor(
+  dependencies: Dependencies,
+  user: Employee,
+): LabeledNotice[] {
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
   // 見られる知らせが1つも無い人は、知らせを求めない。全員の分を毎回求めると、人数が多い時に画面が遅くなる。docs/references/data-volume.md
@@ -230,17 +262,36 @@ export function noticesFor(
     .filter((employee) => canSee(user, employee, widest, employees, today))
     .flatMap((employee) =>
       [
-        ...missingClockOutNotices(dependencies, employee),
-        ...leaveNotices(dependencies, employee),
-        ...overtimeNotices(dependencies, employee),
+        ...missingClockOutNotices(dependencies, employee).map(
+          ({ date, ...notice }) =>
+            employee.id === user.id
+              ? {
+                  ...notice,
+                  // 直し方は、知らせの横の「（日）の打刻修正を申請する」のボタンが示すため、文では繰り返さない（帯を短くする、目標 T-1）
+                  message: `${date}の退勤の打刻がありません（打刻漏れ）。`,
+                  legal: false,
+                  correctionDate: date,
+                }
+              : { ...notice, legal: false, correctionDate: undefined },
+        ),
+        ...[
+          ...leaveNotices(dependencies, employee),
+          ...overtimeNotices(dependencies, employee),
+        ].map((notice) => ({
+          ...notice,
+          legal: true,
+          correctionDate: undefined,
+        })),
       ]
         .filter((notice) =>
           canSee(user, employee, notice.audience, employees, today),
         )
-        .map(({ employeeId, level, message }) => ({
+        .map(({ employeeId, level, message, legal, correctionDate }) => ({
           employeeId,
           level,
           message,
+          legal,
+          correctionDate,
         })),
     );
 }

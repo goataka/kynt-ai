@@ -42,7 +42,7 @@ export function WelcomePanel() {
   return (
     <section className="welcome" aria-labelledby="welcome-heading">
       <p className="welcome-eyebrow">
-        従業員31名から1000名の会社のための勤怠管理（実証版で扱えるのは30人ほどで3か月分まで）
+        従業員31名から1000名の会社のための勤怠管理
       </p>
       <h2 id="welcome-heading" className="welcome-lead">
         AIが運用し、自社に合わせて変えてくれる勤怠管理です
@@ -107,9 +107,9 @@ export function WelcomePanel() {
       <details className="try-accounts">
         <summary>試しのデータで試す</summary>
         <p>
-          「試しのデータを読み込む」を押してから、下の番号と、全員共通のパスワード「
+          「試しのデータを読み込む」を押すと、上に「役割を選んで試す」が出て、役割を選ぶだけで入れます。番号で入る時は、下の番号と、全員共通のパスワード「
           <code>{testPassword}</code>
-          」でログインします。役割を替えるときは、ログアウトして別の番号で入り直します。手順は
+          」を使います。手順は
           <a href={`${base}#guide`}>役割ごとに5分で試す</a>
           にあります。
         </p>

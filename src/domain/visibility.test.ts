@@ -23,6 +23,9 @@ describe("visibleEmployeesOf 要件 J-02", () => {
       "E007",
       "E009",
       "E011",
+      "E038",
+      "E039",
+      "E040",
     ]);
   });
 

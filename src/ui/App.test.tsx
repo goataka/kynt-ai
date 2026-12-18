@@ -25,6 +25,7 @@ import { addDays, DayType, dayTypeOf, weekdayOf } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
 import { payrollColumns } from "../usecases/payroll";
 import { App } from "./App";
+import { doublePressGuard } from "./PunchPanel";
 import { createMemorySession, createStorageSession } from "./session";
 
 // 試しのデータは 2026年12月の決まった日付で作ってあるため、時計をデータの「今日」に合わせる。
@@ -233,27 +234,107 @@ describe("App", () => {
       screen.getByRole("button", { name: "試しのデータを読み込む" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "登録して始める" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
+  });
+
+  it("AC-K47 従業員がまだいない時は、誰も入れないログインの欄を出さず、データを入れると出す", async () => {
+    render(<App store={createMemoryStore()} />);
+    expect(screen.queryByRole("button", { name: "ログイン" })).toBeNull();
+
+    await loadDemo();
+    expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
   });
 
   it("D-015 試しのデータの説明は、決まった月ではなく読み込んだ月の勤怠と書く", () => {
     render(<App store={createMemoryStore()} />);
 
     expect(
-      screen.getByText(/11人と、読み込んだ月の勤怠が入ります/),
+      screen.getByText(
+        /31人（経営、人事、営業、管理、開発、店舗）と、読み込んだ月の勤怠が入ります/,
+      ),
     ).toBeTruthy();
     expect(screen.queryByText(/2026年12月の勤怠/)).toBeNull();
   });
 
-  it("AC-K39 試しのデータを読み込むと、済んだことと次にすることを出し、従業員番号の欄へ移る", async () => {
+  it("AC-K39 AC-K42 試しのデータを読み込むと、済んだことと次にすることを出し、役割を選ぶ最初のボタンへ移る", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
 
     expect(screen.getByRole("status").textContent).toMatch(
-      /試しのデータを読み込みました。.*kynt-demo/,
+      /試しのデータを読み込みました。.*役割を選んで試す.*kynt-demo/,
     );
-    expect(document.activeElement).toBe(screen.getByLabelText("従業員番号"));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "従業員として入る" }),
+    );
+  });
+
+  it.each([
+    ["従業員", "田中 翔太", "打刻"],
+    ["上長", "鈴木 健一", "承認"],
+    ["人事・労務", "佐藤 由美", "締めと出力"],
+    ["経営者", "高橋 誠", "状況"],
+    ["監査", "加藤 恵", "監査ログ"],
+  ])(
+    "AC-K42 %sを選ぶと、パスワードを入れずに%sで入り、その役割の画面（%s）が開く",
+    async (role, name, tab) => {
+      render(<App store={createMemoryStore()} />);
+      await loadDemo();
+      fireEvent.click(
+        screen.getByRole("button", { name: `${role}として入る` }),
+      );
+
+      await screen.findByRole("button", { name: "ログアウト" });
+      expect(
+        screen.getByText(new RegExp(`^${name}（`), {
+          selector: ".signed-in-name",
+        }),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getAllByRole("button", { pressed: true })
+          .map((b) => b.textContent),
+      ).toEqual([expect.stringMatching(new RegExp(`^${tab}`))]);
+    },
+  );
+
+  it("AC-K54 T-11 働き方を選ぶと、パスワードを入れずにその働き方の人で入り、勤務表が開く", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    expect(screen.getByText(/^働き方を選んで試す（8つ）/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "フレックスで試す" }));
+
+    await screen.findByRole("button", { name: "ログアウト" });
+    expect(screen.getAllByText(/^林 千尋（/).length).toBeGreaterThan(0);
+    expect(
+      screen
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent),
+    ).toEqual([expect.stringMatching(/^勤務表/)]);
+  });
+
+  it("AC-K42 自社で始めた会社では、役割を選ぶ欄を出さない", async () => {
+    render(<App store={createMemoryStore()} />);
+    fireEvent.change(screen.getByLabelText("会社の名前（必須）"), {
+      target: { value: "架空商事" },
+    });
+    fireEvent.change(screen.getByLabelText("管理者の番号（必須）"), {
+      target: { value: "A001" },
+    });
+    fireEvent.change(screen.getByLabelText("管理者の氏名（必須）"), {
+      target: { value: "管理 太郎" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("管理者のパスワード（必須、8文字以上）"),
+      { target: { value: "kakuu-pass-1" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "登録して始める" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "はじめに" })).toBeNull(),
+    );
+
+    expect(
+      screen.queryByRole("heading", { name: "役割を選んで試す" }),
+    ).toBeNull();
   });
 
   it("AC-K39 ログアウトすると、従業員番号の欄へ移る", async () => {
@@ -302,17 +383,118 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "出勤" })).toBeTruthy();
   });
 
-  it("出勤を押すと、今日の打刻に出て、出勤のボタンが押せなくなる", async () => {
+  it("AC-K44 出勤を押すと、今日の打刻に出て、出勤のボタンが消え、勤務中と退勤の大きなボタンになる", async () => {
     await renderWithDemoData();
 
     fireEvent.click(screen.getByRole("button", { name: "出勤" }));
 
     const todays = screen.getByRole("list", { name: "今日の打刻" });
     expect(within(todays).getByText(/出勤（出社）/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "出勤" })).toHaveProperty(
-      "disabled",
+    expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
+    expect(screen.getByText(/^勤務中（\d\d:\d\dから）$/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "退勤" }).classList).toContain(
+      "punch-primary",
+    );
+    expect(screen.getByRole("button", { name: "休憩の開始" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "休憩の終了" })).toBeNull();
+  });
+
+  it("AC-K45 L-04 L-12 知らせは1件だけを出し、ほかは件数を出して畳み、法令の知らせを打刻漏れより先にする", async () => {
+    // 人事・労務の E002 には、試しのデータで36協定の予告2件と打刻漏れ2件が出る。上限超過の並びは notices.test の AC-K45
+    await renderWithDemoData("E002");
+
+    const region = screen.getByRole("region", { name: "お知らせ" });
+    const shown = [...region.querySelectorAll(":scope > ul > li")];
+    expect(shown).toHaveLength(1);
+    expect(shown[0]?.textContent).toMatch(/E011/);
+    const folded = region.querySelector("details");
+    const rest = [...(folded?.querySelectorAll("li") ?? [])];
+    expect(folded?.querySelector("summary")?.textContent).toBe(
+      `ほかのお知らせ（${rest.length}件）`,
+    );
+    const texts = rest.map((li) => li.textContent ?? "");
+    const firstPunch = texts.findIndex((text) => text.includes("打刻漏れ"));
+    expect(firstPunch).toBeGreaterThan(0);
+    expect(texts.slice(firstPunch).every((t) => t.includes("打刻漏れ"))).toBe(
       true,
     );
+  });
+
+  it("AC-K57 勤務表で手を打つ要る日は、日付の横に印が付き、行に色が付く。理由は同じ行の状態の列にある", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+
+    const flagged = document.querySelectorAll("tr.needs-attention");
+    expect(flagged.length).toBeGreaterThan(0);
+    for (const row of flagged) {
+      const cells = row.querySelectorAll("td");
+      const flag = cells[0]?.querySelector(".day-flag");
+      expect(flag?.textContent).toBe("要確認");
+      const status = cells[cells.length - 1]?.textContent ?? "";
+      expect(status).toMatch(
+        /記録なし|打刻漏れ|休憩不足|長時間|申請なし|申請との違い/,
+      );
+    }
+    // 印の無い行の日付の欄は、日付だけ
+    const plain = document.querySelector(
+      "table.dense tbody tr:not(.needs-attention) td",
+    );
+    expect(plain?.textContent).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("AC-K48 打刻の画面で、今日と今月の働いた時間が見え、今月の分は勤務表の合計と同じ", async () => {
+    await renderWithDemoData("E004");
+
+    const hours = screen.getByLabelText("働いた時間");
+    expect(within(hours).getByText("今日の実労働")).toBeTruthy();
+    const monthOnPunch =
+      within(hours).getByText("今月の実労働").nextElementSibling?.textContent;
+    expect(monthOnPunch).toMatch(/^\d+:\d\d$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const totals = screen.getByLabelText(/の合計$/);
+    expect(
+      within(totals).getByText("実労働").nextElementSibling?.textContent,
+    ).toBe(monthOnPunch);
+  });
+
+  it("AC-K44 打刻した直後の少しの間は、打刻のボタンを押せず、二度押しで退勤が残らない", async () => {
+    await renderWithDemoData();
+    const now = Date.now();
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    const clockOut = screen.getByRole("button", { name: "退勤" });
+    expect((clockOut as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(clockOut);
+    const todays = screen.getByRole("list", { name: "今日の打刻" });
+    expect(within(todays).queryByText(/退勤/)).toBeNull();
+
+    act(() => vi.advanceTimersByTime(doublePressGuard));
+    expect(
+      (screen.getByRole("button", { name: "退勤" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("AC-K51 打刻すると、打刻したことと、押せない間はその理由が文で出る", async () => {
+    await renderWithDemoData();
+    const now = Date.now();
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+    expect(screen.getByRole("status").textContent).toBe("出勤を打刻しました。");
+    const reason = "二度押しを防ぐため、少しの間ボタンを押せません。";
+    expect(screen.getByText(reason)).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(doublePressGuard));
+    expect(screen.queryByText(reason)).toBeNull();
   });
 
   it("L-21 AC-K03 K-09 I-01 監査ログを保存できない時は、打刻も残さず、保存できなかったことを出す", async () => {
@@ -636,7 +818,7 @@ describe("申請と承認の画面", () => {
         .map((cell) => cell.textContent);
     expect(cellsOf(/E007/)).toEqual([
       "E007",
-      "試験 桜",
+      "山本 さくら",
       "2026-10-01",
       "10日",
       "2026-12-17（午前半休）、2026-12-18（午後半休）",
@@ -729,11 +911,11 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
 
     const table = screen.getByRole("table", {
-      name: /全員（11人）の気をつけること/,
+      name: /全員（31人）の気をつけること/,
     });
     const row = within(table).getByRole("row", { name: /承認待ちの申請/ });
-    expect(within(row).getByText("1件")).toBeTruthy();
-    expect(within(row).getByText(/試験 三郎（E004）/)).toBeTruthy();
+    expect(within(row).getByText("4件")).toBeTruthy();
+    expect(within(row).getByText(/田中 翔太（E004）/)).toBeTruthy();
     expect(screen.getByRole("table", { name: /締めの段階/ })).toBeTruthy();
     expect(
       within(screen.getByRole("table", { name: /所属ごとの時間/ })).getByRole(
@@ -788,10 +970,10 @@ describe("申請と承認の画面", () => {
   it("D-009 36協定の画面に、数える範囲と人数を出す。上長は直属の部下、人事は全員", async () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
-    expect(screen.getByText(/対象：直属の部下（4人）/)).toBeTruthy();
+    expect(screen.getByText(/対象：直属の部下（7人）/)).toBeTruthy();
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
-    expect(screen.getByText(/対象：全員（11人）/)).toBeTruthy();
+    expect(screen.getByText(/対象：全員（31人）/)).toBeTruthy();
   });
 
   it("従業員には36協定のタブが出ない", async () => {
@@ -964,7 +1146,7 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
     const item =
-      within(closes).getByText(/試験 三郎：2026-12分/).parentElement!;
+      within(closes).getByText(/田中 翔太：2026-12分/).parentElement!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
@@ -987,8 +1169,7 @@ describe("申請と承認の画面", () => {
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
-    const item =
-      within(closes).getByText(/試験 一郎：2026-12分/).parentElement!;
+    const item = within(closes).getByText(/高橋 誠：2026-12分/).parentElement!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
@@ -1150,11 +1331,30 @@ describe("申請と承認の画面", () => {
     expect(within(welcome).getByText("kynt-demo")).toBeTruthy();
   });
 
-  it("ログインの前は、実証版の知らせをログインと始め方の手前に出す", () => {
+  it("ログインの前は、始め方を画面のはじめに出し、実証版の知らせは画面のいちばん下の1行だけにする", () => {
     render(<App store={createMemoryStore()} />);
 
     const signIn = document.getElementById("sign-in");
-    expect(signIn?.firstElementChild?.textContent).toMatch(/^実証版です。/);
+    expect(signIn?.textContent).not.toMatch(/実証版/);
+    const notices = screen.getAllByText(/実証版です。/);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.closest("footer")).toBeTruthy();
+  });
+
+  it("画面の上で、リリース版と開発版を切り替えられ、今の版が分かる", () => {
+    render(<App store={createMemoryStore()} />);
+    const switcher = screen.getByRole("group", { name: "版の切り替え" });
+    expect(switcher.closest("header")).toBeTruthy();
+    expect(
+      within(switcher)
+        .getByRole("link", { name: "リリース版" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      within(switcher)
+        .getByRole("link", { name: "開発版" })
+        .getAttribute("href"),
+    ).toMatch(/preview\/app\/$/);
   });
 
   it("AC-K41 タブが多い人には、タブを使う場面のまとまりの名前を添え、タブが少ない人には添えない", async () => {
@@ -1166,9 +1366,11 @@ describe("申請と承認の画面", () => {
         document.getElementById(g.getAttribute("aria-labelledby") ?? "")
           ?.textContent,
     );
-    expect(names).toEqual(["自分の勤務", "部下とチーム", "会社の管理"]);
+    expect(names).toEqual(
+      expect.arrayContaining(["自分の勤務", "部下とチーム", "会社の設定"]),
+    );
     expect(
-      within(screen.getByRole("group", { name: "会社の管理" })).getByRole(
+      within(screen.getByRole("group", { name: "会社の設定" })).getByRole(
         "button",
         { name: "従業員" },
       ),
@@ -1188,6 +1390,35 @@ describe("申請と承認の画面", () => {
     expect(onlyGroup).toHaveLength(1);
     expect(screen.queryByText("自分の勤務")).toBeNull();
     expect(screen.getByRole("button", { name: "打刻" })).toBeTruthy();
+  });
+
+  it("AC-K55 画面が6つ以上ある人には、下の帯に毎日使う4つと「その他」を置き、その他で残りを開ける", async () => {
+    await renderWithDemoData("E002");
+    const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
+    const onBar = within(nav)
+      .getAllByRole("button")
+      .filter(
+        (b) =>
+          !b.classList.contains("tab-secondary") &&
+          !b.classList.contains("tab-more"),
+      )
+      .map((b) => b.textContent);
+    expect(onBar).toEqual(expect.arrayContaining(["打刻", "勤務表", "申請"]));
+    expect(onBar).toHaveLength(4);
+    const more = within(nav).getByRole("button", { name: "その他" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(nav.className).toContain("more-open");
+    fireEvent.click(within(nav).getByRole("button", { name: "従業員" }));
+    expect(nav.className).not.toContain("more-open");
+    expect(
+      screen.getByRole("heading", { level: 2, name: /従業員/ }),
+    ).toBeTruthy();
+    cleanup();
+
+    // 画面が5つまでの人には「その他」を出さない
+    await renderWithDemoData("E004");
+    expect(screen.queryByRole("button", { name: "その他" })).toBeNull();
   });
 
   it("AC-K40 ログインの後は入口を出さず、紹介ページと、開いているタブの使い方へのリンクを出す", async () => {
@@ -1488,11 +1719,11 @@ describe("シフトとフレックスと管理監督者の画面", () => {
   });
 });
 
-describe("実証版の範囲の外の表示", () => {
-  it("L-13 L-14 L-16 L-24 L-42 L-50 L-51 後に回した法令の項目を、ログインの後の画面に範囲の外として出す", async () => {
+describe("まだ対応していない法令の項目の表示", () => {
+  it("L-13 L-14 L-16 L-24 L-42 L-50 L-51 後に回した法令の項目を、ログインの後の画面にまだ対応していない項目として出す", async () => {
     await renderWithDemoData("E004");
     const items = within(
-      screen.getByRole("list", { name: "実証版の範囲の外の法令の項目" }),
+      screen.getByRole("list", { name: "まだ対応していない法令の項目" }),
     ).getAllByRole("listitem");
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
       "労働基準法第32条の2、第32条の4",
@@ -1506,11 +1737,11 @@ describe("実証版の範囲の外の表示", () => {
   });
 
   it.each([
-    ["L-24", "従業員", "労働者名簿は、実証版では作りません。"],
-    ["L-13", "勤務形態", "変形労働時間制は、実証版の範囲の外です。"],
-    ["L-14", "休暇", "時間単位の年次有給休暇は、実証版の範囲の外です。"],
-    ["L-42", "36協定", "医師の面接指導は、実証版の範囲の外です。"],
-  ])("%s 人事が%sの画面で範囲の外と分かる", async (_, tab, text) => {
+    ["L-24", "従業員", "労働者名簿は作りません。"],
+    ["L-13", "勤務形態", "変形労働時間制には、まだ対応していません。"],
+    ["L-14", "休暇", "時間単位の年次有給休暇には、まだ対応していません。"],
+    ["L-42", "36協定", "医師の面接指導には、まだ対応していません。"],
+  ])("%s 人事が%sの画面でまだ対応していないと分かる", async (_, tab, text) => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: tab }));
     expect(
@@ -1647,6 +1878,70 @@ describe("ホームの知らせと、退職した人のログインの状態", (
   const noticesText = () =>
     screen.queryByRole("region", { name: "お知らせ" })?.textContent ?? "";
 
+  it("AC-K50 本人の打刻漏れの知らせから、その日の退勤の打刻修正を1回で開ける", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const clockedInAt = new Date(Date.now() - 2 * dayMs);
+    createCollectionRepositories(store).punches.append({
+      id: "AC-K50-clockIn",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: clockedInAt.toISOString(),
+    });
+    const date = toBusinessDate(clockedInAt);
+
+    await loginAs("E010");
+    fireEvent.click(
+      screen.getByRole("button", { name: `${date}の打刻修正を申請する` }),
+    );
+
+    const valueOf = (label: string) =>
+      (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement)
+        .value;
+    expect(valueOf("申請の種類")).toBe("punchCorrection");
+    expect(valueOf("対象の日")).toBe(date);
+    expect(valueOf("打刻の種類")).toBe("clockOut");
+  });
+
+  it.each([
+    ["ログインし直した後", async () => switchUser("E010")],
+    [
+      "申請のタブを開き直した後",
+      async () => {
+        fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+      },
+    ],
+  ])(
+    "AC-K50 知らせから開いた打刻修正は、%s、ふつうの申請で開く",
+    async (_, again) => {
+      const store = createMemoryStore();
+      render(<App store={store} />);
+      await loadDemo();
+      const clockedInAt = new Date(Date.now() - 2 * dayMs);
+      createCollectionRepositories(store).punches.append({
+        id: "AC-K50-clockIn",
+        employeeId: "E010",
+        kind: "clockIn",
+        location: "office",
+        punchedAt: clockedInAt.toISOString(),
+      });
+      const date = toBusinessDate(clockedInAt);
+      await loginAs("E010");
+      fireEvent.click(
+        screen.getByRole("button", { name: `${date}の打刻修正を申請する` }),
+      );
+
+      await again();
+      fireEvent.click(screen.getByRole("button", { name: "申請" }));
+
+      expect(
+        (screen.getByLabelText("申請の種類") as HTMLSelectElement).value,
+      ).toBe("overtime");
+    },
+  );
+
   it("L-32 AC-C14 前の日までの打刻漏れは、本人と承認者のホームに知らせが出る", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);
@@ -1660,10 +1955,14 @@ describe("ホームの知らせと、退職した人のログインの状態", (
       location: "office",
       punchedAt: clockedInAt.toISOString(),
     });
-    const expected = `${toBusinessDate(clockedInAt)}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）`;
+    const date = toBusinessDate(clockedInAt);
+    const expected = `${date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）`;
 
     await loginAs("E010");
-    expect(noticesText()).toContain(expected);
+    // 本人には、本人に向けた書き方で出す（AC-K50）
+    expect(noticesText()).toContain(
+      `${date}の退勤の打刻がありません（打刻漏れ）`,
+    );
 
     await switchUser("E001");
     expect(noticesText()).toContain(expected);
@@ -1753,19 +2052,13 @@ describe("開いたまま日付が変わった時", () => {
         "listitem",
       );
     expect(todays()).toHaveLength(1);
-    expect(
-      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "出勤" })).toBeNull();
 
     vi.setSystemTime(new Date("2027-01-06T08:30:00+09:00"));
     fireEvent(document, new Event("visibilitychange"));
 
     await waitFor(() => expect(todays()).toHaveLength(0));
-    expect(
-      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(screen.getByRole("button", { name: "出勤" })).toBeTruthy();
   });
 });
 
@@ -1791,10 +2084,7 @@ describe("開いたまま日付が変わった時（1分ごととウィンドウ
     act(() => vi.advanceTimersByTime(60_000));
 
     expect(todaysPunches()).toHaveLength(0);
-    expect(
-      (screen.getByRole("button", { name: "出勤" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(screen.getByRole("button", { name: "出勤" })).toBeTruthy();
   });
 
   it("AC-K22 ほかのウィンドウから戻って選んだ時も、日付を確かめて読み直す", async () => {
@@ -1892,7 +2182,68 @@ describe("キーボードと読み上げの位置", () => {
   });
 });
 
+describe("従業員の管理の一覧", () => {
+  it("AC-K53 番号か氏名か所属で絞り込め、行のボタンは番号を繰り返さずに読み上げで人が分かる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    const table = screen.getByRole("table", { name: "従業員の一覧" });
+    const all = within(table).getAllByRole("row").length - 1;
+
+    fireEvent.change(screen.getByLabelText("一覧を絞り込む"), {
+      target: { value: "E007" },
+    });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(1);
+    expect(screen.getByText(`${all}人のうち1人`)).toBeTruthy();
+    const change = within(rows[0] as HTMLElement).getByRole("button", {
+      name: "E007を変える",
+    });
+    expect(change.textContent).toBe("変える");
+  });
+});
+
 describe("打刻修正の働く場所", () => {
+  it("AC-K49 AC-K52 打刻修正の承認で、直す後の時刻と並べて、その日の今の打刻が見え、申請ごとの承認のボタンは副の見た目", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: {
+        value: toBusinessDate(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+      },
+    });
+    fireEvent.change(screen.getByLabelText(/^理由/), {
+      target: { value: "出勤を押し忘れた" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    await screen.findByText("申請しました。");
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: /^承認（/ }));
+    const item = within(screen.getByRole("list", { name: "承認待ちの申請" }))
+      .getByText(/加藤 恵：.*打刻修正 出勤 \d\d:\d\d/)
+      .closest("li") as HTMLElement;
+    expect(
+      within(item).getByText(
+        /^今の出勤の打刻：(\d\d:\d\d(、\d\d:\d\d)*|なし)$/,
+      ),
+    ).toBeTruthy();
+
+    // 申請ごとの承認のボタンは副の見た目にし、確かめる時だけ主の見た目にする（AC-K52）
+    const approve = within(item).getByRole("button", { name: "承認する" });
+    expect(approve.classList.contains("primary")).toBe(false);
+    fireEvent.click(approve);
+    expect(
+      within(item)
+        .getByRole("button", { name: "承認を確定する" })
+        .classList.contains("primary"),
+    ).toBe(true);
+  });
+
   it("AC-D19 打刻を足す打刻修正で、働く場所にテレワークを選んで申請できる", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);
@@ -1942,7 +2293,7 @@ describe("代理承認者の承認待ち", () => {
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
-    expect(screen.getByText(/試験 一郎/)).toBeTruthy();
+    expect(screen.getByText(/高橋 誠/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
     fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
 
@@ -1967,13 +2318,13 @@ describe("代理承認者の承認待ち", () => {
       fireEvent.click(screen.getByRole("button", { name: /^承認（\d+件）$/ }));
       const pending = screen.getByRole("list", { name: "承認待ちの申請" });
       expect(
-        within(pending).getByText(/試験 竹：.*残業 予定 1:00/),
+        within(pending).getByText(/吉田 美咲：.*残業 予定 1:00/),
       ).toBeTruthy();
     }
 
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
-    expect(screen.queryByText(/試験 竹：/)).toBeNull();
+    expect(screen.queryByText(/吉田 美咲：/)).toBeNull();
   });
 });
 

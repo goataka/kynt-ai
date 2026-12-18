@@ -71,13 +71,13 @@ test.describe("キーボードだけで使う", () => {
     await expect(page).toHaveURL(/#main$/);
   });
 
-  test("リリース情報は、タブで「実証版で試す」まで進み、Enter で実証版へ移れる", async ({
+  test("リリース情報は、タブで「アプリで試す」まで進み、Enter でアプリへ移れる", async ({
     page,
   }) => {
     await page.goto("./about/releases/");
     const link = page
       .locator('[data-feature="打刻"]')
-      .getByRole("link", { name: /実証版で試す/ });
+      .getByRole("link", { name: /アプリで試す/ });
     for (let i = 0; i < 60; i += 1) {
       await page.keyboard.press("Tab");
       if (await link.evaluate((el) => el === document.activeElement)) break;
@@ -90,34 +90,35 @@ test.describe("キーボードだけで使う", () => {
     ).toBeVisible();
   });
 
-  test("AC-K39 ログインの前の画面は、タブで試しのデータの読み込みを通ってログインの欄まで進める", async ({
+  test("AC-K39 AC-K47 ログインの前の画面は、タブで試しのデータの読み込みを通ってログインの欄まで進める", async ({
     page,
   }) => {
     await page.goto("./app/");
+    const focusedName = () =>
+      page.evaluate(() => {
+        const el = document.activeElement;
+        return el?.getAttribute("aria-label") ?? el?.textContent?.trim() ?? "";
+      });
+    // 紹介のリンクより前に、試しのデータの読み込みに着く。従業員がまだいない間はログインの欄は無い
     const order: string[] = [];
     for (let i = 0; i < 16; i += 1) {
       await page.keyboard.press("Tab");
-      order.push(
-        await page.evaluate(() => {
-          const el = document.activeElement;
-          return (
-            el?.getAttribute("aria-label") ?? el?.textContent?.trim() ?? ""
-          );
-        }),
-      );
-      if (
-        await page
-          .getByRole("textbox", { name: "従業員番号" })
-          .evaluate((el) => el === document.activeElement)
-      ) {
-        break;
-      }
+      order.push(await focusedName());
+      if (order.at(-1) === "試しのデータを読み込む") break;
     }
-    // ログインの欄は紹介より先にある。紹介のリンクより前に、試しのデータの読み込みとログインの欄に着く
     expect(order).toContain("試しのデータを読み込む");
     expect(order).not.toContain("kynt-ai のくわしい紹介");
-    await expect(
-      page.getByRole("textbox", { name: "従業員番号" }),
-    ).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "従業員番号" })).toHaveCount(
+      0,
+    );
+
+    // 読み込むと、役割を選ぶボタンへ移り、そのままタブでログインの欄に着く
+    await page.keyboard.press("Enter");
+    const login = page.getByRole("textbox", { name: "従業員番号" });
+    for (let i = 0; i < 40; i += 1) {
+      if (await login.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press("Tab");
+    }
+    await expect(login).toBeFocused();
   });
 });

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import {
@@ -7,9 +7,13 @@ import {
   WorkLocation,
   workLocationLabels,
 } from "../domain/punch";
-import { allowedNextKinds } from "../domain/punch-sequence";
 import { effectivePunchesOf } from "../usecases/attendance";
+import { currentMonthOf } from "../usecases/monthly-close";
 import { recordPunch } from "../usecases/punch";
+import { monthlyTimesheetOf } from "../usecases/timesheet";
+import { formatMinutes } from "./format";
+import { dayLabel, punchStatusOf } from "./punch-status";
+import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -18,16 +22,56 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
 }>;
 
+/** 時計を進める間隔。分までしか出さないので、30秒ごとに描き直す */
+const clockInterval = 30_000;
+
+/**
+ * 打刻した直後に、打刻のボタンを押せなくする長さ。出勤の後は同じ所の大きなボタンが退勤に変わるため、
+ * スマートフォンでの二度押しや指の跳ねで、同じ分に退勤が残るのを防ぐ。打刻は消せず、直すには申請と承認が要る。AC-K44
+ */
+export const doublePressGuard = 2_000;
+
+/**
+ * 打刻の画面。開いてすぐ、今の時刻と状態と、次に押す大きなボタンが目に入るようにする
+ * 押せないボタンは出さず、今の状態で押せるボタンだけを出す
+ * 利用者：P-04 従業員、P-05 シフト・短時間（U-13、U-16）。受け入れ基準 AC-K44
+ */
 export function PunchPanel({ state, user, onError }: Props) {
   const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), clockInterval);
+    return () => clearInterval(timer);
+  }, []);
+  const [justPunched, setJustPunched] = useState(false);
+  const [done, showDone] = useStatusMessage();
+  const justPunchedRef = useRef(false);
+  useEffect(() => {
+    if (!justPunched) return;
+    const timer = setTimeout(() => {
+      justPunchedRef.current = false;
+      setJustPunched(false);
+    }, doublePressGuard);
+    return () => clearTimeout(timer);
+  }, [justPunched]);
+  const now = state.dependencies.now();
   const punches = effectivePunchesOf(state.dependencies, user.id);
-  const today = toBusinessDate(state.dependencies.now());
-  const allowed = allowedNextKinds(punches, today);
+  const today = toBusinessDate(now);
+  const status = punchStatusOf(punches, today);
   const todays = punches.filter((p) => toBusinessDate(p.punchedAt) === today);
+  // 今日と今月の働いた時間。勤務表と同じ計算で、退勤の後に今日の分が入る（使いやすさの目標 T-2、AC-K48）
+  const { result: monthResult } = monthlyTimesheetOf(
+    state.dependencies,
+    user,
+    currentMonthOf(state.dependencies),
+  );
+  const todayMinutes =
+    monthResult.days.find((day) => day.date === today)?.actualMinutes ?? 0;
 
   const todaysHeading = useRef<HTMLHeadingElement>(null);
 
   const punch = (kind: PunchKind) => {
+    if (justPunchedRef.current) return;
     const error = state.run(() =>
       recordPunch(state.dependencies, {
         employeeId: user.id,
@@ -36,54 +80,116 @@ export function PunchPanel({ state, user, onError }: Props) {
       }),
     );
     onError(error);
-    // 押したボタンは押せなくなり、キーボードと読み上げの位置が消える。今日の打刻の見出しへ移す
-    if (error === undefined) todaysHeading.current?.focus();
+    // 押したボタンは消え、キーボードと読み上げの位置が消える。今日の打刻の見出しへ移す。AC-K32
+    if (error === undefined) {
+      justPunchedRef.current = true;
+      setJustPunched(true);
+      // 押した打刻が通ったことを、文でも出す（使いやすさの採点 X-15、AC-K51）
+      showDone(`${punchKindLabels[kind]}を打刻しました。`);
+      todaysHeading.current?.focus();
+    }
   };
 
   return (
-    <section aria-labelledby="punch-heading">
+    <section aria-labelledby="punch-heading" className="punch">
       <h2 id="punch-heading">打刻</h2>
-      <label>
-        働く場所
-        <select
-          value={location}
-          onChange={(event) => setLocation(event.target.value as WorkLocation)}
-        >
-          {Object.values(WorkLocation).map((value) => (
-            <option key={value} value={value}>
-              {workLocationLabels[value]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="buttons punch-buttons">
-        {Object.values(PunchKind).map((kind) => (
+      {/* パソコンでは、左に時刻と打刻のボタン、右に今日の打刻と合計を並べる */}
+      <div className="punch-main">
+        <div className="punch-now">
+          <p className="punch-clock">
+            <time dateTime={now.toISOString()}>
+              {toBusinessTime(now.toISOString())}
+            </time>
+            <span className="punch-date">{dayLabel(today)}</span>
+          </p>
+          <p className="punch-state">{status.label}</p>
+          {status.continuedFrom && (
+            <p className="hint">
+              {dayLabel(status.continuedFrom)}
+              の出勤から続いています。夜勤でなければ、出勤を押して今日を始め、前の日の退勤は申請のタブの「打刻修正」で足します。
+            </p>
+          )}
+          <label className="punch-location">
+            働く場所
+            <select
+              value={location}
+              onChange={(event) =>
+                setLocation(event.target.value as WorkLocation)
+              }
+            >
+              {Object.values(WorkLocation).map((value) => (
+                <option key={value} value={value}>
+                  {workLocationLabels[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="punch-buttons">
           <button
-            key={kind}
             type="button"
-            className="primary"
-            disabled={!allowed.includes(kind)}
-            onClick={() => punch(kind)}
+            className="primary punch-primary"
+            disabled={justPunched}
+            onClick={() => punch(status.primary)}
           >
-            {punchKindLabels[kind]}
+            {punchKindLabels[status.primary]}
           </button>
-        ))}
+          {status.others.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              disabled={justPunched}
+              onClick={() => punch(kind)}
+            >
+              {punchKindLabels[kind]}
+            </button>
+          ))}
+        </div>
+        <StatusMessage shown={done} />
+        {justPunched && (
+          // ボタンを押せない間は、その理由を出す（使いやすさの採点 X-15、AC-K51）
+          <p className="punch-wait">
+            二度押しを防ぐため、少しの間ボタンを押せません。
+          </p>
+        )}
       </div>
-      <p className="hint">
-        押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
-      </p>
-      <h3 ref={todaysHeading} tabIndex={-1}>
-        今日の打刻
-      </h3>
-      {todays.length === 0 && <p>今日はまだ打刻していません。</p>}
-      <ul aria-label="今日の打刻" aria-live="polite">
-        {todays.map((p) => (
-          <li key={p.id}>
-            {toBusinessTime(p.punchedAt)} {punchKindLabels[p.kind]}（
-            {workLocationLabels[p.location]}）
-          </li>
-        ))}
-      </ul>
+      <div className="punch-side">
+        <h3 ref={todaysHeading} tabIndex={-1}>
+          今日の打刻
+        </h3>
+        {todays.length === 0 && <p>今日はまだ打刻していません。</p>}
+        <ul aria-label="今日の打刻" aria-live="polite" className="punch-today">
+          {todays.map((p) => (
+            <li key={p.id}>
+              <span className="punch-today-time">
+                {toBusinessTime(p.punchedAt)}
+              </span>{" "}
+              {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}）
+            </li>
+          ))}
+        </ul>
+        <dl className="summary-tiles" aria-label="働いた時間">
+          <div>
+            <dt>今日の実労働</dt>
+            {todayMinutes > 0 ? (
+              <dd>{formatMinutes(todayMinutes)}</dd>
+            ) : (
+              <dd className="tile-pending">退勤後に出ます</dd>
+            )}
+          </div>
+          <div>
+            <dt>今月の実労働</dt>
+            <dd>{formatMinutes(monthResult.actualMinutes)}</dd>
+          </div>
+          <div>
+            <dt>今月の法定外</dt>
+            <dd>{formatMinutes(monthResult.legalOvertimeMinutes)}</dd>
+          </div>
+        </dl>
+        <p className="hint">
+          押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
+        </p>
+      </div>
     </section>
   );
 }
