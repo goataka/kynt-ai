@@ -318,7 +318,7 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
     actorId: input.applicantId,
     action: "request.submit",
     targetId: request.id,
-    detail: `${input.kind} ${input.targetDate} ${input.reason}`,
+    detail: `${requestKindLabels[input.kind]} ${input.targetDate} ${input.reason}`,
     after: describeRequest(request),
     reason: input.reason,
   });

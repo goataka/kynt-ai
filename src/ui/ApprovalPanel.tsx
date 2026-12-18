@@ -18,7 +18,7 @@ import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { dateTimeText, reasonText, requestSummary } from "./request-summary";
 
-/** 判断の履歴に出す件数。新しい順 */
+/** 判断した申請を一度に出す件数。さらに見るごとにこの件数ずつ足す。D-027 */
 const historyLimit = 20;
 
 type Props = Readonly<{
@@ -44,6 +44,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     {},
   );
   const [status, setStatus] = useStatusMessage();
+  const [historyShown, setHistoryShown] = useState(historyLimit);
   const { record, fieldProps } = useFieldErrors();
   const employees = state.dependencies.repositories.employees.list();
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
@@ -77,8 +78,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         r.decidedAt !== undefined &&
         (r.status === "approved" || r.status === "returned"),
     )
-    .toSorted((a, b) => (b.decidedAt ?? "").localeCompare(a.decidedAt ?? ""))
-    .slice(0, historyLimit);
+    .toSorted((a, b) => (b.decidedAt ?? "").localeCompare(a.decidedAt ?? ""));
+  const shownHistory = history.slice(0, historyShown);
   // 承認は確かめてから行う。押し間違いで承認しないため
   const [confirming, setConfirming] = useState<string>();
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -245,24 +246,31 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       </ul>
       {/* 判断した申請は振り返る時だけ見るので畳み、承認待ちを先に見せる */}
       <details className="history">
-        <summary>判断した申請（{history.length}件）</summary>
+        <summary>あなたが判断した申請（{history.length}件）</summary>
         {history.length === 0 ? (
           <p>まだ判断した申請はありません。</p>
         ) : (
           <ul aria-label="判断した申請">
-            {history.map((r) => (
+            {shownHistory.map((r) => (
               <li key={r.id}>
                 {nameOf(r.applicantId)}：{summaryOf(r)}：
                 {requestStatusLabels[r.status]}（
                 {dateTimeText(r.decidedAt ?? r.requestedAt)}）
+                {` ${reasonText(r)}`}
                 {r.decisionComment && ` コメント：${r.decisionComment}`}
               </li>
             ))}
           </ul>
         )}
-        <p className="hint">
-          判断した申請は、新しい順に{historyLimit}件まで出します。
-        </p>
+        {history.length > shownHistory.length && (
+          <button
+            type="button"
+            onClick={() => setHistoryShown((n) => n + historyLimit)}
+          >
+            さらに{historyLimit}件を見る
+          </button>
+        )}
+        <p className="hint">新しい順に出します。</p>
       </details>
     </section>
   );

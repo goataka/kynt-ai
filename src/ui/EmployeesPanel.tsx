@@ -32,7 +32,11 @@ export const canSeeEmployees = canManageEmployees;
 
 const none = "";
 
-function blankEmployee(today: string, workStyleId: string): Employee {
+/**
+ * 新しい従業員の初めの値。入社日と勤務形態は空にして、選んでもらう。
+ * 今日の日付や先頭の勤務形態を黙って入れると、前から勤める人やパートの年次有給休暇が誤って付くため（D-028）
+ */
+function blankEmployee(): Employee {
   return {
     id: "",
     name: "",
@@ -40,8 +44,8 @@ function blankEmployee(today: string, workStyleId: string): Employee {
     managerId: undefined,
     delegateId: undefined,
     roles: ["employee"],
-    hireDate: today,
-    workStyleId,
+    hireDate: "",
+    workStyleId: "",
   };
 }
 
@@ -72,9 +76,8 @@ export function EmployeesPanel({ state, user, onError }: Props) {
 
   const startNew = () => {
     setStatus(undefined);
-    const today = toBusinessDate(state.dependencies.now());
     setEditing({
-      employee: blankEmployee(today, styles[0]?.id ?? ""),
+      employee: blankEmployee(),
       isNew: true,
     });
   };
@@ -353,12 +356,16 @@ function EmployeeForm({
           ))}
         </fieldset>
         <label>
-          最初の勤務形態
+          最初の勤務形態（必須）
           <select
+            aria-required="true"
             value={employee.workStyleId}
             onChange={(event) => update({ workStyleId: event.target.value })}
             {...fieldProps("workStyleId")}
           >
+            {employee.workStyleId === "" && (
+              <option value="">選んでください</option>
+            )}
             {styles.map((style) => (
               <option key={style.id} value={style.id}>
                 {style.label}
