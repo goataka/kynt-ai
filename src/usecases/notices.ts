@@ -1,6 +1,11 @@
 import { approverIdsFor } from "../domain/approval";
 import { hasRetiredBy, secondJobIn, type Employee } from "../domain/employee";
 import { lastDayBefore } from "../domain/leave";
+import {
+  longestNightStreakOf,
+  nightStreakDaysToWarn,
+  nightWorkDaysForHealthCheck,
+} from "../domain/night";
 import { CloseStage } from "../domain/monthly-close";
 import {
   addMonthsTo,
@@ -228,6 +233,63 @@ function secondJobNotices(
   ];
 }
 
+/**
+ * 深夜業の回数の知らせ。今日が入る月に、深夜を含む勤務が4日以上ある人を、本人と人事・労務に知らせる
+ * 6か月以内ごとに1回の健康診断（特定業務従事者の健康診断）の対象になる。AC-F23、L-57
+ */
+function nightWorkHealthNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const month = currentMonthOf(dependencies);
+  const { nightWorkDays } = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    month,
+  ).result;
+  if (nightWorkDays < nightWorkDaysForHealthCheck) return [];
+  return [
+    {
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false },
+      message: `${employee.name}（${employee.id}）：${month}に深夜（22時から翌5時）を含む勤務が${nightWorkDays}日あります。深夜業に常時従事する人として、6か月以内ごとに1回の健康診断の対象です。`,
+    },
+  ];
+}
+
+/**
+ * 深夜を含む勤務が3日続いた時の知らせ。本人、上長、人事・労務に。法令の知らせではない。AC-F24
+ * 月をまたぐ並びも数えるため、前の月から見て、並びの最後の日が今日の入る月にある時に出す
+ */
+function nightStreakNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const current = currentMonthOf(dependencies);
+  const { closingDay } = dependencies.repositories.settings.get();
+  const { first } = closingPeriodOf(current, closingDay);
+  const days = [addMonthsTo(current, -1), current].flatMap(
+    (month) => monthlyTimesheetOf(dependencies, employee, month).result.days,
+  );
+  const streak = longestNightStreakOf(days);
+  if (
+    streak === undefined ||
+    streak.days < nightStreakDaysToWarn ||
+    streak.lastDate < first
+  ) {
+    return [];
+  }
+  return [
+    {
+      employeeId: employee.id,
+      level: "warning",
+      audience: toManagerAndHr,
+      message: `${employee.name}（${employee.id}）：${streak.lastDate}まで、深夜を含む勤務が${streak.days}日続いています。続く夜勤は2回までを目安に、休みや日勤を挟めるかを見直します。`,
+    },
+  ];
+}
+
 function canSee(
   viewer: Employee,
   about: Employee,
@@ -304,9 +366,15 @@ function labeledNoticesFor(
           ...leaveNotices(dependencies, employee),
           ...overtimeNotices(dependencies, employee),
           ...secondJobNotices(dependencies, employee),
+          ...nightWorkHealthNotices(dependencies, employee),
         ].map((notice) => ({
           ...notice,
           legal: true,
+          correctionDate: undefined,
+        })),
+        ...nightStreakNotices(dependencies, employee).map((notice) => ({
+          ...notice,
+          legal: false,
           correctionDate: undefined,
         })),
       ]

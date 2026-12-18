@@ -1,6 +1,6 @@
 import { closingPeriodOf, daysOf, type Period } from "./closing";
 import { DayType, weekStartOf, addDays } from "./calendar";
-import { nightWindowsAround } from "./night";
+import { isNightWorkDay, nightWindowsAround } from "./night";
 import { PunchKind, type Punch } from "./punch";
 import { WorkStyleKind, type WorkStyle } from "./work-style";
 import {
@@ -376,6 +376,8 @@ export type MonthlyResult = Readonly<{
   /** 法定外のうち、月60時間を超えた時間 */
   overSixtyHoursMinutes: number;
   nightMinutes: number;
+  /** 深夜を含む勤務の日数。要件 F-10、AC-F23 */
+  nightWorkDays: number;
   legalHolidayMinutes: number;
   scheduledHolidayMinutes: number;
 }>;
@@ -440,6 +442,7 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
       legalOvertimeMinutes - monthlyPremiumThresholdMinutes,
     ),
     nightMinutes: sum(days, (d) => d.nightMinutes),
+    nightWorkDays: days.filter(isNightWorkDay).length,
     legalHolidayMinutes: sum(days, (d) => d.legalHolidayMinutes),
     scheduledHolidayMinutes: sum(days, (d) => d.scheduledHolidayMinutes),
   };

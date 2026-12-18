@@ -643,3 +643,19 @@ test(
     await expect(page.getByLabel("自動車の運転の業務")).toBeChecked();
   },
 );
+
+test(
+  "夜勤の回数 夜勤の人の勤務表の月の合計に、深夜を含む勤務の日数が出る（AC-F23 L-57）",
+  { tag: ["@UC-11", "@P-05"] },
+  async ({ page }) => {
+    await at(page, "2026-12-25T12:00");
+    await openWithTestData(page);
+    await login(page, "E009");
+    await openTab(page, "勤務表");
+    const totals = page.locator("dl.totals");
+    await expect(totals.getByText("深夜を含む勤務の日数")).toBeVisible();
+    await expect(
+      totals.locator("dt:has-text('深夜を含む勤務の日数') + dd"),
+    ).toHaveText("4日");
+  },
+);
