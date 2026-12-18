@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { storageLimitCharacters } from "../data/local-storage/storage-usage";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
@@ -36,6 +36,13 @@ type Pending =
 
 export function DataPanel({ state, user, onError, storageUsage }: Props) {
   const [pending, setPending] = useState<Pending>();
+  // 確かめは節の最後に出るので、進めるボタンに位置を移し、画面の外でも気づけるようにする。AC-K59
+  const proceedRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (pending === undefined) return;
+    proceedRef.current?.scrollIntoView?.({ block: "center" });
+    proceedRef.current?.focus();
+  }, [pending]);
   // 書き出しと読み込みが済んだことを、読み上げにも知らせる。AC-K31
   const [status, setStatus] = useStatusMessage();
   const exportJson = () => {
@@ -143,7 +150,7 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
       {pending && (
         <div role="alert">
           <p>{pendingMessage(pending)}</p>
-          <button type="button" onClick={proceed}>
+          <button type="button" ref={proceedRef} onClick={proceed}>
             {proceedLabel[pending.kind]}
           </button>
           <button type="button" onClick={() => setPending(undefined)}>
@@ -172,7 +179,8 @@ function usageLabel(ratio: number | undefined) {
 const proceedLabel = {
   import: "読み込んで置き換える",
   reset: "試しのデータに置き換える",
-  clear: "消して自社で始める",
+  // 元のボタン「データを消して自社で始める」の一部にならない文言にする。読み上げで区別でき、E2E の部分一致にも当たらない
+  clear: "すべて消して始める",
 } as const;
 
 function pendingMessage(pending: Pending) {

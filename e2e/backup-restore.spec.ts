@@ -197,7 +197,7 @@ test(
     await page
       .getByRole("button", { name: "データを消して自社で始める" })
       .click();
-    await page.getByRole("button", { name: "消して自社で始める" }).click();
+    await page.getByRole("button", { name: "すべて消して始める" }).click();
 
     await expect(
       page.getByRole("button", { name: "登録して始める" }),
