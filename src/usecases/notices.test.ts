@@ -164,6 +164,7 @@ describe("L-04 L-05 L-41 AC-F17 締めていない前の月の36協定の知ら�
 
     const close = (actorId: string, action: CloseAction) =>
       changeCloseStage(dependencies, find(dependencies, actorId), {
+        warningsAccepted: true,
         action,
         employeeId: "E011",
         month: "2026-12",
@@ -211,6 +212,7 @@ describe("L-41 AC-F17 前の期間の月80時間の知らせは、期間が終�
     const { dependencies, setNow } = await setup("2026-11-14T03:00:00Z");
     const close = (actorId: string, action: CloseAction) =>
       changeCloseStage(dependencies, find(dependencies, actorId), {
+        warningsAccepted: true,
         action,
         employeeId: "E003",
         month: "2026-10",
@@ -268,6 +270,7 @@ describe("L-20 L-41 AC-G07 今の月は、締め日に合わせた期間で決�
     const { dependencies, setNow } = await setup(now);
     const e002 = find(dependencies, "E002");
     changeCloseStage(dependencies, e002, {
+      warningsAccepted: true,
       action: CloseAction.reopen,
       employeeId: "E004",
       month: "2026-11",

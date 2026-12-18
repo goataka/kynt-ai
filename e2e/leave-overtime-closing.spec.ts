@@ -5,6 +5,7 @@ import {
   openTab,
   openWithTestData,
   punch,
+  passCloseWarning,
   switchUser,
   testPassword,
 } from "./helpers";
@@ -54,6 +55,7 @@ async function confirmMonth(page: Page, month: string) {
   await openTab(page, "勤務表");
   await page.getByLabel("月", { exact: true }).fill(month);
   await page.getByRole("button", { name: "この月の勤務表を確定する" }).click();
+  await passCloseWarning(page, "このまま確定する");
   await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
 }
 
@@ -65,7 +67,7 @@ function pendingClose(page: Page, name: string) {
 }
 
 test(
-  "休暇 半日の年休を申請して上長が承認すると、予定を引いた残りと年5日の数に0.5日ずつ入り、期限の3か月前から本人、上長、人事に知らせが出て、管理簿に取得日と取得日数が出る（AC-E03 AC-E04 AC-E05 AC-E12 AC-E27 AC-E28 L-12 L-15 L-22）",
+  "休暇 半日の年休を申請して上長が承認すると、予定を引いた残りが0.5日減り、年5日には予定として出て、休んだ日から取得に入り、期限の3か月前から本人、上長、人事に知らせが出て、管理簿に取得日と取得日数が出る（AC-E03 AC-E04 AC-E05 AC-E12 AC-E27 AC-E28 AC-E29 L-12 L-15 L-22）",
   { tag: ["@UC-04", "@UC-09", "@P-02", "@P-04"] },
   async ({ page }) => {
     test.setTimeout(120_000);
@@ -115,7 +117,7 @@ test(
       await expect(pendingRequest(page, "山本 さくら")).toHaveCount(0);
     });
 
-    await test.step("本人の休暇の画面で、年5日の数に1.5日入り、予定を引いた残りがすぐに8.5日になる。今日の時点の残りは休んだ日から8.5日になる（AC-E03 AC-E12 AC-E28）", async () => {
+    await test.step("本人の休暇の画面で、予定を引いた残りがすぐに8.5日になり、年5日には予定として出る。休んだ日から、今日の時点の残りは8.5日、年5日の取得は1.5日になる（AC-E03 AC-E12 AC-E28 AC-E29）", async () => {
       await switchUser(page, "E007");
       await openTab(page, /^休暇$/);
       await expect(
@@ -123,8 +125,9 @@ test(
           .getByRole("list", { name: "取得した休暇" })
           .getByText("2026-12-25 年次有給休暇（午後半休）"),
       ).toBeVisible();
+      // 先の日の休暇は、その日が来るまで年5日の取得に数えない（AC-E29）
       await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
-        "2026-10-01の付与：2027-09-30までに1.5日取得（5日に足りない）",
+        "2026-10-01の付与：2027-09-30までに1日取得、0.5日予定（5日に足りない）",
       );
       // 今日の時点の残りは、その日までに取った分で数える。予定を引いた残りは、先の日の承認済みの分も引く
       await expect(
@@ -144,6 +147,9 @@ test(
       await expect(
         page.getByText("年次有給休暇の承認済みの予定を引いた残り：8.5日"),
       ).toBeVisible();
+      await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
+        "2026-10-01の付与：2027-09-30までに1.5日取得（5日に足りない）",
+      );
     });
 
     await test.step("期限の3か月前の前の日は、年5日の知らせが出ない（AC-E04）", async () => {
@@ -294,12 +300,14 @@ test(
       await pendingClose(page, "吉田 美咲")
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
+      await passCloseWarning(page, "このまま承認する");
       await expect(pendingClose(page, "吉田 美咲")).toHaveCount(0);
 
       await switchUser(page, "E002");
       await openTab(page, "締めと出力");
       await page.getByLabel("対象月").fill("2026-12");
       await page.getByRole("button", { name: "E011を締める" }).click();
+      await passCloseWarning(page, "このまま締める");
       await expect(
         page.getByRole("button", { name: "E011の締めを解除する" }),
       ).toBeVisible();
@@ -570,6 +578,7 @@ test(
       await pendingClose(page, "吉田 美咲")
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
+      await passCloseWarning(page, "このまま承認する");
       await expect(pendingClose(page, "吉田 美咲")).toHaveCount(0);
 
       await switchUser(page, "E011");

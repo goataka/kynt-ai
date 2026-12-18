@@ -77,7 +77,7 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
     actorId: input.employeeId,
     action: "punch",
     targetId: punch.id,
-    detail: `${input.kind} ${input.location}`,
+    detail: `${punchKindLabels[input.kind]} ${workLocationLabels[input.location]}`,
     after: `${punchKindLabels[input.kind]} ${workLocationLabels[input.location]} ${punch.punchedAt}`,
   });
   return punch;

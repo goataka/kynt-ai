@@ -5,7 +5,7 @@ import type { Dependencies } from "./dependencies";
 import { changeCloseStage } from "./monthly-close";
 import { recordPunch } from "./punch";
 import { decideRequest, submitRequest } from "./requests";
-import { saveClosingDay } from "./settings";
+import { saveClosingDay, saveOvertimeAgreement } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
 async function setup(now = "2026-12-24T23:30:00Z") {
@@ -42,6 +42,7 @@ function operate(dependencies: Dependencies) {
     comment: "確認した",
   });
   changeCloseStage(dependencies, find(dependencies, "E002"), {
+    warningsAccepted: true,
     action: CloseAction.reopen,
     employeeId: "E004",
     month: "2026-11",
@@ -51,6 +52,26 @@ function operate(dependencies: Dependencies) {
 }
 
 describe("監査ログ 要件 I-01 から I-03", () => {
+  it("AC-I04 打刻、申請、承認、締め、36協定の登録のログの中身は日本語で、内部の英語の値を出さない", async () => {
+    const { dependencies } = await setup();
+    operate(dependencies);
+    saveOvertimeAgreement(dependencies, find(dependencies, "E002"), {
+      startMonth: 4,
+      monthlyLimitMinutes: 45 * 60,
+      yearlyLimitMinutes: 360 * 60,
+      specialClause: undefined,
+    });
+    const texts = dependencies.repositories.auditLogs
+      .list()
+      .slice(-6)
+      .flatMap((log) => [log.detail, log.before ?? "", log.after ?? ""]);
+
+    expect(texts.filter((text) => /[A-Za-z]{2,}/.test(text))).toEqual([]);
+    expect(texts.join("\n")).toMatch(
+      /起算月4月、月45時間、年360時間、特別条項なし/,
+    );
+  });
+
   it("AC-I01 日時、操作した人、権限、操作、対象、変更前、変更後、理由が残る", async () => {
     const { dependencies } = await setup();
     operate(dependencies);

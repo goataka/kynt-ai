@@ -14,6 +14,7 @@ const person = (
   pendingRequests: 0,
   pendingCloses: 0,
   missingClockOutDays: 0,
+  unrecordedDays: 0,
   overtimeWarning: false,
   overtimeExceeded: false,
   fiveDaysShort: false,
@@ -56,7 +57,7 @@ describe("L-04 L-12 AC-M01 状況の一覧の件数", () => {
     expect(summary.items.map((i) => i.label)).toEqual([
       "承認待ちの申請",
       "承認待ちの月の確定",
-      "打刻漏れ",
+      "打刻漏れと記録なし",
       "36協定の予告",
       "36協定の上限超過",
       "年5日の不足",

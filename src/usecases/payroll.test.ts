@@ -229,6 +229,7 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
     payrollRowsOf(dependencies, e002, month).forEach(({ employeeId }) => {
       const run = (actorId: string, action: CloseAction) =>
         changeCloseStage(dependencies, find(dependencies, actorId), {
+          warningsAccepted: true,
           action,
           employeeId,
           month,
@@ -371,6 +372,7 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
     const dependencies = await setup();
     const e002 = find(dependencies, "E002");
     changeCloseStage(dependencies, e002, {
+      warningsAccepted: true,
       action: CloseAction.reopen,
       employeeId: "E004",
       month: "2026-11",
@@ -393,6 +395,7 @@ describe("締め日 要件 G-04", () => {
     const e002 = find(dependencies, "E002");
     // 締めた月があると締め日は変えられないので、試しのデータの E004 の11月の締めを先に解除する
     changeCloseStage(dependencies, e002, {
+      warningsAccepted: true,
       action: CloseAction.reopen,
       employeeId: "E004",
       month: "2026-11",

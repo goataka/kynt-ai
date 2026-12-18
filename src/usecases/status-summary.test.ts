@@ -25,6 +25,42 @@ const targetIds = (dependencies: Dependencies, viewerId: string) =>
   );
 
 describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", () => {
+  it("AC-M05 打刻が1件も無く記録なしの日だけがある人も打刻漏れに数え、シフトの割り当ての無い日は数えない（D-025）", async () => {
+    const { dependencies } = await setup();
+    const people = idsOf(
+      statusSummaryOf(
+        dependencies,
+        find(dependencies, "E002"),
+        "2026-12",
+      ).items.find((i) => i.kind === "missingClockOut")!.people,
+    );
+
+    expect(people).toContain("E001");
+    expect(people).not.toContain("E034");
+  });
+
+  it("AC-M05 週の所定労働日数が会社の勤務日より少ない人（週3日のパートなど）は、打刻の無い平日を記録なしに数えない（D-025）", async () => {
+    const { dependencies } = await setup();
+    const { workStyles, employees } = dependencies.repositories;
+    const e001 = find(dependencies, "E001");
+    const style = workStyles.list().find(({ id }) => id === e001.workStyleId)!;
+    workStyles.save({ ...style, id: "part-3days", weeklyWorkDays: 3 });
+    employees.save({
+      ...e001,
+      workStyleId: "part-3days",
+      workStyleChanges: undefined,
+    });
+    const people = idsOf(
+      statusSummaryOf(
+        dependencies,
+        find(dependencies, "E002"),
+        "2026-12",
+      ).items.find((i) => i.kind === "missingClockOut")!.people,
+    );
+
+    expect(people).not.toContain("E001");
+  });
+
   it("L-32 AC-M01 承認待ち、打刻漏れ、36協定の予告の件数と、当てはまる人が出る", async () => {
     const { dependencies } = await setup();
     const summary = statusSummaryOf(
@@ -41,7 +77,21 @@ describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", 
       "E025",
       "E030",
     ]);
-    expect(idsOf(item("missingClockOut").people)).toEqual(["E004", "E030"]);
+    // 退勤の打刻漏れ（E004、E030）に加え、出勤日に打刻も休暇も無い日のある人も数える。D-025
+    // 試しのデータの最初の10人は、受け入れ基準の場面の日だけに打刻があり、ほかの出勤日は記録なしになる
+    expect(idsOf(item("missingClockOut").people)).toEqual([
+      "E001",
+      "E002",
+      "E003",
+      "E004",
+      "E005",
+      "E006",
+      "E007",
+      "E008",
+      "E009",
+      "E010",
+      "E030",
+    ]);
     expect(idsOf(item("overtimeWarning").people)).toEqual(["E011"]);
     expect(item("overtimeExceeded").count).toBe(0);
   });

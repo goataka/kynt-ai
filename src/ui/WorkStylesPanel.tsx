@@ -43,12 +43,20 @@ function timesOf(style: WorkStyle) {
 /** 勤務形態の管理を見られる人。要件 B-01 から B-06、画面 S-14 */
 export const canSeeWorkStyles = canManageWorkStyles;
 
+/**
+ * 新しい勤務形態の初めの値。始業、終業、休憩は、所定8時間に合う 9時から18時、休憩60分にする（第34条）
+ * 週の所定労働日数は0にして、入れてもらう。週5日を黙って入れると、パートの比例付与が漏れるため（第39条第3項、D-028）
+ */
 const blank: WorkStyle = {
   id: "",
   name: "",
   kind: WorkStyleKind.fixed,
   scheduledMinutes: 480,
   deemedMinutes: 0,
+  startTime: "09:00",
+  endTime: "18:00",
+  breakMinutes: 60,
+  weeklyWorkDays: 0,
 };
 
 export function WorkStylesPanel({ state, user, onError }: Props) {
@@ -240,7 +248,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             type="number"
             min={1}
             max={7}
-            value={weeklyWorkDaysOf(style)}
+            value={style.weeklyWorkDays === 0 ? "" : weeklyWorkDaysOf(style)}
             onChange={(event) =>
               update({ weeklyWorkDays: toNumber(event.target.value) })
             }

@@ -19,7 +19,7 @@ export type StatusItemKind =
 export const statusItemLabels: Readonly<Record<StatusItemKind, string>> = {
   pendingRequests: "承認待ちの申請",
   pendingCloses: "承認待ちの月の確定",
-  missingClockOut: "打刻漏れ",
+  missingClockOut: "打刻漏れと記録なし",
   overtimeWarning: "36協定の予告",
   overtimeExceeded: "36協定の上限超過",
   fiveDaysShort: "年5日の不足",
@@ -37,6 +37,8 @@ export type PersonStatus = Readonly<{
   pendingCloses: number;
   /** その月の打刻漏れの日数 */
   missingClockOutDays: number;
+  /** その月の、出勤日に打刻も休暇も無いまま過ぎた日数。D-025 */
+  unrecordedDays: number;
   overtimeWarning: boolean;
   overtimeExceeded: boolean;
   /** 年5日の予告の時期に入ったか、期限を過ぎて5日に足りない */
@@ -87,7 +89,7 @@ const matches: Readonly<Record<StatusItemKind, (p: PersonStatus) => boolean>> =
   {
     pendingRequests: (p) => p.pendingRequests > 0,
     pendingCloses: (p) => p.pendingCloses > 0,
-    missingClockOut: (p) => p.missingClockOutDays > 0,
+    missingClockOut: (p) => p.missingClockOutDays > 0 || p.unrecordedDays > 0,
     overtimeWarning: (p) => p.overtimeWarning,
     overtimeExceeded: (p) => p.overtimeExceeded,
     fiveDaysShort: (p) => p.fiveDaysShort,

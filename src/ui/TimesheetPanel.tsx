@@ -5,16 +5,13 @@ import { dayNoteLabels, dayNoteOf } from "../domain/substitute-holiday";
 import type { Employee } from "../domain/employee";
 import {
   annualLeaveTypeId,
+  isTakenBy,
   leaveDaysOf,
   leaveUnitLabels,
 } from "../domain/leave";
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
-import {
-  flagsOf,
-  isUnrecordedWorkday,
-  unrecordedLabel,
-} from "../domain/attendance-flags";
+import { unrecordedLabel } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
 import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
@@ -25,12 +22,14 @@ import {
 } from "../domain/monthly-close";
 import {
   changeCloseStage,
+  closeWarningsOf,
   closeStageOf,
   currentMonthOf,
 } from "../usecases/monthly-close";
-import { monthlyTimesheetOf } from "../usecases/timesheet";
+import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
@@ -59,17 +58,8 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const [targetId, setTargetId] = useState(user.id);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
-  const {
-    style,
-    styleOn,
-    patternOn,
-    period,
-    result,
-    punchesByDate,
-    leaves,
-    requests,
-    history,
-  } = monthlyTimesheetOf(state.dependencies, target, month);
+  const { style, patternOn, period, result, punchesByDate, leaves, history } =
+    monthlyTimesheetOf(state.dependencies, target, month);
   const isShift = usesPatterns(style.kind);
   // 振替と代休の印は、別の月の日と入れ替えたものもあるので、その人の申請すべてから探す。要件 D-09
   const allRequests = state.dependencies.repositories.requests
@@ -85,6 +75,23 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     return pattern ? patternLabelOf(pattern) : "";
   };
   const leaveSummary = leaveSummaryOf(state.dependencies, target, today);
+  const [closeWarnings, setCloseWarnings] = useState<readonly string[]>();
+  const confirmMonth = (warningsAccepted: boolean) => {
+    setCloseWarnings(undefined);
+    const message = state.run(() =>
+      changeCloseStage(state.dependencies, user, {
+        action: CloseAction.confirm,
+        employeeId: user.id,
+        month,
+        warningsAccepted,
+      }),
+    );
+    onError(message);
+    setStatus(
+      message === undefined ? `${month}の勤務表を確定しました。` : undefined,
+    );
+  };
+  const attentionByDate = attentionByDateOf(state.dependencies, target, month);
   const stage = closeStageOf(state.dependencies, target.id, month);
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
@@ -94,8 +101,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     return punch === undefined ? "" : toBusinessTime(punch.punchedAt);
   };
 
-  const { leaveTypes, startedOn } =
-    state.dependencies.repositories.settings.get();
+  const { leaveTypes } = state.dependencies.repositories.settings.get();
   const leaveLabelsOf = (date: string) =>
     leaves
       .filter((leave) => leave.date === date)
@@ -103,8 +109,11 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         (leave) =>
           `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitLabels[leave.unit]}）`,
       );
+  // 取得の日数は今日までの日だけを数え、先の予定は入れない。D-024
   const annualLeaveDays = leaves
-    .filter((leave) => leave.typeId === annualLeaveTypeId)
+    .filter(
+      (leave) => leave.typeId === annualLeaveTypeId && isTakenBy(leave, today),
+    )
     .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0);
 
   const workStyleLabel =
@@ -197,20 +206,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             {result.days.map((day) => {
               // 打刻漏れや申請の無い残業など、手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、
               // 日付の横に印を付け、行に色を付ける。休暇の名前だけの日は知らせで、印は付けない（AC-K57）
-              const leaves = leaveLabelsOf(day.date);
-              const attention = [
-                ...(isUnrecordedWorkday(day, {
-                  today,
-                  hireDate: target.hireDate,
-                  retireDate: target.retireDate,
-                  startedOn,
-                  hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
-                  hasLeave: leaves.length > 0,
-                })
-                  ? [unrecordedLabel]
-                  : []),
-                ...flagsOf(day, styleOn(day.date), requests, today),
-              ];
+              const attention = attentionByDate.get(day.date) ?? [];
               return (
                 <tr
                   key={day.date}
@@ -236,7 +232,9 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                   <td>{minutesOrBlank(day.nightMinutes)}</td>
                   <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
                   <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
-                  <td>{[...leaves, ...attention].join("、")}</td>
+                  <td>
+                    {[...leaveLabelsOf(day.date), ...attention].join("、")}
+                  </td>
                 </tr>
               );
             })}
@@ -271,27 +269,31 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
       <p>締めの状態：{closeStageLabels[stage]}</p>
-      {isSelf && stage === CloseStage.open && (
+      {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
         <button
           type="button"
           onClick={() => {
-            const message = state.run(() =>
-              changeCloseStage(state.dependencies, user, {
-                action: CloseAction.confirm,
-                employeeId: user.id,
-                month,
-              }),
+            // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
+            const warnings = closeWarningsOf(
+              state.dependencies,
+              user.id,
+              month,
+              CloseAction.confirm,
             );
-            onError(message);
-            setStatus(
-              message === undefined
-                ? `${month}の勤務表を確定しました。`
-                : undefined,
-            );
+            if (warnings.length > 0) setCloseWarnings(warnings);
+            else confirmMonth(false);
           }}
         >
           この月の勤務表を確定する
         </button>
+      )}
+      {closeWarnings !== undefined && (
+        <CloseWarningConfirm
+          warnings={closeWarnings}
+          proceedLabel="このまま確定する"
+          onProceed={() => confirmMonth(true)}
+          onCancel={() => setCloseWarnings(undefined)}
+        />
       )}
       <StatusMessage shown={status} />
       <details>

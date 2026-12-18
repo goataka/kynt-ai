@@ -1,3 +1,9 @@
+import { toBusinessDate } from "../domain/business-date";
+import {
+  flagsOf,
+  isUnrecordedWorkday,
+  unrecordedLabel,
+} from "../domain/attendance-flags";
 import { workStyleIdOn, type Employee } from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
@@ -5,6 +11,7 @@ import {
   patternScheduledMinutesOf,
   WorkStyleKind,
   usesPatterns,
+  weeklyWorkDaysOf,
   type WorkStyle,
 } from "../domain/work-style";
 import { DayType, dayTypeOf } from "../domain/calendar";
@@ -142,4 +149,55 @@ export function monthlyTimesheetOf(
     requests,
     history,
   };
+}
+
+/**
+ * その月の日ごとの、手を打つ要る印（記録なし、打刻漏れ、休憩不足、長時間、申請との違い）。印の無い日は入れない
+ * 勤務表の「要確認」、状況の一覧の打刻漏れ、本人の確定の前の確かめで、同じ数え方を使う。AC-K57、AC-M01、不具合 D-025
+ */
+export function attentionByDateOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): ReadonlyMap<string, readonly string[]> {
+  const today = toBusinessDate(dependencies.now());
+  const settings = dependencies.repositories.settings.get();
+  const { startedOn } = settings;
+  // 会社の週の勤務日（法定休日と所定休日の曜日を除く日数）
+  const companyWeeklyDays =
+    7 -
+    new Set([
+      settings.calendar.legalHolidayWeekday,
+      ...settings.calendar.scheduledHolidayWeekdays,
+    ]).size;
+  const { result, punchesByDate, leaves, requests, styleOn, patternOn } =
+    monthlyTimesheetOf(dependencies, employee, month);
+  // シフトと1か月単位の変形で割り当ての無い日は休みなので、記録なしにしない。D-025 の水平展開
+  // 週の所定労働日数が会社の勤務日より少ない人（週3日のパートなど）は、どの曜日に働くかを持たないので、
+  // 打刻の無い平日を欠勤と決められない。記録なしにしない。D-025 の水平展開
+  const isAssignedOff = (date: string) => {
+    const dayStyle = styleOn(date);
+    if (usesPatterns(dayStyle.kind)) return patternOn(date) === undefined;
+    return weeklyWorkDaysOf(dayStyle) < companyWeeklyDays;
+  };
+  const leaveDates = new Set(leaves.map(({ date }) => date));
+  const byDate = new Map<string, readonly string[]>();
+  for (const day of result.days) {
+    const attention = [
+      ...(!isAssignedOff(day.date) &&
+      isUnrecordedWorkday(day, {
+        today,
+        hireDate: employee.hireDate,
+        retireDate: employee.retireDate,
+        startedOn,
+        hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
+        hasLeave: leaveDates.has(day.date),
+      })
+        ? [unrecordedLabel]
+        : []),
+      ...flagsOf(day, styleOn(day.date), requests, today),
+    ];
+    if (attention.length > 0) byDate.set(day.date, attention);
+  }
+  return byDate;
 }

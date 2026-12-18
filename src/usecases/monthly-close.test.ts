@@ -6,7 +6,9 @@ import {
   changeCloseStage,
   closeStageOf,
   CloseRuleError,
+  CloseWarningError,
   closesAwaitingApproval,
+  closeWarningsOf,
 } from "./monthly-close";
 import { recordPunch } from "./punch";
 import { decideRequest, submitRequest } from "./requests";
@@ -29,6 +31,7 @@ function step(
   reason?: string,
 ) {
   changeCloseStage(dependencies, find(dependencies, actorId), {
+    warningsAccepted: true,
     action,
     employeeId,
     month: "2026-12",
@@ -261,6 +264,7 @@ describe("締めた月は変えられない 要件 G-02", () => {
     const { dependencies } = await setup();
     // 締めた月があると締め日は変えられないので、試しのデータの E004 の11月の締めを先に解除する
     changeCloseStage(dependencies, find(dependencies, "E002"), {
+      warningsAccepted: true,
       action: CloseAction.reopen,
       employeeId: "E004",
       month: "2026-11",
@@ -283,6 +287,7 @@ describe("締めた月は変えられない 要件 G-02", () => {
     const { dependencies } = await setup();
     const reopen = (reason: string) =>
       changeCloseStage(dependencies, find(dependencies, "E002"), {
+        warningsAccepted: true,
         action: CloseAction.reopen,
         employeeId: "E004",
         month: "2026-11",
@@ -326,6 +331,7 @@ describe("締めた月がある時の締め日 要件 G-02、G-04", () => {
     const { dependencies } = await setup();
     const e002 = find(dependencies, "E002");
     changeCloseStage(dependencies, e002, {
+      warningsAccepted: true,
       action: CloseAction.reopen,
       employeeId: "E004",
       month: "2026-11",
@@ -334,5 +340,67 @@ describe("締めた月がある時の締め日 要件 G-02、G-04", () => {
 
     saveClosingDay(dependencies, e002, 20);
     expect(dependencies.repositories.settings.get().closingDay).toBe(20);
+  });
+});
+
+describe("確定、承認、締めの前の知らせ 要件 G-01（D-026）", () => {
+  it("L-20 AC-G12 期間の途中の月は、知らせを見ないと確定できず、見れば確定できる", async () => {
+    const { dependencies } = await setup("2026-12-15T01:00:00Z");
+    const warnings = closeWarningsOf(
+      dependencies,
+      "E004",
+      "2026-12",
+      CloseAction.confirm,
+    );
+    expect(warnings[0]).toContain("まだ終わっていません");
+    const confirm = (warningsAccepted: boolean) =>
+      changeCloseStage(dependencies, find(dependencies, "E004"), {
+        action: CloseAction.confirm,
+        employeeId: "E004",
+        month: "2026-12",
+        warningsAccepted,
+      });
+    expect(() => confirm(false)).toThrow(CloseWarningError);
+    confirm(true);
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(
+      CloseStage.confirmed,
+    );
+  });
+
+  it("L-20 AC-G12 期間が終わっても、記録なしの日が残る月は、日数を添えて知らせる", async () => {
+    const { dependencies, setNow } = await setup();
+    setNow("2027-01-05T01:00:00Z");
+    const warnings = closeWarningsOf(
+      dependencies,
+      "E001",
+      "2026-12",
+      CloseAction.confirm,
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(
+      /「要確認」の日が\d+日あります（うち記録なし\d+日）/,
+    );
+  });
+
+  it("L-20 AC-G12 まだ期間が始まっていない月は、知らせを見ても確定できない", async () => {
+    const { dependencies } = await setup();
+    expect(() =>
+      changeCloseStage(dependencies, find(dependencies, "E004"), {
+        action: CloseAction.confirm,
+        employeeId: "E004",
+        month: "2027-01",
+        warningsAccepted: true,
+      }),
+    ).toThrow("まだ期間が始まっていない");
+  });
+
+  it("AC-G12 差し戻しと締めの解除には知らせを出さない", async () => {
+    const { dependencies } = await setup("2026-12-15T01:00:00Z");
+    expect(
+      closeWarningsOf(dependencies, "E004", "2026-12", CloseAction.sendBack),
+    ).toEqual([]);
+    expect(
+      closeWarningsOf(dependencies, "E004", "2026-12", CloseAction.reopen),
+    ).toEqual([]);
   });
 });

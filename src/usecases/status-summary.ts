@@ -23,7 +23,8 @@ import {
   monthlyOvertimeOf,
   overtimeReportOf,
 } from "./overtime";
-import { monthlyTimesheetOf } from "./timesheet";
+import { attentionByDateOf } from "./timesheet";
+import { unrecordedLabel } from "../domain/attendance-flags";
 
 /** 全員の状況を見られる権限。要件 M-01 */
 const wideRoles: readonly Role[] = ["hr", "executive"];
@@ -86,11 +87,16 @@ function personStatusOf(
     .filter(
       (c) => c.employeeId === employee.id && c.stage === CloseStage.confirmed,
     ).length;
-  const missingClockOutDays = monthlyTimesheetOf(
-    dependencies,
-    employee,
-    month,
-  ).result.days.filter((day) => day.missingClockOut).length;
+  // 退勤の打刻漏れだけでなく、出勤日に打刻も休暇も無いまま過ぎた日（記録なし）も数える。D-025
+  const attention = [
+    ...attentionByDateOf(dependencies, employee, month).values(),
+  ];
+  const missingClockOutDays = attention.filter((flags) =>
+    flags.includes("打刻漏れ"),
+  ).length;
+  const unrecordedDays = attention.filter((flags) =>
+    flags.includes(unrecordedLabel),
+  ).length;
   const report = overtimeReportOf(dependencies, employee, month, today);
   const alerts = report.status?.alerts ?? [];
   const fiveDaysShort =
@@ -106,6 +112,7 @@ function personStatusOf(
     pendingRequests,
     pendingCloses,
     missingClockOutDays,
+    unrecordedDays,
     overtimeWarning: alerts.some((a) => a.level === "warning"),
     overtimeExceeded: alerts.some((a) => a.level === "exceeded"),
     fiveDaysShort,
