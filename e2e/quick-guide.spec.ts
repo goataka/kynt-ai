@@ -1,5 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
+import {
+  at,
+  login,
+  openTab,
+  openWithTestData,
+  switchUser,
+  passCloseWarning,
+} from "./helpers";
 
 /**
  * 紹介ページの「役割ごとに5分で試す」の手順を、書いてあるとおりに通す
@@ -141,6 +148,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await openTab(page, "締めと出力");
         await page.getByLabel("対象月").fill("2026-11");
         await page.getByRole("button", { name: "E005を締める" }).click();
+        await passCloseWarning(page, "このまま締める");
         await expect(
           page.getByRole("button", { name: "E005の締めを解除する" }),
         ).toBeVisible();

@@ -5,6 +5,7 @@ import {
   openTab,
   openWithTestData,
   punch,
+  passCloseWarning,
   switchUser,
   testPassword,
 } from "./helpers";
@@ -54,6 +55,7 @@ async function confirmMonth(page: Page, month: string) {
   await openTab(page, "勤務表");
   await page.getByLabel("月", { exact: true }).fill(month);
   await page.getByRole("button", { name: "この月の勤務表を確定する" }).click();
+  await passCloseWarning(page, "このまま確定する");
   await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
 }
 
@@ -294,12 +296,14 @@ test(
       await pendingClose(page, "吉田 美咲")
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
+      await passCloseWarning(page, "このまま承認する");
       await expect(pendingClose(page, "吉田 美咲")).toHaveCount(0);
 
       await switchUser(page, "E002");
       await openTab(page, "締めと出力");
       await page.getByLabel("対象月").fill("2026-12");
       await page.getByRole("button", { name: "E011を締める" }).click();
+      await passCloseWarning(page, "このまま締める");
       await expect(
         page.getByRole("button", { name: "E011の締めを解除する" }),
       ).toBeVisible();
@@ -570,6 +574,7 @@ test(
       await pendingClose(page, "吉田 美咲")
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
+      await passCloseWarning(page, "このまま承認する");
       await expect(pendingClose(page, "吉田 美咲")).toHaveCount(0);
 
       await switchUser(page, "E011");

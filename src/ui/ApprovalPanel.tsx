@@ -5,8 +5,10 @@ import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { CloseAction } from "../domain/monthly-close";
+import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import {
   changeCloseStage,
+  closeWarningsOf,
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
 import { effectivePunchesOf } from "../usecases/attendance";
@@ -84,20 +86,39 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     if (confirming !== undefined) confirmRef.current?.focus();
   }, [confirming]);
   const closes = closesAwaitingApproval(state.dependencies, user);
+  // 要確認の日が残る月や期間の途中の月は、承認の前に知らせる。AC-G12
+  const [closeWarning, setCloseWarning] = useState<{
+    id: string;
+    warnings: readonly string[];
+  }>();
   const decideClose = (
     employeeId: string,
     month: string,
     action: typeof CloseAction.approve | typeof CloseAction.sendBack,
-  ) =>
+    warningsAccepted = false,
+  ) => {
+    setCloseWarning(undefined);
     onError(
       state.run(() =>
         changeCloseStage(state.dependencies, user, {
           action,
           employeeId,
           month,
+          warningsAccepted,
         }),
       ),
     );
+  };
+  const approveClose = (id: string, employeeId: string, month: string) => {
+    const warnings = closeWarningsOf(
+      state.dependencies,
+      employeeId,
+      month,
+      CloseAction.approve,
+    );
+    if (warnings.length > 0) setCloseWarning({ id, warnings });
+    else decideClose(employeeId, month, CloseAction.approve);
+  };
 
   const decide = (requestId: string, decision: Decision) => {
     setConfirming(undefined);
@@ -197,12 +218,20 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             </p>
             <button
               type="button"
-              onClick={() =>
-                decideClose(c.employeeId, c.month, CloseAction.approve)
-              }
+              onClick={() => approveClose(c.id, c.employeeId, c.month)}
             >
               月の確定を承認する
             </button>
+            {closeWarning?.id === c.id && (
+              <CloseWarningConfirm
+                warnings={closeWarning.warnings}
+                proceedLabel="このまま承認する"
+                onProceed={() =>
+                  decideClose(c.employeeId, c.month, CloseAction.approve, true)
+                }
+                onCancel={() => setCloseWarning(undefined)}
+              />
+            )}
             <button
               type="button"
               onClick={() =>

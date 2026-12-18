@@ -245,12 +245,23 @@ export type FiveDayStatus = Readonly<{
   grantDate: string;
   /** この日の前日までに5日を取る */
   deadline: string;
+  /** 今日までに取った日数。先の日付の承認済みの休暇は入れない。不具合 D-024 */
   takenDays: number;
-  /** 期限の3か月前を過ぎて5日に足りない。3か月前は、残りを時季指定で取らせる時間を残すため */
+  /** 期限までの、先の日付の承認済みの休暇の日数 */
+  plannedDays: number;
+  /** 期限の3か月前を過ぎて、取った日と予定を足しても5日に足りない。3か月前は、残りを時季指定で取らせる時間を残すため */
   needsNotice: boolean;
   /** 期限を過ぎて5日に足りない */
   missed: boolean;
 }>;
+
+/**
+ * その休暇を、today までに取ったか。承認済みでも先の日付は予定で、取得に数えない。今日の休暇は取ったと数える
+ * 不具合 D-024：先の日付の有休を取得として数え、年5日を満たしたように見えていた
+ */
+export function isTakenBy(leave: Readonly<{ date: string }>, today: string) {
+  return leave.date <= today;
+}
 
 /** 10日以上付与された基準日ごとの、年5日の取得の状況。第39条第7項 */
 export function fiveDayStatuses(
@@ -268,21 +279,26 @@ export function fiveDayStatuses(
     )
     .map((grant) => {
       const deadline = addMonths(grant.grantDate, monthsPerYear);
-      const takenDays = taken
-        .filter(
-          (t) =>
-            t.typeId === annualLeaveTypeId &&
-            grant.grantDate <= t.date &&
-            t.date < deadline,
-        )
-        .reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
+      const inPeriod = taken.filter(
+        (t) =>
+          t.typeId === annualLeaveTypeId &&
+          grant.grantDate <= t.date &&
+          t.date < deadline,
+      );
+      const daysOf = (items: readonly TakenLeave[]) =>
+        items.reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
+      // 取ったと数えるのは今日までの日だけ。先の予定は、取るまで取得に入れない。D-024
+      const takenDays = daysOf(inPeriod.filter((t) => isTakenBy(t, today)));
+      const plannedDays = daysOf(inPeriod.filter((t) => !isTakenBy(t, today)));
       const short = takenDays < requiredAnnualLeaveDays;
+      const shortWithPlan = takenDays + plannedDays < requiredAnnualLeaveDays;
       const noticeFrom = addMonths(deadline, -noticeMonthsBeforeDeadline);
       return {
         grantDate: grant.grantDate,
         deadline,
         takenDays,
-        needsNotice: short && noticeFrom <= today && today < deadline,
+        plannedDays,
+        needsNotice: shortWithPlan && noticeFrom <= today && today < deadline,
         missed: short && deadline <= today,
       };
     });
@@ -340,12 +356,14 @@ export function leaveLedgerOf(
         today < addMonths(periodEndsOn, ledgerRetentionYears * monthsPerYear),
     )
     .map(({ grant, periodEndsOn }) => {
+      // 管理簿の時季は、取った日だけを載せる。先の予定は取った日に載る。D-024
       const inPeriod = taken
         .filter(
           (t) =>
             t.typeId === annualLeaveTypeId &&
             grant.grantDate <= t.date &&
-            t.date < periodEndsOn,
+            t.date < periodEndsOn &&
+            isTakenBy(t, today),
         )
         .toSorted((a, b) => a.date.localeCompare(b.date));
       return {

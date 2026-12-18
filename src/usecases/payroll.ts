@@ -1,6 +1,7 @@
+import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
 import { isEmployedDuring, type Employee } from "../domain/employee";
-import { annualLeaveTypeId, leaveDaysOf } from "../domain/leave";
+import { annualLeaveTypeId, isTakenBy, leaveDaysOf } from "../domain/leave";
 import { storageFullNextStep } from "../data/collection-store";
 import { actorOf } from "./actor";
 import { recordAuditIfRoom } from "./audit";
@@ -167,6 +168,7 @@ export function payrollRowsOf(
   }
   const { closingDay } = dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
+  const today = toBusinessDate(dependencies.now());
   return dependencies.repositories.employees
     .list()
     .filter((employee) => isEmployedDuring(employee, period))
@@ -189,8 +191,12 @@ export function payrollRowsOf(
         nightMinutes: result.nightMinutes,
         legalHolidayMinutes: result.legalHolidayMinutes,
         scheduledHolidayMinutes: result.scheduledHolidayMinutes,
+        // 先の日付の予定は、取るまで有休取得日数に入れない。D-024
         annualLeaveDays: leaves
-          .filter((leave) => leave.typeId === annualLeaveTypeId)
+          .filter(
+            (leave) =>
+              leave.typeId === annualLeaveTypeId && isTakenBy(leave, today),
+          )
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
         workingMinutes: result.workingMinutes,
       };

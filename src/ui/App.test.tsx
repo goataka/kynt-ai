@@ -819,6 +819,8 @@ describe("申請と承認の画面", () => {
   });
 
   it("L-22 AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日、取得日数を見られる", async () => {
+    // 管理簿は取った日だけを載せる（D-024）。E007 の半休の日が過ぎた後にする
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休暇" }));
 
@@ -1157,12 +1159,17 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
-  it("AC-G01 本人が勤務表で確定し、上長が承認し、人事が締める", async () => {
+  it("AC-G01 AC-G12 本人が勤務表で確定し、上長が承認し、人事が締める。期間の途中なので、どの段でも知らせを見てから進める", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
     fireEvent.click(
       screen.getByRole("button", { name: "この月の勤務表を確定する" }),
     );
+    // 期間の途中なので、確定の前に知らせが出る。AC-G12
+    expect(screen.getByRole("alert").textContent).toContain(
+      "まだ終わっていません",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "このまま確定する" }));
     expect(screen.getByText("締めの状態：本人が確定")).toBeTruthy();
 
     await switchUser("E003");
@@ -1173,10 +1180,14 @@ describe("申請と承認の画面", () => {
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
+    fireEvent.click(
+      within(item).getByRole("button", { name: "このまま承認する" }),
+    );
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
     fireEvent.click(screen.getByRole("button", { name: "E004を締める" }));
+    fireEvent.click(screen.getByRole("button", { name: "このまま締める" }));
     const row = screen.getByRole("row", { name: /E004/ });
     expect(within(row).getByText("締め済み")).toBeTruthy();
   });
@@ -1187,6 +1198,11 @@ describe("申請と承認の画面", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "この月の勤務表を確定する" }),
     );
+    // 期間の途中なので、確定の前に知らせが出る。AC-G12
+    expect(screen.getByRole("alert").textContent).toContain(
+      "まだ終わっていません",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "このまま確定する" }));
     expect(screen.getByText("締めの状態：本人が確定")).toBeTruthy();
 
     await switchUser("E002");
@@ -1195,6 +1211,9 @@ describe("申請と承認の画面", () => {
     const item = within(closes).getByText(/高橋 誠：2026-12分/).parentElement!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
+    );
+    fireEvent.click(
+      within(item).getByRole("button", { name: "このまま承認する" }),
     );
     expect(screen.getByText("承認待ちの月の確定はありません。")).toBeTruthy();
   });

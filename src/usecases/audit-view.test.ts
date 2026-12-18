@@ -42,6 +42,7 @@ function operate(dependencies: Dependencies) {
     comment: "確認した",
   });
   changeCloseStage(dependencies, find(dependencies, "E002"), {
+    warningsAccepted: true,
     action: CloseAction.reopen,
     employeeId: "E004",
     month: "2026-11",

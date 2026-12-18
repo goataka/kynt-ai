@@ -59,7 +59,7 @@ function leaveNotices(
             employeeId: employee.id,
             level: "warning",
             audience: toManagerAndHr,
-            message: `${who}は、年次有給休暇をあと${5 - status.takenDays}日、${until}までに取る必要があります。`,
+            message: `${who}は、年次有給休暇をあと${5 - status.takenDays - status.plannedDays}日、${until}までに取る必要があります。`,
           },
         ];
       }

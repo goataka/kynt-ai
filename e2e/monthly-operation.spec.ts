@@ -6,6 +6,7 @@ import {
   openWithTestData,
   punch,
   switchUser,
+  passCloseWarning,
 } from "./helpers";
 
 /**
@@ -242,6 +243,7 @@ test(
       await page
         .getByRole("button", { name: "この月の勤務表を確定する" })
         .click();
+      await passCloseWarning(page, "このまま確定する");
       await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
 
       await switchUser(page, "E003");
@@ -252,6 +254,7 @@ test(
         .filter({ hasText: newcomer.name })
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
+      await passCloseWarning(page, "このまま承認する");
     });
 
     await test.step("人事が締めて、給与向けのCSVを書き出す（AC-G01 AC-G04 AC-C01）", async () => {
@@ -261,6 +264,7 @@ test(
       await page
         .getByRole("button", { name: `${newcomer.id}を締める` })
         .click();
+      await passCloseWarning(page, "このまま締める");
       await expect(
         page.getByRole("button", { name: `${newcomer.id}の締めを解除する` }),
       ).toBeVisible();

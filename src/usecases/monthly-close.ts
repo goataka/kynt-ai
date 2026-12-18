@@ -1,6 +1,7 @@
 import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
-import { monthOfDate } from "../domain/closing";
+import { closingPeriodOf, monthOfDate } from "../domain/closing";
+import { unrecordedLabel } from "../domain/attendance-flags";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
   CloseAction,
@@ -12,6 +13,7 @@ import {
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
+import { attentionByDateOf } from "./timesheet";
 import { withField } from "./input-field";
 
 export class CloseRuleError extends Error {}
@@ -120,7 +122,59 @@ export type CloseInput = Readonly<{
   month: string;
   /** 締めの解除では必須 */
   reason?: string | undefined;
+  /** closeWarningsOf の知らせを見て、そのまま進めるか。知らせがある時は true が要る。AC-G12 */
+  warningsAccepted?: boolean | undefined;
 }>;
+
+/** 確定、承認、締めは、先に進める操作。期間の途中や、要確認の日がある時は、知らせを見てから進める */
+const forwardActions: readonly CloseAction[] = [
+  CloseAction.confirm,
+  CloseAction.approve,
+  CloseAction.close,
+];
+
+/** 知らせを見ないまま進めようとした。画面は closeWarningsOf の知らせを出して、進めるかを聞く */
+export class CloseWarningError extends CloseRuleError {}
+
+/**
+ * 確定、承認、締めの前に見せる知らせ。無ければ空
+ * - 期間がまだ終わっていない月：この後の打刻や申請が、締めを解除するまで入らない
+ * - 要確認の日（記録なし、打刻漏れなど）がある月：直さないまま給与の集計に使われる
+ * 不具合 D-026。月の途中で退職する人など、期間の途中で締める場面があるため、止めずに知らせる
+ */
+export function closeWarningsOf(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  month: string,
+  action: CloseAction,
+): string[] {
+  if (!forwardActions.includes(action)) return [];
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === employeeId);
+  if (employee === undefined) return [];
+  const today = toBusinessDate(dependencies.now());
+  const { closingDay } = dependencies.repositories.settings.get();
+  const { last } = closingPeriodOf(month, closingDay);
+  const warnings: string[] = [];
+  if (today < last) {
+    warnings.push(
+      `${month}分の期間は${last}までで、まだ終わっていません。${actionLabels[action]}すると、この後の打刻や申請の分は、締めを解除するまで月の合計に入りません。`,
+    );
+  }
+  const attention = [
+    ...attentionByDateOf(dependencies, employee, month).values(),
+  ];
+  if (attention.length > 0) {
+    const unrecorded = attention.filter((flags) =>
+      flags.includes(unrecordedLabel),
+    ).length;
+    warnings.push(
+      `勤務表に「要確認」の日が${attention.length}日あります（うち${unrecordedLabel}${unrecorded}日）。打刻修正や申請で直してから${actionLabels[action]}することをおすすめします。`,
+    );
+  }
+  return warnings;
+}
 
 /**
  * 月の締めを1段階進める、または戻す。順番は飛ばせない。要件 G-01、G-02
@@ -151,6 +205,24 @@ export function changeCloseStage(
     throw withField(
       new CloseRuleError("締めを解除する理由を書いてください。"),
       "reason",
+    );
+  }
+  // 期間が始まっていない先の月は、確定も承認も締めもできない。D-026
+  if (
+    forwardActions.includes(input.action) &&
+    input.month > currentMonthOf(dependencies)
+  ) {
+    throw new CloseRuleError(
+      `${input.month}分は、まだ期間が始まっていないため${actionLabels[input.action]}できません。`,
+    );
+  }
+  if (
+    !input.warningsAccepted &&
+    closeWarningsOf(dependencies, input.employeeId, input.month, input.action)
+      .length > 0
+  ) {
+    throw new CloseWarningError(
+      `${actionLabels[input.action]}の前に、確かめてほしいことがあります。`,
     );
   }
   const { from, to } = closeTransitions[input.action];
