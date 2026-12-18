@@ -175,6 +175,64 @@ describe("従業員の管理", () => {
     ).toBe(true);
   });
 
+  it("AC-H19 L-03 F-11 人ごとの休日の曜日は監査ログに残り、法定休日と所定休日の重なりと、締めた月がある人の変更は断り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    const own = {
+      legalHolidayWeekday: 3,
+      scheduledHolidayWeekdays: [0],
+    } as const;
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      holidayWeekdays: own,
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("休日の曜日 会社と同じ");
+    expect(log?.after).toContain("休日の曜日 法定休日 水、所定休日 日");
+
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        holidayWeekdays: {
+          legalHolidayWeekday: 0,
+          scheduledHolidayWeekdays: [0],
+        },
+      }),
+    ).toThrow("日曜は所定休日の曜日なので、法定休日の曜日にできません。");
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    const saved = () =>
+      dependencies.repositories.employees
+        .list()
+        .find((e) => e.id === "E004") as Employee;
+    expect(saved().holidayWeekdays).toEqual(own);
+
+    dependencies.repositories.monthlyCloses.save({
+      id: "E004-2026-11",
+      employeeId: "E004",
+      month: "2026-11",
+      stage: "closed",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      updatedBy: "E002",
+    });
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...saved(),
+        holidayWeekdays: undefined,
+      }),
+    ).toThrow(
+      "締めた月（2026-11分）があるので、この人の休日の曜日は変えられません。",
+    );
+    saveEmployee(dependencies, byId("E002"), {
+      ...saved(),
+      name: "名前だけ変える",
+    });
+    expect(saved().name).toBe("名前だけ変える");
+  });
+
   it("AC-H17 L-56 C-09 副業・兼業の変更で締めた月の法定外の計算が変わる時は断り、締めていない月からなら変えられる", () => {
     const { dependencies } = setup();
     const close = (month: string) =>

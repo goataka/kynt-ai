@@ -1,5 +1,10 @@
 import { toBusinessDate } from "../domain/business-date";
-import { DayType, dayTypeLabels, dayTypeOf } from "../domain/calendar";
+import {
+  DayType,
+  dayTypeLabels,
+  calendarFor,
+  dayTypeOf,
+} from "../domain/calendar";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
   workStyleIdOn,
@@ -51,10 +56,12 @@ function scheduleDayTypeFor(
   { employee: given, assignedOf }: ScheduleOptions,
 ) {
   const { repositories } = dependencies;
-  const { calendar, closingDay } = repositories.settings.get();
-  const calendarDayTypeOf = (date: string) => dayTypeOf(date, calendar);
+  const { calendar: company, closingDay } = repositories.settings.get();
   const employee =
     given ?? repositories.employees.list().find(({ id }) => id === employeeId);
+  // 人ごとの休日の曜日があれば、会社の曜日の決まりの代わりに使う。要件 F-11、AC-C29
+  const calendar = calendarFor(company, employee?.holidayWeekdays);
+  const calendarDayTypeOf = (date: string) => dayTypeOf(date, calendar);
   if (employee === undefined) return calendarDayTypeOf;
   const variableStyles = new Map(
     repositories.workStyles

@@ -22,6 +22,57 @@ export type CompanyCalendar = Readonly<{
   holidays: readonly string[];
 }>;
 
+/**
+ * 休日の曜日の決まり。会社の暦と、人ごとの休日の曜日で使う
+ * 人ごとの休日の曜日は、拠点や職種で休みの曜日が違う人のため。要件 F-11、AC-H19
+ */
+export type HolidayWeekdays = Readonly<{
+  legalHolidayWeekday: Weekday;
+  scheduledHolidayWeekdays: readonly Weekday[];
+}>;
+
+/** その人の暦。人ごとの休日の曜日があれば会社の曜日の決まりだけを置き換え、祝日と会社の休日はそのまま使う。要件 F-11、AC-C29 */
+export const calendarFor = (
+  company: CompanyCalendar,
+  own: HolidayWeekdays | undefined,
+): CompanyCalendar =>
+  own === undefined
+    ? company
+    : {
+        ...company,
+        legalHolidayWeekday: own.legalHolidayWeekday,
+        scheduledHolidayWeekdays: own.scheduledHolidayWeekdays,
+      };
+
+export const weekdayNames = ["日", "月", "火", "水", "木", "金", "土"];
+
+const isWeekday = (day: number) =>
+  Number.isInteger(day) && day >= 0 && day <= 6;
+
+/**
+ * 曜日の決まりが正しいか。法定休日の曜日は必ず1つ置き、所定休日の曜日と重ねない
+ * 重なる曜日は黙って捨てず、理由を出して断る。要件 H-03、受け入れ基準 AC-H12、AC-H19
+ */
+export function weekdayProblemOf(weekdays: HolidayWeekdays) {
+  const { legalHolidayWeekday, scheduledHolidayWeekdays } = weekdays;
+  if (![legalHolidayWeekday, ...scheduledHolidayWeekdays].every(isWeekday)) {
+    return "曜日は日曜から土曜の中から選んでください。";
+  }
+  if (scheduledHolidayWeekdays.includes(legalHolidayWeekday)) {
+    return `${weekdayNames[legalHolidayWeekday]}曜は所定休日の曜日なので、法定休日の曜日にできません。先に所定休日の曜日から外してください。`;
+  }
+  return undefined;
+}
+
+/** 曜日の決まりを「法定休日 日、所定休日 土」の形で書く。監査ログに使う */
+export function describeWeekdays(weekdays: HolidayWeekdays) {
+  const scheduled = [...weekdays.scheduledHolidayWeekdays]
+    .sort()
+    .map((day) => weekdayNames[day])
+    .join("");
+  return `法定休日 ${weekdayNames[weekdays.legalHolidayWeekday]}、所定休日 ${scheduled || "なし"}`;
+}
+
 const millisecondsPerDay = 86_400_000;
 
 function toUtcMidnight(date: string) {

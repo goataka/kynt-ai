@@ -1,5 +1,9 @@
 import { isDateText } from "../domain/business-date";
-import type { CompanyCalendar } from "../domain/calendar";
+import {
+  describeWeekdays,
+  weekdayProblemOf,
+  type CompanyCalendar,
+} from "../domain/calendar";
 import { closingDayProblemOf } from "../domain/closing";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import { CloseStage } from "../domain/monthly-close";
@@ -102,32 +106,8 @@ export function saveClosingDay(
   });
 }
 
-const weekdayNames = ["日", "月", "火", "水", "木", "金", "土"];
-
 function describeCalendar(calendar: CompanyCalendar) {
-  const scheduled = [...calendar.scheduledHolidayWeekdays]
-    .sort()
-    .map((day) => weekdayNames[day])
-    .join("");
-  return `法定休日 ${weekdayNames[calendar.legalHolidayWeekday]}、所定休日 ${scheduled || "なし"}、休日 ${calendar.holidays.length}日`;
-}
-
-const isWeekday = (day: number) =>
-  Number.isInteger(day) && day >= 0 && day <= 6;
-
-/**
- * 曜日の決まりが正しいか。法定休日の曜日は必ず1つ置き、所定休日の曜日と重ねない
- * 重なる曜日は黙って捨てず、理由を出して断る。要件 H-03、受け入れ基準 AC-H12
- */
-function weekdayProblemOf(calendar: CompanyCalendar) {
-  const { legalHolidayWeekday, scheduledHolidayWeekdays } = calendar;
-  if (![legalHolidayWeekday, ...scheduledHolidayWeekdays].every(isWeekday)) {
-    return "曜日は日曜から土曜の中から選んでください。";
-  }
-  if (scheduledHolidayWeekdays.includes(legalHolidayWeekday)) {
-    return `${weekdayNames[legalHolidayWeekday]}曜は所定休日の曜日なので、法定休日の曜日にできません。先に所定休日の曜日から外してください。`;
-  }
-  return undefined;
+  return `${describeWeekdays(calendar)}、休日 ${calendar.holidays.length}日`;
 }
 
 const sortedWeekdays = (calendar: CompanyCalendar) =>

@@ -19,7 +19,7 @@ import {
   weeklyWorkDaysOf,
   type WorkStyle,
 } from "../domain/work-style";
-import { DayType, dayTypeOf } from "../domain/calendar";
+import { calendarFor, DayType, dayTypeOf } from "../domain/calendar";
 import { holidaySwapsOf } from "../domain/substitute-holiday";
 import { styleWithPattern } from "../domain/shift";
 import { closingPeriodOf, isWithin } from "../domain/closing";
@@ -109,7 +109,10 @@ export function monthlyTimesheetOf(
   const personalDayTypeOf = personalDayTypeFor(dependencies, employee.id, [], {
     employee,
   });
-  const { calendar } = dependencies.repositories.settings.get();
+  const calendar = calendarFor(
+    dependencies.repositories.settings.get().calendar,
+    employee.holidayWeekdays,
+  );
   /**
    * 1か月単位の変形の週の基準に使う、期間の前に特定した所定。振替で区分が変わっても変えない
    * 会社の暦の法定休日に割り当てた所定は入れない（AC-B24）。昭63.3.14 基発150号、AC-B26
@@ -171,12 +174,13 @@ export function attentionByDateOf(
   const today = toBusinessDate(dependencies.now());
   const settings = dependencies.repositories.settings.get();
   const { startedOn } = settings;
-  // 会社の週の勤務日（法定休日と所定休日の曜日を除く日数）
+  // 会社の週の勤務日（法定休日と所定休日の曜日を除く日数）。人ごとの休日の曜日があれば、その人の曜日で数える（AC-C29）
+  const ownCalendar = calendarFor(settings.calendar, employee.holidayWeekdays);
   const companyWeeklyDays =
     7 -
     new Set([
-      settings.calendar.legalHolidayWeekday,
-      ...settings.calendar.scheduledHolidayWeekdays,
+      ownCalendar.legalHolidayWeekday,
+      ...ownCalendar.scheduledHolidayWeekdays,
     ]).size;
   const { result, punchesByDate, leaves, requests, styleOn, patternOn } =
     monthlyTimesheetOf(dependencies, employee, month);

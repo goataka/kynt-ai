@@ -7,6 +7,11 @@ import {
   type SecondJob,
   type WorkStyleChange,
 } from "../domain/employee";
+import {
+  weekdayNames,
+  type HolidayWeekdays,
+  type Weekday,
+} from "../domain/calendar";
 import { Role, roleLabels } from "../domain/role";
 import { workStyleKindLabels } from "../domain/work-style";
 import {
@@ -138,6 +143,9 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             id: style.id,
             label: `${style.name}（${workStyleKindLabels[style.kind]}）`,
           }))}
+          companyWeekdays={
+            state.dependencies.repositories.settings.get().calendar
+          }
           onCancel={() => setEditing(undefined)}
           onSave={(employee, onFailure) => {
             const message = state.run(
@@ -242,6 +250,8 @@ type FormProps = Readonly<{
   isNew: boolean;
   everyone: readonly Employee[];
   styles: readonly { id: string; label: string }[];
+  /** 人ごとの休日の曜日を決め始める時の、初めの曜日 */
+  companyWeekdays: HolidayWeekdays;
   onCancel: () => void;
   /** onFailure で、誤りのある欄を受け取る */
   onSave: (employee: Employee, onFailure: OnFailure) => void;
@@ -252,6 +262,7 @@ function EmployeeForm({
   isNew,
   everyone,
   styles,
+  companyWeekdays,
   onCancel,
   onSave,
 }: FormProps) {
@@ -416,6 +427,14 @@ function EmployeeForm({
         <p id="driver-hint" className="hint">
           トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を960時間で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。36協定の画面で決めた特別条項の年の時間ではなく、法令の上限の960時間で見ます。
         </p>
+        <HolidayWeekdaysFields
+          own={employee.holidayWeekdays}
+          companyWeekdays={companyWeekdays}
+          onChange={(holidayWeekdays) => update({ holidayWeekdays })}
+          fieldProps={fieldProps("holidayWeekdays", {
+            hint: "holiday-weekdays-hint",
+          })}
+        />
         <SecondJobFields
           job={employee.secondJob}
           onChange={(secondJob) => update({ secondJob })}
@@ -508,6 +527,99 @@ function WorkStyleChanges({
       >
         勤務形態の変更を足す
       </button>
+    </fieldset>
+  );
+}
+
+type HolidayWeekdaysProps = Readonly<{
+  own: HolidayWeekdays | undefined;
+  companyWeekdays: HolidayWeekdays;
+  onChange: (own: HolidayWeekdays | undefined) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+const weekdayOptions = weekdayNames.map((name, day) => ({
+  day: day as Weekday,
+  label: `${name}曜`,
+}));
+
+/** 人ごとの休日の曜日（要件 F-11、AC-H19、AC-C29） */
+function HolidayWeekdaysFields({
+  own,
+  companyWeekdays,
+  onChange,
+  fieldProps,
+}: HolidayWeekdaysProps) {
+  const toggle = (day: Weekday, on: boolean) =>
+    own &&
+    onChange({
+      ...own,
+      scheduledHolidayWeekdays: on
+        ? [...own.scheduledHolidayWeekdays, day]
+        : own.scheduledHolidayWeekdays.filter((current) => current !== day),
+    });
+  return (
+    <fieldset>
+      <legend>休日の曜日</legend>
+      <label>
+        <input
+          type="checkbox"
+          checked={own !== undefined}
+          onChange={(event) =>
+            onChange(
+              event.target.checked
+                ? {
+                    legalHolidayWeekday: companyWeekdays.legalHolidayWeekday,
+                    scheduledHolidayWeekdays:
+                      companyWeekdays.scheduledHolidayWeekdays,
+                  }
+                : undefined,
+            )
+          }
+          aria-describedby="holiday-weekdays-hint"
+        />
+        会社と違う曜日に休む
+      </label>
+      {own !== undefined && (
+        <>
+          <label>
+            この人の法定休日の曜日
+            <select
+              value={own.legalHolidayWeekday}
+              onChange={(event) =>
+                onChange({
+                  ...own,
+                  legalHolidayWeekday: Number(event.target.value) as Weekday,
+                })
+              }
+              {...fieldProps}
+            >
+              {weekdayOptions.map(({ day, label }) => (
+                <option key={day} value={day}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset>
+            <legend>この人の所定休日の曜日</legend>
+            {/* 法定休日の曜日も出す。保存前の入力なので、法定休日に変えた曜日が所定休日に残っていても、ここで外せる。重なりは保存で断る（AC-H19） */}
+            {weekdayOptions.map(({ day, label }) => (
+              <label key={day}>
+                <input
+                  type="checkbox"
+                  checked={own.scheduledHolidayWeekdays.includes(day)}
+                  onChange={(event) => toggle(day, event.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        </>
+      )}
+      <p id="holiday-weekdays-hint" className="hint">
+        工場は土日、営業所は水日のように、拠点や職種で休みの曜日が違う人に使います。法定休日の労働と所定の日数を、この人の曜日で数えます。祝日と会社の休日は会社の暦のまま休みです。締めた月がある人は変えられません。
+      </p>
     </fieldset>
   );
 }
