@@ -184,7 +184,7 @@ describe("L-11 年次有給休暇の使い方", () => {
       expect(summary.planned.remaining).toBe(8.5);
       expect(summary.planned.plannedDays).toBe(0.5);
       expect(summary.pendingDays).toBe(1);
-      // 年5日の取得は今日までの日だけを数え、先の予定は別に数える（AC-E31、D-024）
+      // 年5日の取得は今日までの日だけを数え、先の予定は別に数える（AC-E29、D-024）
       expect(summary.fiveDays[0]?.takenDays).toBe(1);
       expect(summary.fiveDays[0]?.plannedDays).toBe(0.5);
       expect(

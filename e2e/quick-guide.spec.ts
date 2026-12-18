@@ -1,12 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import {
-  at,
-  login,
-  openTab,
-  openWithTestData,
-  switchUser,
-  passCloseWarning,
-} from "./helpers";
+import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
 
 /**
  * 紹介ページの「役割ごとに5分で試す」の手順を、書いてあるとおりに通す
@@ -103,6 +96,10 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
           .filter({ hasText: "2026-11" })
           .getByRole("button", { name: "月の確定を承認する" })
           .click();
+        // 11月は期間が終わり、要確認の日も無いので、知らせを出さずに承認される（AC-G12）
+        await expect(
+          page.getByRole("button", { name: "このまま承認する" }),
+        ).toHaveCount(0);
         await expect(closes).not.toContainText("2026-11");
 
         await openTab(page, "状況");
@@ -148,7 +145,10 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await openTab(page, "締めと出力");
         await page.getByLabel("対象月").fill("2026-11");
         await page.getByRole("button", { name: "E005を締める" }).click();
-        await passCloseWarning(page, "このまま締める");
+        // 11月は期間が終わり、要確認の日も無いので、知らせを出さずに締まる。手順に知らせの操作は書かない（AC-G12）
+        await expect(
+          page.getByRole("button", { name: "このまま締める" }),
+        ).toHaveCount(0);
         await expect(
           page.getByRole("button", { name: "E005の締めを解除する" }),
         ).toBeVisible();
