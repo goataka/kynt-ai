@@ -249,6 +249,7 @@ function describe(employee: Employee | undefined) {
     `入社 ${employee.hireDate}`,
     `退職 ${employee.retireDate ?? "なし"}`,
     `副業 ${describeSecondJob(employee)}`,
+    `運転の業務 ${employee.driver === true ? "あり" : "なし"}`,
   ].join("、");
 }
 
@@ -584,13 +585,14 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴と副業・兼業の設定は、今のまま残す（AC-H16）
+  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務の設定は、今のまま残す（AC-H16、AC-H18）
   const incoming = parseEmployeeCsv(csv).map((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     return {
       ...employee,
       workStyleChanges: before?.workStyleChanges,
       secondJob: before?.secondJob,
+      driver: before?.driver,
     };
   });
   saveEmployees(dependencies, actor, incoming);
