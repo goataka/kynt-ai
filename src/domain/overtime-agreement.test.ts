@@ -475,3 +475,65 @@ describe("L-04 月末の法定外の見込み（F-07）", () => {
     ).toBeUndefined();
   });
 });
+
+describe("overtimeStatusOf 自動車の運転の業務", () => {
+  // 4月から12月まで、毎月90時間の時間外と20時間の休日労働。合計810時間
+  const heavy = agreementMonthsUntil("2026-12", 4).map((m) => month(m, 90, 20));
+  const driverKinds = (history: readonly MonthlyOvertime[]) =>
+    overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2026-12",
+      history,
+      true,
+    ).alerts.map((a) => a.kind);
+
+  it("AC-F22 L-52 運転の業務の人は、年960時間までと、休日を含む月100時間、平均80時間、年6か月を見ない", () => {
+    const kinds = driverKinds(heavy);
+    expect(kinds).toContain(OvertimeAlertKind.specialYearlyNear);
+    expect(kinds).not.toContain(OvertimeAlertKind.specialYearlyOver);
+    expect(kinds).not.toContain(OvertimeAlertKind.withHolidayOver);
+    expect(kinds).not.toContain(OvertimeAlertKind.withHolidayNear);
+    expect(kinds).not.toContain(OvertimeAlertKind.averageOver);
+    expect(kinds).not.toContain(OvertimeAlertKind.specialMonthsOver);
+    // 同じ時間でも、運転の業務でない人はそれぞれの上限を超える
+    const general = kindsOf(defaultOvertimeAgreement, "2026-12", heavy);
+    expect(general).toEqual(
+      expect.arrayContaining([
+        OvertimeAlertKind.specialYearlyOver,
+        OvertimeAlertKind.withHolidayOver,
+        OvertimeAlertKind.averageOver,
+        OvertimeAlertKind.specialMonthsOver,
+      ]),
+    );
+  });
+
+  it("AC-F22 L-52 運転の業務の人の時間外が年960時間を超えると上限超過にする", () => {
+    const history = agreementMonthsUntil("2026-12", 4).map((m) =>
+      month(m, m === "2026-12" ? 161 : 100),
+    );
+    const status = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2026-12",
+      history,
+      true,
+    );
+    expect(status.yearlyMinutes).toBe(961 * h);
+    expect(
+      status.alerts.find((a) => a.kind === "specialYearlyOver")?.message,
+    ).toBe(
+      "対象期間の時間外が961時間で、特別条項の年960時間の上限を超えました。",
+    );
+  });
+
+  it("AC-F22 L-52 特別条項の無い協定では、運転の業務の人も月45時間と年360時間で見る", () => {
+    const status = overtimeStatusOf(
+      withoutSpecial,
+      "2026-12",
+      [month("2026-12", 46)],
+      true,
+    );
+    expect(status.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.monthlyOver,
+    );
+  });
+});

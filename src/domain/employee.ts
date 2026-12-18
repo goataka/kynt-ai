@@ -22,6 +22,8 @@ export type Employee = Readonly<{
   workStyleChanges?: readonly WorkStyleChange[] | undefined;
   /** 副業や兼業。管理モデルで通算する。無い時は副業なし。要件 C-09 */
   secondJob?: SecondJob | undefined;
+  /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
+  driver?: boolean | undefined;
 }>;
 
 /** 副業や兼業の相手との、契約の先後。管理モデルでは、先か後かで法定外の数え方が変わる */

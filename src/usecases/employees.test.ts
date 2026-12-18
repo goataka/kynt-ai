@@ -157,6 +157,24 @@ describe("従業員の管理", () => {
     });
   });
 
+  it("AC-H18 L-52 F-09 運転の業務の印は、保存すると監査ログに残り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    saveEmployee(dependencies, byId("E002"), { ...byId("E004"), driver: true });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("運転の業務 なし");
+    expect(log?.after).toContain("運転の業務 あり");
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.driver,
+    ).toBe(true);
+  });
+
   it("AC-H17 L-56 C-09 副業・兼業の変更で締めた月の法定外の計算が変わる時は断り、締めていない月からなら変えられる", () => {
     const { dependencies } = setup();
     const close = (month: string) =>
