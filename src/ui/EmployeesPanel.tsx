@@ -603,18 +603,17 @@ function HolidayWeekdaysFields({
           </label>
           <fieldset>
             <legend>この人の所定休日の曜日</legend>
-            {weekdayOptions
-              .filter(({ day }) => day !== own.legalHolidayWeekday)
-              .map(({ day, label }) => (
-                <label key={day}>
-                  <input
-                    type="checkbox"
-                    checked={own.scheduledHolidayWeekdays.includes(day)}
-                    onChange={(event) => toggle(day, event.target.checked)}
-                  />
-                  {label}
-                </label>
-              ))}
+            {/* 法定休日の曜日も出す。保存前の入力なので、法定休日に変えた曜日が所定休日に残っていても、ここで外せる。重なりは保存で断る（AC-H19） */}
+            {weekdayOptions.map(({ day, label }) => (
+              <label key={day}>
+                <input
+                  type="checkbox"
+                  checked={own.scheduledHolidayWeekdays.includes(day)}
+                  onChange={(event) => toggle(day, event.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
           </fieldset>
         </>
       )}

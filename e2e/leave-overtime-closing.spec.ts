@@ -654,7 +654,18 @@ test(
     await openTab(page, "従業員");
     await page.getByRole("button", { name: "E006を変える" }).click();
     await page.getByLabel("会社と違う曜日に休む").check();
+    // 所定休日の土曜を法定休日にすると、重なりを断り、外す欄が画面に残る
+    await page.getByLabel("この人の法定休日の曜日").selectOption("土曜");
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "土曜は所定休日の曜日なので、法定休日の曜日にできません。",
+    );
+    const scheduled = page.getByRole("group", {
+      name: "この人の所定休日の曜日",
+    });
+    await scheduled.getByLabel("土曜").uncheck();
     await page.getByLabel("この人の法定休日の曜日").selectOption("水曜");
+    await scheduled.getByLabel("土曜").check();
     await page.getByRole("button", { name: "保存する" }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);
 
