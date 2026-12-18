@@ -625,3 +625,21 @@ test(
     });
   },
 );
+
+test(
+  "自動車の運転の業務 人事が印を付けて保存すると、開き直しても印が残る（AC-H18 L-52）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "従業員");
+    await page.getByRole("button", { name: "E004を変える" }).click();
+    await page.getByLabel("自動車の運転の業務").check();
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "E004を変える" }).click();
+    await expect(page.getByLabel("自動車の運転の業務")).toBeChecked();
+  },
+);

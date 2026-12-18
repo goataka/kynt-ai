@@ -243,7 +243,7 @@ export function overtimeStatusOf(
     add(
       OvertimeAlertKind.monthlyOver,
       "exceeded",
-      special
+      special && !driver
         ? `${month}の時間外が${hoursOf(monthlyMinutes)}で、月${hoursOf(agreement.monthlyLimitMinutes)}の上限を超えました。特別条項による延長で、対象期間の${monthsOverLimit}回目です。`
         : `${month}の時間外が${hoursOf(monthlyMinutes)}で、月${hoursOf(agreement.monthlyLimitMinutes)}の上限を超えました。`,
     );

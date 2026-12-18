@@ -525,6 +525,18 @@ describe("overtimeStatusOf 自動車の運転の業務", () => {
     );
   });
 
+  it("AC-F22 L-52 運転の業務の人の月の超過の知らせには、年6か月の回数を出さない", () => {
+    const message = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2026-12",
+      [month("2026-12", 46)],
+      true,
+    ).alerts.find((a) => a.kind === OvertimeAlertKind.monthlyOver)?.message;
+    expect(message).toBe(
+      "2026-12の時間外が46時間で、月45時間の上限を超えました。",
+    );
+  });
+
   it("AC-F22 L-52 特別条項の無い協定では、運転の業務の人も月45時間と年360時間で見る", () => {
     const status = overtimeStatusOf(
       withoutSpecial,
