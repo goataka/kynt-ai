@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { storageLimitCharacters } from "../data/local-storage/storage-usage";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
@@ -23,7 +24,18 @@ type Props = Readonly<{
   storageUsage: () => number | undefined;
 }>;
 
+/**
+ * 消す、置き換える操作の前の確かめ。window.confirm はブラウザや自動操作で黙って
+ * 取り消されることがあり、押しても何も起きないように見えたため、画面の中で確かめる。
+ * 不具合 D-022
+ */
+type Pending =
+  | Readonly<{ kind: "import"; file: File }>
+  | Readonly<{ kind: "reset" }>
+  | Readonly<{ kind: "clear" }>;
+
 export function DataPanel({ state, user, onError, storageUsage }: Props) {
+  const [pending, setPending] = useState<Pending>();
   // 書き出しと読み込みが済んだことを、読み上げにも知らせる。AC-K31
   const [status, setStatus] = useStatusMessage();
   const exportJson = () => {
@@ -41,15 +53,14 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
     setStatus(failure === undefined ? "JSONを書き出しました。" : undefined);
   };
 
-  const importJson = async (input: HTMLInputElement) => {
+  const chooseJson = (input: HTMLInputElement) => {
     const file = input.files?.[0];
-    if (!file) return;
-    const confirmed = window.confirm(
-      `「${file.name}」で今のデータを置き換えます。監査ログは消さずに残します。よろしいですか。`,
-    );
     // 同じファイルを選び直しても読み込めるよう、選んだファイルを外す
     input.value = "";
-    if (!confirmed) return;
+    if (file) setPending({ kind: "import", file });
+  };
+
+  const importJson = async (file: File) => {
     const json = await file.text();
     const failure = state.run(() =>
       importData(state.dependencies, state.store, user.id, json),
@@ -61,10 +72,6 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
   };
 
   const resetData = async () => {
-    const confirmed = window.confirm(
-      "今のデータを消し、試しのデータに置き換えます。監査ログは消さずに残します。よろしいですか。",
-    );
-    if (!confirmed) return;
     const failure = await state.runAsync(() =>
       resetToTestData(state.dependencies, state.store, user.id),
     );
@@ -75,16 +82,20 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
   };
 
   const clearData = () => {
-    const confirmed = window.confirm(
-      "監査ログのほかのデータをすべて消し、ログアウトします。この後、会社と最初の管理者を登録し直します。消す前に書き出しましたか。よろしいですか。",
-    );
-    if (!confirmed) return;
     // 消すとこの人もいなくなり、ログインの画面の「はじめに」へ戻る。AC-K35
     onError(
       state.run(() =>
         clearForOwnCompany(state.dependencies, state.store, user.id),
       ),
     );
+  };
+
+  const proceed = () => {
+    const current = pending;
+    setPending(undefined);
+    if (current?.kind === "import") void importJson(current.file);
+    if (current?.kind === "reset") void resetData();
+    if (current?.kind === "clear") clearData();
   };
 
   return (
@@ -108,26 +119,37 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
         <input
           type="file"
           accept="application/json"
-          onChange={(event) => void importJson(event.currentTarget)}
+          onChange={(event) => chooseJson(event.currentTarget)}
         />
       </label>
       {isDemoData(state.dependencies) ? (
         <>
           <h3>試しのデータに戻す</h3>
           <p>受け入れの確認や検証を、同じ状態から始め直す時に使います。</p>
-          <button type="button" onClick={() => void resetData()}>
+          <button type="button" onClick={() => setPending({ kind: "reset" })}>
             試しのデータで置き換える
           </button>
           <h3>自社で始め直す</h3>
           <p>
             試しのデータで試した後に、自社の会社と管理者を登録して使い始める時に使います。監査ログのほかのデータを消すので、先に書き出してください。
           </p>
-          <button type="button" onClick={clearData}>
+          <button type="button" onClick={() => setPending({ kind: "clear" })}>
             データを消して自社で始める
           </button>
         </>
       ) : (
         <p className="hint">{ownRecordsKeptMessage}</p>
+      )}
+      {pending && (
+        <div role="alert">
+          <p>{pendingMessage(pending)}</p>
+          <button type="button" onClick={proceed}>
+            {proceedLabel[pending.kind]}
+          </button>
+          <button type="button" onClick={() => setPending(undefined)}>
+            やめる
+          </button>
+        </div>
       )}
       <StatusMessage shown={status} />
     </section>
@@ -145,4 +167,18 @@ function usageLabel(ratio: number | undefined) {
   if (ratio === undefined) return "このブラウザでは分かりません";
   const limit = Math.round(storageLimitCharacters / 10_000);
   return `約${percentOf(ratio)}%（上限の目安は約${limit}万文字）`;
+}
+
+const proceedLabel = {
+  import: "読み込んで置き換える",
+  reset: "試しのデータに置き換える",
+  clear: "消して自社で始める",
+} as const;
+
+function pendingMessage(pending: Pending) {
+  if (pending.kind === "import")
+    return `「${pending.file.name}」で今のデータを置き換えます。監査ログは消さずに残します。よろしいですか。`;
+  if (pending.kind === "reset")
+    return "今のデータを消し、試しのデータに置き換えます。監査ログは消さずに残します。よろしいですか。";
+  return "監査ログのほかのデータをすべて消し、ログアウトします。この後、会社と最初の管理者を登録し直します。消す前に書き出しましたか。よろしいですか。";
 }

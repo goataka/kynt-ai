@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { createCollectionRepositories } from "../data/collection-repositories";
-import type { CollectionStore } from "../data/collection-store";
+import { CollectionName, type CollectionStore } from "../data/collection-store";
 import {
   createLocalStorageStore,
   storageKey,
@@ -310,6 +310,29 @@ describe("App", () => {
         .getAllByRole("button", { pressed: true })
         .map((b) => b.textContent),
     ).toEqual([expect.stringMatching(/^勤務表/)]);
+  });
+
+  it("AC-K60 前の版で読み込んだ試しのデータが残っていると、置き換え方を出す", async () => {
+    const store = createMemoryStore();
+    await loadTestData(store, new Date());
+    const [settings] = store.read<Record<string, unknown>>(
+      CollectionName.settings,
+    );
+    store.write(CollectionName.settings, [
+      { ...settings, demoDataVersion: undefined },
+    ]);
+    render(<App store={store} />);
+
+    expect(
+      screen.getByText(/前の版で読み込んだ試しのデータが残っています/),
+    ).toBeTruthy();
+  });
+
+  it("AC-K60 今の版の試しのデータでは、置き換え方を出さない", async () => {
+    render(<App store={createMemoryStore()} />);
+    await loadDemo();
+
+    expect(screen.queryByText(/前の版で読み込んだ試しのデータ/)).toBeNull();
   });
 
   it("AC-K42 自社で始めた会社では、役割を選ぶ欄を出さない", async () => {
@@ -1766,12 +1789,14 @@ describe("権限と監査ログの画面（受け入れ基準の補強）", () =
   });
 
   it("AC-I03 L-21 システム管理者が試しのデータで置き換えても、前の監査ログが残り、置き換えたことも残る", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     await renderWithDemoData("E001");
     fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
 
     fireEvent.click(
       screen.getByRole("button", { name: "試しのデータで置き換える" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "試しのデータに置き換える" }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "監査ログ" }));
 
@@ -1801,26 +1826,26 @@ describe("JSONの読み込みの前の確かめ", () => {
   };
 
   it("AC-K02 確かめで取り消すと、読み込まない", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await renderWithDemoData("E001");
     fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
 
     chooseFile();
 
-    await waitFor(() =>
-      expect(confirm).toHaveBeenCalledWith(
-        expect.stringContaining("「backup.json」で今のデータを置き換えます"),
-      ),
+    expect(screen.getByRole("alert").textContent).toContain(
+      "「backup.json」で今のデータを置き換えます",
     );
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("AC-K02 確かめで進めると、読み込む", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     await renderWithDemoData("E001");
     fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
 
     chooseFile();
+    fireEvent.click(
+      screen.getByRole("button", { name: "読み込んで置き換える" }),
+    );
 
     // 中身が壊れたJSONなので、読み込んだ結果の誤りが出る
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -1859,13 +1884,13 @@ describe("JSONの読み込みの前の確かめ", () => {
   });
 
   it("AC-K35 試しのデータを消すと、自社の登録の画面に戻る", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     await renderWithDemoData("E001");
     fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
 
     fireEvent.click(
       screen.getByRole("button", { name: "データを消して自社で始める" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "消して自社で始める" }));
 
     expect(
       await screen.findByRole("button", { name: "登録して始める" }),

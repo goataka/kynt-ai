@@ -24,6 +24,11 @@ export type CompanySettings = Readonly<{
    * 自社で使い始めた後の打刻や締めた月は、労働基準法第109条で保存が要る記録なので、消したり置き換えたりできるのはこれが true の時だけ。L-21、AC-K35
    */
   demoData?: true | undefined;
+  /**
+   * 読み込んだ試しのデータの版。試しのデータの会社や人を変えたら上げる
+   * 前の版で読み込んだデータがブラウザに残ると、紹介ページの説明と違う会社と人が出るため、知らせる。不具合 D-023
+   */
+  demoDataVersion?: number | undefined;
   /** 締め日。1日から28日。無い時は月末締め。要件 G-04 */
   closingDay?: number | undefined;
 }>;

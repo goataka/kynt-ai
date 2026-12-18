@@ -1,5 +1,6 @@
 import { login, loginUnrecordedMessage } from "../usecases/auth";
 import { testPassword } from "../demo/test-data";
+import { isOutdatedDemoData } from "../usecases/data-management";
 import { Tab, tabLabels } from "./tabs";
 import type { AppState } from "./useAppState";
 
@@ -117,6 +118,11 @@ export function TryAsPanel({ state, onLogin, onError }: Props) {
       <p>
         試しの会社の人として入り、その役割で毎日使う画面から始めます。役割を替えるときは、ログアウトして選び直します。
       </p>
+      {isOutdatedDemoData(state.dependencies) && (
+        <p role="status" className="try-as-outdated">
+          このブラウザには、前の版で読み込んだ試しのデータが残っています。会社の名前や人の数が、紹介ページの説明と違います。新しい試しのデータにするには、経営者で入り、データ管理の「試しのデータで置き換える」を押します。
+        </p>
+      )}
       <ul className="try-as-list">
         {trialRoles.map((item, index) => {
           const person = employees.find((e) => e.id === item.id);

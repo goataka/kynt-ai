@@ -4,7 +4,7 @@ import {
   type CollectionStore,
 } from "../data/collection-store";
 import { collectionLabels, exportBackup, importBackup } from "../data/backup";
-import { loadTestData } from "../demo/test-data";
+import { loadTestData, testDataVersion } from "../demo/test-data";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { CloseStage } from "../domain/monthly-close";
 import { RequestStatus } from "../domain/request";
@@ -202,6 +202,16 @@ export function importData(
 /** 試しのデータで動いているか。自社の記録を消す操作は、この時だけできる。L-21、AC-K35 */
 export function isDemoData(dependencies: Dependencies): boolean {
   return dependencies.repositories.settings.get().demoData === true;
+}
+
+/**
+ * 前の版で読み込んだ試しのデータが残っているか。紹介ページの説明と会社や人が違うため、置き換えを促す。不具合 D-023
+ */
+export function isOutdatedDemoData(dependencies: Dependencies): boolean {
+  const settings = dependencies.repositories.settings.get();
+  return (
+    settings.demoData === true && settings.demoDataVersion !== testDataVersion
+  );
 }
 
 /** 自社で使い始めた後の記録は、保存の期間のあいだ消せないことの知らせ。L-21 */
