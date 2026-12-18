@@ -1,9 +1,9 @@
-import { loadTestData } from "../demo/test-data";
+import { loadTestData, testDataMonthEnd } from "../demo/test-data";
 import { approverIdsFor } from "../domain/approval";
 import { CloseAction } from "../domain/monthly-close";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage, currentMonthOf } from "./monthly-close";
-import { noticesFor } from "./notices";
+import { noticesFor, rankedNoticesFor } from "./notices";
 import { overtimeReportOf } from "./overtime";
 import { recordPunch } from "./punch";
 import { saveClosingDay } from "./settings";
@@ -12,7 +12,11 @@ import { createTestDependencies } from "./test-dependencies";
 /** 試しのデータを読み込んだ状態。now は UTC */
 async function setup(now = "2026-12-25T03:00:00Z") {
   const { dependencies, store, setNow } = createTestDependencies(now);
-  await loadTestData(store, new Date(now));
+  // 2027年より後の時点を試す時も、2026年12月の日付のまま読み込む。D-014
+  await loadTestData(
+    store,
+    new Date(now < testDataMonthEnd ? now : testDataMonthEnd),
+  );
   return { dependencies, setNow };
 }
 
@@ -351,5 +355,49 @@ describe("L-04 AC-F15 月末の法定外の見込みの知らせ", () => {
         "2026-12-10",
       ).forecastMinutes,
     ).toBeUndefined();
+  });
+});
+
+describe("AC-K45 画面に出す知らせの並び", () => {
+  it("AC-K45 L-04 L-12 L-41 上限超過を先に、次に法令で知らせるもの、最後に打刻漏れを並べる", async () => {
+    const { dependencies } = await setup();
+    const ranksFor = () =>
+      rankedNoticesFor(dependencies, find(dependencies, "E002")).map((n) =>
+        n.level === "violation" ? 0 : n.legal ? 1 : 2,
+      );
+    // 上限超過の無い時：36協定の予告（法令）が、打刻漏れより先
+    const before = ranksFor();
+    expect(before).toContain(1);
+    expect(before).toContain(2);
+    expect(before).toEqual([...before].sort((a, b) => a - b));
+
+    // E011 に土曜の長い勤務（6時から23時）を足し、12月の時間外を月45時間の上限より多くする
+    dependencies.repositories.punches.append({
+      id: "long-in",
+      employeeId: "E011",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-18T21:00:00.000Z",
+    });
+    dependencies.repositories.punches.append({
+      id: "long-out",
+      employeeId: "E011",
+      kind: "clockOut",
+      location: "office",
+      punchedAt: "2026-12-19T14:00:00.000Z",
+    });
+
+    // 上限超過がある時：上限超過がいちばん先
+    const after = ranksFor();
+    expect(after[0]).toBe(0);
+    expect(after).toContain(2);
+    expect(after).toEqual([...after].sort((a, b) => a - b));
+    const ranked = rankedNoticesFor(dependencies, find(dependencies, "E002"));
+    // 画面の並びを変えても、知らせの中身は変わらない
+    expect(ranked.map((n) => n.message).sort()).toEqual(
+      noticesFor(dependencies, find(dependencies, "E002"))
+        .map((n) => n.message)
+        .sort(),
+    );
   });
 });

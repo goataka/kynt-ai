@@ -41,7 +41,7 @@ async function requestCorrection(page: Page, reason: string) {
   await page.getByLabel("打刻の種類").selectOption({ label: "退勤" });
   await page.getByLabel("時刻").fill("18:00");
   await page.getByLabel(/^理由/).fill(reason);
-  await page.getByRole("button", { name: "申請する" }).click();
+  await page.getByRole("button", { name: "申請する", exact: true }).click();
 }
 
 test(
@@ -129,14 +129,14 @@ test(
       await expect(
         page
           .getByRole("region", { name: "お知らせ" })
-          .getByText(/2026-12-04の出勤の打刻があり、退勤の打刻がありません/),
+          .getByText(/2026-12-04の退勤の打刻がありません（打刻漏れ）/),
       ).toBeVisible();
       await page.getByLabel("申請の種類").selectOption({ label: "残業" });
       await page.getByLabel("対象の日").fill("2026-12-03");
       await page.getByLabel("時間", { exact: true }).fill("2");
       await page.getByLabel("分", { exact: true }).fill("0");
       await page.getByLabel(/^理由/).fill("見積もりの締め切り");
-      await page.getByRole("button", { name: "申請する" }).click();
+      await page.getByRole("button", { name: "申請する", exact: true }).click();
 
       await requestCorrection(page, "退勤を押し忘れた");
       await expect(
@@ -216,7 +216,7 @@ test(
         .selectOption({ label: "年次有給休暇" });
       await page.getByLabel("単位").selectOption({ label: "全日" });
       await page.getByLabel(/^理由/).fill("私用");
-      await page.getByRole("button", { name: "申請する" }).click();
+      await page.getByRole("button", { name: "申請する", exact: true }).click();
 
       await switchUser(page, "E003");
       await openTab(page, /^承認/);

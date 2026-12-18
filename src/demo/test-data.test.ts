@@ -1,4 +1,5 @@
-import { dayTypeOf } from "../domain/calendar";
+import { toBusinessDate } from "../domain/business-date";
+import { addDays, dayTypeOf, weekdayOf } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
@@ -10,6 +11,9 @@ import {
   testEmployees,
   testPunches,
   testRequests,
+  testDataFor,
+  testDataMonthEnd,
+  testDataShift,
   testRecordsUpTo,
   testWorkStyles,
 } from "./test-data";
@@ -38,8 +42,8 @@ const dayOf = (employeeId: string, date: string) =>
   monthOf(employeeId).days.find((d) => d.date === date)!;
 
 describe("試しのデータ", () => {
-  it("11人で、全員に勤務形態と、いる上長がある", () => {
-    expect(testEmployees).toHaveLength(11);
+  it("31人で、全員に勤務形態と、いる上長がある", () => {
+    expect(testEmployees).toHaveLength(31);
     const ids = new Set(testEmployees.map(({ id }) => id));
     testEmployees.forEach((employee) => {
       expect(testWorkStyles.map(({ id }) => id)).toContain(
@@ -105,6 +109,53 @@ describe("試しのデータ", () => {
     expect(monthOf("E011").legalOvertimeMinutes).toBe(36 * 60);
   });
 
+  it("AC-K43 実際の会社に近い人数と所属で、場面に使わない人にもふだんの勤怠が入る", () => {
+    const staff = testEmployees.filter(({ id }) => id >= "E021");
+    expect(testEmployees.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(testEmployees.map((e) => e.department)).size).toBe(6);
+    const weekdays = Array.from({ length: 24 }, (_, i) =>
+      addDays("2026-12-01", i),
+    ).filter((date) => ![0, 6].includes(weekdayOf(date)));
+    staff
+      .filter((e) => e.workStyleId !== "W06" && !e.roles.includes("manager"))
+      .forEach(({ id }) => {
+        const worked = monthOf(id).days.filter(
+          (d) => weekdays.includes(d.date) && d.actualMinutes > 0,
+        );
+        // 休暇と打ち忘れの日のほかは、平日に働いている
+        expect(worked.length).toBeGreaterThanOrEqual(weekdays.length - 2);
+        // 残業は少しで、36協定の予告（月36時間）に届かない
+        expect(monthOf(id).legalOvertimeMinutes).toBeLessThan(36 * 60);
+      });
+    // 承認を待つ申請が、場面の上長のほかの上長にもある
+    const approvers = new Set(
+      testRequests
+        .filter((r) => r.status === "pending")
+        .map(
+          (r) =>
+            testEmployees.find(({ id }) => id === r.applicantId)!.managerId,
+        ),
+    );
+    expect([...approvers].sort()).toEqual(["E003", "E021", "E029"]);
+    // 承認済みの休暇の日には打刻が無い
+    testRequests
+      .filter(
+        (r) =>
+          r.applicantId >= "E021" &&
+          r.kind === "leave" &&
+          r.status === "approved",
+      )
+      .forEach((r) =>
+        expect(
+          testPunches.some(
+            (p) =>
+              p.employeeId === r.applicantId &&
+              toBusinessDate(new Date(p.punchedAt)) === r.targetDate,
+          ),
+        ).toBe(false),
+      );
+  });
+
   it("AC-I03 読み込むと今のデータを置き換え、全員が同じパスワードで入れるようにする。監査ログは残す", async () => {
     const store = createMemoryStore();
     const repositories = createCollectionRepositories(store);
@@ -119,7 +170,7 @@ describe("試しのデータ", () => {
 
     await loadTestData(store, new Date("2026-12-13T00:00:00Z"));
 
-    expect(repositories.employees.list()).toHaveLength(11);
+    expect(repositories.employees.list()).toHaveLength(31);
     expect(repositories.auditLogs.list().map(({ id }) => id)).toEqual(["old"]);
     expect(repositories.credentials.find("E004")?.hash).toBeTruthy();
     expect(JSON.stringify(store.read("credentials"))).not.toContain(
@@ -173,9 +224,76 @@ describe("D-008 読み込む時点より先の記録は入れない", () => {
     });
   });
 
-  it("D-008 すべての記録より後に読み込めば、試しのデータをそのまま入れる", () => {
-    const all = testRecordsUpTo(new Date("2027-12-31T00:00:00Z"));
+  it("D-008 2026年12月のすべての記録より後に読み込めば、試しのデータをそのまま入れる", () => {
+    const all = testRecordsUpTo(new Date(testDataMonthEnd));
     expect(all.punches).toEqual(testPunches);
     expect(all.requests).toEqual(testRequests);
+  });
+});
+
+describe("D-014 2027年1月より後に読み込んでも、今の月の勤怠が空にならない", () => {
+  it("D-014 2026年12月の間は日付をずらさない", () => {
+    expect(testDataShift(new Date("2026-12-01T00:00:00+09:00"))).toEqual({
+      months: 0,
+      days: 0,
+    });
+    expect(testDataShift(new Date(testDataMonthEnd))).toEqual({
+      months: 0,
+      days: 0,
+    });
+  });
+
+  it("D-014 日本時間で月が変われば、作った月の1日が読み込む月の1日から7日の間に来るよう7の倍数の日だけずらす", () => {
+    // 日本時間の2027-01-01 0:00。UTC ではまだ12月31日
+    expect(testDataShift(new Date("2026-12-31T15:00:00Z"))).toEqual({
+      months: 1,
+      days: 35,
+    });
+    for (const now of [
+      "2027-02-10",
+      "2027-03-31",
+      "2027-09-15",
+      "2028-01-20",
+    ]) {
+      const { days } = testDataShift(new Date(`${now}T12:00:00+09:00`));
+      const first = addDays("2026-12-01", days);
+      expect(days % 7).toBe(0);
+      expect(first.slice(0, 7)).toBe(now.slice(0, 7));
+      expect(Number(first.slice(8))).toBeLessThanOrEqual(7);
+    }
+  });
+
+  it("D-014 2027年1月20日に読み込むと、今の月に打刻があり、曜日と名前の対応は変わらない", () => {
+    const now = new Date("2027-01-20T03:00:00Z");
+    const data = testRecordsUpTo(now);
+    const january = data.punches.filter((p) =>
+      toBusinessDate(p.punchedAt).startsWith("2027-01"),
+    );
+    expect(january.length).toBeGreaterThan(0);
+    expect(data.punches.every((p) => new Date(p.punchedAt) <= now)).toBe(true);
+    expect(data.startedOn).toBe("2027-01-01");
+    const original = new Map(testPunches.map((p) => [p.id, p]));
+    for (const p of data.punches) {
+      const before = original.get(p.id)!;
+      expect(p.employeeId).toBe(before.employeeId);
+      expect(weekdayOf(toBusinessDate(p.punchedAt))).toBe(
+        weekdayOf(toBusinessDate(before.punchedAt)),
+      );
+    }
+  });
+
+  it("D-014 月ごとの集計と締めは月で、入社日などの日付は打刻と同じ日数でずらす", () => {
+    const data = testDataFor(new Date("2027-01-20T03:00:00Z"));
+    expect(data.monthlyRecords.map((r) => r.month)).toContain("2026-12");
+    expect(data.monthlyRecords.every((r) => r.month < data.startedOn)).toBe(
+      true,
+    );
+    expect(data.monthlyCloses.map((c) => c.month)).toEqual([
+      "2026-12",
+      "2026-12",
+    ]);
+    expect(data.agreementStartMonth).toBe(5);
+    const e007 = data.employees.find((e) => e.id === "E007")!;
+    expect(e007.hireDate).toBe(addDays("2026-04-01", 35));
   });
 });

@@ -17,6 +17,7 @@ import { useFieldErrors } from "./field-error";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
   state: AppState;
@@ -90,7 +91,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
           }}
         />
       )}
-      <div className="table-scroll">
+      <TableScroll label="勤務形態の一覧">
         <table>
           <caption>勤務形態の一覧</caption>
           <thead>
@@ -109,8 +110,8 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
             {styles.map((style) => (
               <tr key={style.id}>
                 <td>{style.id}</td>
-                <td>{style.name}</td>
-                <td>{workStyleKindLabels[style.kind]}</td>
+                <td className="nowrap">{style.name}</td>
+                <td className="nowrap">{workStyleKindLabels[style.kind]}</td>
                 <td>{style.scheduledMinutes}</td>
                 <td>{weeklyWorkDaysOf(style)}日</td>
                 <td>
@@ -120,21 +121,24 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
                 </td>
                 <td>{timesOf(style)}</td>
                 <td>
+                  {/* 行の番号を見える文字で繰り返さず、読み上げではどれかが分かるようにする（採点 X-17、従業員の X-08 と同じ） */}
                   <button
                     type="button"
+                    className="nowrap"
+                    aria-label={`${style.id}を変える`}
                     onClick={() => {
                       setStatus(undefined);
                       setEditing({ style, isNew: false });
                     }}
                   >
-                    {style.id}を変える
+                    変える
                   </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <p className="hint">
         従業員の勤務形態を変える時は、従業員のタブで適用日を付けて足します。締めた月の計算は変わりません。
       </p>

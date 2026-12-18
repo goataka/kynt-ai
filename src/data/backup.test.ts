@@ -167,7 +167,7 @@ describe("JSONとして読めないファイル（使いやすさの見直し2�
     const target = createMemoryStore();
     target.write("employees", [{ id: "e1" }]);
 
-    expect(() => importBackup(target, "番号,氏名\nE001,試験 一郎")).toThrow(
+    expect(() => importBackup(target, "番号,氏名\nE001,高橋 誠")).toThrow(
       "kynt-ai で書き出したJSONではありません。データ管理の「JSONで書き出す」で作ったファイルを選んでください。",
     );
     expect(target.read("employees")).toEqual([{ id: "e1" }]);

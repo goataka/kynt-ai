@@ -17,4 +17,6 @@
 
 ## 記録に結び付かない資料
 
+- **勤怠の他社の画面との比べ**：[competitor-ui.md](competitor-ui.md)。デザインの方針を作る時に比べた相手、比べた点、取り込んだ点
+- **実証版の注意の見直し**：[demo-notice-review.md](demo-notice-review.md)。実証版の注意を1か所に集める時に、外すものと残すものとその理由
 - **実証版の仮置きの洗い出し**：[provisional-inventory.md](provisional-inventory.md)。残っていた仮置きを1件ずつ、開発で決めるもの、製品企画が決めるもの、実証版の制約に分けた一覧

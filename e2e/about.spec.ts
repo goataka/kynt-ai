@@ -3,11 +3,11 @@ import { login, openTab, openWithTestData } from "./helpers";
 
 /**
  * トップ（public/index.html、製品の紹介）の確認
- * 初めての人が、実証版であることと試し方を読み、実証版へ移れることを確かめる
+ * 初めての人が、試し方とご利用にあたってを読み、アプリへ移れることを確かめる
  */
 test.describe("紹介ページ", () => {
   test(
-    "実証版であること、試し方、よくある質問が出て、検索に載せない設定がある",
+    "試し方、よくある質問が出て、検索に載せない設定がある。実証版の囲みは出さない",
     { tag: ["@UC-01", "@P-01"] },
     async ({ page }) => {
       await page.goto("./");
@@ -15,9 +15,9 @@ test.describe("紹介ページ", () => {
         /AIが運用し、自社に合わせて変える勤怠管理/,
       );
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(
-        page.getByRole("note", { name: "実証版です" }),
-      ).toContainText("サーバーには送られません");
+      await expect(page.getByRole("note", { name: "実証版です" })).toHaveCount(
+        0,
+      );
       await expect(page.getByRole("heading", { name: "試し方" })).toBeVisible();
       await expect(
         page.getByRole("table", { name: /役割ごとの試しのアカウント/ }),
@@ -58,7 +58,7 @@ test.describe("紹介ページ", () => {
   }) => {
     await page.goto("./");
     const faq = page.locator(".faq details");
-    await expect(faq).toHaveCount(14);
+    await expect(faq).toHaveCount(15);
     await page.getByText("試したデータを最初の状態に戻せますか").click();
     await expect(
       page.locator(".faq").getByText(/「試しのデータで置き換える」を押します/),
@@ -110,18 +110,19 @@ test.describe("紹介ページ", () => {
     );
   });
 
-  test("AC-K37 トップの下に、開発版（確認用）へのリンクと、データが分かれていることの説明がある", async ({
+  test("AC-K37 トップの上に、リリース版と開発版の切り替えがあり、今の版に印が付く", async ({
     page,
   }) => {
     await page.goto("./");
-    const link = page
-      .getByRole("contentinfo")
-      .getByRole("link", { name: "開発版（確認用）を開く" });
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute("href", "preview/");
-    await expect(page.getByRole("contentinfo")).toContainText(
-      "データは公開版と分かれています",
-    );
+    const switcher = page
+      .getByRole("banner")
+      .getByRole("group", { name: "版の切り替え" });
+    await expect(
+      switcher.getByRole("link", { name: "リリース版" }),
+    ).toHaveAttribute("aria-current", "page");
+    const preview = switcher.getByRole("link", { name: "開発版" });
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveAttribute("href", "/kynt-ai/preview/");
   });
 
   test("「使ってみる」からログインして使う画面へ移れる", async ({ page }) => {
@@ -139,13 +140,17 @@ test.describe("紹介ページ", () => {
 
 /**
  * リリース情報のページ（public/about/releases/）の確認
- * 機能ごとに困りごとと試し方が出て、実証版へ移れることを確かめる
+ * 機能ごとに困りごとと試し方が出て、アプリへ移れることを確かめる
  */
 test.describe("リリース情報", () => {
   test("機能ごとに、困りごと、楽になること、試し方が出る", async ({ page }) => {
     await page.goto("./about/releases/");
     await expect(page).toHaveTitle(/リリース情報/);
-    await expect(page.getByRole("note", { name: "実証版です" })).toBeVisible();
+    await expect(
+      page
+        .getByRole("navigation", { name: "ページ" })
+        .getByRole("group", { name: "版の切り替え" }),
+    ).toBeVisible();
     const items = page.locator("[data-feature]");
     expect(await items.count()).toBeGreaterThan(10);
     for (const item of await items.all()) {
@@ -157,7 +162,7 @@ test.describe("リリース情報", () => {
     await expect(page.getByRole("heading", { name: /検討中/ })).toBeVisible();
   });
 
-  test("紹介ページから開け、「実証版で試す」から実証版の画面へ移れる", async ({
+  test("紹介ページから開け、「アプリで試す」からアプリの画面へ移れる", async ({
     page,
   }) => {
     await page.goto("./");
@@ -170,7 +175,7 @@ test.describe("リリース情報", () => {
     );
     await page
       .locator('[data-feature="打刻"]')
-      .getByRole("link", { name: "実証版で試す" })
+      .getByRole("link", { name: "アプリで試す" })
       .click();
     await expect(
       page.getByRole("button", { name: "試しのデータを読み込む" }),
@@ -209,18 +214,30 @@ test("ログインの前の画面から、紹介ページとリリース情報�
   await expect(page).toHaveTitle(/AIが運用し、自社に合わせて変える勤怠管理/);
 });
 
-test("AC-K39 試しのデータを読み込むと、済んだことが出て、ログインの欄がすぐ使える。ログアウトの後も同じ", async ({
+test("AC-K39 AC-K42 試しのデータを読み込むと、済んだことが出て、役割を選ぶボタンへ移る。ログアウトの後は、ログインの欄がすぐ使える", async ({
   page,
 }) => {
   await openWithTestData(page);
   await expect(page.getByText(/^試しのデータを読み込みました。/)).toBeVisible();
+  const first = page.getByRole("button", { name: "従業員として入る" });
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
   const idField = page.getByRole("textbox", { name: "従業員番号" });
-  await expect(idField).toBeFocused();
-  await expect(idField).toBeInViewport();
   await login(page, "E004");
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(idField).toBeFocused();
   await expect(idField).toBeInViewport();
+});
+
+test("AC-K42 役割を選ぶと、パスワードを入れずにその人で入り、その役割が毎日使う画面が開く", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  await page.getByRole("button", { name: "人事・労務として入る" }).click();
+  await expect(page.getByText(/^佐藤 由美（/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "締めと出力", pressed: true }),
+  ).toBeVisible();
 });
 
 test("AC-K40 ログインの後の「この画面の使い方」から、サイトの中の機能リファレンスの、開いているタブの節が開く", async ({

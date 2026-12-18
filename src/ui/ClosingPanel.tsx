@@ -28,6 +28,7 @@ import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
   state: AppState;
@@ -89,16 +90,26 @@ export function ClosingPanel({ state, user, onError }: Props) {
     <section aria-labelledby="closing-heading">
       <h2 id="closing-heading">月の締めと給与向けの出力</h2>
       <h3>月の締めの流れ</h3>
-      <ol>
-        <li>従業員が、勤務表のタブでその月を確定する</li>
-        <li>上長が、承認のタブの「月の確定」で承認する</li>
-        <li>
-          人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
-        </li>
-        <li>
-          全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある
-        </li>
+      {/* 流れは短い名前の4つの手順で見せ、詳しい説明は畳む（1画面に置く量） */}
+      <ol className="steps" aria-label="月の締めの手順">
+        <li>本人が勤務表を確定</li>
+        <li>上長が承認</li>
+        <li>人事が締める</li>
+        <li>CSVを書き出す</li>
       </ol>
+      <details>
+        <summary>手順の詳しい説明</summary>
+        <ol>
+          <li>従業員が、勤務表のタブでその月を確定する</li>
+          <li>上長が、承認のタブの「月の確定」で承認する</li>
+          <li>
+            人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
+          </li>
+          <li>
+            全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある
+          </li>
+        </ol>
+      </details>
       <ClosingDayForm
         state={state}
         user={user}
@@ -156,6 +167,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
       )}
       <button
         type="button"
+        className="primary"
         onClick={() => {
           // 締めていない人がいる月は、すぐには書き出さず、未確定であることを確かめてもらう。AC-G08
           if (
@@ -189,7 +201,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
         </div>
       )}
       <StatusMessage shown={status} />
-      <div className="table-scroll">
+      <TableScroll
+        label={`${month}分の給与向けの集計（時間は${timeUnitLabels[timeFormat]}）`}
+      >
         <table>
           <caption>
             {month}分の給与向けの集計（時間は{timeUnitLabels[timeFormat]}）
@@ -221,7 +235,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <details>
         <summary>給与向けのCSVの列の意味</summary>
         <dl>
@@ -273,7 +287,9 @@ function ClosingDayForm({ state, user, onError, onDone }: FormProps) {
           )}
         </select>
       </label>
-      <button type="submit">締め日を決める</button>
+      <button type="submit" className="secondary">
+        締め日を決める
+      </button>
     </form>
   );
 }

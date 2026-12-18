@@ -92,7 +92,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 状態：済
 - **自動マージ**：「Allow auto-merge」：オン
   - 理由：CI が通ったらマージされるようにする。公開リポジトリに当てる共通ルールの設定条件の7
-  - 状態：未済（公開に変えたあと、まだ頼んでいない）
+  - 状態：済（2026-12-17 の洗い出しで見つけて頼み、17:01 にオーナーが設定した。以後、main へのPRは、レビューとCIの後に自動マージを使う。`release` へのリリースPRは、オーナーの Approve の後にマージコミットでマージする）
 - **ブランチの自動削除**：「Automatically delete head branches」：オン
   - 理由：マージ済みのブランチを残さない。共通ルールの設定条件の6
   - 状態：済
@@ -117,7 +117,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **ロックファイルを必須にする**：Settings → Actions → Policies →「New policy」：名前「ロックファイル」、「Require lockfile」：オン、「Target workflows」：All workflows、「Enforcement status」：Active、「Create」
   - 理由：ワークフローで動くアクションを、[.github/workflows/actions.lock](../.github/workflows/actions.lock) に固定したコミットだけにする。中で使うアクションがすり替えられても動かない
   - 頼む時：次の版のリリースPRのマージの後。`release` に actions.lock が入る前に有効にすると、`release` の上の Deploy がロックファイルが無いため断られる
-  - 状態：未済（次の版の公開の後に頼む）
+  - 状態：済（2026-12-17 11:03 にメインのチャットで頼み、11:32 にオーナーが設定した。設定の後のPRの CI が、actions.lock に合うアクションで動くことを確かめた）
 
 ## 5. ルールセット
 
@@ -199,6 +199,6 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 ## 10. 読み直し
 
 - **AI が確かめる**：リポジトリの設定（マージコミットを含む）、ルールセット（main と release）、Private vulnerability reporting、goabot の権限、Pages のデプロイ、CodeQL の動き
-- **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう。あわせて、main で `check` が通った後に、`release` の上で「Deploy：確認用の更新」（版 0.1.0 の間は「確認用の更新」）が動き、確認用の場所が出ることを見る
+- **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう。あわせて、main で `check` が通った後に、`release` の上で「Deploy：確認用の更新」が動き、確認用の場所が出ることを見る
 - **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
 - **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効を確かめる。チェックリストの SEC-08 で GitHub のセキュリティの設定を見る

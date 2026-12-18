@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { login, openTab, openWithTestData, switchUser } from "./helpers";
 
 test.describe("公開した画面の基本の流れ", () => {
-  test("AC-K01 AC-K07 初めて開くと、試しのデータか自社の登録かを選べ、実証版の表示が出る", async ({
+  test("AC-K01 AC-K07 AC-K37 初めて開くと、試しのデータか自社の登録かを選べ、実証版の表示は画面の下に1行だけ出て、上で版を切り替えられる", async ({
     page,
   }) => {
     await page.goto("./app/");
@@ -13,7 +13,19 @@ test.describe("公開した画面の基本の流れ", () => {
     await expect(
       page.getByRole("button", { name: "登録して始める" }),
     ).toBeVisible();
-    await expect(page.getByText(/実証版です。/)).toBeVisible();
+    await expect(
+      page.getByRole("contentinfo").getByText(/実証版です。/),
+    ).toBeVisible();
+    await expect(page.getByText(/実証版です。/)).toHaveCount(1);
+    const switcher = page
+      .locator("header.app-bar")
+      .getByRole("group", { name: "版の切り替え" });
+    await expect(
+      switcher.getByRole("link", { name: "リリース版" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      switcher.getByRole("link", { name: "開発版" }),
+    ).toHaveAttribute("href", /preview\/app\/$/);
   });
 
   test(
@@ -21,7 +33,7 @@ test.describe("公開した画面の基本の流れ", () => {
     { tag: ["@UC-18", "@P-10"] },
     async ({ page }) => {
       await page.goto("./app/");
-      await page.getByLabel("会社の名前（必須）").fill("試験株式会社");
+      await page.getByLabel("会社の名前（必須）").fill("サンプル商事株式会社");
       await page
         .getByLabel("管理者の番号（必須）", { exact: true })
         .fill("A001");
@@ -35,7 +47,7 @@ test.describe("公開した画面の基本の流れ", () => {
       ).toBeHidden();
       await login(page, "A001", "e2e-admin-pass");
       await expect(page.getByText("試験 管理者（")).toBeVisible();
-      await expect(page.getByText("試験株式会社")).toBeVisible();
+      await expect(page.getByText("サンプル商事株式会社")).toBeVisible();
     },
   );
 
@@ -109,7 +121,7 @@ test.describe("公開した画面の基本の流れ", () => {
       await login(page, "E010");
       await openTab(page, "申請");
       await page.getByLabel("理由", { exact: true }).fill("月末の締め");
-      await page.getByRole("button", { name: "申請する" }).click();
+      await page.getByRole("button", { name: "申請する", exact: true }).click();
 
       await switchUser(page, "E001");
       await openTab(page, "承認（1件）");
@@ -177,7 +189,7 @@ test.describe("公開した画面の基本の流れ", () => {
     const other = await browser.newContext();
     const fresh = await other.newPage();
     await fresh.goto("./app/");
-    await fresh.getByLabel("会社の名前（必須）").fill("試験株式会社");
+    await fresh.getByLabel("会社の名前（必須）").fill("サンプル商事株式会社");
     await fresh
       .getByLabel("管理者の番号（必須）", { exact: true })
       .fill("A001");
@@ -197,7 +209,7 @@ test.describe("公開した画面の基本の流れ", () => {
       fresh.getByRole("heading", { name: "ログイン" }),
     ).toBeVisible();
     await login(fresh, "E004");
-    await expect(fresh.getByText(/試験 三郎（従業員）/)).toBeVisible();
+    await expect(fresh.getByText(/田中 翔太（従業員）/)).toBeVisible();
     await other.close();
   });
 });

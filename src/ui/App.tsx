@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
@@ -21,11 +21,15 @@ import { LeavePanel } from "./LeavePanel";
 import { canSeeOvertime, OvertimePanel } from "./OvertimePanel";
 import { FirstPasswordPanel } from "./FirstPasswordPanel";
 import { testPassword } from "../demo/test-data";
+import { isDemoData } from "../usecases/data-management";
 import { LoginPanel, loginIdFieldId } from "./LoginPanel";
 import { Notices } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
+import { SiteSwitch } from "./SiteSwitch";
+import { Icon } from "./Icon";
 import { StartPanel } from "./StartPanel";
+import { TryAsPanel, tryAsFirstButtonId } from "./TryAsPanel";
 import { StatusPanel } from "./StatusPanel";
 import { canSeeStatusSummary } from "../usecases/status-summary";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
@@ -41,7 +45,7 @@ import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
 import { featureReferenceUrl, manualSectionOfTab } from "./manual-links";
-import { Tab, tabGroups, tabLabels } from "./tabs";
+import { Tab, bottomBarTabs, tabGroups, tabLabels } from "./tabs";
 import { useAppState } from "./useAppState";
 import { canSeeWorkStyles, WorkStylesPanel } from "./WorkStylesPanel";
 
@@ -87,6 +91,8 @@ export function App({
   const [session] = useState(() => givenSession ?? createMemorySession());
   const [userId, setUserId] = useState(session.get);
   const [tab, setTab] = useState<Tab>(Tab.punch);
+  // スマートフォンの下の帯で「その他」を開いているか
+  const [moreOpen, setMoreOpen] = useState(false);
   const [error, setError] = useState<string>();
   // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
   const [startShown, showStart] = useStatusMessage();
@@ -94,6 +100,14 @@ export function App({
   const [loginFocus, setLoginFocus] = useState(0);
   // タブを押した時だけ、中の画面の見出しへ移る。最初の表示やログインでは移らない
   const [tabChosen, setTabChosen] = useState(0);
+  // 知らせから開いた打刻修正の日。開くたびに数を増やし、申請の画面をその日で開き直す（X-09）
+  // 知らせから開く打刻修正の日。1回開いたら、ログインし直しやタブの選び直しで消す。AC-K50
+  const [correction, setCorrection] = useState<{
+    date: string | undefined;
+    n: number;
+  }>();
+  const clearCorrection = () =>
+    setCorrection((c) => (c?.date ? { date: undefined, n: c.n + 1 } : c));
   const panelRef = useRef<HTMLDivElement>(null);
   // 誤りは画面の上に出るので、下の欄で操作した時も見えるところまで動く
   const alertRef = useRef<HTMLParagraphElement>(null);
@@ -108,6 +122,14 @@ export function App({
     field?.scrollIntoView?.({ block: "center" });
     field?.focus();
   }, [loginFocus]);
+  // 役割を選ぶ欄へ移る求め。試しのデータを読み込んだ時に増やす。AC-K42
+  const [tryFocus, setTryFocus] = useState(0);
+  useEffect(() => {
+    if (tryFocus === 0) return;
+    const button = document.getElementById(tryAsFirstButtonId);
+    button?.scrollIntoView?.({ block: "center" });
+    button?.focus();
+  }, [tryFocus]);
   useEffect(() => {
     if (tabChosen === 0) return;
     const heading = panelRef.current?.querySelector<HTMLElement>("h2");
@@ -161,11 +183,12 @@ export function App({
       panel.removeEventListener("focusin", remember);
     };
   }, [signedIn]);
-  const signIn = (employeeId: string) => {
+  const signIn = (employeeId: string, startTab: Tab = Tab.punch) => {
     showStart(undefined);
+    clearCorrection();
     session.set(employeeId);
     setUserId(employeeId);
-    setTab(Tab.punch);
+    setTab(startTab);
   };
   const signOut = (employee: Employee) => {
     let recorded = true;
@@ -175,14 +198,15 @@ export function App({
     // 保存の容量がいっぱいでも、ログアウトは通し、記録を残せなかったことを出す。AC-K14
     setError(failure ?? (recorded ? undefined : logoutUnrecordedMessage));
     session.clear();
+    clearCorrection();
     setUserId(undefined);
     setLoginFocus((count) => count + 1);
   };
   const demoLoaded = () => {
     showStart(
-      `試しのデータを読み込みました。下のログインの欄に、従業員番号（E001 から E011）とパスワード「${testPassword}」を入れてください。`,
+      `試しのデータを読み込みました。下の「役割を選んで試す」で役割を選ぶと、その人で入れます。番号で入る時は、従業員番号（E001 から E011 と、E021 から E040）とパスワード「${testPassword}」を入れます。`,
     );
-    setLoginFocus((count) => count + 1);
+    setTryFocus((count) => count + 1);
   };
   const tabs = Object.values(Tab).filter(
     (t) =>
@@ -198,6 +222,7 @@ export function App({
       ? `${tabLabels[t]}（${approvalCount}件）`
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
+  const barTabs = bottomBarTabs(tabs);
   // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
   const shownGroups = tabGroups
     .map((group) => ({
@@ -206,37 +231,43 @@ export function App({
     }))
     .filter((group) => group.tabs.length > 0);
 
-  const demoNotice = (
-    <p className="notice">
-      実証版です。試しのデータだけを入れてください。データはこのブラウザの中にだけ保存され、サーバーには送られません。計算の結果は保証せず、法令の判断の助言でもありません。
+  // 実証版の知らせは、画面のいちばん下の1行だけにまとめる。AC-K07。理由は docs/references/demo-notice-review.md
+  const demoLine = (
+    <p className="demo-line">
+      実証版です。試しのデータで使ってください。データはこのブラウザの中だけに保存されます。計算の結果は保証せず、法令の判断の助言でもありません。
       <a href={`${import.meta.env.BASE_URL}#notice`}>ご利用にあたって</a>
     </p>
   );
 
   const page = (
     <main>
-      <h1>kynt-ai 勤怠管理</h1>
-      {companyName && <p className="company-name">{companyName}</p>}
-      {user && demoNotice}
-      {user && (
-        <p className="about-link">
-          <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
-          {"・"}
-          <a href={featureReferenceUrl(manualSectionOfTab[shownTab])}>
-            この画面の使い方（機能リファレンス）
-          </a>
-        </p>
-      )}
+      {/* 画面の上は1本の帯にまとめ、仕事の画面がすぐ目に入るようにする。AC-K44 */}
+      <header className="app-bar">
+        <div className="app-bar-title">
+          <h1>kynt-ai 勤怠管理</h1>
+          {companyName && <p className="company-name">{companyName}</p>}
+        </div>
+        <SiteSwitch />
+        {user && (
+          <p className="signed-in">
+            <span className="signed-in-name">
+              {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
+            </span>
+            <button type="button" onClick={() => signOut(user)}>
+              ログアウト
+            </button>
+          </p>
+        )}
+      </header>
       {error && (
         <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
           {error}
         </p>
       )}
       {!user ? (
-        // ログインの欄は紹介より先に出し、ログアウトの後もすぐ入れられるようにする。実証版の知らせは、データを入れる手前に出す
+        // ログインの欄は紹介より先に出し、ログアウトの後もすぐ入れられるようにする
         <>
           <div id="sign-in" tabIndex={-1}>
-            {demoNotice}
             {employees.length === 0 && (
               <StartPanel
                 state={state}
@@ -245,24 +276,41 @@ export function App({
               />
             )}
             <StatusMessage shown={startShown} />
-            <LoginPanel state={state} onLogin={signIn} onError={setError} />
+            {employees.length > 0 && isDemoData(state.dependencies) && (
+              <TryAsPanel state={state} onLogin={signIn} onError={setError} />
+            )}
+            {/* 従業員がまだいない時は、誰も入れないため、ログインの欄は出さない（使いやすさの採点 X-05） */}
+            {employees.length > 0 && (
+              <LoginPanel state={state} onLogin={signIn} onError={setError} />
+            )}
           </div>
           <WelcomePanel />
         </>
       ) : (
         <>
-          <p className="signed-in">
-            {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
-            <button type="button" onClick={() => signOut(user)}>
-              ログアウト
-            </button>
-          </p>
           {mustChange ? (
             <FirstPasswordPanel state={state} user={user} onError={setError} />
           ) : (
-            <>
-              <Notices state={state} user={user} storageUsage={storageUsage} />
-              <nav aria-label="画面の切り替え" className="tab-groups">
+            // パソコンでは、左に画面の切り替え、右に知らせと画面を並べる
+            <div className="workspace">
+              <Notices
+                state={state}
+                user={user}
+                storageUsage={storageUsage}
+                onCorrect={(date) => {
+                  setCorrection((c) => ({ date, n: (c?.n ?? 0) + 1 }));
+                  setTab(Tab.request);
+                  setTabChosen((n) => n + 1);
+                }}
+              />
+              {/*
+               * パソコンでは左の帯、スマートフォンでは下の帯になる。どちらも同じ1つの nav で、見た目だけを変える
+               * スマートフォンでは毎日使う4つだけを帯に置き、残りは「その他」で開く一覧から選ぶ。AC-K41 AC-K55
+               */}
+              <nav
+                aria-label="画面の切り替え"
+                className={moreOpen ? "tab-groups more-open" : "tab-groups"}
+              >
                 {shownGroups.map(({ label, tabs: groupTabs }, index) => (
                   <div
                     key={label}
@@ -285,18 +333,43 @@ export function App({
                         key={t}
                         type="button"
                         aria-pressed={t === shownTab}
+                        className={
+                          barTabs.includes(t) ? undefined : "tab-secondary"
+                        }
+                        // 並びはスマートフォンの下の帯だけで使う。パソコンの左の帯はまとまりの順のまま
+                        style={
+                          {
+                            "--bar-order": barTabs.indexOf(t) + 1 || 50,
+                          } as CSSProperties
+                        }
                         onClick={() => {
+                          clearCorrection();
                           setTab(t);
+                          setMoreOpen(false);
                           setTabChosen((n) => n + 1);
                         }}
                       >
-                        {labelOf(t)}
+                        <Icon name={t} />
+                        <span className="tab-label">{labelOf(t)}</span>
                       </button>
                     ))}
                   </div>
                 ))}
+                {barTabs.length < tabs.length && (
+                  <button
+                    type="button"
+                    className="tab-more"
+                    aria-expanded={moreOpen}
+                    onClick={() => setMoreOpen((open) => !open)}
+                  >
+                    <Icon name={moreOpen ? "close" : "more"} />
+                    <span className="tab-label">
+                      {moreOpen ? "閉じる" : "その他"}
+                    </span>
+                  </button>
+                )}
               </nav>
-              <div ref={panelRef}>
+              <div ref={panelRef} className="panel-card">
                 {shownTab === Tab.punch && (
                   <PunchPanel state={state} user={user} onError={setError} />
                 )}
@@ -308,7 +381,13 @@ export function App({
                   />
                 )}
                 {shownTab === Tab.request && (
-                  <RequestPanel state={state} user={user} onError={setError} />
+                  <RequestPanel
+                    key={correction?.n ?? 0}
+                    state={state}
+                    user={user}
+                    onError={setError}
+                    correctionDate={correction?.date}
+                  />
                 )}
                 {shownTab === Tab.approval && (
                   <ApprovalPanel state={state} user={user} onError={setError} />
@@ -360,8 +439,17 @@ export function App({
                   <PasswordPanel state={state} user={user} onError={setError} />
                 )}
               </div>
-              <OutOfScopeList />
-            </>
+              <div className="page-foot">
+                <p className="about-link">
+                  <a href={featureReferenceUrl(manualSectionOfTab[shownTab])}>
+                    この画面の使い方（機能リファレンス）
+                  </a>
+                  {"・"}
+                  <a href={import.meta.env.BASE_URL}>kynt-ai の紹介と試し方</a>
+                </p>
+                <OutOfScopeList />
+              </div>
+            </div>
           )}
         </>
       )}
@@ -372,6 +460,7 @@ export function App({
     <ShownErrorContext.Provider value={error}>
       {page}
       <footer className="app-footer">
+        {demoLine}
         <p className="hint">{versionLabel(buildInfo)}</p>
       </footer>
     </ShownErrorContext.Provider>

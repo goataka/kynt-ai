@@ -9,6 +9,7 @@ import {
 } from "../usecases/audit-view";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
+import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{ state: AppState; user: Employee }>;
 
@@ -97,7 +98,7 @@ export function AuditPanel({ state, user }: Props) {
       >
         監査ログをCSVで書き出す
       </button>
-      <div className="table-scroll">
+      <TableScroll label="監査ログの検索の結果">
         <table>
           <caption>監査ログの検索の結果</caption>
           <thead>
@@ -120,7 +121,7 @@ export function AuditPanel({ state, user }: Props) {
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {rest > 0 && (
         <button
           type="button"

@@ -1,35 +1,141 @@
+/*
+ * 見た目の決まり（色、文字、間隔、部品）。紹介ページ（public/about/about.css）と同じ値を使う
+ * 決まりの説明と、変える時の確かめ方は docs/design/visual-guidelines.md
+ * 色の組み合わせは、明るい配色でも暗い配色でも、文字と背景で4.5:1以上、線や部品の縁で3:1以上にする
+ */
 :root {
-  font-family: system-ui, sans-serif;
+  /* 色 */
+  --bg: #ffffff;
+  --bg-alt: #f3f6f8;
+  --text: #1b2329;
+  --muted: #4a5864;
+  --accent: #0b6b62;
+  --accent-hover: #095a52;
+  --accent-text: #ffffff;
+  --accent-soft: #e2f2ef;
+  --border: #d5dde3;
+  --border-strong: #6b7b88;
+  --warn-bg: #fff6dc;
+  --warn-border: #b98900;
+  --warn-text: #7a5400;
+  --danger: #b3261e;
+  --danger-bg: #fdecea;
+  /* 文字 */
+  --font:
+    system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI",
+    sans-serif;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  /* 間隔と角 */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --radius: 0.375rem;
+  --radius-lg: 0.75rem;
+
+  font-family: var(--font);
   line-height: 1.6;
   color-scheme: light dark;
+  color: var(--text);
+  background-color: var(--bg-alt);
 }
 
+/*
+ * 暗い配色のブラウザでも、文字と背景のコントラストを4.5:1以上にする
+ * 背景と文字の色を明示する。ブラウザ任せの暗い背景は、自動の確認（axe）からは
+ * 白に見え、暗い配色向けの文字の色がコントラスト不足と判定される
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12181d;
+    --bg-alt: #1a2228;
+    --text: #e6ecf0;
+    --muted: #b2bec8;
+    --accent: #5cc7b8;
+    --accent-hover: #7dd6ca;
+    --accent-text: #0b1a18;
+    --accent-soft: #173a36;
+    --border: #33414b;
+    --border-strong: #8a9aa6;
+    --warn-bg: #3a3010;
+    --warn-border: #e0b84a;
+    --warn-text: #ffcc66;
+    --danger: #ff8a80;
+    --danger-bg: #3b1714;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* 画面の本体は白い面に置き、背景の色と分けて、まとまりを見せる */
 main {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 1rem;
+  max-width: 64rem;
+  margin: var(--space-4) auto;
+  padding: var(--space-6);
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   /* 長い英数字（番号やファイル名）も画面の幅で折り返し、横にはみ出さない。AC-K06 */
   overflow-wrap: break-word;
+}
+
+/* 見出しの大きさの段。画面の名前（h1）、タブの画面の名前（h2）、その中のまとまり（h3） */
+h1 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-xl);
+  line-height: 1.4;
+}
+
+h2 {
+  margin: var(--space-4) 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  font-size: var(--text-lg);
+  line-height: 1.4;
+  border-bottom: 1px solid var(--border);
+}
+
+h3 {
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: 1.05rem;
 }
 
 /* 欄の囲みは、中身の最も長い行より狭くならないのが標準で、スマートフォンの幅からはみ出す。AC-K06 */
 fieldset {
   min-inline-size: 0;
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+legend {
+  padding: 0 var(--space-2);
+  font-weight: 700;
 }
 
 /* 誤りのある欄と、欄でない誤りの所（権限の囲み、足した勤務形態の変更の行）。色だけに頼らないよう、太い枠にする。誤りの文は aria-describedby で結び付ける */
 [aria-invalid="true"],
 .invalid-entry {
-  border: 2px solid #b3261e;
-}
-
-.notice {
-  padding: 0.5rem;
-  border: 1px solid currentColor;
+  border: 2px solid var(--danger);
 }
 
 [role="alert"] {
-  color: #b3261e;
+  padding: var(--space-3) var(--space-4);
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius);
   white-space: pre-line;
 }
 
@@ -42,26 +148,447 @@ nav,
 }
 
 /* タブは使う場面のまとまりごとに1行にし、行の頭にまとまりの名前を出す。AC-K41 */
+/*
+ * 画面の切り替え。パソコンでは左の帯、スマートフォンでは下の帯にする（AC-K41、AC-K55）
+ * 決まりは docs/design/visual-guidelines.md の「画面の骨格」
+ */
 nav.tab-groups {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 .tab-group {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .tab-group-label {
-  min-width: 7em;
-  font-size: 0.9rem;
+  padding: 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-sm);
   font-weight: bold;
 }
 
+nav.tab-groups button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+nav.tab-groups button:hover:not([aria-pressed="true"]) {
+  background: var(--bg-alt);
+}
+
+/* 今の画面は、淡い面と太字と左の線で示す。色だけに頼らない */
+nav.tab-groups button[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: bold;
+  text-decoration: none;
+  background: var(--accent-soft);
+  border-color: transparent;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+nav.tab-groups .tab-more {
+  display: none;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* パソコンでは、左に画面の切り替え、右に知らせと画面を並べる */
+@media (min-width: 60rem) {
+  /* ログインの後は、背景の上に上の帯と画面のカードを置く。外側の白い面はなくす */
+  main:has(.workspace) {
+    max-width: 80rem;
+    padding: var(--space-4) var(--space-6);
+    background: transparent;
+    border: 0;
+  }
+
+  main:has(.workspace) > .app-bar {
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .panel-card {
+    margin-top: var(--space-4);
+    padding: var(--space-6);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+
+  .workspace > * {
+    grid-column: 2;
+  }
+
+  .workspace > nav.tab-groups {
+    position: sticky;
+    top: var(--space-4);
+    grid-row: 1 / span 6;
+    grid-column: 1;
+    margin-top: var(--space-4);
+  }
+}
+
+/*
+ * スマートフォンでは、画面の下に留めた帯にする。親指で届き、仕事の画面を押し下げない
+ * 毎日使う4つと「その他」だけを置き、「その他」を押すと、帯が全部の画面の一覧になる
+ */
+@media (max-width: 59.99rem) {
+  nav.tab-groups {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    flex-direction: row;
+    gap: 0;
+    margin: 0;
+    padding: var(--space-1) var(--space-2)
+      calc(var(--space-1) + env(safe-area-inset-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .tab-group {
+    display: contents;
+  }
+
+  .tab-group-label,
+  nav.tab-groups .tab-secondary {
+    display: none;
+  }
+
+  nav.tab-groups button,
+  nav.tab-groups .tab-more {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.125rem;
+    justify-content: center;
+    min-width: 0;
+    min-height: 3.5rem;
+    padding: var(--space-1);
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
+  nav.tab-groups button {
+    order: var(--bar-order, 50);
+  }
+
+  nav.tab-groups .tab-more {
+    order: 99;
+  }
+
+  nav.tab-groups button[aria-pressed="true"] {
+    box-shadow: inset 0 3px 0 var(--accent);
+  }
+
+  .tab-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 下の帯に、画面の下の文が隠れないようにする */
+  body:has(nav.tab-groups) {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  nav.tab-groups.more-open {
+    flex-direction: column;
+    gap: var(--space-3);
+    max-height: 80vh;
+    padding: var(--space-4) var(--space-4)
+      calc(var(--space-2) + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .more-open .tab-group {
+    display: flex;
+  }
+
+  .more-open .tab-group-label {
+    display: block;
+  }
+
+  nav.tab-groups.more-open button,
+  nav.tab-groups.more-open .tab-secondary {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: var(--space-3);
+    justify-content: flex-start;
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-md);
+    text-align: left;
+  }
+
+  nav.tab-groups.more-open button[aria-pressed="true"] {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  /* 開いた一覧では、閉じるを一覧の途中に置かず、いちばん上の右に留める */
+  nav.tab-groups.more-open .tab-more {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    order: -1;
+    align-self: flex-end;
+    background: var(--bg);
+  }
+}
+
+/*
+ * ボタンの部品。ふだんは白地に縁取りの「副」のボタンにする
+ * その画面でいちばん押すもの（ログイン、打刻、承認など）だけを、塗りの「主」のボタンにする
+ */
 button {
-  padding: 0.5rem 1rem;
-  font-size: 1rem;
+  /* 押す所は PC でも44px以上にする（使いやすさの目標 T-8、採点 X-13） */
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-alt);
+}
+
+button[type="submit"],
+button.primary {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button[type="submit"]:hover:not(:disabled),
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+/* 送るボタンでも、その画面の主の操作でないものは副の見た目にする（1画面に主の操作は1つ） */
+button[type="submit"].secondary {
+  color: var(--text);
+  background: var(--bg);
+  border-color: var(--border-strong);
+}
+
+button[type="submit"].secondary:hover:not(:disabled) {
+  background: var(--bg-alt);
+}
+
+/* 手順の流れ。番号の丸と短い名前を横に並べる */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: bold;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+/* 押せないボタンは薄くし、押せないことを形でも見せる（縁を点線にする） */
+button:disabled {
+  color: var(--muted);
+  background: var(--bg-alt);
+  border-style: dashed;
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
+/* 並んだボタンの間を空ける。並びの部品（.buttons、タブ）は gap で空ける */
+li > button + button,
+form > button + button,
+p > button + button {
+  margin-left: var(--space-2);
+}
+
+/*
+ * 打刻の画面。毎日いちばん使うので、開いてすぐ今の時刻と状態と、次に押す大きなボタンが目に入るようにする
+ * 押せないボタンは出さない。AC-K44
+ */
+.punch {
+  max-width: 36rem;
+}
+
+/* パソコンでは、時刻と打刻のボタンを左に、今日の打刻と合計を右に並べ、横の空きを残さない */
+@media (min-width: 60rem) {
+  .punch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 var(--space-6);
+    max-width: none;
+  }
+
+  .punch > h2 {
+    grid-column: 1 / -1;
+  }
+
+  .punch-side > h3:first-child {
+    margin-top: 0;
+  }
+}
+
+.punch-now {
+  text-align: center;
+  padding: var(--space-4);
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.punch-clock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.punch-clock time {
+  font-size: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.punch-date {
+  color: var(--muted);
+}
+
+.punch-state {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.punch-location {
+  margin: var(--space-3) 0 0;
+}
+
+.punch-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.punch-buttons button {
+  min-height: 3.5rem;
+  font-size: var(--text-lg);
+}
+
+.punch-buttons .punch-primary {
+  grid-column: 1 / -1;
+  min-height: 4.5rem;
+  font-size: var(--text-xl);
+}
+
+.punch-today {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.punch-today li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.punch-today-time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+input,
+select,
+textarea {
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0 var(--space-2) 0 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+
+/* チェックとラジオは、欄の名前ごと押せる所を44px以上にする（使いやすさの目標 T-8、採点 X-18） */
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]) {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+/* 欄の名前と欄の間を空ける。チェックとラジオは欄が先に来るので空けない */
+label > input:not([type="checkbox"], [type="radio"]),
+label > select,
+label > textarea {
+  margin-left: var(--space-2);
 }
 
 /*
@@ -74,30 +601,105 @@ button {
   outline-offset: 2px;
 }
 
+/* 開いているタブ。塗りに加えて、下線でも分かるようにし、色だけに頼らない */
 button[aria-pressed="true"] {
-  font-weight: bold;
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
   text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+button[aria-pressed="true"]:hover {
+  background: var(--accent-hover);
 }
 
 label {
   display: block;
-  margin: 0.5rem 0;
+  margin: var(--space-3) 0;
 }
 
+/* 入力の画面では、項目の名前を上、欄を下に置き、欄の幅をそろえる（他社の入力の画面と同じ形） */
+form label > input:not([type="checkbox"], [type="radio"]),
+form label > select,
+form label > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: min(100%, 24rem);
+  margin-top: var(--space-1);
+}
+
+/* 時間と分のように、続けて入れる短い欄は横に並べる */
+form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+
+form fieldset > legend {
+  flex-basis: 100%;
+}
+
+form fieldset > label > input:not([type="checkbox"], [type="radio"]) {
+  width: 8rem;
+}
+
+/* 表の部品。見出しの行は淡い面にし、数字は桁をそろえる */
 table {
   width: 100%;
   border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+caption {
+  padding: var(--space-2) 0;
+  font-weight: 700;
+  text-align: left;
 }
 
 th,
 td {
-  padding: 0.25rem;
-  border-bottom: 1px solid #8888;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
   text-align: left;
+  vertical-align: top;
+}
+
+thead th {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  background: var(--bg-alt);
+  border-bottom-color: var(--border-strong);
 }
 
 .table-scroll {
   overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.table-scroll caption {
+  padding-left: var(--space-2);
+}
+
+/*
+ * 表は1字ずつ縦に折れて読めなくなるので、どの幅でも枠の中では折り返さず、横に動かして読む
+ * パソコンも左の帯で本文が狭いため同じにする（D-020）。枠はキーボードでも動かせる（TableScroll）
+ * 左の列は留め、どの行かが分かるようにする（AC-K44、AC-K56）
+ */
+.table-scroll th,
+.table-scroll td {
+  white-space: nowrap;
+}
+
+.table-scroll tr > :first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+}
+
+.table-scroll thead tr > :first-child {
+  background: var(--bg-alt);
 }
 
 .totals {
@@ -110,21 +712,229 @@ td {
   margin: 0;
 }
 
+/*
+ * 勤務表の上。月を選ぶ欄と、今月の合計を並べ、日の行を1画面目に入れる（使いやすさの目標 T-3、AC-K46）
+ * 合計の枠は、打刻の画面の今日と今月の働いた時間にも使う（T-2、AC-K48）
+ * 説明は「表の見方」に畳み、確定のボタンは表と合計の後ろに置く
+ */
+.month-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+
+/* 帯の中の見出しは、帯の線と余白を持たない */
+.month-bar h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* 月の欄は名前と欄を1行に並べ、帯の高さを欄1つ分にする */
+.month-bar label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+.month-bar > p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin: 0;
+}
+
+.summary-tiles {
+  display: grid;
+  /* 枠の数（勤務表は4つ、打刻は3つ）によらず、1行に同じ幅で並べ、スマートフォンでも行を増やさない */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.summary-tiles div {
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-alt);
+  border-radius: var(--radius);
+}
+
+.summary-tiles dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.summary-tiles dd {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: bold;
+}
+
+/* 日ごとの行が多い表は、行の上下の余白を詰め、1画面目に入る行を増やす（使いやすさの目標 T-3） */
+table.dense th,
+table.dense td {
+  padding: var(--space-1) var(--space-2);
+}
+
+/* 日付と区分は折り返さず、1日を1行で読めるようにする */
+/* まだ数字の無いタイルは、小さい字で、いつ出るかを書く */
+.summary-tiles dd.tile-pending {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+
+/* 手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、行に色を付け、日付の横に印を出す（AC-K57） */
+table.dense tr.needs-attention > td {
+  background: var(--warn-bg);
+}
+.day-flag {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 0.375rem;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  color: var(--warn-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+/* 右にまだ列がある間は、枠の上に帯を重ねて右の端を濃くし、横に動くと分かるようにする。影ではない（影はカードだけ）。
+   帯は行の色に隠れないよう枠の上に重ね、右の端まで動かしたら消す（AC-K58） */
+.table-scroll-wrap {
+  position: relative;
+}
+.table-scroll-wrap[data-more-right]::after {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 0.375rem;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to left, var(--border-strong), transparent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+table.dense td:nth-child(-n + 2),
+table.dense th:nth-child(-n + 2) {
+  white-space: nowrap;
+}
+
+/* 表の見方は月の帯の右に置き、開いた時だけ帯の幅いっぱいに出す */
+.table-legend[open] {
+  flex-basis: 100%;
+}
+
+/* 広い画面では、合計の名前と値を1行に並べ、表を上に寄せる（使いやすさの目標 T-3） */
+@media (min-width: 601px) {
+  .summary-tiles div {
+    display: flex;
+    gap: var(--space-2);
+    align-items: baseline;
+  }
+}
+
+/* 打刻の右の列は狭いため、合計の名前の下に値を置く */
+.punch-side .summary-tiles div {
+  display: block;
+}
+
 .start-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
   gap: 0 2rem;
 }
 
+/*
+ * 画面の上の帯。製品の名前と会社の名前、ログインしている人とログアウトを1本にまとめる
+ * 仕事の画面（打刻など）の上に積む帯を減らし、すぐ目に入るようにする。AC-K44
+ */
+.app-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-bar h1 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
 .company-name {
   margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
   font-weight: 700;
 }
 
 .signed-in {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: var(--space-3);
   align-items: center;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* リリース版と開発版の切り替え。今開いている版を塗りつぶして示す */
+.site-switch {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  font-size: var(--text-sm);
+}
+
+.site-switch a {
+  padding: var(--space-1) var(--space-3);
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* スマートフォンでは、押す所の高さを44px以上にする（使いやすさの目標 T-8） */
+@media (max-width: 600px) {
+  .site-switch a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    box-sizing: border-box;
+  }
+}
+
+.site-switch a + a {
+  border-left: 1px solid var(--border-strong);
+}
+
+.site-switch a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.site-switch a:hover:not([aria-current]) {
+  background: var(--bg-alt);
+}
+
+/* 実証版の知らせ。画面のいちばん下に1行だけ出す。AC-K07 */
+.demo-line {
+  margin: 0 0 var(--space-2);
+}
+
+.demo-line a {
+  margin-left: var(--space-2);
+}
+
+/* 画面の下。使い方への入口と、まだ対応していない項目 */
+.page-foot {
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 
 /* 画面のいちばん下の版。不具合の報告に書いてもらう。NF-02 */
@@ -134,71 +944,48 @@ td {
 }
 
 .app-footer {
-  max-width: 48rem;
+  max-width: 64rem;
   margin: 0 auto;
-  padding: 0 1rem 1rem;
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .hint {
-  color: #555;
-  font-size: 0.9rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* 知らせの一覧。注意の色の帯にまとめ、画面の上でまとめて目に入るようにする */
+.notices {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--warn-bg);
+  border-left: 4px solid var(--warn-border);
+  border-radius: var(--radius);
 }
 
 .notices ul {
-  padding-left: 1.25rem;
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.notices summary {
+  margin-top: var(--space-2);
+  color: var(--warn-text);
 }
 
 .notices .warning {
-  color: #8a5a00;
+  color: var(--warn-text);
 }
 
 .notices .violation {
-  color: #b00020;
+  color: var(--danger);
   font-weight: bold;
 }
 
-/*
- * 暗い配色のブラウザでも、文字と背景のコントラストを4.5:1以上にする
- * 明るい配色の色は、暗い背景（#121212）では2.5から3.2:1しかない
- */
-@media (prefers-color-scheme: dark) {
-  /*
-   * 背景と文字の色を明示する。ブラウザ任せの暗い背景は、自動の確認（axe）からは
-   * 白に見え、暗い配色向けの文字の色がコントラスト不足と判定される
-   */
-  :root {
-    background-color: #121212;
-    color: #e8e8e8;
-  }
-
-  a {
-    color: #8ab4f8;
-  }
-
-  a:visited {
-    color: #c58af9;
-  }
-
-  [role="alert"] {
-    color: #ff8a80;
-  }
-
-  [aria-invalid="true"],
-  .invalid-entry {
-    border-color: #ff8a80;
-  }
-
-  .hint {
-    color: #bdbdbd;
-  }
-
-  .notices .warning {
-    color: #ffcc66;
-  }
-
-  .notices .violation {
-    color: #ff8a80;
-  }
+details summary {
+  cursor: pointer;
 }
 
 /*
@@ -206,24 +993,85 @@ td {
  * 打刻、勤務表、申請、承認を指で押しやすく、横に切れないようにする
  */
 @media (max-width: 600px) {
+  /* 幅の狭い画面では、白い面の外の余白をなくし、使える幅を広くする */
   main {
-    padding: 0.5rem;
+    margin: 0;
+    padding: var(--space-3);
+    border: 0;
+    border-radius: 0;
   }
 
-  h1 {
-    font-size: 1.4rem;
+  /* 見出しや欄へ移った時に、下の帯に隠れないようにする */
+  html {
+    scroll-padding-bottom: 5rem;
+  }
+
+  .app-bar h1 {
+    font-size: var(--text-md);
+  }
+
+  .app-bar {
+    padding-bottom: var(--space-2);
+  }
+
+  /* 役割の多い人でも、名前と役割は左で折り返し、ログアウトは同じ行の右に置く（採点 X-24） */
+  .signed-in {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .signed-in-name {
+    min-width: 0;
+  }
+
+  /* ボタンは縮めず、「ログアウト」が1文字ずつ折れないようにする。折れるのは名前の側だけ */
+  .signed-in button {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* 製品の名前と会社の名前は1行に並べ、上の帯を低くする（使いやすさの目標 T-3） */
+  .app-bar-title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    align-items: baseline;
+  }
+
+  /* 人と月の欄は、見出しの横の残りの幅を使い、狭い時は次の行に回る */
+  .month-bar label {
+    flex: 1 1 12rem;
+  }
+
+  /* 集計期間と勤務形態と表の見方は、入る所から並べ、行を増やさない */
+  .month-bar > p {
+    display: contents;
+  }
+
+  /* 合計は値の行の高さを詰める */
+  .summary-tiles div {
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .summary-tiles dd {
+    line-height: 1.3;
+  }
+
+  .month-bar label > input,
+  .month-bar label > select {
+    flex: 1;
+    width: auto;
   }
 
   button {
     min-height: 2.75rem;
   }
 
-  nav button {
-    flex: 1 1 auto;
-  }
-
-  .tab-group-label {
-    flex-basis: 100%;
+  /* 知らせは本文と同じ16pxにする（使いやすさの目標 T-8、採点 X-12） */
+  .notices {
+    padding: var(--space-2) var(--space-3);
   }
 
   input,
@@ -237,13 +1085,35 @@ td {
 
   input[type="checkbox"],
   input[type="radio"] {
-    width: auto;
+    width: 1.5rem;
     min-height: auto;
   }
 
-  .signed-in {
-    flex-wrap: wrap;
-    gap: 0.5rem;
+  /* 欄を横いっぱいにするので、欄の名前との間は空けない */
+  label > input:not([type="checkbox"], [type="radio"]),
+  label > select,
+  label > textarea {
+    margin-left: 0;
+  }
+
+  h2 {
+    margin-top: var(--space-4);
+  }
+
+  .punch-clock time {
+    font-size: 2.25rem;
+  }
+
+  /* 働く場所は名前と欄を1行に並べ、打刻のボタンを上に寄せる */
+  .punch-location {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .punch-location select {
+    flex: 1;
+    width: auto;
   }
 
   table {
@@ -266,7 +1136,7 @@ td {
 
 /*
  * ログインの前の入口。何ができるかと試し方を、最初に目に入る位置に出す
- * 暗い配色でも読めるよう、文字の色は決めず、線と太さで区切る
+ * 色は見た目の決まりの値を使い、暗い配色でも読めるようにする
  */
 .welcome {
   margin: 1rem 0 1.5rem;
@@ -274,6 +1144,7 @@ td {
 
 .welcome-eyebrow {
   margin: 0 0 0.25rem;
+  color: var(--accent);
   font-weight: bold;
 }
 
@@ -281,6 +1152,8 @@ td {
   font-size: 1.5rem;
   line-height: 1.5;
   margin: 0 0 0.75rem;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .welcome h3 {
@@ -312,8 +1185,9 @@ td {
 
 .benefits li {
   padding: 0.75rem;
-  border: 1px solid;
-  border-radius: 0.5rem;
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .benefits strong {
@@ -331,9 +1205,14 @@ td {
 .entry-link {
   display: inline-block;
   padding: 0.5rem 1rem;
-  border: 2px solid;
-  border-radius: 0.5rem;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
   font-weight: bold;
+  text-decoration: none;
+}
+
+.entry-link:hover {
+  background: var(--accent-soft);
 }
 
 .entry-link-main {
@@ -342,8 +1221,8 @@ td {
 
 .try-accounts {
   padding: 0.5rem 0.75rem;
-  border: 1px dashed;
-  border-radius: 0.5rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
 }
 
 .try-accounts summary {
@@ -399,4 +1278,75 @@ td {
 /* 済んだことを知らせる欄は、文が無い時も読み上げのために置いておく。空の時は場所を取らない（AC-K31） */
 .status-message:empty {
   margin: 0;
+}
+
+/* 役割を選んで試す。AC-K42 */
+.try-as-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0 0 var(--space-6);
+  list-style: none;
+}
+
+.try-as-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.try-as-role {
+  font-weight: 700;
+}
+
+.try-as-person,
+.try-as-does {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.try-as-list button {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+/* カードの最初の見出しは、カードの上の余白と重ねない */
+.panel-card > :first-child,
+.panel-card > :first-child > :first-child {
+  margin-top: 0;
+}
+
+/* 承認待ちのように、1件ずつ判断するものは、1件を1枚のカードにする */
+.request-cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.request-cards > li {
+  padding: var(--space-4);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.request-cards > li > p:first-child {
+  margin-top: 0;
+  font-weight: bold;
+}
+
+.history {
+  margin-top: var(--space-6);
+}
+
+/* 働き方を選んで試す。役割を選ぶことを主にするため畳む。T-11 */
+.try-as-styles {
+  margin-top: var(--space-4);
 }

@@ -10,6 +10,8 @@
   --border: #d5dde3;
   --warn-bg: #fff6dc;
   --warn-border: #b98900;
+  /* 画面の画像の下地。画像は明るい配色で撮るので、暗い配色でも白にする */
+  --image-bg: #ffffff;
   font-family:
     system-ui,
     -apple-system,
@@ -195,23 +197,6 @@ h3 {
   flex-wrap: wrap;
   gap: 0.75rem;
   margin: 1.5rem 0;
-}
-
-.demo-note {
-  max-width: 44rem;
-  padding: 1rem 1.25rem;
-  border: 2px solid var(--warn-border);
-  border-radius: 0.5rem;
-  background: var(--warn-bg);
-}
-
-.demo-note p {
-  margin: 0;
-}
-
-.demo-note .demo-note-title {
-  margin-bottom: 0.25rem;
-  font-weight: 700;
 }
 
 .section {
@@ -459,7 +444,7 @@ thead th {
   height: auto;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
-  background: #ffffff;
+  background: var(--image-bg);
 }
 
 .screen-phone img {
@@ -585,6 +570,39 @@ thead th {
 .header-nav a:not(.button) {
   color: var(--accent);
   font-weight: 700;
+}
+
+/* リリース版と開発版の切り替え。今開いている版を塗りつぶして示す。開発版では src/build/site.ts が印を付け替える */
+.header-nav .site-switch {
+  display: inline-flex;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  font-size: 0.85rem;
+}
+
+.header-nav .site-switch a {
+  padding: 0.2rem 0.6rem;
+  text-decoration: none;
+}
+
+.header-nav .site-switch a + a {
+  border-left: 1px solid var(--accent);
+}
+
+.header-nav .site-switch a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* スマートフォンでは、押す所の高さを44px以上にする（使いやすさの目標 T-8） */
+@media (max-width: 600px) {
+  .header-nav .site-switch a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    box-sizing: border-box;
+  }
 }
 
 .more-link {

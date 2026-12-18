@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, login, openTab, openWithTestData } from "./helpers";
+import { at, login, logScreenshot, openTab, openWithTestData } from "./helpers";
 
 /**
  * 紹介ページに載せる画面の画像を、試しのデータ（架空の会社と人）で撮る
@@ -23,6 +23,7 @@ async function shoot(page: Page, name: string) {
     window.scrollTo(0, Math.max(0, top - 16));
   });
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
+  await logScreenshot(page, `about-${name}`, "png");
 }
 
 test.describe("紹介ページの画面の画像", () => {
