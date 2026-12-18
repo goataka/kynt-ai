@@ -130,6 +130,81 @@ describe("従業員の管理", () => {
     ).toThrow("本人に戻ります");
   });
 
+  it("AC-H16 L-56 C-09 副業・兼業の上限は、自社と相手の会社の合計が80時間以内なら登録できる", () => {
+    const { dependencies } = setup();
+    const save = (ownLimitHours: number, otherLimitHours: number) =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        secondJob: {
+          order: "later",
+          ownLimitHours,
+          otherLimitHours,
+          from: "2026-12-01",
+        },
+      });
+
+    expect(() => save(45, 36)).toThrow("合計を80時間以内");
+    expect(() => save(-1, 10)).toThrow("合計を80時間以内");
+    save(45, 35);
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.secondJob,
+    ).toEqual({
+      order: "later",
+      ownLimitHours: 45,
+      otherLimitHours: 35,
+      from: "2026-12-01",
+    });
+  });
+
+  it("AC-H17 L-56 C-09 副業・兼業の変更で締めた月の法定外の計算が変わる時は断り、締めていない月からなら変えられる", () => {
+    const { dependencies } = setup();
+    const close = (month: string) =>
+      dependencies.repositories.monthlyCloses.save({
+        id: `E004-${month}`,
+        employeeId: "E004",
+        month,
+        stage: "closed",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        updatedBy: "E002",
+      });
+    const save = (secondJob: Employee["secondJob"]) =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...(dependencies.repositories.employees
+          .list()
+          .find((e) => e.id === "E004") as Employee),
+        secondJob,
+      });
+    const job = {
+      order: "later",
+      ownLimitHours: 40,
+      otherLimitHours: 40,
+      from: "2026-12-01",
+    } as const;
+    close("2026-11");
+
+    expect(() => save({ ...job, from: "2026-11-01" })).toThrow(
+      "締めた月（2026-11分）",
+    );
+    save(job);
+    // 上限は知らせにだけ使うため、締めた月があっても変えられる
+    save({ ...job, ownLimitHours: 30, otherLimitHours: 50 });
+    // 自社が先は計算を変えないため、締めた月を含めてもよい
+    save({ ...job, order: "first", from: "2026-11-01" });
+    save(job);
+    close("2026-12");
+    expect(() => save(undefined)).toThrow("締めた月（2026-12分）");
+    // 期間の途中で始まる月も、月の全体に当てはめる。12月の計算は変わらない
+    save({ ...job, from: "2026-12-10" });
+    expect(() => save({ ...job, from: "2027-01-01" })).toThrow(
+      "締めた月（2026-12分）",
+    );
+    save({ ...job, until: "2026-12-31" });
+    expect(() =>
+      save({ ...job, from: "2026-12-01", until: "2026-11-30" }),
+    ).toThrow("開始日以後");
+  });
+
   it("AC-H05 人事・労務はシステム管理者の権限を付けられない", () => {
     const { dependencies } = setup();
 

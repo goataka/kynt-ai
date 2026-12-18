@@ -1,5 +1,5 @@
 import { approverIdsFor } from "../domain/approval";
-import { hasRetiredBy, type Employee } from "../domain/employee";
+import { hasRetiredBy, secondJobIn, type Employee } from "../domain/employee";
 import { lastDayBefore } from "../domain/leave";
 import { CloseStage } from "../domain/monthly-close";
 import {
@@ -14,7 +14,7 @@ import { closingPeriodOf } from "../domain/closing";
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
-import { overtimeReportOf } from "./overtime";
+import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
 import { monthlyTimesheetOf } from "./timesheet";
 
 export type Notice = Readonly<{
@@ -202,6 +202,32 @@ function overtimeNoticesOf(
   return [...agreementNotices, ...healthNotices];
 }
 
+/**
+ * 副業・兼業の管理モデルで、自社の上限を超えた知らせ。本人、上長、人事・労務、経営者に。AC-F21、L-56
+ * 数えるのは法定外と休日労働の合計。自社が後に契約した人は、勤務表の計算で働いた時間のすべてが法定外になるため、同じ数え方で働いた時間のすべてになる（AC-C28）
+ * 今日が入る月の分だけを見る
+ */
+function secondJobNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const month = currentMonthOf(dependencies);
+  const { closingDay } = dependencies.repositories.settings.get();
+  const job = secondJobIn(employee, closingPeriodOf(month, closingDay));
+  if (job === undefined) return [];
+  const time = monthlyOvertimeOf(dependencies, employee, month);
+  const minutes = time.legalOvertimeMinutes + time.legalHolidayMinutes;
+  if (minutes <= job.ownLimitHours * 60) return [];
+  return [
+    {
+      employeeId: employee.id,
+      level: "violation",
+      audience: { manager: true, executive: true },
+      message: `${employee.name}（${employee.id}）：${month}の自社での法定外と休日労働が${hoursOf(minutes)}で、副業・兼業で決めた自社の上限${job.ownLimitHours}時間を超えました。`,
+    },
+  ];
+}
+
 function canSee(
   viewer: Employee,
   about: Employee,
@@ -277,6 +303,7 @@ function labeledNoticesFor(
         ...[
           ...leaveNotices(dependencies, employee),
           ...overtimeNotices(dependencies, employee),
+          ...secondJobNotices(dependencies, employee),
         ].map((notice) => ({
           ...notice,
           legal: true,

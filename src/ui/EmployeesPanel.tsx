@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
+  SecondJobOrder,
   workStyleIdOn,
   type Employee,
+  type SecondJob,
   type WorkStyleChange,
 } from "../domain/employee";
 import { Role, roleLabels } from "../domain/role";
@@ -400,6 +402,11 @@ function EmployeeForm({
             {...fieldProps("retireDate")}
           />
         </label>
+        <SecondJobFields
+          job={employee.secondJob}
+          onChange={(secondJob) => update({ secondJob })}
+          fieldProps={fieldProps("secondJob", { hint: "second-job-hint" })}
+        />
         <div className="buttons">
           <button type="submit">保存する</button>
           <button type="button" onClick={onCancel}>
@@ -487,6 +494,114 @@ function WorkStyleChanges({
       >
         勤務形態の変更を足す
       </button>
+    </fieldset>
+  );
+}
+
+type SecondJobProps = Readonly<{
+  job: SecondJob | undefined;
+  onChange: (job: SecondJob | undefined) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 副業・兼業の管理モデルの設定（要件 C-09、AC-H16、AC-H17、L-56） */
+function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
+  // 空の欄は NaN のまま持ち、保存の時に誤りとして知らせる。打ち直しの途中で0を入れない
+  const hours = (value: number) => (Number.isNaN(value) ? "" : value);
+  return (
+    <fieldset>
+      <legend>副業・兼業（管理モデル）</legend>
+      <label>
+        ほかの会社での勤務
+        <select
+          value={job?.order ?? none}
+          onChange={(event) =>
+            onChange(
+              event.target.value === none
+                ? undefined
+                : {
+                    order: event.target.value as SecondJobOrder,
+                    ownLimitHours: job?.ownLimitHours ?? Number.NaN,
+                    otherLimitHours: job?.otherLimitHours ?? Number.NaN,
+                    from: job?.from ?? "",
+                    until: job?.until,
+                  },
+            )
+          }
+          aria-describedby="second-job-hint"
+        >
+          <option value={none}>なし</option>
+          <option value={SecondJobOrder.first}>
+            自社が先に契約（自社の法定外に割増を払う）
+          </option>
+          <option value={SecondJobOrder.later}>
+            自社が後に契約（自社の時間はすべて法定外）
+          </option>
+        </select>
+      </label>
+      {job !== undefined && (
+        <>
+          <label>
+            自社の上限（月の時間）
+            <input
+              type="number"
+              min="0"
+              value={hours(job.ownLimitHours)}
+              onChange={(event) =>
+                onChange({ ...job, ownLimitHours: event.target.valueAsNumber })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            相手の会社の上限（月の時間）
+            <input
+              type="number"
+              min="0"
+              value={hours(job.otherLimitHours)}
+              onChange={(event) =>
+                onChange({
+                  ...job,
+                  otherLimitHours: event.target.valueAsNumber,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            副業の開始日（必須）
+            <input
+              type="date"
+              aria-required="true"
+              value={job.from}
+              onChange={(event) =>
+                onChange({ ...job, from: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            副業の終了日（無ければ空）
+            <input
+              type="date"
+              value={job.until ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...job,
+                  until:
+                    event.target.value === none
+                      ? undefined
+                      : event.target.value,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+        </>
+      )}
+      <p className="hint" id="second-job-hint">
+        二つの上限の合計は80時間以内にし、自社の上限は自社の36協定の範囲にします。自社が先の時は法定外と休日労働の合計、後の時は働いた時間のすべてが、自社の上限を超えると知らせます。締めの期間が開始日から終了日と1日でも重なる月は、月の全体に当てはめます。締めた月の計算が変わる変更はできません。
+      </p>
     </fieldset>
   );
 }

@@ -588,3 +588,40 @@ test(
     });
   },
 );
+
+test(
+  "副業・兼業 人事が自社が後の副業を設定すると、自社の上限を超えると本人に知らせる（AC-H16 AC-F21 L-56）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+
+    await test.step("上限の合計が80時間を超えると保存できない（AC-H16）", async () => {
+      await login(page, "E002");
+      await openTab(page, "従業員");
+      await page.getByRole("button", { name: "E004を変える" }).click();
+      await page
+        .getByLabel("ほかの会社での勤務")
+        .selectOption({ label: "自社が後に契約（自社の時間はすべて法定外）" });
+      await page.getByLabel("自社の上限（月の時間）").fill("45");
+      await page.getByLabel("相手の会社の上限（月の時間）").fill("36");
+      await page.getByLabel("副業の開始日（必須）").fill("2026-12-01");
+      await page.getByRole("button", { name: "保存する" }).click();
+      await expect(page.getByRole("alert")).toContainText("合計を80時間以内");
+    });
+
+    await test.step("合計が80時間以内なら保存できる（AC-H16）", async () => {
+      await page.getByLabel("自社の上限（月の時間）").fill("10");
+      await page.getByLabel("相手の会社の上限（月の時間）").fill("70");
+      await page.getByRole("button", { name: "保存する" }).click();
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    });
+
+    await test.step("本人に、自社の上限を超えたことを知らせる（AC-F21）", async () => {
+      await switchUser(page, "E004");
+      await expect(
+        page.getByText(/自社の上限10時間を超えました/).first(),
+      ).toBeVisible();
+    });
+  },
+);

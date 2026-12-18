@@ -4,7 +4,12 @@ import {
   isUnrecordedWorkday,
   unrecordedLabel,
 } from "../domain/attendance-flags";
-import { workStyleIdOn, type Employee } from "../domain/employee";
+import {
+  SecondJobOrder,
+  secondJobIn,
+  workStyleIdOn,
+  type Employee,
+} from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
 import {
@@ -128,6 +133,9 @@ export function monthlyTimesheetOf(
     specifiedMinutesOf: isVariable ? specifiedMinutesOf : undefined,
     punchesOf: (date) => punchesByDate.get(date) ?? [],
     now: dependencies.now().toISOString(),
+    // 副業の管理モデルで、自社が後から契約した人は、労働時間をすべて法定外にする。AC-C28
+    laterContract:
+      secondJobIn(employee, period)?.order === SecondJobOrder.later,
   });
   const leaves = takenLeavesOf(dependencies, employee.id).filter((leave) =>
     isWithin(leave.date, period),

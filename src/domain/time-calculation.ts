@@ -346,7 +346,24 @@ export type MonthInput = Readonly<{
   punchesOf: (date: string) => readonly Punch[];
   /** 今の時刻。ISO 8601。打刻漏れの印に使う */
   now: string;
+  /**
+   * 副業の管理モデルで、自社が後から契約した（使用者B）か。true なら、法定休日の分を除く労働時間をすべて法定外にする
+   * 管理監督者は労働時間の規定から外れるため変えない。第38条第1項、第41条。要件 C-09、AC-C28
+   */
+  laterContract?: boolean | undefined;
 }>;
+
+/** 管理モデルの後の会社（使用者B）は、自社の労働時間をすべて法定外にする。所定外は法定外に含めるので0 */
+function allAsOvertime(days: readonly DailyResult[]): DailyResult[] {
+  return days.map((day) => ({
+    ...day,
+    scheduledExcessMinutes: 0,
+    legalOvertimeMinutes: Math.max(
+      0,
+      day.workingMinutes - day.legalHolidayMinutes,
+    ),
+  }));
+}
 
 export type MonthlyResult = Readonly<{
   month: string;
@@ -395,7 +412,7 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
       now: input.now,
     }),
   );
-  const days = isVariable(input.style)
+  const calculated = isVariable(input.style)
     ? applyVariableLimits(
         computed.filter((d) => d.date >= first),
         (date) => (input.styleOn?.(date) ?? input.style).scheduledMinutes,
@@ -405,8 +422,11 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
         ? applyWeeklyLimit(computed)
         : computed
       ).filter((d) => d.date >= first);
+  const later = input.laterContract === true && !isManager(input.style);
+  const days = later ? allAsOvertime(calculated) : calculated;
   const legalOvertimeMinutes =
-    sum(days, (d) => d.legalOvertimeMinutes) + flexExcessOf(input, days);
+    sum(days, (d) => d.legalOvertimeMinutes) +
+    (later ? 0 : flexExcessOf(input, days));
   return {
     month: input.month,
     days,
