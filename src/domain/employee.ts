@@ -20,7 +20,41 @@ export type Employee = Readonly<{
    * 適用日は締めの期間の初日に限る。1つの期間の中では勤務形態を変えない（AC-B11）
    */
   workStyleChanges?: readonly WorkStyleChange[] | undefined;
+  /** 副業や兼業。管理モデルで通算する。無い時は副業なし。要件 C-09 */
+  secondJob?: SecondJob | undefined;
 }>;
+
+/** 副業や兼業の相手との、契約の先後。管理モデルでは、先か後かで法定外の数え方が変わる */
+export const SecondJobOrder = {
+  /** 自社が先に契約した（使用者A）。自社の法定外だけを法定外とする */
+  first: "first",
+  /** 自社が後から契約した（使用者B）。自社の労働時間をすべて法定外とする */
+  later: "later",
+} as const;
+export type SecondJobOrder =
+  (typeof SecondJobOrder)[keyof typeof SecondJobOrder];
+
+/**
+ * 副業や兼業の管理モデル。上限は月の時間
+ * 先の会社は法定外と休日労働の上限、後の会社は労働時間全体の上限を決め、合計を80時間以内にする
+ * 根拠：労働基準法第38条第1項、厚生労働省「副業・兼業の場合における簡便な労働時間管理のポイント」。L-56
+ */
+export type SecondJob = Readonly<{
+  order: SecondJobOrder;
+  /** 自社の月の上限（時間）。先なら法定外と休日労働、後なら労働時間全体 */
+  ownLimitHours: number;
+  /** 相手の会社の月の上限（時間）。本人を通して知らせてもらう */
+  otherLimitHours: number;
+}>;
+
+/** 管理モデルで、2つの会社の上限の合計にできる時間。毎月同じ上限なので、複数月の平均80時間以内と同じになる */
+export const secondJobLimitSumHours = 80;
+
+/** 副業の上限の合計が80時間以内か。単月100時間未満と複数月平均80時間以内を、毎月同じ上限で満たす */
+export const isSecondJobWithinLimit = (job: SecondJob) =>
+  job.ownLimitHours >= 0 &&
+  job.otherLimitHours >= 0 &&
+  job.ownLimitHours + job.otherLimitHours <= secondJobLimitSumHours;
 
 export type WorkStyleChange = Readonly<{ from: string; workStyleId: string }>;
 

@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
+  SecondJobOrder,
   workStyleIdOn,
   type Employee,
+  type SecondJob,
   type WorkStyleChange,
 } from "../domain/employee";
 import { Role, roleLabels } from "../domain/role";
@@ -400,6 +402,11 @@ function EmployeeForm({
             {...fieldProps("retireDate")}
           />
         </label>
+        <SecondJobFields
+          job={employee.secondJob}
+          onChange={(secondJob) => update({ secondJob })}
+          fieldProps={fieldProps("secondJob")}
+        />
         <div className="buttons">
           <button type="submit">保存する</button>
           <button type="button" onClick={onCancel}>
@@ -487,6 +494,78 @@ function WorkStyleChanges({
       >
         勤務形態の変更を足す
       </button>
+    </fieldset>
+  );
+}
+
+type SecondJobProps = Readonly<{
+  job: SecondJob | undefined;
+  onChange: (job: SecondJob | undefined) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 副業・兼業の管理モデルの設定（要件 C-09、AC-H16、L-56） */
+function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
+  const hours = (value: string) => (value === "" ? 0 : Number(value));
+  return (
+    <fieldset>
+      <legend>副業・兼業（管理モデル）</legend>
+      <label>
+        ほかの会社での勤務
+        <select
+          value={job?.order ?? none}
+          onChange={(event) =>
+            onChange(
+              event.target.value === none
+                ? undefined
+                : {
+                    order: event.target.value as SecondJobOrder,
+                    ownLimitHours: job?.ownLimitHours ?? 0,
+                    otherLimitHours: job?.otherLimitHours ?? 0,
+                  },
+            )
+          }
+        >
+          <option value={none}>なし</option>
+          <option value={SecondJobOrder.first}>
+            自社が先に契約（自社の法定外に割増を払う）
+          </option>
+          <option value={SecondJobOrder.later}>
+            自社が後に契約（自社の時間はすべて法定外）
+          </option>
+        </select>
+      </label>
+      {job !== undefined && (
+        <>
+          <label>
+            自社の上限（月の時間）
+            <input
+              type="number"
+              min="0"
+              value={job.ownLimitHours}
+              onChange={(event) =>
+                onChange({ ...job, ownLimitHours: hours(event.target.value) })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            相手の会社の上限（月の時間）
+            <input
+              type="number"
+              min="0"
+              value={job.otherLimitHours}
+              onChange={(event) =>
+                onChange({ ...job, otherLimitHours: hours(event.target.value) })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <p className="hint">
+            二つの上限の合計は80時間以内にします。自社が先の時は法定外と休日労働の合計、後の時は働いた時間のすべてが、自社の上限を超えると知らせます。
+          </p>
+        </>
+      )}
     </fieldset>
   );
 }

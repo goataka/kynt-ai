@@ -130,6 +130,23 @@ describe("従業員の管理", () => {
     ).toThrow("本人に戻ります");
   });
 
+  it("AC-H16 L-56 C-09 副業・兼業の上限は、自社と相手の会社の合計が80時間以内なら登録できる", () => {
+    const { dependencies } = setup();
+    const save = (ownLimitHours: number, otherLimitHours: number) =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        secondJob: { order: "later", ownLimitHours, otherLimitHours },
+      });
+
+    expect(() => save(45, 36)).toThrow("合計を80時間以内");
+    expect(() => save(-1, 10)).toThrow("合計を80時間以内");
+    save(45, 35);
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.secondJob,
+    ).toEqual({ order: "later", ownLimitHours: 45, otherLimitHours: 35 });
+  });
+
   it("AC-H05 人事・労務はシステム管理者の権限を付けられない", () => {
     const { dependencies } = setup();
 

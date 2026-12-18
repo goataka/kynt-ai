@@ -1,7 +1,13 @@
 import { isDateText } from "../domain/business-date";
 import { addDays } from "../domain/calendar";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
-import type { Employee, EmployeeId, WorkStyleChange } from "../domain/employee";
+import {
+  isSecondJobWithinLimit,
+  secondJobLimitSumHours,
+  type Employee,
+  type EmployeeId,
+  type WorkStyleChange,
+} from "../domain/employee";
 import { inputProblem, type InputProblem } from "../domain/input-problem";
 import { CloseStage } from "../domain/monthly-close";
 import { Role, roleLabels } from "../domain/role";
@@ -93,6 +99,18 @@ export function employeeProblemsOf(
   }
   if (!workStyles.some(({ id }) => id === employee.workStyleId)) {
     problems.push(inputProblem("勤務形態を選んでください。", "workStyleId"));
+  }
+  // 副業の管理モデルの上限は、2つの会社の合計で80時間以内。AC-H16、L-56
+  if (
+    employee.secondJob !== undefined &&
+    !isSecondJobWithinLimit(employee.secondJob)
+  ) {
+    problems.push(
+      inputProblem(
+        `副業の上限は、自社と相手の会社の合計を${secondJobLimitSumHours}時間以内にしてください。`,
+        "secondJob",
+      ),
+    );
   }
   if (employee.managerId !== undefined) {
     if (!exists(employee.managerId)) {
@@ -191,6 +209,12 @@ const describeChanges = (employee: Employee) =>
     .map(({ from, workStyleId }) => `${from}から${workStyleId}`)
     .join("・");
 
+function describeSecondJob({ secondJob }: Employee) {
+  if (secondJob === undefined) return "なし";
+  const order = secondJob.order === "first" ? "自社が先" : "自社が後";
+  return `${order} 自社の上限${secondJob.ownLimitHours}時間 相手の上限${secondJob.otherLimitHours}時間`;
+}
+
 function describe(employee: Employee | undefined) {
   if (!employee) return "";
   return [
@@ -203,6 +227,7 @@ function describe(employee: Employee | undefined) {
     `勤務形態の変更 ${describeChanges(employee) || "なし"}`,
     `入社 ${employee.hireDate}`,
     `退職 ${employee.retireDate ?? "なし"}`,
+    `副業 ${describeSecondJob(employee)}`,
   ].join("、");
 }
 
@@ -504,12 +529,15 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴は、今のまま残す
-  const incoming = parseEmployeeCsv(csv).map((employee) => ({
-    ...employee,
-    workStyleChanges: current.find(({ id }) => id === employee.id)
-      ?.workStyleChanges,
-  }));
+  // CSVに無い勤務形態の変更の履歴と副業・兼業の設定は、今のまま残す（AC-H16）
+  const incoming = parseEmployeeCsv(csv).map((employee) => {
+    const before = current.find(({ id }) => id === employee.id);
+    return {
+      ...employee,
+      workStyleChanges: before?.workStyleChanges,
+      secondJob: before?.secondJob,
+    };
+  });
   saveEmployees(dependencies, actor, incoming);
   const updated = incoming.filter(({ id }) => existing.has(id)).length;
   return { created: incoming.length - updated, updated };

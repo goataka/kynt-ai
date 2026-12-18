@@ -404,3 +404,44 @@ describe("AC-K45 画面に出す知らせの並び", () => {
     );
   });
 });
+
+describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
+  const withSecondJob = (
+    dependencies: Dependencies,
+    order: "first" | "later",
+    ownLimitHours: number,
+  ) =>
+    dependencies.repositories.employees.save({
+      ...find(dependencies, "E004"),
+      secondJob: { order, ownLimitHours, otherLimitHours: 80 - ownLimitHours },
+    });
+  const secondJob = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E004").filter((m) =>
+      m.includes("副業・兼業"),
+    );
+
+  it("L-56 AC-F21 自社が先の人は、法定外と休日労働が自社の上限を超えると、本人と上長と人事に知らせる", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "first", 0);
+    ["E004", "E003", "E002"].forEach((viewerId) => {
+      expect(secondJob(dependencies, viewerId)).toEqual([
+        expect.stringContaining("自社の上限0時間を超えました"),
+      ]);
+    });
+    expect(secondJob(dependencies, "E005")).toEqual([]);
+  });
+
+  it("L-56 AC-F21 上限を超えていなければ知らせない", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "first", 80);
+    expect(secondJob(dependencies, "E004")).toEqual([]);
+  });
+
+  it("L-56 AC-F21 AC-C28 自社が後の人は、働いた時間のすべてを自社の上限と比べる", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "later", 10);
+    expect(secondJob(dependencies, "E004")).toEqual([
+      expect.stringContaining("自社の上限10時間を超えました"),
+    ]);
+  });
+});
