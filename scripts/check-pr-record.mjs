@@ -150,6 +150,11 @@ export function problems({
       found.push(
         "S11：実行の記録（docs/records/releases/版.md）へのリンクがありません",
       );
+    else if (id === "S7" && recordOnlyFiles.some((f) => !prFiles.includes(f)))
+      // 印だけでは書き忘れが通るので、作業記録と使用量の記録の両方に行を足したかをファイルで確かめる（D-021）
+      found.push(
+        `S7：${recordOnlyFiles.filter((f) => !prFiles.includes(f)).join("、")} に行を足していません`,
+      );
     else if (id === "S12" && !/docs\/records\/defects\.md/.test(step.evidence))
       found.push(
         "S12：不具合の記録（docs/records/defects.md）へのリンクがありません",
