@@ -405,7 +405,7 @@ function EmployeeForm({
         <SecondJobFields
           job={employee.secondJob}
           onChange={(secondJob) => update({ secondJob })}
-          fieldProps={fieldProps("secondJob")}
+          fieldProps={fieldProps("secondJob", { hint: "second-job-hint" })}
         />
         <div className="buttons">
           <button type="submit">保存する</button>
@@ -504,9 +504,10 @@ type SecondJobProps = Readonly<{
   fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
 }>;
 
-/** 副業・兼業の管理モデルの設定（要件 C-09、AC-H16、L-56） */
+/** 副業・兼業の管理モデルの設定（要件 C-09、AC-H16、AC-H17、L-56） */
 function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
-  const hours = (value: string) => (value === "" ? 0 : Number(value));
+  // 空の欄は NaN のまま持ち、保存の時に誤りとして知らせる。打ち直しの途中で0を入れない
+  const hours = (value: number) => (Number.isNaN(value) ? "" : value);
   return (
     <fieldset>
       <legend>副業・兼業（管理モデル）</legend>
@@ -520,11 +521,14 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
                 ? undefined
                 : {
                     order: event.target.value as SecondJobOrder,
-                    ownLimitHours: job?.ownLimitHours ?? 0,
-                    otherLimitHours: job?.otherLimitHours ?? 0,
+                    ownLimitHours: job?.ownLimitHours ?? Number.NaN,
+                    otherLimitHours: job?.otherLimitHours ?? Number.NaN,
+                    from: job?.from ?? "",
+                    until: job?.until,
                   },
             )
           }
+          aria-describedby="second-job-hint"
         >
           <option value={none}>なし</option>
           <option value={SecondJobOrder.first}>
@@ -542,9 +546,9 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
             <input
               type="number"
               min="0"
-              value={job.ownLimitHours}
+              value={hours(job.ownLimitHours)}
               onChange={(event) =>
-                onChange({ ...job, ownLimitHours: hours(event.target.value) })
+                onChange({ ...job, ownLimitHours: event.target.valueAsNumber })
               }
               {...fieldProps}
             />
@@ -554,18 +558,50 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
             <input
               type="number"
               min="0"
-              value={job.otherLimitHours}
+              value={hours(job.otherLimitHours)}
               onChange={(event) =>
-                onChange({ ...job, otherLimitHours: hours(event.target.value) })
+                onChange({
+                  ...job,
+                  otherLimitHours: event.target.valueAsNumber,
+                })
               }
               {...fieldProps}
             />
           </label>
-          <p className="hint">
-            二つの上限の合計は80時間以内にします。自社が先の時は法定外と休日労働の合計、後の時は働いた時間のすべてが、自社の上限を超えると知らせます。
-          </p>
+          <label>
+            副業の開始日（必須）
+            <input
+              type="date"
+              aria-required="true"
+              value={job.from}
+              onChange={(event) =>
+                onChange({ ...job, from: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            副業の終了日（無ければ空）
+            <input
+              type="date"
+              value={job.until ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...job,
+                  until:
+                    event.target.value === none
+                      ? undefined
+                      : event.target.value,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
         </>
       )}
+      <p className="hint" id="second-job-hint">
+        二つの上限の合計は80時間以内にし、自社の上限は自社の36協定の範囲にします。自社が先の時は法定外と休日労働の合計、後の時は働いた時間のすべてが、自社の上限を超えると知らせます。締めの期間の初日が開始日から終了日の間にある月に当てはめます。締めた月の計算が変わる変更はできません。
+      </p>
     </fieldset>
   );
 }

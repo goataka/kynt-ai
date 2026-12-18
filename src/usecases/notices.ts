@@ -1,5 +1,5 @@
 import { approverIdsFor } from "../domain/approval";
-import { hasRetiredBy, type Employee } from "../domain/employee";
+import { hasRetiredBy, secondJobIn, type Employee } from "../domain/employee";
 import { lastDayBefore } from "../domain/leave";
 import { CloseStage } from "../domain/monthly-close";
 import {
@@ -211,9 +211,10 @@ function secondJobNotices(
   dependencies: Dependencies,
   employee: Employee,
 ): AddressedNotice[] {
-  const job = employee.secondJob;
-  if (job === undefined) return [];
   const month = currentMonthOf(dependencies);
+  const { closingDay } = dependencies.repositories.settings.get();
+  const job = secondJobIn(employee, closingPeriodOf(month, closingDay));
+  if (job === undefined) return [];
   const time = monthlyOvertimeOf(dependencies, employee, month);
   const minutes = time.legalOvertimeMinutes + time.legalHolidayMinutes;
   if (minutes <= job.ownLimitHours * 60) return [];

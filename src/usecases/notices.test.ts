@@ -410,10 +410,16 @@ describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
     dependencies: Dependencies,
     order: "first" | "later",
     ownLimitHours: number,
+    from = "2026-12-01",
   ) =>
     dependencies.repositories.employees.save({
       ...find(dependencies, "E004"),
-      secondJob: { order, ownLimitHours, otherLimitHours: 80 - ownLimitHours },
+      secondJob: {
+        order,
+        ownLimitHours,
+        otherLimitHours: 80 - ownLimitHours,
+        from,
+      },
     });
   const secondJob = (dependencies: Dependencies, viewerId: string) =>
     messagesAbout(dependencies, viewerId, "E004").filter((m) =>
@@ -434,6 +440,12 @@ describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
   it("L-56 AC-F21 上限を超えていなければ知らせない", async () => {
     const { dependencies } = await setup();
     withSecondJob(dependencies, "first", 80);
+    expect(secondJob(dependencies, "E004")).toEqual([]);
+  });
+
+  it("L-56 AC-F21 AC-H17 開始日が今月の期間の初日より後なら、今月には当てはめず知らせない", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "later", 0, "2027-01-01");
     expect(secondJob(dependencies, "E004")).toEqual([]);
   });
 

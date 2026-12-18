@@ -3,6 +3,8 @@ import { addDays } from "../domain/calendar";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
   isSecondJobWithinLimit,
+  SecondJobOrder,
+  secondJobIn,
   secondJobLimitSumHours,
   type Employee,
   type EmployeeId,
@@ -112,6 +114,25 @@ export function employeeProblemsOf(
       ),
     );
   }
+  // 副業の開始日と終了日。AC-H17
+  const job = employee.secondJob;
+  if (job !== undefined) {
+    if (!isDateText(job.from)) {
+      problems.push(
+        inputProblem("副業の開始日は年-月-日で入れてください。", "secondJob"),
+      );
+    } else if (
+      job.until !== undefined &&
+      (!isDateText(job.until) || job.until < job.from)
+    ) {
+      problems.push(
+        inputProblem(
+          "副業の終了日は、開始日以後の年-月-日で入れてください。",
+          "secondJob",
+        ),
+      );
+    }
+  }
   if (employee.managerId !== undefined) {
     if (!exists(employee.managerId)) {
       problems.push(
@@ -212,7 +233,7 @@ const describeChanges = (employee: Employee) =>
 function describeSecondJob({ secondJob }: Employee) {
   if (secondJob === undefined) return "なし";
   const order = secondJob.order === "first" ? "自社が先" : "自社が後";
-  return `${order} 自社の上限${secondJob.ownLimitHours}時間 相手の上限${secondJob.otherLimitHours}時間`;
+  return `${order} 自社の上限${secondJob.ownLimitHours}時間 相手の上限${secondJob.otherLimitHours}時間 ${secondJob.from}から${secondJob.until ?? ""}`;
 }
 
 function describe(employee: Employee | undefined) {
@@ -284,6 +305,39 @@ function affectedRangeOf(
  * 締めた月に効く勤務形態の変更は、足せず外せない。締めた月の計算が変わるため。要件 B-09、G-02、受け入れ基準 AC-B12
  * 適用日が締めた月より前でも、次の変更までの間に締めた月があれば断る
  */
+/**
+ * 副業・兼業の変更で、締めた月の計算が変わる時は断る。AC-H17
+ * 計算が変わるのは、自社が後かどうか（AC-C28）。上限は知らせにだけ使うため、締めた月があっても変えられる
+ */
+function checkClosedSecondJob(
+  dependencies: Dependencies,
+  before: Employee | undefined,
+  after: Employee,
+) {
+  if (!before) return;
+  const later = (employee: Employee, period: { first: string }) =>
+    secondJobIn(employee, period)?.order === SecondJobOrder.later;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const changed = dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      ({ employeeId, stage }) =>
+        employeeId === after.id && stage === CloseStage.closed,
+    )
+    .map(({ month }) => ({ month, ...closingPeriodOf(month, closingDay) }))
+    .filter((period) => later(before, period) !== later(after, period))
+    .toSorted((a, b) => a.month.localeCompare(b.month))
+    .at(0);
+  if (changed) {
+    throw withField(
+      new EmployeeRuleError(
+        `この副業・兼業の変更は、締めた月（${changed.month}分）の法定外の計算を変えるので、できません。開始日か終了日を締めていない月にするか、先に締めと出力のタブで、その月の締めを解除してください。`,
+      ),
+      "secondJob",
+    );
+  }
+}
+
 function checkClosedChanges(
   dependencies: Dependencies,
   before: Employee | undefined,
@@ -399,6 +453,7 @@ function saveEmployees(
     const before = current.find(({ id }) => id === employee.id);
     checkAdminRole(actor, before, employee, merged);
     checkClosedChanges(dependencies, before, employee);
+    checkClosedSecondJob(dependencies, before, employee);
   });
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);

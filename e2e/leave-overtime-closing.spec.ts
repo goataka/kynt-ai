@@ -590,7 +590,7 @@ test(
 );
 
 test(
-  "副業・兼業 人事が自社が後の副業を設定すると、本人の時間はすべて法定外になり、自社の上限を超えると知らせる（AC-H16 AC-C28 AC-F21 L-56）",
+  "副業・兼業 人事が自社が後の副業を設定すると、自社の上限を超えると本人に知らせる（AC-H16 AC-F21 L-56）",
   { tag: ["@UC-05", "@P-02"] },
   async ({ page }) => {
     await at(page, "2026-12-18T09:00");
@@ -605,6 +605,7 @@ test(
         .selectOption({ label: "自社が後に契約（自社の時間はすべて法定外）" });
       await page.getByLabel("自社の上限（月の時間）").fill("45");
       await page.getByLabel("相手の会社の上限（月の時間）").fill("36");
+      await page.getByLabel("副業の開始日（必須）").fill("2026-12-01");
       await page.getByRole("button", { name: "保存する" }).click();
       await expect(page.getByRole("alert")).toContainText("合計を80時間以内");
     });
@@ -616,7 +617,7 @@ test(
       await expect(page.getByRole("alert")).toHaveCount(0);
     });
 
-    await test.step("本人に、自社の上限を超えたことを知らせる（AC-C28 AC-F21）", async () => {
+    await test.step("本人に、自社の上限を超えたことを知らせる（AC-F21）", async () => {
       await switchUser(page, "E004");
       await expect(
         page.getByText(/自社の上限10時間を超えました/).first(),

@@ -45,7 +45,26 @@ export type SecondJob = Readonly<{
   ownLimitHours: number;
   /** 相手の会社の月の上限（時間）。本人を通して知らせてもらう */
   otherLimitHours: number;
+  /** 当てはめ始める日。締めの期間の初日がこの日以後の月に当てはめる。AC-H17 */
+  from: string;
+  /** 当てはめ終える日。締めの期間の初日がこの日以前の月まで。無い時は終わりなし */
+  until?: string | undefined;
 }>;
+
+/**
+ * その月（締めの期間）に副業・兼業の設定を当てはめるか。期間の初日が開始日から終了日の間にある月に当てはめる
+ * 締めた月の計算が後から変わらないように、変更はこの関数で比べる（AC-H17）
+ */
+export function secondJobIn(
+  employee: Employee,
+  period: Readonly<{ first: string }>,
+): SecondJob | undefined {
+  const job = employee.secondJob;
+  if (job === undefined) return undefined;
+  if (period.first < job.from) return undefined;
+  if (job.until !== undefined && job.until < period.first) return undefined;
+  return job;
+}
 
 /** 管理モデルで、2つの会社の上限の合計にできる時間。毎月同じ上限なので、複数月の平均80時間以内と同じになる */
 export const secondJobLimitSumHours = 80;
