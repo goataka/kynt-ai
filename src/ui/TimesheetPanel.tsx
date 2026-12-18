@@ -257,6 +257,8 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.overSixtyHoursMinutes)}</dd>
         <dt>深夜</dt>
         <dd>{formatMinutes(result.nightMinutes)}</dd>
+        <dt>深夜を含む勤務の日数</dt>
+        <dd>{result.nightWorkDays}日</dd>
         <dt>法定休日</dt>
         <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
         <dt>所定休日</dt>

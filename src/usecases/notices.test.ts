@@ -465,3 +465,68 @@ describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
     ]);
   });
 });
+
+describe("L-57 夜勤の回数と続く夜勤の知らせ", () => {
+  /** E010 が、指定した日の21時から翌6時まで、休憩1時間で働く */
+  async function nights(...days: string[]) {
+    const { dependencies, setNow } = await setup("2026-12-01T00:00:00Z");
+    const punches = [
+      ["T12:00:00Z", "clockIn"],
+      ["T16:00:00Z", "breakStart"],
+      ["T17:00:00Z", "breakEnd"],
+      ["T21:00:00Z", "clockOut"],
+    ] as const;
+    days.forEach((day) =>
+      punches.forEach(([time, kind]) => {
+        setNow(`2026-12-${day}${time}`);
+        recordPunch(dependencies, {
+          employeeId: "E010",
+          kind,
+          location: "office",
+        });
+      }),
+    );
+    setNow("2026-12-07T03:00:00Z");
+    return dependencies;
+  }
+  const nightMessages = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E010").filter((m) =>
+      m.includes("深夜"),
+    );
+  const approverOf = (dependencies: Dependencies) =>
+    approverIdsFor(
+      "E010",
+      dependencies.repositories.employees.list(),
+      "2026-12-07",
+    )[0]!;
+
+  it("L-57 AC-F23 深夜を含む勤務が月4日になると、健康診断の対象として本人と人事・労務に知らせる", async () => {
+    const dependencies = await nights("01", "03", "04", "06");
+    const expected =
+      "加藤 恵（E010）：2026-12に深夜（22時から翌5時）を含む勤務が4日あります。深夜業に常時従事する人として、6か月以内ごとに1回の健康診断の対象です。";
+    expect(nightMessages(dependencies, "E010")).toContain(expected);
+    expect(nightMessages(dependencies, "E002")).toContain(expected);
+    expect(nightMessages(dependencies, approverOf(dependencies))).toEqual([]);
+  });
+
+  it("L-57 AC-F23 深夜を含む勤務が月3日までなら、健康診断の知らせは出さない", async () => {
+    const dependencies = await nights("01", "03", "05");
+    expect(nightMessages(dependencies, "E002")).toEqual([]);
+  });
+
+  it("AC-F24 深夜を含む勤務が3日続くと、本人と上長と人事・労務に知らせる", async () => {
+    const dependencies = await nights("01", "02", "03");
+    const expected =
+      "加藤 恵（E010）：2026-12-03まで、深夜を含む勤務が3日続いています。続く夜勤は2回までを目安に、休みや日勤を挟めるかを見直します。";
+    expect(nightMessages(dependencies, "E010")).toEqual([expected]);
+    expect(nightMessages(dependencies, "E002")).toEqual([expected]);
+    expect(nightMessages(dependencies, approverOf(dependencies))).toEqual([
+      expected,
+    ]);
+  });
+
+  it("AC-F24 間に休みがあれば、続く夜勤の知らせは出さない", async () => {
+    const dependencies = await nights("01", "02", "04");
+    expect(nightMessages(dependencies, "E002")).toEqual([]);
+  });
+});
