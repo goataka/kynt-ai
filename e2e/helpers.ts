@@ -20,7 +20,7 @@ export async function openWithTestData(page: Page) {
   }
   await page.goto("./app/");
   await page.getByRole("button", { name: "試しのデータを読み込む" }).click();
-  // ログインの欄は読み込みの前から出ているので、「はじめに」が消えるのを待つ
+  // 読み込むとログインの欄が出る。「はじめに」が消えるのを待つ
   await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
 }
 
@@ -46,7 +46,18 @@ export async function switchUser(
 }
 
 export async function openTab(page: Page, name: string | RegExp) {
-  await page.getByRole("navigation").getByRole("button", { name }).click();
+  const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+  // 名前の頭で探す。「休暇」と「休日と休暇」のように、名前の中に別の名前を含む画面があるため
+  const pattern =
+    typeof name === "string"
+      ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)
+      : name;
+  const button = nav.getByRole("button", { name: pattern });
+  // スマートフォンでは、下の帯に無い画面は「その他」を開いてから選ぶ（AC-K55）
+  if (!(await button.isVisible())) {
+    await nav.getByRole("button", { name: "その他" }).click();
+  }
+  await button.click();
 }
 
 /** 画面の時計を日本時間の日時に合わせる（例 "2026-12-01T09:00"）。時計はこれで合わせ、page.clock を直に使わない */
@@ -83,4 +94,52 @@ export async function logScreenshot(
   for (let i = 0; i * size < data.length; i += 1) {
     console.log(`VISUAL ${name} ${i} ${data.slice(i * size, (i + 1) * size)}`);
   }
+}
+
+/**
+ * 勤務表を開き、動かさずに今月の合計と、日の行が rows 行見えることと、
+ * 確定のボタンが表の後ろにあることを確かめる（AC-K46、使いやすさの目標 T-3）
+ */
+export async function expectTimesheetFirstView(page: Page, rows: number) {
+  await openTab(page, "勤務表");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const table = page.getByRole("table", { name: /勤務表/ });
+  // 落ちた時に、どの帯が高いかが分かるよう、表より上の部分の位置と高さを添える
+  const layout = await page.evaluate(() =>
+    [
+      "header",
+      ".site-switch",
+      ".notices",
+      ".tab-groups",
+      "h2",
+      ".month-bar",
+      ".summary-tiles",
+      "thead",
+    ].map((selector) => {
+      const box = document.querySelector(selector)?.getBoundingClientRect();
+      return `${selector}:${Math.round(box?.top ?? -1)}+${Math.round(box?.height ?? -1)}`;
+    }),
+  );
+  await expect(
+    page.locator(".summary-tiles"),
+    `表より上の部分（上端+高さ）：${layout.join(" ")}、画面の高さ：${page.viewportSize()?.height}`,
+  ).toBeInViewport({ ratio: 1 });
+  // 表は横に動かして読むため（AC-K44）、行が縦に画面の中に収まっているかで確かめる
+  const row = await table
+    .locator("tbody tr")
+    .nth(rows - 1)
+    .boundingBox();
+  const height = page.viewportSize()?.height ?? 0;
+  expect(
+    row !== null && row.y >= 0 && row.y + row.height <= height,
+    `表より上の部分（上端+高さ）：${layout.join(" ")}、${rows}行目：${Math.round(row?.y ?? -1)}+${Math.round(row?.height ?? -1)}、画面の高さ：${height}`,
+  ).toBe(true);
+  const tableBox = await table.boundingBox();
+  const confirm = await page
+    .getByRole("button", { name: "この月の勤務表を確定する" })
+    .boundingBox();
+  if (tableBox === null || confirm === null) {
+    throw new Error("勤務表か確定のボタンが見つかりません");
+  }
+  expect(confirm.y).toBeGreaterThan(tableBox.y + tableBox.height);
 }

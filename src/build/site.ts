@@ -25,9 +25,6 @@ export function basePathOf(site: Site): string {
 /** 確認用の帯の目印。作った版が確認用かを、公開の仕組みもこの目印で確かめる */
 export const previewBannerClass = "kynt-preview-banner";
 
-/** 公開版の紹介ページから確認用の版へ移るリンクの段落 */
-export const previewLinkClass = "to-preview";
-
 /** 帯の見た目。CSP で style 属性を使えないため、別のファイルにする */
 export const previewBannerCssFile = "preview-banner.css";
 
@@ -43,10 +40,6 @@ export const previewBannerCss = `.${previewBannerClass} {
 .${previewBannerClass} p {
   margin: 0;
   max-width: 72rem;
-}
-/* 紹介ページの「開発版を開く」は、確認用の版の中では自分へのリンクになるので隠す */
-.${previewLinkClass} {
-  display: none;
 }
 `;
 
@@ -73,10 +66,23 @@ export function injectPreviewBanner(
     throw new Error("帯を差し込む head と body が見つからない");
   }
   const link = `<link rel="stylesheet" href="${options.basePath}${previewBannerCssFile}" />`;
-  return html
+  return markPreviewCurrent(html)
     .replace(/<\/head>/i, `${link}\n  </head>`)
     .replace(
       /<body[^>]*>/i,
       (body) => `${body}\n    ${previewBannerHtml(options.commit)}`,
+    );
+}
+
+/**
+ * 紹介ページの上の「リリース版」「開発版」の切り替えで、今開いている版の印を開発版に付け替える
+ * ページは公開版の印（リリース版が今の版）で書き、確認用の版を作る時だけ付け替える
+ */
+export function markPreviewCurrent(html: string): string {
+  return html
+    .replace(/data-site="release" aria-current="page"/g, 'data-site="release"')
+    .replace(
+      /data-site="preview"(?! aria-current)/g,
+      'data-site="preview" aria-current="page"',
     );
 }

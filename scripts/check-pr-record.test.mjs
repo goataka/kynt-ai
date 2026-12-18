@@ -43,7 +43,11 @@ const review = (fields = {}) => {
 
 const ok = {
   reviews: [review()],
-  prFiles: ["docs/a.md"],
+  prFiles: [
+    "docs/a.md",
+    "docs/records/work-log.md",
+    "docs/records/usage-log.md",
+  ],
   filesSince: () => [],
 };
 
@@ -123,7 +127,11 @@ describe("PRの記録の欠け", () => {
       problems({
         body: body("文書", docSteps),
         ...ok,
-        prFiles: ["docs/a.md", "docs/records/work-log.md"],
+        prFiles: [
+          "docs/a.md",
+          "docs/records/work-log.md",
+          "docs/records/usage-log.md",
+        ],
         filesSince: () => changed,
       }),
     ).toEqual([
@@ -133,14 +141,19 @@ describe("PRの記録の欠け", () => {
       problems({
         body: body("文書", docSteps),
         ...ok,
-        prFiles: ["docs/records/work-log.md"],
+        prFiles: ["docs/records/work-log.md", "docs/records/usage-log.md"],
         filesSince: () => changed,
       }),
     ).toEqual([]);
   });
 
   it("確かめの仕組みのファイルを変えたPRは、レビューの記録に確かめの変更を求める", () => {
-    const prFiles = [".github/workflows/pr-record.yml", "docs/a.md"];
+    const prFiles = [
+      ".github/workflows/pr-record.yml",
+      "docs/a.md",
+      "docs/records/work-log.md",
+      "docs/records/usage-log.md",
+    ];
     expect(problems({ body: body("文書", docSteps), ...ok, prFiles })).toEqual([
       "S10：確かめの仕組みのファイル（.github/workflows/pr-record.yml）を変えています。レビューの記録に「- 確かめの変更：緩んでいない」が要ります",
     ]);
@@ -173,7 +186,7 @@ describe("PRの記録の欠け", () => {
       problems({
         body: body("記録", steps, ""),
         reviews: [],
-        prFiles: [],
+        prFiles: ["docs/records/work-log.md", "docs/records/usage-log.md"],
         filesSince: () => [],
       }),
     ).toEqual([]);
@@ -265,8 +278,16 @@ describe("選んだ種類と中身が合うか", () => {
         prFiles,
         filesSince: () => [],
       });
-    expect(run(["docs/records/work-log.md"])).toEqual([]);
-    expect(run(["docs/records/work-log.md", "src/ui/App.tsx"])).toEqual([
+    expect(
+      run(["docs/records/work-log.md", "docs/records/usage-log.md"]),
+    ).toEqual([]);
+    expect(
+      run([
+        "docs/records/work-log.md",
+        "docs/records/usage-log.md",
+        "src/ui/App.tsx",
+      ]),
+    ).toEqual([
       "「記録」は、変えたファイルが docs/records/work-log.md、docs/records/usage-log.md だけの時だけ選べます",
     ]);
   });
@@ -312,6 +333,19 @@ describe("不具合のPR", () => {
   it("不具合の記録へのリンクが無いと通らない", () => {
     expect(problems({ ...ok, body: bugBody("直した") })).toEqual([
       "S12：不具合の記録（docs/records/defects.md）へのリンクがありません",
+    ]);
+  });
+});
+
+describe("作業記録と使用量の記録（D-021）", () => {
+  it("S7 は、作業記録と使用量の記録の両方に行を足していないと通らない", () => {
+    const run = (prFiles) =>
+      problems({ body: body("文書", docSteps), ...ok, prFiles });
+    expect(run(["docs/a.md", "docs/records/work-log.md"])).toEqual([
+      "S7：docs/records/usage-log.md に行を足していません",
+    ]);
+    expect(run(["docs/a.md"])).toEqual([
+      "S7：docs/records/work-log.md、docs/records/usage-log.md に行を足していません",
     ]);
   });
 });

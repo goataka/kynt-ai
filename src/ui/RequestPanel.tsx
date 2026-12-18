@@ -37,6 +37,8 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 知らせから開いた時の、打刻修正の日。退勤を足す形で開く（X-09、使いやすさの目標 T-5） */
+  correctionDate?: string | undefined;
 }>;
 
 type CorrectionForm = Readonly<{
@@ -60,15 +62,19 @@ function toCorrectedPunch(
   };
 }
 
-export function RequestPanel({ state, user, onError }: Props) {
+export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const { dependencies } = state;
-  const [kind, setKind] = useState<RequestKind>(RequestKind.overtime);
+  const [kind, setKind] = useState<RequestKind>(
+    correctionDate === undefined
+      ? RequestKind.overtime
+      : RequestKind.punchCorrection,
+  );
   const [targetDate, setTargetDate] = useState(
-    toBusinessDate(dependencies.now()),
+    correctionDate ?? toBusinessDate(dependencies.now()),
   );
   const [reason, setReason] = useState("");
   const [correction, setCorrection] = useState<CorrectionForm>({
-    kind: PunchKind.clockIn,
+    kind: correctionDate === undefined ? PunchKind.clockIn : PunchKind.clockOut,
     time: defaultTime,
     location: WorkLocation.office,
     replacesPunchId: "",

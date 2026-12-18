@@ -107,70 +107,75 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     .filter((leave) => leave.typeId === annualLeaveTypeId)
     .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0);
 
+  const workStyleLabel =
+    style.name === workStyleKindLabels[style.kind]
+      ? style.name
+      : `${style.name}（${workStyleKindLabels[style.kind]}）`;
+
   return (
     <section aria-labelledby="timesheet-heading">
-      <h2 id="timesheet-heading">勤務表</h2>
-      {targets.length > 1 && (
+      {/* 見出しと、人と月を選ぶ欄を1本の帯に並べ、日の行を1画面目に入れる（使いやすさの目標 T-3） */}
+      <div className="month-bar">
+        <h2 id="timesheet-heading">勤務表</h2>
+        {targets.length > 1 && (
+          <label>
+            対象の人
+            <select
+              value={target.id}
+              onChange={(event) => setTargetId(event.target.value)}
+            >
+              {targets.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.id} {e.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
-          対象の人
-          <select
-            value={target.id}
-            onChange={(event) => setTargetId(event.target.value)}
-          >
-            {targets.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.id} {e.name}
-              </option>
-            ))}
-          </select>
+          月
+          <input
+            type="month"
+            value={month}
+            onChange={(event) => setMonth(event.target.value)}
+          />
         </label>
-      )}
-      <p>
-        勤務形態：{style.name}（{workStyleKindLabels[style.kind]}）
-      </p>
-      <label>
-        月
-        <input
-          type="month"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-      </label>
-      <p>
-        集計期間：{period.first}から{period.last}
-      </p>
-      <p className="hint">
-        出勤や退勤の欄が空いている日は、打刻が無い日です。休暇の日は、状態の欄に休暇の名前が出ます。出勤日に打刻も休暇も無いまま過ぎた日は、状態の欄に「
-        {unrecordedLabel}
-        」と出ます。欠勤とするかは会社の決まりで決め、打刻を忘れた時は打刻修正を申請します。
-      </p>
-      <p>締めの状態：{closeStageLabels[stage]}</p>
-      {isSelf && stage === CloseStage.open && (
-        <button
-          type="button"
-          onClick={() => {
-            const message = state.run(() =>
-              changeCloseStage(state.dependencies, user, {
-                action: CloseAction.confirm,
-                employeeId: user.id,
-                month,
-              }),
-            );
-            onError(message);
-            setStatus(
-              message === undefined
-                ? `${month}の勤務表を確定しました。`
-                : undefined,
-            );
-          }}
-        >
-          この月の勤務表を確定する
-        </button>
-      )}
-      <StatusMessage shown={status} />
+        <p className="hint">
+          <span>
+            集計期間：{period.first}から{period.last}
+          </span>
+          <span>勤務形態：{workStyleLabel}</span>
+        </p>
+        <details className="table-legend">
+          <summary>表の見方</summary>
+          <p className="hint">
+            出勤や退勤の欄が空いている日は、打刻が無い日です。休暇の日は、状態の欄に休暇の名前が出ます。出勤日に打刻も休暇も無いまま過ぎた日は、状態の欄に「
+            {unrecordedLabel}
+            」と出ます。欠勤とするかは会社の決まりで決め、打刻を忘れた時は打刻修正を申請します。
+          </p>
+        </details>
+      </div>
+      <dl className="summary-tiles" aria-label={`${month}の合計`}>
+        <div>
+          <dt>実労働</dt>
+          <dd>{formatMinutes(result.actualMinutes)}</dd>
+        </div>
+        <div>
+          <dt>法定外</dt>
+          <dd>{formatMinutes(result.legalOvertimeMinutes)}</dd>
+        </div>
+        <div>
+          <dt>出勤日数</dt>
+          <dd>{result.workDays}日</dd>
+        </div>
+        <div>
+          <dt>締め</dt>
+          <dd>{closeStageLabels[stage]}</dd>
+        </div>
+      </dl>
       <TableScroll label={`${target.name}さんの${month}の勤務表`}>
-        <table>
-          <caption>{`${target.name}さんの${month}の勤務表`}</caption>
+        <table className="dense">
+          <caption className="sr-only">{`${target.name}さんの${month}の勤務表`}</caption>
           <thead>
             <tr>
               <th>日付</th>
@@ -189,41 +194,56 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             </tr>
           </thead>
           <tbody>
-            {result.days.map((day) => (
-              <tr key={day.date}>
-                <td>{day.date}</td>
-                <td>{dayTypeLabelOf(day)}</td>
-                {isShift && <td>{shiftLabelOf(day.date)}</td>}
-                <td>{timeOf(day.date, PunchKind.clockIn, "first")}</td>
-                <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>
-                <td>{minutesOrBlank(day.breakMinutes)}</td>
-                <td>{minutesOrBlank(day.actualMinutes)}</td>
-                <td>{minutesOrBlank(day.scheduledExcessMinutes)}</td>
-                <td>{minutesOrBlank(day.legalOvertimeMinutes)}</td>
-                <td>{minutesOrBlank(day.nightMinutes)}</td>
-                <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
-                <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
-                <td>
-                  {[
-                    ...leaveLabelsOf(day.date),
-                    ...(isUnrecordedWorkday(day, {
-                      today,
-                      hireDate: target.hireDate,
-                      retireDate: target.retireDate,
-                      startedOn,
-                      hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
-                      hasLeave: leaveLabelsOf(day.date).length > 0,
-                    })
-                      ? [unrecordedLabel]
-                      : []),
-                    ...flagsOf(day, styleOn(day.date), requests, today),
-                  ].join("、")}
-                </td>
-              </tr>
-            ))}
+            {result.days.map((day) => {
+              // 打刻漏れや申請の無い残業など、手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、
+              // 日付の横に印を付け、行に色を付ける。休暇の名前だけの日は知らせで、印は付けない（AC-K57）
+              const leaves = leaveLabelsOf(day.date);
+              const attention = [
+                ...(isUnrecordedWorkday(day, {
+                  today,
+                  hireDate: target.hireDate,
+                  retireDate: target.retireDate,
+                  startedOn,
+                  hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
+                  hasLeave: leaves.length > 0,
+                })
+                  ? [unrecordedLabel]
+                  : []),
+                ...flagsOf(day, styleOn(day.date), requests, today),
+              ];
+              return (
+                <tr
+                  key={day.date}
+                  className={
+                    attention.length > 0 ? "needs-attention" : undefined
+                  }
+                >
+                  <td>
+                    {day.date}
+                    {attention.length > 0 && " "}
+                    {attention.length > 0 && (
+                      <span className="day-flag">要確認</span>
+                    )}
+                  </td>
+                  <td>{dayTypeLabelOf(day)}</td>
+                  {isShift && <td>{shiftLabelOf(day.date)}</td>}
+                  <td>{timeOf(day.date, PunchKind.clockIn, "first")}</td>
+                  <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>
+                  <td>{minutesOrBlank(day.breakMinutes)}</td>
+                  <td>{minutesOrBlank(day.actualMinutes)}</td>
+                  <td>{minutesOrBlank(day.scheduledExcessMinutes)}</td>
+                  <td>{minutesOrBlank(day.legalOvertimeMinutes)}</td>
+                  <td>{minutesOrBlank(day.nightMinutes)}</td>
+                  <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
+                  <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
+                  <td>{[...leaves, ...attention].join("、")}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </TableScroll>
+      <h3>この月の合計と確定</h3>
       <dl className="totals">
         <dt>出勤日数</dt>
         <dd>{result.workDays}日</dd>
@@ -250,6 +270,30 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dt>年休の承認済みの予定を引いた残り</dt>
         <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
+      <p>締めの状態：{closeStageLabels[stage]}</p>
+      {isSelf && stage === CloseStage.open && (
+        <button
+          type="button"
+          onClick={() => {
+            const message = state.run(() =>
+              changeCloseStage(state.dependencies, user, {
+                action: CloseAction.confirm,
+                employeeId: user.id,
+                month,
+              }),
+            );
+            onError(message);
+            setStatus(
+              message === undefined
+                ? `${month}の勤務表を確定しました。`
+                : undefined,
+            );
+          }}
+        >
+          この月の勤務表を確定する
+        </button>
+      )}
+      <StatusMessage shown={status} />
       <details>
         <summary>打刻の履歴</summary>
         <p>
