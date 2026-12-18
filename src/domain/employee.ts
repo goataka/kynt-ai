@@ -1,3 +1,4 @@
+import type { HolidayWeekdays } from "./calendar";
 import type { Role } from "./role";
 
 export type EmployeeId = string;
@@ -24,6 +25,8 @@ export type Employee = Readonly<{
   secondJob?: SecondJob | undefined;
   /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
   driver?: boolean | undefined;
+  /** 人ごとの休日の曜日。無い時は会社の暦の曜日。拠点や職種で休みの曜日が違う人のため。要件 F-11、AC-H19 */
+  holidayWeekdays?: HolidayWeekdays | undefined;
 }>;
 
 /** 副業や兼業の相手との、契約の先後。管理モデルでは、先か後かで法定外の数え方が変わる */

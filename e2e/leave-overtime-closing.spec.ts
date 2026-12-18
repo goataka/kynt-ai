@@ -645,6 +645,26 @@ test(
 );
 
 test(
+  "人ごとの休日の曜日 人事が会社と違う曜日を決めて保存すると、開き直しても曜日が残る（AC-H19 L-03）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "従業員");
+    await page.getByRole("button", { name: "E006を変える" }).click();
+    await page.getByLabel("会社と違う曜日に休む").check();
+    await page.getByLabel("この人の法定休日の曜日").selectOption("水曜");
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "E006を変える" }).click();
+    await expect(page.getByLabel("会社と違う曜日に休む")).toBeChecked();
+    await expect(page.getByLabel("この人の法定休日の曜日")).toHaveValue("3");
+  },
+);
+
+test(
   "夜勤の回数 夜勤の人の勤務表の月の合計に、深夜を含む勤務の日数が出る（AC-F23 L-57）",
   { tag: ["@UC-11", "@P-05"] },
   async ({ page }) => {

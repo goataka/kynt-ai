@@ -37,6 +37,48 @@ describe("monthlyTimesheetOf", () => {
     expect(result.legalOvertimeMinutes).toBe(0);
   });
 
+  it("L-03 AC-C29 人ごとの休日の曜日の人は、その人の法定休日の勤務を法定休日の時間とし、会社の法定休日の日曜は所定休日の勤務とする", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2026-12-01T00:00:00Z",
+    );
+    testWorkStyles.forEach((style) =>
+      dependencies.repositories.workStyles.save(style),
+    );
+    const own = {
+      ...employee,
+      holidayWeekdays: {
+        legalHolidayWeekday: 3,
+        scheduledHolidayWeekdays: [0],
+      },
+    } as const;
+    dependencies.repositories.employees.save(own);
+    const punch = (kind: "clockIn" | "clockOut", instant: string) => {
+      setNow(instant);
+      recordPunch(dependencies, {
+        employeeId: own.id,
+        kind,
+        location: "office",
+      });
+    };
+    // 日曜 2026-12-13 と水曜 2026-12-16 の 10:00〜15:00（日本の時刻）
+    punch("clockIn", "2026-12-13T01:00:00Z");
+    punch("clockOut", "2026-12-13T06:00:00Z");
+    punch("clockIn", "2026-12-16T01:00:00Z");
+    punch("clockOut", "2026-12-16T06:00:00Z");
+
+    const { result } = monthlyTimesheetOf(dependencies, own, "2026-12");
+
+    expect(result.legalHolidayMinutes).toBe(300);
+    expect(
+      result.days.find(({ date }) => date === "2026-12-16")
+        ?.legalHolidayMinutes,
+    ).toBe(300);
+    expect(
+      result.days.find(({ date }) => date === "2026-12-13")
+        ?.legalHolidayMinutes,
+    ).toBe(0);
+  });
+
   it("勤務形態が見つからない時は、既定の固定時間で計算する", () => {
     const { dependencies } = createTestDependencies("2026-12-01T00:00:00Z");
 
