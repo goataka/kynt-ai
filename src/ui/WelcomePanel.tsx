@@ -41,9 +41,7 @@ const discussions = "https://github.com/goataka/kynt-ai/discussions";
 export function WelcomePanel() {
   return (
     <section className="welcome" aria-labelledby="welcome-heading">
-      <p className="welcome-eyebrow">
-        従業員31名から1000名の会社のための勤怠管理
-      </p>
+      <p className="welcome-eyebrow">従業員1000名までの会社のための勤怠管理</p>
       <h2 id="welcome-heading" className="welcome-lead">
         AIが運用し、自社に合わせて変えてくれる勤怠管理です
       </h2>
