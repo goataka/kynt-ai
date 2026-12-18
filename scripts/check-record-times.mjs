@@ -1,6 +1,6 @@
 // 作業記録と使用量の記録で、このPRで足した行の時刻が、書いた時より先になっていないかを確かめる
-// 使い方：node scripts/check-record-times.mjs <元のブランチのコミット>（例：origin/main）
-// 比べる時刻は、今のコミット（HEAD）の時刻。足した行はそれより前に書かれているため、時刻が5分を超えて先なら落とす
+// 使い方：node scripts/check-record-times.mjs <元のブランチのコミット>（例：origin/main） [時刻を比べるコミット]
+// 比べる時刻は、今のコミット（HEAD）の時刻。2つ目の引数にコミットを渡すと、その時刻で比べる（CI ではPRの先頭のコミット。試しのマージのコミットは main が進むたびに新しくなるため）。足した行はそれより前に書かれているため、時刻が5分を超えて先なら落とす
 // 経緯は docs/records/defects.md の D-012
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -88,7 +88,8 @@ function main() {
     console.error("元のブランチのコミットを指定する（例：origin/main）");
     process.exit(2);
   }
-  const now = Number(git(["log", "-1", "--format=%ct", "HEAD"]).trim()) * 1000;
+  const timeOf = process.argv[3] || "HEAD";
+  const now = Number(git(["log", "-1", "--format=%ct", timeOf]).trim()) * 1000;
   const problems = [
     ...futureWorkLogLines(
       readAt(base, workLog),
