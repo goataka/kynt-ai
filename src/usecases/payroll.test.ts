@@ -1,5 +1,6 @@
 import { loadTestData, testDataMonthEnd } from "../demo/test-data";
 import { CloseAction } from "../domain/monthly-close";
+import { workStyleKindLabels } from "../domain/work-style";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage } from "./monthly-close";
 import { StorageFullError } from "../data/collection-store";
@@ -31,7 +32,7 @@ const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
 describe("L-20 給与向けのCSV 要件 G-03", () => {
-  it("L-20 AC-G04 列は決めた13列で、時間は分の整数", async () => {
+  it("L-20 AC-G04 AC-G13 列は決めた16列で、時間は分の整数", async () => {
     const dependencies = await setup();
     const csv = toPayrollCsv(
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
@@ -40,7 +41,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     expect(header).toBe(
-      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間",
+      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間,所属,勤務形態,勤務形態の種類",
     );
     const e004 = lines.find((line) => line.startsWith("E004,"))!;
     const { result } = monthlyTimesheetOf(
@@ -94,8 +95,30 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
     expect(cellsOf("E004")[12]).toBe(cellsOf("E004")[4]);
     expect(cellsOf("E004")[12]).toBe(String(resultOf("E004").actualMinutes));
     expect(
-      lines.filter((line) => line !== "").every((line) => /,\d+$/.test(line)),
+      lines
+        .filter((line) => line !== "")
+        .every((line) => /^\d+$/.test(line.split(",")[12] ?? "")),
     ).toBe(true);
+  });
+
+  it("G-08 AC-G13 労働時間の後に、所属、その月の勤務形態の名前、勤務形態の種類の列を出す", async () => {
+    const dependencies = await setup();
+    const row = payrollRowsOf(
+      dependencies,
+      find(dependencies, "E002"),
+      "2026-12",
+    ).find((r) => r.employeeId === "E004")!;
+    expect([row.department, row.workStyleName, row.workStyleKind]).toEqual([
+      "開発",
+      "固定時間",
+      workStyleKindLabels.fixed,
+    ]);
+    const line = toPayrollCsv([row]).replace("\uFEFF", "").split("\r\n")[1]!;
+    expect(line.split(",").slice(13)).toEqual([
+      "開発",
+      "固定時間",
+      workStyleKindLabels.fixed,
+    ]);
   });
 
   it("有休取得日数は、半休を0.5日として数える", async () => {
@@ -131,6 +154,9 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
         scheduledHolidayMinutes: 0,
         annualLeaveDays: 0,
         workingMinutes: 0,
+        department: "",
+        workStyleName: "",
+        workStyleKind: "",
       },
     ]);
     expect(csv).toContain('X1,"試し, ""太郎""",2026-12');

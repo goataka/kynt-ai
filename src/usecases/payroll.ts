@@ -6,6 +6,7 @@ import { storageFullNextStep } from "../data/collection-store";
 import { actorOf } from "./actor";
 import { recordAuditIfRoom } from "./audit";
 import { CloseStage } from "../domain/monthly-close";
+import { workStyleKindLabels } from "../domain/work-style";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 import { closeStageOf } from "./monthly-close";
@@ -38,6 +39,12 @@ export type PayrollRow = Readonly<{
    * 賃金台帳の労働時間数（労働基準法施行規則第54条第1項第5号）の元。法令と機能の対応表 L-20、AC-G04
    */
   workingMinutes: number;
+  /** 所属。給与ソフトで部門ごとに分けるため。要件 G-08、AC-G13 */
+  department: string;
+  /** その月の勤務形態の名前。パートや契約などの雇用区分を勤務形態の名前で分けている会社は、この列で分けられる */
+  workStyleName: string;
+  /** その月の勤務形態の種類（固定時間、シフト、フレックスなど） */
+  workStyleKind: string;
 }>;
 
 /** CSVの列。見出しと値の取り出し方 */
@@ -57,6 +64,9 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["有休取得日数", "annualLeaveDays"],
     // 給与ソフトの取り込みを変えないよう、足す列は最後に置く
     ["労働時間", "workingMinutes"],
+    ["所属", "department"],
+    ["勤務形態", "workStyleName"],
+    ["勤務形態の種類", "workStyleKind"],
   ];
 
 /**
@@ -83,6 +93,11 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
   annualLeaveDays: "年次有給休暇を取った日数。半日は0.5日",
   workingMinutes:
     "賃金台帳の労働時間数の元。裁量労働の人の出勤日はみなし時間で数え、ほかの人は実労働と同じ",
+  department: "従業員の画面の所属。部門ごとに分けて取り込む時に使う",
+  workStyleName:
+    "その月の締めの期間の初日の勤務形態の名前。パートや契約などを勤務形態の名前で分けていれば、雇用区分として使える",
+  workStyleKind:
+    "その月の勤務形態の種類（固定時間、シフト、フレックス、裁量労働など）",
 };
 
 /**
@@ -174,7 +189,7 @@ export function payrollRowsOf(
     .filter((employee) => isEmployedDuring(employee, period))
     .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((employee) => {
-      const { result, leaves } = monthlyTimesheetOf(
+      const { result, leaves, style } = monthlyTimesheetOf(
         dependencies,
         employee,
         month,
@@ -199,6 +214,9 @@ export function payrollRowsOf(
           )
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
         workingMinutes: result.workingMinutes,
+        department: employee.department,
+        workStyleName: style.name,
+        workStyleKind: workStyleKindLabels[style.kind],
       };
     });
 }
