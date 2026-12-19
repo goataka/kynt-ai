@@ -690,3 +690,26 @@ test(
     ).toHaveText("4日");
   },
 );
+
+test(
+  "訪問の打刻 訪問先の名前を入れて訪問の開始と終了を押すと、今の状態と今日の打刻に訪問先が出る（AC-A08 L-58）",
+  { tag: ["@UC-08", "@P-05"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await login(page, "E010");
+    await page.getByRole("button", { name: "出勤", exact: true }).click();
+    await expect(page.getByRole("button", { name: "訪問の開始" })).toHaveCount(
+      0,
+    );
+    await page.getByLabel("場所の名前（任意）").fill("A地区1");
+    await page.getByRole("button", { name: "訪問の開始" }).click();
+    await expect(page.getByText("訪問中（A地区1、")).toBeVisible();
+    await page.getByRole("button", { name: "訪問の終了" }).click();
+    await expect(page.getByText(/移動中（/)).toBeVisible();
+    await expect(
+      page
+        .getByRole("list", { name: "今日の打刻" })
+        .getByText(/訪問の開始（出社、A地区1）/),
+    ).toBeVisible();
+  },
+);

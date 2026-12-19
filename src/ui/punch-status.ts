@@ -54,6 +54,19 @@ export function punchStatusOf(
   if (last?.kind === PunchKind.breakStart) {
     return pick(PunchKind.breakEnd, `休憩中（${timeOf(last, today)}から）`);
   }
+  // 訪問の間と、訪問先の間の移動。要件 A-11、AC-A08
+  if (last?.kind === PunchKind.visitStart) {
+    return pick(
+      PunchKind.visitEnd,
+      `訪問中（${last.place ?? ""}、${timeOf(last, today)}から）`,
+    );
+  }
+  if (last?.kind === PunchKind.visitEnd) {
+    return pick(
+      PunchKind.visitStart,
+      `移動中（${timeOf(last, today)}に訪問を終了）`,
+    );
+  }
   if (
     (last?.kind === PunchKind.clockIn || last?.kind === PunchKind.breakEnd) &&
     lastClockIn !== undefined

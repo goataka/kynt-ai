@@ -1,4 +1,9 @@
-import { ClockWentBackError, PunchNotAllowedError, recordPunch } from "./punch";
+import {
+  ClockWentBackError,
+  PlaceError,
+  PunchNotAllowedError,
+  recordPunch,
+} from "./punch";
 import { createTestDependencies } from "./test-dependencies";
 
 const clockIn = {
@@ -20,6 +25,36 @@ describe("recordPunch", () => {
     expect(dependencies.repositories.auditLogs.list()).toMatchObject([
       { actorId: "e1", action: "punch", targetId: punch.id },
     ]);
+  });
+
+  it("AC-A08 訪問の開始には訪問先の名前が要り、名前は打刻と監査ログに残る。訪問の間は休憩を押せない", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2026-12-14T00:00:00Z",
+    );
+    recordPunch(dependencies, clockIn);
+    setNow("2026-12-14T00:30:00Z");
+    expect(() =>
+      recordPunch(dependencies, { ...clockIn, kind: "visitStart", place: " " }),
+    ).toThrow(PlaceError);
+    const visit = recordPunch(dependencies, {
+      ...clockIn,
+      kind: "visitStart",
+      place: " A地区1 ",
+    });
+    expect(visit.place).toBe("A地区1");
+    expect(dependencies.repositories.auditLogs.list().at(-1)?.detail).toBe(
+      "訪問の開始 出社 A地区1",
+    );
+    expect(() =>
+      recordPunch(dependencies, { ...clockIn, kind: "breakStart" }),
+    ).toThrow(PunchNotAllowedError);
+    expect(() =>
+      recordPunch(dependencies, {
+        ...clockIn,
+        kind: "visitEnd",
+        place: "あ".repeat(41),
+      }),
+    ).toThrow("場所の名前は40文字までにしてください。");
   });
 
   it("順番に合わない打刻は断り、何も残さない", () => {

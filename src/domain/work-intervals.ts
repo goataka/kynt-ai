@@ -9,7 +9,13 @@ export function minutesOf(intervals: readonly Interval[]) {
   return Math.floor(milliseconds / millisecondsPerMinute);
 }
 
-const workOpeners = new Set<PunchKind>([PunchKind.clockIn, PunchKind.breakEnd]);
+/** この打刻から次の打刻までは働いた時間。訪問の開始と終了の後も、仕事と移動の時間として数える（AC-C30、L-58） */
+const workOpeners = new Set<PunchKind>([
+  PunchKind.clockIn,
+  PunchKind.breakEnd,
+  PunchKind.visitStart,
+  PunchKind.visitEnd,
+]);
 
 /** 時刻の順に並んだ1日の打刻を、働いた区間と休憩の区間に分ける */
 export function splitIntervals(punches: readonly Punch[]) {

@@ -3,6 +3,7 @@ import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import {
   PunchKind,
+  placeMaxLength,
   punchKindLabels,
   WorkLocation,
   workLocationLabels,
@@ -38,6 +39,7 @@ export const doublePressGuard = 2_000;
  */
 export function PunchPanel({ state, user, onError }: Props) {
   const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
+  const [place, setPlace] = useState("");
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), clockInterval);
@@ -77,6 +79,7 @@ export function PunchPanel({ state, user, onError }: Props) {
         employeeId: user.id,
         kind,
         location,
+        place,
       }),
     );
     onError(error);
@@ -124,6 +127,18 @@ export function PunchPanel({ state, user, onError }: Props) {
               ))}
             </select>
           </label>
+          <label className="punch-location">
+            場所の名前（任意）
+            <input
+              value={place}
+              maxLength={placeMaxLength}
+              onChange={(event) => setPlace(event.target.value)}
+              aria-describedby="place-hint"
+            />
+          </label>
+          <p id="place-hint" className="hint">
+            店舗、現場、訪問先の名前を入れると、打刻に残ります。訪問先を入れると「訪問の開始」を押せます。利用者の名前ではなく、番号や地名にします。
+          </p>
         </div>
         <div className="punch-buttons">
           <button
@@ -134,16 +149,21 @@ export function PunchPanel({ state, user, onError }: Props) {
           >
             {punchKindLabels[status.primary]}
           </button>
-          {status.others.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              disabled={justPunched}
-              onClick={() => punch(kind)}
-            >
-              {punchKindLabels[kind]}
-            </button>
-          ))}
+          {status.others
+            // 訪問の開始は、訪問先の名前を入れた時だけ出す。訪問の無い人のボタンを増やさない
+            .filter(
+              (kind) => kind !== PunchKind.visitStart || place.trim() !== "",
+            )
+            .map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                disabled={justPunched}
+                onClick={() => punch(kind)}
+              >
+                {punchKindLabels[kind]}
+              </button>
+            ))}
         </div>
         <StatusMessage shown={done} />
         {justPunched && (
@@ -164,7 +184,8 @@ export function PunchPanel({ state, user, onError }: Props) {
               <span className="punch-today-time">
                 {toBusinessTime(p.punchedAt)}
               </span>{" "}
-              {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}）
+              {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}
+              {p.place === undefined ? "" : `、${p.place}`}）
             </li>
           ))}
         </ul>
