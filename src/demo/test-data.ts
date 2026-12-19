@@ -71,6 +71,9 @@ export const testShiftAssignments = (raw.collections.shiftAssignments ??
 /** 試しのデータの会社の名前。架空の会社 */
 export const testCompanyName = "サンプル商事株式会社";
 
+/** 試しのデータの版。会社や人、勤怠の中身を変えたら上げる。不具合 D-023 */
+export const testDataVersion = 3;
+
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
 
@@ -230,6 +233,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
         ...defaultCompanySettings,
         companyName: testCompanyName,
         demoData: true,
+        demoDataVersion: testDataVersion,
         startedOn: upToNow.startedOn,
         overtimeAgreement: {
           ...defaultCompanySettings.overtimeAgreement,

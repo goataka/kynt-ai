@@ -164,6 +164,7 @@ describe("L-04 L-05 L-41 AC-F17 締めていない前の月の36協定の知ら�
 
     const close = (actorId: string, action: CloseAction) =>
       changeCloseStage(dependencies, find(dependencies, actorId), {
+        warningsAccepted: true,
         action,
         employeeId: "E011",
         month: "2026-12",
@@ -211,6 +212,7 @@ describe("L-41 AC-F17 前の期間の月80時間の知らせは、期間が終�
     const { dependencies, setNow } = await setup("2026-11-14T03:00:00Z");
     const close = (actorId: string, action: CloseAction) =>
       changeCloseStage(dependencies, find(dependencies, actorId), {
+        warningsAccepted: true,
         action,
         employeeId: "E003",
         month: "2026-10",
@@ -268,6 +270,7 @@ describe("L-20 L-41 AC-G07 今の月は、締め日に合わせた期間で決�
     const { dependencies, setNow } = await setup(now);
     const e002 = find(dependencies, "E002");
     changeCloseStage(dependencies, e002, {
+      warningsAccepted: true,
       action: CloseAction.reopen,
       employeeId: "E004",
       month: "2026-11",
@@ -399,5 +402,131 @@ describe("AC-K45 画面に出す知らせの並び", () => {
         .map((n) => n.message)
         .sort(),
     );
+  });
+});
+
+describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
+  const withSecondJob = (
+    dependencies: Dependencies,
+    order: "first" | "later",
+    ownLimitHours: number,
+    from = "2026-12-01",
+  ) =>
+    dependencies.repositories.employees.save({
+      ...find(dependencies, "E004"),
+      secondJob: {
+        order,
+        ownLimitHours,
+        otherLimitHours: 80 - ownLimitHours,
+        from,
+      },
+    });
+  const secondJob = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E004").filter((m) =>
+      m.includes("副業・兼業"),
+    );
+
+  it("L-56 AC-F21 自社が先の人は、法定外と休日労働が自社の上限を超えると、本人と上長と人事に知らせる", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "first", 0);
+    ["E004", "E003", "E002"].forEach((viewerId) => {
+      expect(secondJob(dependencies, viewerId)).toEqual([
+        expect.stringContaining("自社の上限0時間を超えました"),
+      ]);
+    });
+    expect(secondJob(dependencies, "E005")).toEqual([]);
+  });
+
+  it("L-56 AC-F21 上限を超えていなければ知らせない", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "first", 80);
+    expect(secondJob(dependencies, "E004")).toEqual([]);
+  });
+
+  it("L-56 AC-F21 AC-H17 開始日が今月の期間より後なら、今月には当てはめず知らせない", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "later", 0, "2027-01-01");
+    expect(secondJob(dependencies, "E004")).toEqual([]);
+  });
+
+  it("L-56 AC-F21 AC-H17 開始日が今月の期間の途中でも、今月の全体に当てはめて知らせる", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "later", 10, "2026-12-20");
+    expect(secondJob(dependencies, "E004")).toEqual([
+      expect.stringContaining("自社の上限10時間を超えました"),
+    ]);
+  });
+
+  it("L-56 AC-F21 AC-C28 自社が後の人は、働いた時間のすべてを自社の上限と比べる", async () => {
+    const { dependencies } = await setup();
+    withSecondJob(dependencies, "later", 10);
+    expect(secondJob(dependencies, "E004")).toEqual([
+      expect.stringContaining("自社の上限10時間を超えました"),
+    ]);
+  });
+});
+
+describe("L-57 夜勤の回数と続く夜勤の知らせ", () => {
+  /** E010 が、指定した日の21時から翌6時まで、休憩1時間で働く */
+  async function nights(...days: string[]) {
+    const { dependencies, setNow } = await setup("2026-12-01T00:00:00Z");
+    const punches = [
+      ["T12:00:00Z", "clockIn"],
+      ["T16:00:00Z", "breakStart"],
+      ["T17:00:00Z", "breakEnd"],
+      ["T21:00:00Z", "clockOut"],
+    ] as const;
+    days.forEach((day) =>
+      punches.forEach(([time, kind]) => {
+        setNow(`2026-12-${day}${time}`);
+        recordPunch(dependencies, {
+          employeeId: "E010",
+          kind,
+          location: "office",
+        });
+      }),
+    );
+    setNow("2026-12-07T03:00:00Z");
+    return dependencies;
+  }
+  const nightMessages = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E010").filter((m) =>
+      m.includes("深夜"),
+    );
+  const approverOf = (dependencies: Dependencies) =>
+    approverIdsFor(
+      "E010",
+      dependencies.repositories.employees.list(),
+      "2026-12-07",
+    )[0]!;
+
+  it("L-57 AC-F23 深夜を含む勤務が月4日になると、健康診断の対象として本人と人事・労務に知らせる", async () => {
+    const dependencies = await nights("01", "03", "04", "06");
+    const expected =
+      "加藤 恵（E010）：2026-12に深夜（22時から翌5時）を含む勤務が4日あります。深夜業に常時従事する人として、6か月以内ごとに1回の健康診断の対象です。";
+    expect(nightMessages(dependencies, "E010")).toContain(expected);
+    expect(nightMessages(dependencies, "E002")).toContain(expected);
+    expect(nightMessages(dependencies, approverOf(dependencies))).toEqual([]);
+  });
+
+  it("L-57 AC-F23 深夜を含む勤務が月3日までなら、健康診断の知らせは出さない", async () => {
+    const dependencies = await nights("01", "03", "05");
+    expect(nightMessages(dependencies, "E002")).toEqual([]);
+  });
+
+  it("AC-F24 深夜を含む勤務が3日続くと、本人と上長と人事・労務に知らせる", async () => {
+    const dependencies = await nights("01", "02", "03");
+    const expected =
+      "加藤 恵（E010）：2026-12-03まで、深夜を含む勤務が3日続いています。続く夜勤は2回までを目安に、休みや日勤を挟めるかを見直します。";
+    expect(nightMessages(dependencies, "E010")).toEqual([expected]);
+    expect(nightMessages(dependencies, "E002")).toEqual([expected]);
+    expect(nightMessages(dependencies, approverOf(dependencies))).toEqual([
+      expected,
+    ]);
+  });
+
+  it("AC-F24 間に休みがあれば、続く夜勤の知らせは出さない", async () => {
+    const dependencies = await nights("01", "02", "04");
+    expect(nightMessages(dependencies, "E002")).toEqual([]);
   });
 });

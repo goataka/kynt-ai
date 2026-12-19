@@ -122,7 +122,12 @@ export function overtimeReportOf(
     ).kind === WorkStyleKind.manager;
   const status = isManager
     ? undefined
-    : overtimeStatusOf(overtimeAgreement, month, history);
+    : overtimeStatusOf(
+        overtimeAgreement,
+        month,
+        history,
+        employee.driver === true,
+      );
   const forecastMinutes =
     status && today !== undefined
       ? monthEndForecastFor(dependencies, employee, month, today)

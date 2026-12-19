@@ -1,9 +1,10 @@
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { EmployeeId } from "../domain/employee";
 import {
+  PunchKind,
+  placeMaxLength,
   punchKindLabels,
   type Punch,
-  type PunchKind,
   type WorkLocation,
   workLocationLabels,
 } from "../domain/punch";
@@ -18,7 +19,32 @@ export type PunchInput = Readonly<{
   employeeId: EmployeeId;
   kind: PunchKind;
   location: WorkLocation;
+  /** 場所の名前（店舗、現場、訪問先）。訪問の開始では必須。要件 A-11、AC-A08 */
+  place?: string | undefined;
 }>;
+
+/** 場所の名前の誤り。訪問の開始に無い時と、長すぎる時。AC-A08 */
+export class PlaceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PlaceError";
+  }
+}
+
+function placeOf(input: PunchInput) {
+  const place = input.place?.trim() || undefined;
+  if (input.kind === PunchKind.visitStart && place === undefined) {
+    throw new PlaceError(
+      "訪問の開始には、訪問先の名前を入れてください。利用者の名前ではなく、番号や地名にします。",
+    );
+  }
+  if (place !== undefined && place.length > placeMaxLength) {
+    throw new PlaceError(
+      `場所の名前は${placeMaxLength}文字までにしてください。`,
+    );
+  }
+  return place;
+}
 
 export class PunchNotAllowedError extends Error {
   constructor(kind: PunchKind) {
@@ -67,18 +93,23 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
   if (!allowedNextKinds(history, today).includes(input.kind)) {
     throw new PunchNotAllowedError(input.kind);
   }
+  const place = placeOf(input);
   const punch: Punch = {
-    ...input,
+    employeeId: input.employeeId,
+    kind: input.kind,
+    location: input.location,
+    ...(place === undefined ? {} : { place }),
     id: dependencies.createId(),
     punchedAt: now.toISOString(),
   };
+  const described = `${punchKindLabels[input.kind]} ${workLocationLabels[input.location]}${place === undefined ? "" : ` ${place}`}`;
   dependencies.repositories.punches.append(punch);
   recordAudit(dependencies, {
     actorId: input.employeeId,
     action: "punch",
     targetId: punch.id,
-    detail: `${input.kind} ${input.location}`,
-    after: `${punchKindLabels[input.kind]} ${workLocationLabels[input.location]} ${punch.punchedAt}`,
+    detail: described,
+    after: `${described} ${punch.punchedAt}`,
   });
   return punch;
 }

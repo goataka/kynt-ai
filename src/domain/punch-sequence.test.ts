@@ -14,13 +14,19 @@ const punchOf = (kind: PunchKind): Punch => ({
 describe("allowedNextKinds", () => {
   it.each([
     [[], ["clockIn"]],
-    [["clockIn"], ["breakStart", "clockOut"]],
+    [["clockIn"], ["breakStart", "clockOut", "visitStart"]],
     [["clockIn", "breakStart"], ["breakEnd"]],
     [
       ["clockIn", "breakStart", "breakEnd"],
-      ["breakStart", "clockOut"],
+      ["breakStart", "clockOut", "visitStart"],
     ],
     [["clockIn", "clockOut"], ["clockIn"]],
+    // AC-A08 訪問の間は休憩を挟まない。終えた後は、次の訪問、休憩、退勤
+    [["clockIn", "visitStart"], ["visitEnd"]],
+    [
+      ["clockIn", "visitStart", "visitEnd"],
+      ["visitStart", "breakStart", "clockOut"],
+    ],
   ] as const)("%j の後は %j を押せる", (history, expected) => {
     expect(allowedNextKinds(history.map(punchOf), today)).toEqual(expected);
   });
@@ -35,6 +41,7 @@ describe("allowedNextKinds", () => {
       "clockIn",
       "breakStart",
       "clockOut",
+      "visitStart",
     ]);
   });
 });

@@ -55,7 +55,12 @@ export function LeavePanel({ state, user }: Props) {
           <li key={status.grantDate}>
             {status.grantDate}の付与：{lastDayBefore(status.deadline)}までに
             {status.takenDays}日取得
-            {status.takenDays >= 5 ? "（済み）" : "（5日に足りない）"}
+            {status.plannedDays > 0 && `、${status.plannedDays}日予定`}
+            {status.takenDays >= 5
+              ? "（済み）"
+              : status.takenDays + status.plannedDays >= 5
+                ? "（予定どおり取れば5日）"
+                : "（5日に足りない）"}
           </li>
         ))}
       </ul>

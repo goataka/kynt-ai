@@ -7,12 +7,15 @@ import {
   type Employee,
 } from "../domain/employee";
 import { CloseStage } from "../domain/monthly-close";
+import { PunchKind } from "../domain/punch";
 import { healthCheckThresholdMinutes } from "../domain/overtime-agreement";
 import type { Role } from "../domain/role";
 import {
   StatusItemKind,
   summarizeStatus,
   type PersonStatus,
+  type PlaceDays,
+  unnamedPlace,
   type StatusSummary,
 } from "../domain/status-summary";
 import type { Dependencies } from "./dependencies";
@@ -23,7 +26,8 @@ import {
   monthlyOvertimeOf,
   overtimeReportOf,
 } from "./overtime";
-import { monthlyTimesheetOf } from "./timesheet";
+import { attentionByDateOf, monthlyTimesheetOf } from "./timesheet";
+import { unrecordedLabel } from "../domain/attendance-flags";
 
 /** 全員の状況を見られる権限。要件 M-01 */
 const wideRoles: readonly Role[] = ["hr", "executive"];
@@ -67,6 +71,37 @@ export function statusTargetsOf(
 }
 
 /**
+ * その月の、勤務先ごとの出勤日数と実労働。勤務先は、その日の出勤の打刻の場所の名前。名前が無い日は「場所の名前なし」
+ * 要件 M-03、AC-M06。訪問先は出勤の打刻でないので数えない
+ */
+function placeDaysOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): PlaceDays[] {
+  const { result, punchesByDate } = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    month,
+  );
+  const totals = new Map<string, { days: number; actualMinutes: number }>();
+  result.days
+    .filter((day) => day.actualMinutes > 0)
+    .forEach((day) => {
+      const place =
+        (punchesByDate.get(day.date) ?? []).find(
+          (p) => p.kind === PunchKind.clockIn,
+        )?.place ?? unnamedPlace;
+      const before = totals.get(place) ?? { days: 0, actualMinutes: 0 };
+      totals.set(place, {
+        days: before.days + 1,
+        actualMinutes: before.actualMinutes + day.actualMinutes,
+      });
+    });
+  return [...totals].map(([place, total]) => ({ place, ...total }));
+}
+
+/**
  * 1人の状況。承認待ち（申請と月の確定）と年5日は今の状況で、ほかはその月の分
  * 36協定、打刻漏れ、80時間、年5日は、お知らせと同じ判定を使う。AC-C14、AC-E04、AC-F01〜AC-F07、AC-F15
  */
@@ -86,11 +121,16 @@ function personStatusOf(
     .filter(
       (c) => c.employeeId === employee.id && c.stage === CloseStage.confirmed,
     ).length;
-  const missingClockOutDays = monthlyTimesheetOf(
-    dependencies,
-    employee,
-    month,
-  ).result.days.filter((day) => day.missingClockOut).length;
+  // 退勤の打刻漏れだけでなく、出勤日に打刻も休暇も無いまま過ぎた日（記録なし）も数える。D-025
+  const attention = [
+    ...attentionByDateOf(dependencies, employee, month).values(),
+  ];
+  const missingClockOutDays = attention.filter((flags) =>
+    flags.includes("打刻漏れ"),
+  ).length;
+  const unrecordedDays = attention.filter((flags) =>
+    flags.includes(unrecordedLabel),
+  ).length;
   const report = overtimeReportOf(dependencies, employee, month, today);
   const alerts = report.status?.alerts ?? [];
   const fiveDaysShort =
@@ -106,6 +146,7 @@ function personStatusOf(
     pendingRequests,
     pendingCloses,
     missingClockOutDays,
+    unrecordedDays,
     overtimeWarning: alerts.some((a) => a.level === "warning"),
     overtimeExceeded: alerts.some((a) => a.level === "exceeded"),
     fiveDaysShort,
@@ -113,6 +154,7 @@ function personStatusOf(
     closeStage: closeStageOf(dependencies, employee.id, month),
     workingMinutes: hours.workingMinutes,
     legalOvertimeMinutes: hours.legalOvertimeMinutes,
+    places: placeDaysOf(dependencies, employee, month),
   };
 }
 

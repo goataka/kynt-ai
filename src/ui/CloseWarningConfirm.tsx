@@ -1,0 +1,39 @@
+import { useEffect, useRef } from "react";
+
+type Props = Readonly<{
+  warnings: readonly string[];
+  /** 進めるボタンの文字。例：このまま確定する */
+  proceedLabel: string;
+  onProceed: () => void;
+  onCancel: () => void;
+}>;
+
+/**
+ * 確定、承認、締めの前の知らせ。期間の途中や要確認の日がある時に、画面の中で出して、進めるかを聞く
+ * 利用者：本人、上長、人事・労務。直していない日を、気づかないまま給与の集計に使わないようにする。AC-G12、不具合 D-026
+ */
+export function CloseWarningConfirm({
+  warnings,
+  proceedLabel,
+  onProceed,
+  onCancel,
+}: Props) {
+  // 押したボタンは消えるので、キーボードの位置を進めるボタンに移す。AC-K32
+  const proceedRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => proceedRef.current?.focus(), []);
+  return (
+    <div role="alert">
+      <ul>
+        {warnings.map((warning) => (
+          <li key={warning}>{warning}</li>
+        ))}
+      </ul>
+      <button type="button" ref={proceedRef} onClick={onProceed}>
+        {proceedLabel}
+      </button>
+      <button type="button" onClick={onCancel}>
+        やめる
+      </button>
+    </div>
+  );
+}

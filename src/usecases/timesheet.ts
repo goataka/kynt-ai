@@ -1,13 +1,25 @@
-import { workStyleIdOn, type Employee } from "../domain/employee";
+import { toBusinessDate } from "../domain/business-date";
+import {
+  flagsOf,
+  isUnrecordedWorkday,
+  unrecordedLabel,
+} from "../domain/attendance-flags";
+import {
+  SecondJobOrder,
+  secondJobIn,
+  workStyleIdOn,
+  type Employee,
+} from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
 import {
   patternScheduledMinutesOf,
   WorkStyleKind,
   usesPatterns,
+  weeklyWorkDaysOf,
   type WorkStyle,
 } from "../domain/work-style";
-import { DayType, dayTypeOf } from "../domain/calendar";
+import { calendarFor, DayType, dayTypeOf } from "../domain/calendar";
 import { holidaySwapsOf } from "../domain/substitute-holiday";
 import { styleWithPattern } from "../domain/shift";
 import { closingPeriodOf, isWithin } from "../domain/closing";
@@ -97,7 +109,10 @@ export function monthlyTimesheetOf(
   const personalDayTypeOf = personalDayTypeFor(dependencies, employee.id, [], {
     employee,
   });
-  const { calendar } = dependencies.repositories.settings.get();
+  const calendar = calendarFor(
+    dependencies.repositories.settings.get().calendar,
+    employee.holidayWeekdays,
+  );
   /**
    * 1か月単位の変形の週の基準に使う、期間の前に特定した所定。振替で区分が変わっても変えない
    * 会社の暦の法定休日に割り当てた所定は入れない（AC-B24）。昭63.3.14 基発150号、AC-B26
@@ -121,6 +136,9 @@ export function monthlyTimesheetOf(
     specifiedMinutesOf: isVariable ? specifiedMinutesOf : undefined,
     punchesOf: (date) => punchesByDate.get(date) ?? [],
     now: dependencies.now().toISOString(),
+    // 副業の管理モデルで、自社が後から契約した人は、労働時間をすべて法定外にする。AC-C28
+    laterContract:
+      secondJobIn(employee, period)?.order === SecondJobOrder.later,
   });
   const leaves = takenLeavesOf(dependencies, employee.id).filter((leave) =>
     isWithin(leave.date, period),
@@ -142,4 +160,56 @@ export function monthlyTimesheetOf(
     requests,
     history,
   };
+}
+
+/**
+ * その月の日ごとの、手を打つ要る印（記録なし、打刻漏れ、休憩不足、長時間、申請との違い）。印の無い日は入れない
+ * 勤務表の「要確認」、状況の一覧の打刻漏れ、本人の確定の前の確かめで、同じ数え方を使う。AC-K57、AC-M01、不具合 D-025
+ */
+export function attentionByDateOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): ReadonlyMap<string, readonly string[]> {
+  const today = toBusinessDate(dependencies.now());
+  const settings = dependencies.repositories.settings.get();
+  const { startedOn } = settings;
+  // 会社の週の勤務日（法定休日と所定休日の曜日を除く日数）。人ごとの休日の曜日があれば、その人の曜日で数える（AC-C29）
+  const ownCalendar = calendarFor(settings.calendar, employee.holidayWeekdays);
+  const companyWeeklyDays =
+    7 -
+    new Set([
+      ownCalendar.legalHolidayWeekday,
+      ...ownCalendar.scheduledHolidayWeekdays,
+    ]).size;
+  const { result, punchesByDate, leaves, requests, styleOn, patternOn } =
+    monthlyTimesheetOf(dependencies, employee, month);
+  // シフトと1か月単位の変形で割り当ての無い日は休みなので、記録なしにしない。D-025 の水平展開
+  // 週の所定労働日数が会社の勤務日より少ない人（週3日のパートなど）は、どの曜日に働くかを持たないので、
+  // 打刻の無い平日を欠勤と決められない。記録なしにしない。D-025 の水平展開
+  const isAssignedOff = (date: string) => {
+    const dayStyle = styleOn(date);
+    if (usesPatterns(dayStyle.kind)) return patternOn(date) === undefined;
+    return weeklyWorkDaysOf(dayStyle) < companyWeeklyDays;
+  };
+  const leaveDates = new Set(leaves.map(({ date }) => date));
+  const byDate = new Map<string, readonly string[]>();
+  for (const day of result.days) {
+    const attention = [
+      ...(!isAssignedOff(day.date) &&
+      isUnrecordedWorkday(day, {
+        today,
+        hireDate: employee.hireDate,
+        retireDate: employee.retireDate,
+        startedOn,
+        hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
+        hasLeave: leaveDates.has(day.date),
+      })
+        ? [unrecordedLabel]
+        : []),
+      ...flagsOf(day, styleOn(day.date), requests, today),
+    ];
+    if (attention.length > 0) byDate.set(day.date, attention);
+  }
+  return byDate;
 }

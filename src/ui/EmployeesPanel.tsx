@@ -1,10 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
+  SecondJobOrder,
   workStyleIdOn,
   type Employee,
+  type SecondJob,
   type WorkStyleChange,
 } from "../domain/employee";
+import {
+  weekdayNames,
+  type HolidayWeekdays,
+  type Weekday,
+} from "../domain/calendar";
 import { Role, roleLabels } from "../domain/role";
 import { workStyleKindLabels } from "../domain/work-style";
 import {
@@ -32,7 +39,11 @@ export const canSeeEmployees = canManageEmployees;
 
 const none = "";
 
-function blankEmployee(today: string, workStyleId: string): Employee {
+/**
+ * 新しい従業員の初めの値。入社日と勤務形態は空にして、選んでもらう。
+ * 今日の日付や先頭の勤務形態を黙って入れると、前から勤める人やパートの年次有給休暇が誤って付くため（D-028）
+ */
+function blankEmployee(): Employee {
   return {
     id: "",
     name: "",
@@ -40,8 +51,8 @@ function blankEmployee(today: string, workStyleId: string): Employee {
     managerId: undefined,
     delegateId: undefined,
     roles: ["employee"],
-    hireDate: today,
-    workStyleId,
+    hireDate: "",
+    workStyleId: "",
   };
 }
 
@@ -72,9 +83,8 @@ export function EmployeesPanel({ state, user, onError }: Props) {
 
   const startNew = () => {
     setStatus(undefined);
-    const today = toBusinessDate(state.dependencies.now());
     setEditing({
-      employee: blankEmployee(today, styles[0]?.id ?? ""),
+      employee: blankEmployee(),
       isNew: true,
     });
   };
@@ -133,6 +143,9 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             id: style.id,
             label: `${style.name}（${workStyleKindLabels[style.kind]}）`,
           }))}
+          companyWeekdays={
+            state.dependencies.repositories.settings.get().calendar
+          }
           onCancel={() => setEditing(undefined)}
           onSave={(employee, onFailure) => {
             const message = state.run(
@@ -237,6 +250,8 @@ type FormProps = Readonly<{
   isNew: boolean;
   everyone: readonly Employee[];
   styles: readonly { id: string; label: string }[];
+  /** 人ごとの休日の曜日を決め始める時の、初めの曜日 */
+  companyWeekdays: HolidayWeekdays;
   onCancel: () => void;
   /** onFailure で、誤りのある欄を受け取る */
   onSave: (employee: Employee, onFailure: OnFailure) => void;
@@ -247,6 +262,7 @@ function EmployeeForm({
   isNew,
   everyone,
   styles,
+  companyWeekdays,
   onCancel,
   onSave,
 }: FormProps) {
@@ -353,12 +369,16 @@ function EmployeeForm({
           ))}
         </fieldset>
         <label>
-          最初の勤務形態
+          最初の勤務形態（必須）
           <select
+            aria-required="true"
             value={employee.workStyleId}
             onChange={(event) => update({ workStyleId: event.target.value })}
             {...fieldProps("workStyleId")}
           >
+            {employee.workStyleId === "" && (
+              <option value="">選んでください</option>
+            )}
             {styles.map((style) => (
               <option key={style.id} value={style.id}>
                 {style.label}
@@ -393,6 +413,33 @@ function EmployeeForm({
             {...fieldProps("retireDate")}
           />
         </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={employee.driver === true}
+            onChange={(event) =>
+              update({ driver: event.target.checked || undefined })
+            }
+            aria-describedby="driver-hint"
+          />
+          自動車の運転の業務
+        </label>
+        <p id="driver-hint" className="hint">
+          トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を960時間で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。36協定の画面で決めた特別条項の年の時間ではなく、法令の上限の960時間で見ます。
+        </p>
+        <HolidayWeekdaysFields
+          own={employee.holidayWeekdays}
+          companyWeekdays={companyWeekdays}
+          onChange={(holidayWeekdays) => update({ holidayWeekdays })}
+          fieldProps={fieldProps("holidayWeekdays", {
+            hint: "holiday-weekdays-hint",
+          })}
+        />
+        <SecondJobFields
+          job={employee.secondJob}
+          onChange={(secondJob) => update({ secondJob })}
+          fieldProps={fieldProps("secondJob", { hint: "second-job-hint" })}
+        />
         <div className="buttons">
           <button type="submit">保存する</button>
           <button type="button" onClick={onCancel}>
@@ -480,6 +527,207 @@ function WorkStyleChanges({
       >
         勤務形態の変更を足す
       </button>
+    </fieldset>
+  );
+}
+
+type HolidayWeekdaysProps = Readonly<{
+  own: HolidayWeekdays | undefined;
+  companyWeekdays: HolidayWeekdays;
+  onChange: (own: HolidayWeekdays | undefined) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+const weekdayOptions = weekdayNames.map((name, day) => ({
+  day: day as Weekday,
+  label: `${name}曜`,
+}));
+
+/** 人ごとの休日の曜日（要件 F-11、AC-H19、AC-C29） */
+function HolidayWeekdaysFields({
+  own,
+  companyWeekdays,
+  onChange,
+  fieldProps,
+}: HolidayWeekdaysProps) {
+  const toggle = (day: Weekday, on: boolean) =>
+    own &&
+    onChange({
+      ...own,
+      scheduledHolidayWeekdays: on
+        ? [...own.scheduledHolidayWeekdays, day]
+        : own.scheduledHolidayWeekdays.filter((current) => current !== day),
+    });
+  return (
+    <fieldset>
+      <legend>休日の曜日</legend>
+      <label>
+        <input
+          type="checkbox"
+          checked={own !== undefined}
+          onChange={(event) =>
+            onChange(
+              event.target.checked
+                ? {
+                    legalHolidayWeekday: companyWeekdays.legalHolidayWeekday,
+                    scheduledHolidayWeekdays:
+                      companyWeekdays.scheduledHolidayWeekdays,
+                  }
+                : undefined,
+            )
+          }
+          aria-describedby="holiday-weekdays-hint"
+        />
+        会社と違う曜日に休む
+      </label>
+      {own !== undefined && (
+        <>
+          <label>
+            この人の法定休日の曜日
+            <select
+              value={own.legalHolidayWeekday}
+              onChange={(event) =>
+                onChange({
+                  ...own,
+                  legalHolidayWeekday: Number(event.target.value) as Weekday,
+                })
+              }
+              {...fieldProps}
+            >
+              {weekdayOptions.map(({ day, label }) => (
+                <option key={day} value={day}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset>
+            <legend>この人の所定休日の曜日</legend>
+            {/* 法定休日の曜日も出す。保存前の入力なので、法定休日に変えた曜日が所定休日に残っていても、ここで外せる。重なりは保存で断る（AC-H19） */}
+            {weekdayOptions.map(({ day, label }) => (
+              <label key={day}>
+                <input
+                  type="checkbox"
+                  checked={own.scheduledHolidayWeekdays.includes(day)}
+                  onChange={(event) => toggle(day, event.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        </>
+      )}
+      <p id="holiday-weekdays-hint" className="hint">
+        工場は土日、営業所は水日のように、拠点や職種で休みの曜日が違う人に使います。法定休日の労働と所定の日数を、この人の曜日で数えます。祝日と会社の休日は会社の暦のまま休みです。締めた月がある人は変えられません。
+      </p>
+    </fieldset>
+  );
+}
+
+type SecondJobProps = Readonly<{
+  job: SecondJob | undefined;
+  onChange: (job: SecondJob | undefined) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 副業・兼業の管理モデルの設定（要件 C-09、AC-H16、AC-H17、L-56） */
+function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
+  // 空の欄は NaN のまま持ち、保存の時に誤りとして知らせる。打ち直しの途中で0を入れない
+  const hours = (value: number) => (Number.isNaN(value) ? "" : value);
+  return (
+    <fieldset>
+      <legend>副業・兼業（管理モデル）</legend>
+      <label>
+        ほかの会社での勤務
+        <select
+          value={job?.order ?? none}
+          onChange={(event) =>
+            onChange(
+              event.target.value === none
+                ? undefined
+                : {
+                    order: event.target.value as SecondJobOrder,
+                    ownLimitHours: job?.ownLimitHours ?? Number.NaN,
+                    otherLimitHours: job?.otherLimitHours ?? Number.NaN,
+                    from: job?.from ?? "",
+                    until: job?.until,
+                  },
+            )
+          }
+          aria-describedby="second-job-hint"
+        >
+          <option value={none}>なし</option>
+          <option value={SecondJobOrder.first}>
+            自社が先に契約（自社の法定外に割増を払う）
+          </option>
+          <option value={SecondJobOrder.later}>
+            自社が後に契約（自社の時間はすべて法定外）
+          </option>
+        </select>
+      </label>
+      {job !== undefined && (
+        <>
+          <label>
+            自社の上限（月の時間）
+            <input
+              type="number"
+              min="0"
+              value={hours(job.ownLimitHours)}
+              onChange={(event) =>
+                onChange({ ...job, ownLimitHours: event.target.valueAsNumber })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            相手の会社の上限（月の時間）
+            <input
+              type="number"
+              min="0"
+              value={hours(job.otherLimitHours)}
+              onChange={(event) =>
+                onChange({
+                  ...job,
+                  otherLimitHours: event.target.valueAsNumber,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            副業の開始日（必須）
+            <input
+              type="date"
+              aria-required="true"
+              value={job.from}
+              onChange={(event) =>
+                onChange({ ...job, from: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            副業の終了日（無ければ空）
+            <input
+              type="date"
+              value={job.until ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...job,
+                  until:
+                    event.target.value === none
+                      ? undefined
+                      : event.target.value,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+        </>
+      )}
+      <p className="hint" id="second-job-hint">
+        二つの上限の合計は80時間以内にし、自社の上限は自社の36協定の範囲にします。自社が先の時は法定外と休日労働の合計、後の時は働いた時間のすべてが、自社の上限を超えると知らせます。締めの期間が開始日から終了日と1日でも重なる月は、月の全体に当てはめます。締めた月の計算が変わる変更はできません。
+      </p>
     </fieldset>
   );
 }

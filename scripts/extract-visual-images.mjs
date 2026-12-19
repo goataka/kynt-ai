@@ -9,11 +9,16 @@ export function extensionOf(data) {
   return data.subarray(0, 4).toString("latin1") === "\x89PNG" ? "png" : "jpg";
 }
 
-/** ログの文字から、画像の名前ごとのデータを集める。同じ名前が2回あれば、後の回を使う */
+/**
+ * ログの文字から、画像の名前ごとのデータを集める。同じ名前が2回あれば、後の回を使う。
+ * 名前は英数字と「-」「_」だけにし、出す先のフォルダの外（../ など）に書けないようにする
+ */
 export function collectImages(log) {
   const parts = new Map();
   for (const line of log.split("\n")) {
-    const match = /VISUAL (\S+) (\d+) ([A-Za-z0-9+/=]+)\s*$/.exec(line);
+    const match = /VISUAL ([A-Za-z0-9_-]+) (\d+) ([A-Za-z0-9+/=]+)\s*$/.exec(
+      line,
+    );
     if (!match) continue;
     const [, name, index, data] = match;
     if (index === "0") parts.set(name, []);

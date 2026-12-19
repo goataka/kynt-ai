@@ -166,3 +166,22 @@ test(
     });
   },
 );
+
+test(
+  "勤務先ごとの時間 出勤の打刻に勤務先を入れると、人事の状況の一覧に勤務先ごとの時間が出る（AC-M06）",
+  { tag: ["@UC-02", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-26T09:00");
+    await openWithTestData(page);
+    await login(page, "E011");
+    await page.getByLabel("場所の名前（任意）").fill("渋谷店");
+    await punch(page, "2026-12-26T09:00", "出勤");
+    await punch(page, "2026-12-26T18:00", "退勤");
+    await switchUser(page, "E002");
+    await openTab(page, "状況");
+    const table = page.getByRole("table", { name: /勤務先ごとの時間/ });
+    await expect(table.getByRole("row", { name: /渋谷店/ })).toContainText(
+      "1日",
+    );
+  },
+);

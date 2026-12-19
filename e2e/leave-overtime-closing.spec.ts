@@ -5,6 +5,7 @@ import {
   openTab,
   openWithTestData,
   punch,
+  passCloseWarning,
   switchUser,
   testPassword,
 } from "./helpers";
@@ -54,6 +55,7 @@ async function confirmMonth(page: Page, month: string) {
   await openTab(page, "勤務表");
   await page.getByLabel("月", { exact: true }).fill(month);
   await page.getByRole("button", { name: "この月の勤務表を確定する" }).click();
+  await passCloseWarning(page, "このまま確定する");
   await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
 }
 
@@ -65,7 +67,7 @@ function pendingClose(page: Page, name: string) {
 }
 
 test(
-  "休暇 半日の年休を申請して上長が承認すると、予定を引いた残りと年5日の数に0.5日ずつ入り、期限の3か月前から本人、上長、人事に知らせが出て、管理簿に取得日と取得日数が出る（AC-E03 AC-E04 AC-E05 AC-E12 AC-E27 AC-E28 L-12 L-15 L-22）",
+  "休暇 半日の年休を申請して上長が承認すると、予定を引いた残りが0.5日減り、年5日には予定として出て、休んだ日から取得に入り、期限の3か月前から本人、上長、人事に知らせが出て、管理簿に取得日と取得日数が出る（AC-E03 AC-E04 AC-E05 AC-E12 AC-E27 AC-E28 AC-E29 L-12 L-15 L-22）",
   { tag: ["@UC-04", "@UC-09", "@P-02", "@P-04"] },
   async ({ page }) => {
     test.setTimeout(120_000);
@@ -115,7 +117,7 @@ test(
       await expect(pendingRequest(page, "山本 さくら")).toHaveCount(0);
     });
 
-    await test.step("本人の休暇の画面で、年5日の数に1.5日入り、予定を引いた残りがすぐに8.5日になる。今日の時点の残りは休んだ日から8.5日になる（AC-E03 AC-E12 AC-E28）", async () => {
+    await test.step("本人の休暇の画面で、予定を引いた残りがすぐに8.5日になり、年5日には予定として出る。休んだ日から、今日の時点の残りは8.5日、年5日の取得は1.5日になる（AC-E03 AC-E12 AC-E28 AC-E29）", async () => {
       await switchUser(page, "E007");
       await openTab(page, /^休暇$/);
       await expect(
@@ -123,8 +125,9 @@ test(
           .getByRole("list", { name: "取得した休暇" })
           .getByText("2026-12-25 年次有給休暇（午後半休）"),
       ).toBeVisible();
+      // 先の日の休暇は、その日が来るまで年5日の取得に数えない（AC-E29）
       await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
-        "2026-10-01の付与：2027-09-30までに1.5日取得（5日に足りない）",
+        "2026-10-01の付与：2027-09-30までに1日取得、0.5日予定（5日に足りない）",
       );
       // 今日の時点の残りは、その日までに取った分で数える。予定を引いた残りは、先の日の承認済みの分も引く
       await expect(
@@ -144,6 +147,9 @@ test(
       await expect(
         page.getByText("年次有給休暇の承認済みの予定を引いた残り：8.5日"),
       ).toBeVisible();
+      await expect(page.getByRole("list", { name: "年5日の取得" })).toHaveText(
+        "2026-10-01の付与：2027-09-30までに1.5日取得（5日に足りない）",
+      );
     });
 
     await test.step("期限の3か月前の前の日は、年5日の知らせが出ない（AC-E04）", async () => {
@@ -294,12 +300,14 @@ test(
       await pendingClose(page, "吉田 美咲")
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
+      await passCloseWarning(page, "このまま承認する");
       await expect(pendingClose(page, "吉田 美咲")).toHaveCount(0);
 
       await switchUser(page, "E002");
       await openTab(page, "締めと出力");
       await page.getByLabel("対象月").fill("2026-12");
       await page.getByRole("button", { name: "E011を締める" }).click();
+      await passCloseWarning(page, "このまま締める");
       await expect(
         page.getByRole("button", { name: "E011の締めを解除する" }),
       ).toBeVisible();
@@ -570,6 +578,7 @@ test(
       await pendingClose(page, "吉田 美咲")
         .getByRole("button", { name: "月の確定を承認する" })
         .click();
+      await passCloseWarning(page, "このまま承認する");
       await expect(pendingClose(page, "吉田 美咲")).toHaveCount(0);
 
       await switchUser(page, "E011");
@@ -577,5 +586,156 @@ test(
       await page.getByLabel("月", { exact: true }).fill("2026-12");
       await expect(page.getByText("締めの状態：上長が承認")).toBeVisible();
     });
+  },
+);
+
+test(
+  "副業・兼業 人事が自社が後の副業を設定すると、自社の上限を超えると本人に知らせる（AC-H16 AC-F21 L-56）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+
+    await test.step("上限の合計が80時間を超えると保存できない（AC-H16）", async () => {
+      await login(page, "E002");
+      await openTab(page, "従業員");
+      await page.getByRole("button", { name: "E004を変える" }).click();
+      await page
+        .getByLabel("ほかの会社での勤務")
+        .selectOption({ label: "自社が後に契約（自社の時間はすべて法定外）" });
+      await page.getByLabel("自社の上限（月の時間）").fill("45");
+      await page.getByLabel("相手の会社の上限（月の時間）").fill("36");
+      await page.getByLabel("副業の開始日（必須）").fill("2026-12-01");
+      await page.getByRole("button", { name: "保存する" }).click();
+      await expect(page.getByRole("alert")).toContainText("合計を80時間以内");
+    });
+
+    await test.step("合計が80時間以内なら保存できる（AC-H16）", async () => {
+      await page.getByLabel("自社の上限（月の時間）").fill("10");
+      await page.getByLabel("相手の会社の上限（月の時間）").fill("70");
+      await page.getByRole("button", { name: "保存する" }).click();
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    });
+
+    await test.step("本人に、自社の上限を超えたことを知らせる（AC-F21）", async () => {
+      await switchUser(page, "E004");
+      await expect(
+        page.getByText(/自社の上限10時間を超えました/).first(),
+      ).toBeVisible();
+    });
+  },
+);
+
+test(
+  "自動車の運転の業務 人事が印を付けて保存すると、開き直しても印が残る（AC-H18 L-52）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "従業員");
+    await page.getByRole("button", { name: "E004を変える" }).click();
+    await page.getByLabel("自動車の運転の業務").check();
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "E004を変える" }).click();
+    await expect(page.getByLabel("自動車の運転の業務")).toBeChecked();
+  },
+);
+
+test(
+  "人ごとの休日の曜日 人事が会社と違う曜日を決めて保存すると、開き直しても曜日が残る（AC-H19 L-03）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "従業員");
+    await page.getByRole("button", { name: "E006を変える" }).click();
+    await page.getByLabel("会社と違う曜日に休む").check();
+    // 所定休日の土曜を法定休日にすると、重なりを断り、外す欄が画面に残る
+    await page.getByLabel("この人の法定休日の曜日").selectOption("土曜");
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "土曜は所定休日の曜日なので、法定休日の曜日にできません。",
+    );
+    const scheduled = page.getByRole("group", {
+      name: "この人の所定休日の曜日",
+    });
+    await scheduled.getByLabel("土曜").uncheck();
+    await page.getByLabel("この人の法定休日の曜日").selectOption("水曜");
+    await scheduled.getByLabel("土曜").check();
+    await page.getByRole("button", { name: "保存する" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "E006を変える" }).click();
+    await expect(page.getByLabel("会社と違う曜日に休む")).toBeChecked();
+    await expect(page.getByLabel("この人の法定休日の曜日")).toHaveValue("3");
+  },
+);
+
+test(
+  "夜勤の回数 夜勤の人の勤務表の月の合計に、深夜を含む勤務の日数が出る（AC-F23 L-57）",
+  { tag: ["@UC-11", "@P-05"] },
+  async ({ page }) => {
+    await at(page, "2026-12-25T12:00");
+    await openWithTestData(page);
+    await login(page, "E009");
+    await openTab(page, "勤務表");
+    const totals = page.locator("dl.totals");
+    await expect(totals.getByText("深夜を含む勤務の日数")).toBeVisible();
+    await expect(
+      totals.locator("dt:has-text('深夜を含む勤務の日数') + dd"),
+    ).toHaveText("4日");
+  },
+);
+
+test(
+  "訪問の打刻 訪問先の名前を入れて訪問の開始と終了を押すと、今の状態と今日の打刻に訪問先が出る（AC-A08 L-58）",
+  { tag: ["@UC-08", "@P-05"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await login(page, "E010");
+    await page.getByRole("button", { name: "出勤", exact: true }).click();
+    await expect(page.getByRole("button", { name: "訪問の開始" })).toHaveCount(
+      0,
+    );
+    await page.getByLabel("場所の名前（任意）").fill("A地区1");
+    await page.getByRole("button", { name: "訪問の開始" }).click();
+    await expect(page.getByText("訪問中（A地区1、")).toBeVisible();
+    // 訪問の開始の後は、場所の名前の欄が空になる。次の訪問先を入れるまで、訪問の開始は出ない
+    await expect(page.getByLabel("場所の名前（任意）")).toHaveValue("");
+    await page.getByRole("button", { name: "訪問の終了" }).click();
+    await expect(page.getByText(/移動中（/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "訪問の開始" })).toHaveCount(
+      0,
+    );
+    await page.getByLabel("場所の名前（任意）").fill("B地区2");
+    await page.getByRole("button", { name: "訪問の開始" }).click();
+    await expect(page.getByText("訪問中（B地区2、")).toBeVisible();
+    await expect(
+      page
+        .getByRole("list", { name: "今日の打刻" })
+        .getByText(/訪問の開始（出社、A地区1）/),
+    ).toBeVisible();
+  },
+);
+
+test(
+  "給与向けの列 締めと出力の集計に、所属、勤務形態、勤務形態の種類の列が出る（AC-G13 L-20）",
+  { tag: ["@UC-17", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "締めと出力");
+    const table = page.getByRole("table", { name: /給与向けの集計/ });
+    await expect(
+      table.getByRole("columnheader", { name: "勤務形態の種類" }),
+    ).toBeVisible();
+    await expect(table.getByRole("row", { name: /E004/ })).toContainText(
+      "開発",
+    );
   },
 );

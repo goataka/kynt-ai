@@ -24,6 +24,17 @@ describe("見た目の点検の画像をログから戻す", () => {
     expect(collectImages(log).get("a")?.toString()).toBe("後");
   });
 
+  it("英数字と「-」「_」のほかを含む名前は使わない", () => {
+    const data = Buffer.from("画像").toString("base64");
+    const log = [
+      `VISUAL ../outside 0 ${data}`,
+      `VISUAL a/b 0 ${data}`,
+      `VISUAL phone_punch-2 0 ${data}`,
+    ].join("\n");
+
+    expect([...collectImages(log).keys()]).toEqual(["phone_punch-2"]);
+  });
+
   it("画像の行が無いログからは何も返さない", () => {
     expect(collectImages("ほかの行だけ").size).toBe(0);
   });

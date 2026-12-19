@@ -670,3 +670,54 @@ describe("L-01 所定外と法定外の重なり", () => {
     expect(month.scheduledExcessMinutes).toBe(0);
   });
 });
+
+describe("L-56 副業の管理モデル", () => {
+  const shortWeek = () => {
+    const punchesByDate = new Map<string, Punch[]>(
+      ["07", "08", "09", "10", "11"].map((d) => [
+        `2026-12-${d}`,
+        shiftOf(`2026-12-${d}`, "09:00", "13:00"),
+      ]),
+    );
+    // 法定休日の日曜の2時間は休日労働のまま
+    punchesByDate.set("2026-12-13", shiftOf("2026-12-13", "10:00", "12:00"));
+    return punchesByDate;
+  };
+  const monthOf = (kind: WorkStyle["kind"], laterContract: boolean) => {
+    const punchesByDate = shortWeek();
+    return calculateMonth({
+      month: "2026-12",
+      style: style(kind, 6),
+      dayTypeOf: (date) => dayTypeOf(date, calendar),
+      punchesOf: (date) => punchesByDate.get(date) ?? [],
+      now: "2026-12-31T00:00:00+09:00",
+      laterContract,
+    });
+  };
+
+  it("AC-C28 後から契約した会社では、4時間ずつ働いた平日の20時間がすべて法定外になり、法定休日の分は休日労働のまま", () => {
+    const result = monthOf("fixed", true);
+
+    expect(result).toMatchObject({
+      legalOvertimeMinutes: 20 * 60,
+      scheduledExcessMinutes: 0,
+      legalHolidayMinutes: 120,
+    });
+    expect(result.days.find((d) => d.date === "2026-12-07")).toMatchObject({
+      legalOvertimeMinutes: 240,
+      scheduledExcessMinutes: 0,
+    });
+  });
+
+  it("AC-C28 先に契約した会社と副業の無い人は、1日8時間と週40時間の内なので法定外は無い", () => {
+    expect(monthOf("fixed", false).legalOvertimeMinutes).toBe(0);
+  });
+
+  it("AC-C28 管理監督者は労働時間の規定から外れるので、後から契約していても法定外にしない（第41条）", () => {
+    expect(monthOf("manager", true).legalOvertimeMinutes).toBe(0);
+  });
+
+  it("AC-C28 後から契約したフレックスの人は、総枠を超えた分を重ねて数えない", () => {
+    expect(monthOf("flex", true).legalOvertimeMinutes).toBe(20 * 60);
+  });
+});

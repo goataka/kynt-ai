@@ -4,7 +4,7 @@ import { at, login, openTab, openWithTestData, punch } from "./helpers";
 
 /**
  * バックアップと復元。書き出し、消去、読み込みで元に戻ることと、壊れたファイルや古い版のファイルを読み込んだ時の扱い。QA-02
- * 読み込みの前の確かめ（confirm）には、すべて「はい」と答える
+ * 読み込みの前の確かめは、画面の中の「読み込んで置き換える」で答える。ブラウザの確かめの窓は使わない（D-022）
  */
 
 type Backup = Readonly<{
@@ -55,11 +55,13 @@ async function importFile(
       typeof content === "string" ? content : JSON.stringify(content),
     ),
   });
+  await confirmImport(page);
 }
 
-test.beforeEach(({ page }) => {
-  page.on("dialog", (dialog) => void dialog.accept());
-});
+/** 置き換える前の確かめに、画面の中で答える（AC-K59、D-022） */
+async function confirmImport(page: Page) {
+  await page.getByRole("button", { name: "読み込んで置き換える" }).click();
+}
 
 test(
   "AC-K02 書き出して、ブラウザのデータを消し、空で始めてから読み込むと、元のデータに戻る（QA-02）",
@@ -82,6 +84,7 @@ test(
     await openTab(page, "データ管理");
     const beforeImport = await storedCollections(page);
     await page.getByLabel(/JSONを読み込む/).setInputFiles(path);
+    await confirmImport(page);
     // 読み込んだデータに A001 はいないので、ログインの画面に戻る
     await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
 
@@ -181,3 +184,23 @@ test("AC-K05 前の版で書き出したファイルは移して読み込み、�
   expect(restored.monthlyRecords).toEqual([]);
   expect(restored.monthlyCloses).toEqual([]);
 });
+
+test(
+  "AC-K59 AC-K35 ブラウザの確かめの窓に頼らず、試しのデータを消して自社の登録の画面に進める（D-022）",
+  { tag: ["@UC-15"] },
+  async ({ page }) => {
+    // Playwright はブラウザの確かめの窓を自動で閉じる。窓に頼る作りだと、ここで何も起きない
+    await at(page, "2026-12-01T09:00");
+    await openWithTestData(page);
+    await login(page, "E001");
+    await openTab(page, "データ管理");
+    await page
+      .getByRole("button", { name: "データを消して自社で始める" })
+      .click();
+    await page.getByRole("button", { name: "すべて消して始める" }).click();
+
+    await expect(
+      page.getByRole("button", { name: "登録して始める" }),
+    ).toBeVisible();
+  },
+);

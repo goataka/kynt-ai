@@ -14,15 +14,29 @@ const filled = (kind) =>
 describe("D-011 PRを出す前の本文の確かめ", () => {
   it("D-011 雛形の行を埋めた本文は、レビューの記録のほかはそろっている", () => {
     expect(
-      bodyProblems({ body: filled("機能"), prFiles: ["src/a.ts"] }),
+      bodyProblems({
+        body: filled("機能"),
+        prFiles: [
+          "src/a.ts",
+          "docs/records/work-log.md",
+          "docs/records/usage-log.md",
+        ],
+      }),
     ).toEqual([]);
   });
 
   it("D-011 手順の記録が印の無い形（- S1 …：…）だと、どの手順も無いと分かる", () => {
     const body = filled("機能").replace(/^- \[x\] (S\d+)/gm, "- $1");
-    expect(bodyProblems({ body, prFiles: ["src/a.ts"] })).toContain(
-      "S1：手順の記録の行がありません",
-    );
+    expect(
+      bodyProblems({
+        body,
+        prFiles: [
+          "src/a.ts",
+          "docs/records/work-log.md",
+          "docs/records/usage-log.md",
+        ],
+      }),
+    ).toContain("S1：手順の記録の行がありません");
   });
 
   it("D-011 対象外に理由が無いと分かる。レビューの記録が無いことは出さない", () => {
@@ -30,7 +44,14 @@ describe("D-011 PRを出す前の本文の確かめ", () => {
       /^(- \[x\] S4 [^：]*)：根拠$/m,
       "$1：対象外",
     );
-    const found = bodyProblems({ body, prFiles: ["src/a.ts"] });
+    const found = bodyProblems({
+      body,
+      prFiles: [
+        "src/a.ts",
+        "docs/records/work-log.md",
+        "docs/records/usage-log.md",
+      ],
+    });
     expect(found).toEqual(["S4：対象外の理由が書いてありません"]);
   });
 });

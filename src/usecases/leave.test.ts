@@ -184,10 +184,14 @@ describe("L-11 年次有給休暇の使い方", () => {
       expect(summary.planned.remaining).toBe(8.5);
       expect(summary.planned.plannedDays).toBe(0.5);
       expect(summary.pendingDays).toBe(1);
-      expect(summary.fiveDays[0]?.takenDays).toBe(1.5);
-      expect(summary.grants[0]!.days - summary.fiveDays[0]!.takenDays).toBe(
-        summary.planned.remaining,
-      );
+      // 年5日の取得は今日までの日だけを数え、先の予定は別に数える（AC-E29、D-024）
+      expect(summary.fiveDays[0]?.takenDays).toBe(1);
+      expect(summary.fiveDays[0]?.plannedDays).toBe(0.5);
+      expect(
+        summary.grants[0]!.days -
+          summary.fiveDays[0]!.takenDays -
+          summary.fiveDays[0]!.plannedDays,
+      ).toBe(summary.planned.remaining);
     });
 
     it("AC-E28 次の付与の日をまたぐ承認済みの予定は、今の付与から先に引き、足りない分を次の付与から引く", async () => {

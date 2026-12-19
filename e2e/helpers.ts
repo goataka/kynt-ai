@@ -143,3 +143,12 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
   }
   expect(confirm.y).toBeGreaterThan(tableBox.y + tableBox.height);
 }
+
+/**
+ * 確定、承認、締めの前の知らせ（AC-G12）が出ていたら、進める。出るかは、期間が終わったかと、要確認の日があるかで決まる
+ * 押した時の画面の変化はその場で済むので、押した直後に確かめられる
+ */
+export async function passCloseWarning(page: Page, proceed: string) {
+  const button = page.getByRole("button", { name: proceed });
+  if (await button.isVisible()) await button.click();
+}

@@ -1350,3 +1350,8 @@ details summary {
 .try-as-styles {
   margin-top: var(--space-4);
 }
+
+/* 前の版で読み込んだ試しのデータが残っている時の知らせ。D-023 */
+.try-as-outdated {
+  color: var(--warn-text);
+}

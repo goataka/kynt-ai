@@ -6,6 +6,8 @@
  *   https://www.mhlw.go.jp/web/t_doc?dataId=73022000
  *   厚生労働省「働き方改革関連法のあらまし（改正労働基準法編）」 https://www.mhlw.go.jp/content/000611834.pdf
  * - 管理監督者には第36条の上限は掛からない：第41条第2号
+ * - 自動車の運転の業務：特別条項の年の上限は960時間。休日労働を含む月100時間未満、2から6か月平均80時間以内、
+ *   月45時間を超えるのは年6か月までは当てはめない：第140条（2024年4月から）
  * 法令と機能の対応表（docs/compliance/legal-matrix.md）の L-04、L-05
  */
 
@@ -23,6 +25,8 @@ export const legalOvertimeCaps = {
   /** 2から6か月の平均。この値を超えると違反（以内） */
   averageWithHolidayMinutes: 80 * hour,
   specialMonthsPerYear: 6,
+  /** 自動車の運転の業務の、特別条項の年の上限。第140条。L-52 */
+  driverSpecialYearlyMinutes: 960 * hour,
 } as const;
 
 export type OvertimeAgreement = Readonly<{
@@ -80,6 +84,23 @@ export function agreementProblemsOf(agreement: OvertimeAgreement): string[] {
       ? undefined
       : "月の上限を超えられるのは年6か月までです。",
   ].filter((problem) => problem !== undefined);
+}
+
+/**
+ * 自動車の運転の業務に就く人の協定。特別条項があれば、年の上限を960時間とする
+ * 運転の業務だけの協定の設定は後に回し、法令の上限で見る。AC-F22
+ */
+function driverAgreementOf(agreement: OvertimeAgreement): OvertimeAgreement {
+  const special = agreement.specialClause;
+  return special === undefined
+    ? agreement
+    : {
+        ...agreement,
+        specialClause: {
+          ...special,
+          yearlyLimitMinutes: legalOvertimeCaps.driverSpecialYearlyMinutes,
+        },
+      };
 }
 
 /** ある人のある月の時間。勤務表の計算か、移行した月の合計から作る */
@@ -167,12 +188,18 @@ export type OvertimeStatus = Readonly<{
 /**
  * その月の36協定の状況。history は月の古い順で、その月と、少なくとも前の5か月と対象期間の起算月からの月を含む
  * 無い月は0時間とする
+ * driver は自動車の運転の業務に就く人。特別条項の年の上限を960時間とし、休日労働を含む月100時間未満、
+ * 2から6か月平均80時間以内、月45時間を超えるのは年6か月までは見ない。AC-F22、L-52
  */
 export function overtimeStatusOf(
-  agreement: OvertimeAgreement,
+  generalAgreement: OvertimeAgreement,
   month: string,
   history: readonly MonthlyOvertime[],
+  driver = false,
 ): OvertimeStatus {
+  const agreement = driver
+    ? driverAgreementOf(generalAgreement)
+    : generalAgreement;
   const of = (m: string) =>
     history.find((h) => h.month === m) ?? {
       month: m,
@@ -216,7 +243,7 @@ export function overtimeStatusOf(
     add(
       OvertimeAlertKind.monthlyOver,
       "exceeded",
-      special
+      special && !driver
         ? `${month}の時間外が${hoursOf(monthlyMinutes)}で、月${hoursOf(agreement.monthlyLimitMinutes)}の上限を超えました。特別条項による延長で、対象期間の${monthsOverLimit}回目です。`
         : `${month}の時間外が${hoursOf(monthlyMinutes)}で、月${hoursOf(agreement.monthlyLimitMinutes)}の上限を超えました。`,
     );
@@ -258,14 +285,14 @@ export function overtimeStatusOf(
         `対象期間の時間外が${hoursOf(yearlyMinutes)}になり、特別条項の年${hoursOf(special.yearlyLimitMinutes)}の上限に近づいています。`,
       );
     }
-    // 月45時間を超えた月の数。AC-F06
-    if (monthsOverLimit > special.monthsPerYear) {
+    // 月45時間を超えた月の数。AC-F06。運転の業務には当てはめない
+    if (!driver && monthsOverLimit > special.monthsPerYear) {
       add(
         OvertimeAlertKind.specialMonthsOver,
         "exceeded",
         `月の上限を超えた月が、対象期間で${monthsOverLimit}回になりました。年${special.monthsPerYear}回までです。`,
       );
-    } else if (monthsOverLimit === special.monthsPerYear) {
+    } else if (!driver && monthsOverLimit === special.monthsPerYear) {
       // ほかの上限と同じく、超える前に予告する。不具合 D-010、AC-F20
       add(
         OvertimeAlertKind.specialMonthsNear,
@@ -275,18 +302,19 @@ export function overtimeStatusOf(
     }
   }
 
-  // 休日労働を含む月の合計。特別条項の有無によらない。AC-F04
+  // 休日労働を含む月の合計。特別条項の有無によらない。AC-F04。運転の業務には当てはめない
   const overWithHoliday =
-    withHolidayMinutes >= legalOvertimeCaps.monthlyWithHolidayMinutes ||
-    (special !== undefined &&
-      withHolidayMinutes >= special.monthlyWithHolidayCapMinutes);
+    !driver &&
+    (withHolidayMinutes >= legalOvertimeCaps.monthlyWithHolidayMinutes ||
+      (special !== undefined &&
+        withHolidayMinutes >= special.monthlyWithHolidayCapMinutes));
   if (overWithHoliday) {
     add(
       OvertimeAlertKind.withHolidayOver,
       "exceeded",
       `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}で、月100時間未満の上限を超えました。`,
     );
-  } else if (withHolidayMinutes >= withHolidayWarningMinutes) {
+  } else if (!driver && withHolidayMinutes >= withHolidayWarningMinutes) {
     add(
       OvertimeAlertKind.withHolidayNear,
       "warning",
@@ -294,8 +322,8 @@ export function overtimeStatusOf(
     );
   }
 
-  // 2から6か月の平均。AC-F05
-  const overAverage = averages.find((a) => a.over);
+  // 2から6か月の平均。AC-F05。運転の業務には当てはめない
+  const overAverage = driver ? undefined : averages.find((a) => a.over);
   if (overAverage) {
     add(
       OvertimeAlertKind.averageOver,

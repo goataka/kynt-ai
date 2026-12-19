@@ -1,6 +1,11 @@
 import { approverIdsFor } from "../domain/approval";
-import { hasRetiredBy, type Employee } from "../domain/employee";
+import { hasRetiredBy, secondJobIn, type Employee } from "../domain/employee";
 import { lastDayBefore } from "../domain/leave";
+import {
+  longestNightStreakOf,
+  nightStreakDaysToWarn,
+  nightWorkDaysForHealthCheck,
+} from "../domain/night";
 import { CloseStage } from "../domain/monthly-close";
 import {
   addMonthsTo,
@@ -14,7 +19,7 @@ import { closingPeriodOf } from "../domain/closing";
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
-import { overtimeReportOf } from "./overtime";
+import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
 import { monthlyTimesheetOf } from "./timesheet";
 
 export type Notice = Readonly<{
@@ -59,7 +64,7 @@ function leaveNotices(
             employeeId: employee.id,
             level: "warning",
             audience: toManagerAndHr,
-            message: `${who}は、年次有給休暇をあと${5 - status.takenDays}日、${until}までに取る必要があります。`,
+            message: `${who}は、年次有給休暇をあと${5 - status.takenDays - status.plannedDays}日、${until}までに取る必要があります。`,
           },
         ];
       }
@@ -202,6 +207,85 @@ function overtimeNoticesOf(
   return [...agreementNotices, ...healthNotices];
 }
 
+/**
+ * 副業・兼業の管理モデルで、自社の上限を超えた知らせ。本人、上長、人事・労務、経営者に。AC-F21、L-56
+ * 数えるのは法定外と休日労働の合計。自社が後に契約した人は、勤務表の計算で働いた時間のすべてが法定外になるため、同じ数え方で働いた時間のすべてになる（AC-C28）
+ * 今日が入る月の分だけを見る
+ */
+function secondJobNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const month = currentMonthOf(dependencies);
+  const { closingDay } = dependencies.repositories.settings.get();
+  const job = secondJobIn(employee, closingPeriodOf(month, closingDay));
+  if (job === undefined) return [];
+  const time = monthlyOvertimeOf(dependencies, employee, month);
+  const minutes = time.legalOvertimeMinutes + time.legalHolidayMinutes;
+  if (minutes <= job.ownLimitHours * 60) return [];
+  return [
+    {
+      employeeId: employee.id,
+      level: "violation",
+      audience: { manager: true, executive: true },
+      message: `${employee.name}（${employee.id}）：${month}の自社での法定外と休日労働が${hoursOf(minutes)}で、副業・兼業で決めた自社の上限${job.ownLimitHours}時間を超えました。`,
+    },
+  ];
+}
+
+/**
+ * 深夜業の回数の知らせ。今日が入る月に、深夜を含む勤務が4日以上ある人を、本人と人事・労務に知らせる
+ * 6か月以内ごとに1回の健康診断（特定業務従事者の健康診断）の対象になる。AC-F23、L-57
+ */
+function nightWorkHealthNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const month = currentMonthOf(dependencies);
+  const { nightWorkDays } = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    month,
+  ).result;
+  if (nightWorkDays < nightWorkDaysForHealthCheck) return [];
+  return [
+    {
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false },
+      message: `${employee.name}（${employee.id}）：${month}に深夜（22時から翌5時）を含む勤務が${nightWorkDays}日あります。深夜業に常時従事する人として、6か月以内ごとに1回の健康診断の対象です。`,
+    },
+  ];
+}
+
+/**
+ * 深夜を含む勤務が3日続いた時の知らせ。本人、上長、人事・労務に。法令の知らせではない。AC-F24
+ * 月をまたぐ並びも数えるため、前の月から見て、並びの最後の日が今日の入る月にある時に出す
+ */
+function nightStreakNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const current = currentMonthOf(dependencies);
+  const { closingDay } = dependencies.repositories.settings.get();
+  const { first } = closingPeriodOf(current, closingDay);
+  const days = [addMonthsTo(current, -1), current].flatMap(
+    (month) => monthlyTimesheetOf(dependencies, employee, month).result.days,
+  );
+  const streak = longestNightStreakOf(days, first);
+  if (streak === undefined || streak.days < nightStreakDaysToWarn) {
+    return [];
+  }
+  return [
+    {
+      employeeId: employee.id,
+      level: "warning",
+      audience: toManagerAndHr,
+      message: `${employee.name}（${employee.id}）：${streak.lastDate}まで、深夜を含む勤務が${streak.days}日続いています。続く夜勤は2回までを目安に、休みや日勤を挟めるかを見直します。`,
+    },
+  ];
+}
+
 function canSee(
   viewer: Employee,
   about: Employee,
@@ -277,9 +361,16 @@ function labeledNoticesFor(
         ...[
           ...leaveNotices(dependencies, employee),
           ...overtimeNotices(dependencies, employee),
+          ...secondJobNotices(dependencies, employee),
+          ...nightWorkHealthNotices(dependencies, employee),
         ].map((notice) => ({
           ...notice,
           legal: true,
+          correctionDate: undefined,
+        })),
+        ...nightStreakNotices(dependencies, employee).map((notice) => ({
+          ...notice,
+          legal: false,
           correctionDate: undefined,
         })),
       ]

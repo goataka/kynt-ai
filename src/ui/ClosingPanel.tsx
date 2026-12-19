@@ -20,9 +20,11 @@ import {
 } from "../domain/monthly-close";
 import {
   changeCloseStage,
+  closeWarningsOf,
   closeStageOf,
   currentMonthOf,
 } from "../usecases/monthly-close";
+import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { saveClosingDay } from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
@@ -305,7 +307,20 @@ function CloseCells({
   const [reason, setReason] = useState("");
   const { record, fieldProps } = useFieldErrors();
   const stage = closeStageOf(state.dependencies, employeeId, month);
-  const change = (action: CloseAction) => {
+  // 期間の途中や要確認の日がある月は、締める前に知らせる。AC-G12
+  const [closeWarnings, setCloseWarnings] = useState<readonly string[]>();
+  const askClose = () => {
+    const warnings = closeWarningsOf(
+      state.dependencies,
+      employeeId,
+      month,
+      CloseAction.close,
+    );
+    if (warnings.length > 0) setCloseWarnings(warnings);
+    else change(CloseAction.close);
+  };
+  const change = (action: CloseAction, warningsAccepted = false) => {
+    setCloseWarnings(undefined);
     const message = state.run(
       () =>
         changeCloseStage(state.dependencies, user, {
@@ -313,6 +328,7 @@ function CloseCells({
           employeeId,
           month,
           reason,
+          warningsAccepted,
         }),
       record(),
     );
@@ -330,9 +346,17 @@ function CloseCells({
       <td>{closeStageLabels[stage]}</td>
       <td>
         {stage === CloseStage.approved && (
-          <button type="button" onClick={() => change(CloseAction.close)}>
+          <button type="button" onClick={askClose}>
             {employeeId}を締める
           </button>
+        )}
+        {closeWarnings !== undefined && (
+          <CloseWarningConfirm
+            warnings={closeWarnings}
+            proceedLabel="このまま締める"
+            onProceed={() => change(CloseAction.close, true)}
+            onCancel={() => setCloseWarnings(undefined)}
+          />
         )}
         {stage === CloseStage.closed && (
           <>

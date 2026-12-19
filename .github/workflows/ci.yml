@@ -59,14 +59,16 @@ jobs:
       - name: 依存の脆弱性を確かめる
         run: pnpm audit --audit-level=high
       - run: pnpm lint
-      # 作業記録、使用量の記録、日次レポートは追記だけ。元のブランチの行が残っているかを確かめる
+      # 作業記録、使用量の記録、日次レポートは追記だけ。元のブランチの行が残っているかと、足した行の時刻が先でないか（D-012）を確かめる
       - name: 追記だけの記録を確かめる
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
           node scripts/check-append-only.mjs "$BASE_SHA"
+          node scripts/check-record-times.mjs "$BASE_SHA" "$HEAD_SHA"
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

@@ -2,6 +2,7 @@ import {
   StatusItemKind,
   summarizeStatus,
   type PersonStatus,
+  unnamedPlace,
 } from "./status-summary";
 
 const person = (
@@ -14,6 +15,7 @@ const person = (
   pendingRequests: 0,
   pendingCloses: 0,
   missingClockOutDays: 0,
+  unrecordedDays: 0,
   overtimeWarning: false,
   overtimeExceeded: false,
   fiveDaysShort: false,
@@ -21,6 +23,7 @@ const person = (
   closeStage: "open",
   workingMinutes: 0,
   legalOvertimeMinutes: 0,
+  places: [],
   ...overrides,
 });
 
@@ -56,7 +59,7 @@ describe("L-04 L-12 AC-M01 状況の一覧の件数", () => {
     expect(summary.items.map((i) => i.label)).toEqual([
       "承認待ちの申請",
       "承認待ちの月の確定",
-      "打刻漏れ",
+      "打刻漏れと記録なし",
       "36協定の予告",
       "36協定の上限超過",
       "年5日の不足",
@@ -131,5 +134,39 @@ describe("AC-M03 所属ごとの時間", () => {
 
   it("AC-M03 人がいない時は所属を出さない", () => {
     expect(summarizeStatus([]).departments).toEqual([]);
+  });
+});
+
+describe("AC-M06 勤務先ごとの時間", () => {
+  it("勤務先ごとに、働いた人数、出勤日数、実労働を足し、場所の名前なしは最後に出す", () => {
+    const summary = summarizeStatus([
+      person("E1", {
+        places: [
+          { place: "渋谷店", days: 3, actualMinutes: 1440 },
+          { place: unnamedPlace, days: 1, actualMinutes: 480 },
+        ],
+      }),
+      person("E2", {
+        places: [{ place: "渋谷店", days: 2, actualMinutes: 960 }],
+      }),
+      person("E3", {
+        places: [{ place: "新宿店", days: 1, actualMinutes: 300 }],
+      }),
+    ]);
+    expect(summary.places).toEqual([
+      { place: "渋谷店", people: 2, days: 5, actualMinutes: 2400 },
+      { place: "新宿店", people: 1, days: 1, actualMinutes: 300 },
+      { place: unnamedPlace, people: 1, days: 1, actualMinutes: 480 },
+    ]);
+  });
+
+  it("場所の名前のある日が無ければ、勤務先の表は出さない", () => {
+    expect(
+      summarizeStatus([
+        person("E1", {
+          places: [{ place: unnamedPlace, days: 1, actualMinutes: 480 }],
+        }),
+      ]).places,
+    ).toEqual([]);
   });
 });

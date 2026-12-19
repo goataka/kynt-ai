@@ -1,5 +1,9 @@
 import { isDateText } from "../domain/business-date";
-import type { CompanyCalendar } from "../domain/calendar";
+import {
+  describeWeekdays,
+  weekdayProblemOf,
+  type CompanyCalendar,
+} from "../domain/calendar";
 import { closingDayProblemOf } from "../domain/closing";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import { CloseStage } from "../domain/monthly-close";
@@ -41,10 +45,25 @@ export function saveOvertimeAgreement(
     actorId: actor.id,
     action: "overtimeAgreementChanged",
     targetId: "company",
-    detail: JSON.stringify(agreement),
-    before: JSON.stringify(before),
-    after: JSON.stringify(agreement),
+    detail: "",
+    before: describeAgreement(before),
+    after: describeAgreement(agreement),
   });
+}
+
+/** 36協定を、監査ログで読める日本語にする。英語の項目名を出さない。D-027 */
+function describeAgreement(agreement: OvertimeAgreement | undefined) {
+  if (agreement === undefined) return "";
+  const hours = (minutes: number) => `${minutes / 60}時間`;
+  const special = agreement.specialClause;
+  return [
+    `起算月${agreement.startMonth}月`,
+    `月${hours(agreement.monthlyLimitMinutes)}`,
+    `年${hours(agreement.yearlyLimitMinutes)}`,
+    special === undefined
+      ? "特別条項なし"
+      : `特別条項：年${hours(special.yearlyLimitMinutes)}、休日労働を含め月${hours(special.monthlyWithHolidayCapMinutes)}で上限超過、年${special.monthsPerYear}回まで`,
+  ].join("、");
 }
 
 /**
@@ -87,32 +106,8 @@ export function saveClosingDay(
   });
 }
 
-const weekdayNames = ["日", "月", "火", "水", "木", "金", "土"];
-
 function describeCalendar(calendar: CompanyCalendar) {
-  const scheduled = [...calendar.scheduledHolidayWeekdays]
-    .sort()
-    .map((day) => weekdayNames[day])
-    .join("");
-  return `法定休日 ${weekdayNames[calendar.legalHolidayWeekday]}、所定休日 ${scheduled || "なし"}、休日 ${calendar.holidays.length}日`;
-}
-
-const isWeekday = (day: number) =>
-  Number.isInteger(day) && day >= 0 && day <= 6;
-
-/**
- * 曜日の決まりが正しいか。法定休日の曜日は必ず1つ置き、所定休日の曜日と重ねない
- * 重なる曜日は黙って捨てず、理由を出して断る。要件 H-03、受け入れ基準 AC-H12
- */
-function weekdayProblemOf(calendar: CompanyCalendar) {
-  const { legalHolidayWeekday, scheduledHolidayWeekdays } = calendar;
-  if (![legalHolidayWeekday, ...scheduledHolidayWeekdays].every(isWeekday)) {
-    return "曜日は日曜から土曜の中から選んでください。";
-  }
-  if (scheduledHolidayWeekdays.includes(legalHolidayWeekday)) {
-    return `${weekdayNames[legalHolidayWeekday]}曜は所定休日の曜日なので、法定休日の曜日にできません。先に所定休日の曜日から外してください。`;
-  }
-  return undefined;
+  return `${describeWeekdays(calendar)}、休日 ${calendar.holidays.length}日`;
 }
 
 const sortedWeekdays = (calendar: CompanyCalendar) =>

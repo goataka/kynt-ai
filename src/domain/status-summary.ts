@@ -19,7 +19,7 @@ export type StatusItemKind =
 export const statusItemLabels: Readonly<Record<StatusItemKind, string>> = {
   pendingRequests: "承認待ちの申請",
   pendingCloses: "承認待ちの月の確定",
-  missingClockOut: "打刻漏れ",
+  missingClockOut: "打刻漏れと記録なし",
   overtimeWarning: "36協定の予告",
   overtimeExceeded: "36協定の上限超過",
   fiveDaysShort: "年5日の不足",
@@ -37,6 +37,8 @@ export type PersonStatus = Readonly<{
   pendingCloses: number;
   /** その月の打刻漏れの日数 */
   missingClockOutDays: number;
+  /** その月の、出勤日に打刻も休暇も無いまま過ぎた日数。D-025 */
+  unrecordedDays: number;
   overtimeWarning: boolean;
   overtimeExceeded: boolean;
   /** 年5日の予告の時期に入ったか、期限を過ぎて5日に足りない */
@@ -45,7 +47,26 @@ export type PersonStatus = Readonly<{
   closeStage: CloseStage;
   workingMinutes: number;
   legalOvertimeMinutes: number;
+  /** その月の、勤務先（出勤の打刻の場所の名前）ごとの出勤日数と実労働。要件 M-03、AC-M06 */
+  places: readonly PlaceDays[];
 }>;
+
+export type PlaceDays = Readonly<{
+  place: string;
+  days: number;
+  actualMinutes: number;
+}>;
+
+/** 勤務先ごとの時間。人数は、その勤務先で1日でも働いた人の数 */
+export type PlaceHours = Readonly<{
+  place: string;
+  people: number;
+  days: number;
+  actualMinutes: number;
+}>;
+
+/** 出勤の打刻に場所の名前が無い日の、勤務先の欄の名前 */
+export const unnamedPlace = "場所の名前なし";
 
 export type PersonRef = Readonly<{ employeeId: string; name: string }>;
 
@@ -76,6 +97,8 @@ export type StatusSummary = Readonly<{
   items: readonly StatusItem[];
   stages: readonly StageCount[];
   departments: readonly DepartmentHours[];
+  /** 勤務先ごとの時間。場所の名前のある日が無ければ空。要件 M-03、AC-M06 */
+  places: readonly PlaceHours[];
 }>;
 
 const refOf = (p: PersonStatus): PersonRef => ({
@@ -87,7 +110,7 @@ const matches: Readonly<Record<StatusItemKind, (p: PersonStatus) => boolean>> =
   {
     pendingRequests: (p) => p.pendingRequests > 0,
     pendingCloses: (p) => p.pendingCloses > 0,
-    missingClockOut: (p) => p.missingClockOutDays > 0,
+    missingClockOut: (p) => p.missingClockOutDays > 0 || p.unrecordedDays > 0,
     overtimeWarning: (p) => p.overtimeWarning,
     overtimeExceeded: (p) => p.overtimeExceeded,
     fiveDaysShort: (p) => p.fiveDaysShort,
@@ -145,5 +168,23 @@ export function summarizeStatus(
       ),
     };
   });
-  return { items, stages, departments };
+  const placeNames = [
+    ...new Set(people.flatMap((p) => p.places.map(({ place }) => place))),
+  ].sort((a, b) =>
+    a === unnamedPlace ? 1 : b === unnamedPlace ? -1 : a.localeCompare(b, "ja"),
+  );
+  const places = placeNames.every((name) => name === unnamedPlace)
+    ? []
+    : placeNames.map((place): PlaceHours => {
+        const rows = people.flatMap((p) =>
+          p.places.filter((row) => row.place === place),
+        );
+        return {
+          place,
+          people: rows.length,
+          days: rows.reduce((s, row) => s + row.days, 0),
+          actualMinutes: rows.reduce((s, row) => s + row.actualMinutes, 0),
+        };
+      });
+  return { items, stages, departments, places };
 }

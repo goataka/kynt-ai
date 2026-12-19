@@ -1,7 +1,19 @@
 import { isDateText } from "../domain/business-date";
-import { addDays } from "../domain/calendar";
+import {
+  addDays,
+  describeWeekdays,
+  weekdayProblemOf,
+} from "../domain/calendar";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
-import type { Employee, EmployeeId, WorkStyleChange } from "../domain/employee";
+import {
+  isSecondJobWithinLimit,
+  SecondJobOrder,
+  secondJobIn,
+  secondJobLimitSumHours,
+  type Employee,
+  type EmployeeId,
+  type WorkStyleChange,
+} from "../domain/employee";
 import { inputProblem, type InputProblem } from "../domain/input-problem";
 import { CloseStage } from "../domain/monthly-close";
 import { Role, roleLabels } from "../domain/role";
@@ -93,6 +105,45 @@ export function employeeProblemsOf(
   }
   if (!workStyles.some(({ id }) => id === employee.workStyleId)) {
     problems.push(inputProblem("勤務形態を選んでください。", "workStyleId"));
+  }
+  // 副業の管理モデルの上限は、2つの会社の合計で80時間以内。AC-H16、L-56
+  if (
+    employee.secondJob !== undefined &&
+    !isSecondJobWithinLimit(employee.secondJob)
+  ) {
+    problems.push(
+      inputProblem(
+        `副業の上限は、自社と相手の会社の合計を${secondJobLimitSumHours}時間以内にしてください。`,
+        "secondJob",
+      ),
+    );
+  }
+  // 副業の開始日と終了日。AC-H17
+  const job = employee.secondJob;
+  if (job !== undefined) {
+    if (!isDateText(job.from)) {
+      problems.push(
+        inputProblem("副業の開始日は年-月-日で入れてください。", "secondJob"),
+      );
+    } else if (
+      job.until !== undefined &&
+      (!isDateText(job.until) || job.until < job.from)
+    ) {
+      problems.push(
+        inputProblem(
+          "副業の終了日は、開始日以後の年-月-日で入れてください。",
+          "secondJob",
+        ),
+      );
+    }
+  }
+  // 人ごとの休日の曜日も、会社の暦と同じく法定休日を1つ置き、所定休日と重ねない。AC-H19、L-03
+  const weekdayProblem =
+    employee.holidayWeekdays === undefined
+      ? undefined
+      : weekdayProblemOf(employee.holidayWeekdays);
+  if (weekdayProblem !== undefined) {
+    problems.push(inputProblem(weekdayProblem, "holidayWeekdays"));
   }
   if (employee.managerId !== undefined) {
     if (!exists(employee.managerId)) {
@@ -191,6 +242,12 @@ const describeChanges = (employee: Employee) =>
     .map(({ from, workStyleId }) => `${from}から${workStyleId}`)
     .join("・");
 
+function describeSecondJob({ secondJob }: Employee) {
+  if (secondJob === undefined) return "なし";
+  const order = secondJob.order === "first" ? "自社が先" : "自社が後";
+  return `${order} 自社の上限${secondJob.ownLimitHours}時間 相手の上限${secondJob.otherLimitHours}時間 ${secondJob.from}から${secondJob.until ?? ""}`;
+}
+
 function describe(employee: Employee | undefined) {
   if (!employee) return "";
   return [
@@ -203,6 +260,9 @@ function describe(employee: Employee | undefined) {
     `勤務形態の変更 ${describeChanges(employee) || "なし"}`,
     `入社 ${employee.hireDate}`,
     `退職 ${employee.retireDate ?? "なし"}`,
+    `副業 ${describeSecondJob(employee)}`,
+    `運転の業務 ${employee.driver === true ? "あり" : "なし"}`,
+    `休日の曜日 ${employee.holidayWeekdays === undefined ? "会社と同じ" : describeWeekdays(employee.holidayWeekdays)}`,
   ].join("、");
 }
 
@@ -259,6 +319,73 @@ function affectedRangeOf(
  * 締めた月に効く勤務形態の変更は、足せず外せない。締めた月の計算が変わるため。要件 B-09、G-02、受け入れ基準 AC-B12
  * 適用日が締めた月より前でも、次の変更までの間に締めた月があれば断る
  */
+/**
+ * 副業・兼業の変更で、締めた月の計算が変わる時は断る。AC-H17
+ * 計算が変わるのは、自社が後かどうか（AC-C28）。上限は知らせにだけ使うため、締めた月があっても変えられる
+ */
+function checkClosedSecondJob(
+  dependencies: Dependencies,
+  before: Employee | undefined,
+  after: Employee,
+) {
+  if (!before) return;
+  const later = (employee: Employee, period: { first: string; last: string }) =>
+    secondJobIn(employee, period)?.order === SecondJobOrder.later;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const changed = dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      ({ employeeId, stage }) =>
+        employeeId === after.id && stage === CloseStage.closed,
+    )
+    .map(({ month }) => ({ month, ...closingPeriodOf(month, closingDay) }))
+    .filter((period) => later(before, period) !== later(after, period))
+    .toSorted((a, b) => a.month.localeCompare(b.month))
+    .at(0);
+  if (changed) {
+    throw withField(
+      new EmployeeRuleError(
+        `この副業・兼業の変更は、締めた月（${changed.month}分）の法定外の計算を変えるので、できません。開始日か終了日を締めていない月にするか、先に締めと出力のタブで、その月の締めを解除してください。`,
+      ),
+      "secondJob",
+    );
+  }
+}
+
+const weekdaysKey = (employee: Employee) => {
+  const own = employee.holidayWeekdays;
+  return own === undefined
+    ? ""
+    : `${own.legalHolidayWeekday}:${[...new Set(own.scheduledHolidayWeekdays)].sort().join()}`;
+};
+
+/**
+ * 人ごとの休日の曜日は日付を問わずに効くため、その人に締めた月があれば変えない。会社の暦の曜日の守り（AC-H14）に合わせる。AC-H19
+ */
+function checkClosedHolidayWeekdays(
+  dependencies: Dependencies,
+  before: Employee | undefined,
+  after: Employee,
+) {
+  if (!before || weekdaysKey(before) === weekdaysKey(after)) return;
+  const closed = dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      ({ employeeId, stage }) =>
+        employeeId === after.id && stage === CloseStage.closed,
+    )
+    .toSorted((a, b) => a.month.localeCompare(b.month))
+    .at(0);
+  if (closed) {
+    throw withField(
+      new EmployeeRuleError(
+        `締めた月（${closed.month}分）があるので、この人の休日の曜日は変えられません。曜日の決まりは締めた月の計算にも及ぶためです。先に締めと出力のタブで、その月の締めを解除してください。`,
+      ),
+      "holidayWeekdays",
+    );
+  }
+}
+
 function checkClosedChanges(
   dependencies: Dependencies,
   before: Employee | undefined,
@@ -374,6 +501,8 @@ function saveEmployees(
     const before = current.find(({ id }) => id === employee.id);
     checkAdminRole(actor, before, employee, merged);
     checkClosedChanges(dependencies, before, employee);
+    checkClosedSecondJob(dependencies, before, employee);
+    checkClosedHolidayWeekdays(dependencies, before, employee);
   });
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
@@ -504,12 +633,17 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴は、今のまま残す
-  const incoming = parseEmployeeCsv(csv).map((employee) => ({
-    ...employee,
-    workStyleChanges: current.find(({ id }) => id === employee.id)
-      ?.workStyleChanges,
-  }));
+  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と休日の曜日の設定は、今のまま残す（AC-H16、AC-H18、AC-H19）
+  const incoming = parseEmployeeCsv(csv).map((employee) => {
+    const before = current.find(({ id }) => id === employee.id);
+    return {
+      ...employee,
+      workStyleChanges: before?.workStyleChanges,
+      secondJob: before?.secondJob,
+      driver: before?.driver,
+      holidayWeekdays: before?.holidayWeekdays,
+    };
+  });
   saveEmployees(dependencies, actor, incoming);
   const updated = incoming.filter(({ id }) => existing.has(id)).length;
   return { created: incoming.length - updated, updated };
