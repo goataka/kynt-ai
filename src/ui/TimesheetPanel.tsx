@@ -259,6 +259,14 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.nightMinutes)}</dd>
         <dt>深夜を含む勤務の日数</dt>
         <dd>{result.nightWorkDays}日</dd>
+        {result.visitCount > 0 && (
+          <>
+            <dt>訪問の件数</dt>
+            <dd>{result.visitCount}件</dd>
+            <dt>訪問先の間の移動（実労働に含む）</dt>
+            <dd>{formatMinutes(result.visitTravelMinutes)}</dd>
+          </>
+        )}
         <dt>法定休日</dt>
         <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
         <dt>所定休日</dt>
@@ -321,7 +329,10 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                     {toBusinessDate(entry.punchedAt)}{" "}
                     {toBusinessTime(entry.punchedAt)}
                   </td>
-                  <td>{punchKindLabels[entry.kind]}</td>
+                  <td>
+                    {punchKindLabels[entry.kind]}
+                    {entry.place === undefined ? "" : `（${entry.place}）`}
+                  </td>
                   <td>
                     {entry.requestStatus === undefined
                       ? "打刻"

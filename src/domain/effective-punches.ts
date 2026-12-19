@@ -56,6 +56,8 @@ export type PunchHistoryEntry = Readonly<{
   requestStatus: AttendanceRequest["status"] | undefined;
   /** 勤怠の計算に使うか。承認された修正に置き換えられた打刻と、未承認の修正は使わない */
   used: boolean;
+  /** 打刻に残した場所の名前（店舗、現場、訪問先）。AC-A08 */
+  place?: string | undefined;
 }>;
 
 /**
@@ -76,6 +78,7 @@ export function punchHistory(
     punchedAt: p.punchedAt,
     requestStatus: undefined,
     used: used.has(p.id),
+    place: p.place,
   }));
   const corrections = requests
     .filter((r) => r.applicantId === employeeId && r.kind === "punchCorrection")

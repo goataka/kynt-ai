@@ -34,8 +34,12 @@ function timeOf(punch: Punch, today: string) {
 export function punchStatusOf(
   punches: readonly Punch[],
   today: string,
+  /** 場所の名前の欄に名前があるか。無い時は訪問の開始を出さない。訪問の無い人のボタンを増やさない（AC-A08） */
+  hasPlace = false,
 ): PunchStatus {
-  const allowed = allowedNextKinds(punches, today);
+  const allowed = allowedNextKinds(punches, today).filter(
+    (kind) => hasPlace || kind !== PunchKind.visitStart,
+  );
   const last = punches.at(-1);
   const lastClockIn = punches.findLast((p) => p.kind === PunchKind.clockIn);
   const continuedFrom =
@@ -53,6 +57,20 @@ export function punchStatusOf(
   });
   if (last?.kind === PunchKind.breakStart) {
     return pick(PunchKind.breakEnd, `休憩中（${timeOf(last, today)}から）`);
+  }
+  // 訪問の間と、訪問先の間の移動。要件 A-11、AC-A08
+  if (last?.kind === PunchKind.visitStart) {
+    return pick(
+      PunchKind.visitEnd,
+      `訪問中（${last.place ?? ""}、${timeOf(last, today)}から）`,
+    );
+  }
+  // 次の訪問先を入れると訪問の開始を、入れていなければ退勤を大きく出す
+  if (last?.kind === PunchKind.visitEnd) {
+    return pick(
+      hasPlace ? PunchKind.visitStart : PunchKind.clockOut,
+      `移動中（${timeOf(last, today)}に訪問を終了）`,
+    );
   }
   if (
     (last?.kind === PunchKind.clockIn || last?.kind === PunchKind.breakEnd) &&

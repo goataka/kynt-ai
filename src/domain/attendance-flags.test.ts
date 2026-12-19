@@ -29,6 +29,8 @@ const day = (actualMinutes: number, overrides: Partial<DailyResult> = {}) =>
     legalHolidayMinutes: 0,
     scheduledHolidayMinutes: 0,
     missingClockOut: false,
+    visitCount: 0,
+    visitTravelMinutes: 0,
     insufficientBreak: false,
     ...overrides,
   }) satisfies DailyResult;

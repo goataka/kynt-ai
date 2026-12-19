@@ -3,6 +3,7 @@ import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import {
   PunchKind,
+  placeMaxLength,
   punchKindLabels,
   WorkLocation,
   workLocationLabels,
@@ -38,6 +39,7 @@ export const doublePressGuard = 2_000;
  */
 export function PunchPanel({ state, user, onError }: Props) {
   const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
+  const [place, setPlace] = useState("");
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), clockInterval);
@@ -57,7 +59,7 @@ export function PunchPanel({ state, user, onError }: Props) {
   const now = state.dependencies.now();
   const punches = effectivePunchesOf(state.dependencies, user.id);
   const today = toBusinessDate(now);
-  const status = punchStatusOf(punches, today);
+  const status = punchStatusOf(punches, today, place.trim() !== "");
   const todays = punches.filter((p) => toBusinessDate(p.punchedAt) === today);
   // 今日と今月の働いた時間。勤務表と同じ計算で、退勤の後に今日の分が入る（使いやすさの目標 T-2、AC-K48）
   const { result: monthResult } = monthlyTimesheetOf(
@@ -77,6 +79,7 @@ export function PunchPanel({ state, user, onError }: Props) {
         employeeId: user.id,
         kind,
         location,
+        place,
       }),
     );
     onError(error);
@@ -86,6 +89,8 @@ export function PunchPanel({ state, user, onError }: Props) {
       setJustPunched(true);
       // 押した打刻が通ったことを、文でも出す（使いやすさの採点 X-15、AC-K51）
       showDone(`${punchKindLabels[kind]}を打刻しました。`);
+      // 次の訪問先を入れ直してもらう。前の訪問先が次の訪問や退勤に付かないようにする（AC-A08）
+      if (kind === PunchKind.visitStart) setPlace("");
       todaysHeading.current?.focus();
     }
   };
@@ -124,6 +129,18 @@ export function PunchPanel({ state, user, onError }: Props) {
               ))}
             </select>
           </label>
+          <label className="punch-location">
+            場所の名前（任意）
+            <input
+              value={place}
+              maxLength={placeMaxLength}
+              onChange={(event) => setPlace(event.target.value)}
+              aria-describedby="place-hint"
+            />
+          </label>
+          <p id="place-hint" className="hint">
+            店舗、現場、訪問先の名前を入れると、打刻に残ります。訪問先を入れると「訪問の開始」を押せます。利用者の名前ではなく、番号や地名にします。
+          </p>
         </div>
         <div className="punch-buttons">
           <button
@@ -164,7 +181,8 @@ export function PunchPanel({ state, user, onError }: Props) {
               <span className="punch-today-time">
                 {toBusinessTime(p.punchedAt)}
               </span>{" "}
-              {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}）
+              {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}
+              {p.place === undefined ? "" : `、${p.place}`}）
             </li>
           ))}
         </ul>

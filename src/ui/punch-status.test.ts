@@ -89,4 +89,48 @@ describe("AC-K44 打刻の画面の、今の状態と押すボタン", () => {
     expect(dayLabel("2026-12-17")).toBe("12月17日（木）");
     expect(dayLabel("2027-01-03")).toBe("1月3日（日）");
   });
+
+  it("AC-A08 訪問中は訪問の終了を、訪問を終えた後は次の訪問の開始を大きく出す", () => {
+    const start = {
+      ...punch(PunchKind.visitStart, "2026-12-17T09:30"),
+      place: "A地区1",
+    };
+    expect(
+      punchStatusOf(
+        [punch(PunchKind.clockIn, "2026-12-17T09:00"), start],
+        today,
+      ),
+    ).toEqual({
+      label: "訪問中（A地区1、09:30から）",
+      primary: PunchKind.visitEnd,
+      others: [],
+    });
+    const afterVisit = [
+      punch(PunchKind.clockIn, "2026-12-17T09:00"),
+      start,
+      punch(PunchKind.visitEnd, "2026-12-17T10:30"),
+    ];
+    expect(punchStatusOf(afterVisit, today, true)).toEqual({
+      label: "移動中（10:30に訪問を終了）",
+      primary: PunchKind.visitStart,
+      others: [PunchKind.breakStart, PunchKind.clockOut],
+    });
+    // 次の訪問先を入れていなければ、訪問の開始は出さず、退勤を大きく出す
+    expect(punchStatusOf(afterVisit, today)).toEqual({
+      label: "移動中（10:30に訪問を終了）",
+      primary: PunchKind.clockOut,
+      others: [PunchKind.breakStart],
+    });
+  });
+
+  it("AC-A08 場所の名前を入れた時だけ、勤務中に訪問の開始を出す", () => {
+    const working = [punch(PunchKind.clockIn, "2026-12-17T09:00")];
+    expect(punchStatusOf(working, today).others).toEqual([
+      PunchKind.breakStart,
+    ]);
+    expect(punchStatusOf(working, today, true).others).toEqual([
+      PunchKind.breakStart,
+      PunchKind.visitStart,
+    ]);
+  });
 });

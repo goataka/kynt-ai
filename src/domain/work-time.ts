@@ -19,6 +19,8 @@ function minutesBetween(start: string, end: string) {
 const openingKinds = new Set<PunchKind>([
   PunchKind.clockIn,
   PunchKind.breakEnd,
+  PunchKind.visitStart,
+  PunchKind.visitEnd,
 ]);
 const breakClosingKind = PunchKind.breakEnd;
 

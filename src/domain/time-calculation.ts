@@ -2,6 +2,7 @@ import { closingPeriodOf, daysOf, type Period } from "./closing";
 import { DayType, weekStartOf, addDays } from "./calendar";
 import { isNightWorkDay, nightWindowsAround } from "./night";
 import { PunchKind, type Punch } from "./punch";
+import { visitSummaryOf } from "./visit";
 import { WorkStyleKind, type WorkStyle } from "./work-style";
 import {
   intersect,
@@ -65,6 +66,10 @@ export type DailyResult = Readonly<{
   scheduledHolidayMinutes: number;
   missingClockOut: boolean;
   insufficientBreak: boolean;
+  /** 訪問の件数。要件 A-11、AC-C30 */
+  visitCount: number;
+  /** 訪問先の間の移動の時間。働いた時間に含まれる。AC-C30 */
+  visitTravelMinutes: number;
 }>;
 
 /**
@@ -194,6 +199,7 @@ export function calculateDay(input: DayInput): DailyResult {
     insufficientBreak:
       !isManager(input.style) &&
       breakMinutes < requiredBreakMinutes(actualMinutes),
+    ...visitSummaryOf(input.punches),
   };
 }
 
@@ -378,6 +384,9 @@ export type MonthlyResult = Readonly<{
   nightMinutes: number;
   /** 深夜を含む勤務の日数。要件 F-10、AC-F23 */
   nightWorkDays: number;
+  /** 訪問の件数と、訪問先の間の移動の時間。要件 A-11、AC-C30 */
+  visitCount: number;
+  visitTravelMinutes: number;
   legalHolidayMinutes: number;
   scheduledHolidayMinutes: number;
 }>;
@@ -443,6 +452,8 @@ export function calculateMonth(input: MonthInput): MonthlyResult {
     ),
     nightMinutes: sum(days, (d) => d.nightMinutes),
     nightWorkDays: days.filter(isNightWorkDay).length,
+    visitCount: sum(days, (d) => d.visitCount),
+    visitTravelMinutes: sum(days, (d) => d.visitTravelMinutes),
     legalHolidayMinutes: sum(days, (d) => d.legalHolidayMinutes),
     scheduledHolidayMinutes: sum(days, (d) => d.scheduledHolidayMinutes),
   };
