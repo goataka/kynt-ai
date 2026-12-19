@@ -59,7 +59,7 @@ export function PunchPanel({ state, user, onError }: Props) {
   const now = state.dependencies.now();
   const punches = effectivePunchesOf(state.dependencies, user.id);
   const today = toBusinessDate(now);
-  const status = punchStatusOf(punches, today);
+  const status = punchStatusOf(punches, today, place.trim() !== "");
   const todays = punches.filter((p) => toBusinessDate(p.punchedAt) === today);
   // 今日と今月の働いた時間。勤務表と同じ計算で、退勤の後に今日の分が入る（使いやすさの目標 T-2、AC-K48）
   const { result: monthResult } = monthlyTimesheetOf(
@@ -89,6 +89,8 @@ export function PunchPanel({ state, user, onError }: Props) {
       setJustPunched(true);
       // 押した打刻が通ったことを、文でも出す（使いやすさの採点 X-15、AC-K51）
       showDone(`${punchKindLabels[kind]}を打刻しました。`);
+      // 次の訪問先を入れ直してもらう。前の訪問先が次の訪問や退勤に付かないようにする（AC-A08）
+      if (kind === PunchKind.visitStart) setPlace("");
       todaysHeading.current?.focus();
     }
   };
@@ -149,21 +151,16 @@ export function PunchPanel({ state, user, onError }: Props) {
           >
             {punchKindLabels[status.primary]}
           </button>
-          {status.others
-            // 訪問の開始は、訪問先の名前を入れた時だけ出す。訪問の無い人のボタンを増やさない
-            .filter(
-              (kind) => kind !== PunchKind.visitStart || place.trim() !== "",
-            )
-            .map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                disabled={justPunched}
-                onClick={() => punch(kind)}
-              >
-                {punchKindLabels[kind]}
-              </button>
-            ))}
+          {status.others.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              disabled={justPunched}
+              onClick={() => punch(kind)}
+            >
+              {punchKindLabels[kind]}
+            </button>
+          ))}
         </div>
         <StatusMessage shown={done} />
         {justPunched && (
