@@ -7,12 +7,15 @@ import {
   type Employee,
 } from "../domain/employee";
 import { CloseStage } from "../domain/monthly-close";
+import { PunchKind } from "../domain/punch";
 import { healthCheckThresholdMinutes } from "../domain/overtime-agreement";
 import type { Role } from "../domain/role";
 import {
   StatusItemKind,
   summarizeStatus,
   type PersonStatus,
+  type PlaceDays,
+  unnamedPlace,
   type StatusSummary,
 } from "../domain/status-summary";
 import type { Dependencies } from "./dependencies";
@@ -23,7 +26,7 @@ import {
   monthlyOvertimeOf,
   overtimeReportOf,
 } from "./overtime";
-import { attentionByDateOf } from "./timesheet";
+import { attentionByDateOf, monthlyTimesheetOf } from "./timesheet";
 import { unrecordedLabel } from "../domain/attendance-flags";
 
 /** 全員の状況を見られる権限。要件 M-01 */
@@ -65,6 +68,37 @@ export function statusTargetsOf(
       isEmployedDuring(e, period) &&
       (wide || approves(user, e, employees, today)),
   );
+}
+
+/**
+ * その月の、勤務先ごとの出勤日数と実労働。勤務先は、その日の出勤の打刻の場所の名前。名前が無い日は「場所の名前なし」
+ * 要件 M-03、AC-M06。訪問先は出勤の打刻でないので数えない
+ */
+function placeDaysOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): PlaceDays[] {
+  const { result, punchesByDate } = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    month,
+  );
+  const totals = new Map<string, { days: number; actualMinutes: number }>();
+  result.days
+    .filter((day) => day.actualMinutes > 0)
+    .forEach((day) => {
+      const place =
+        (punchesByDate.get(day.date) ?? []).find(
+          (p) => p.kind === PunchKind.clockIn,
+        )?.place ?? unnamedPlace;
+      const before = totals.get(place) ?? { days: 0, actualMinutes: 0 };
+      totals.set(place, {
+        days: before.days + 1,
+        actualMinutes: before.actualMinutes + day.actualMinutes,
+      });
+    });
+  return [...totals].map(([place, total]) => ({ place, ...total }));
 }
 
 /**
@@ -120,6 +154,7 @@ function personStatusOf(
     closeStage: closeStageOf(dependencies, employee.id, month),
     workingMinutes: hours.workingMinutes,
     legalOvertimeMinutes: hours.legalOvertimeMinutes,
+    places: placeDaysOf(dependencies, employee, month),
   };
 }
 
