@@ -143,5 +143,7 @@ export default defineConfig({
     globals: true,
     // 画面の自動確認（e2e）は Playwright で動かす
     exclude: [...configDefaults.exclude, "e2e/**"],
+    // 画面を通すテストは CI で1件4〜5秒かかるものがあり、既定の5秒では揺れて落ちる（D-030）
+    testTimeout: 20000,
   },
 });
