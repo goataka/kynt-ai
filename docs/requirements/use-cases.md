@@ -41,7 +41,7 @@
 | UC-14 | P-07 監査 | 誰がいつ何をしたかを追う | 監査ログのタブで期間と人で探し、CSVで書き出す | I-01 から I-03、AC-I01 から AC-I03 | V-11、V-27 | `src/ui/AuditPanel.tsx`、`src/domain/audit-log.ts`、`src/usecases/audit.ts`、`src/usecases/audit-view.ts` |
 | UC-15 | P-08 システム管理者 | データを失わないよう控え、戻す | データ管理のタブでJSONを書き出し、読み込んで戻す | K-02、K-05、K-13、AC-K02、AC-K05、AC-K12 | V-13、V-27、V-28、V-34 | `src/ui/DataPanel.tsx`、`src/usecases/data-management.ts`、`src/data/backup.ts` |
 | UC-16 | P-08 システム管理者 | アカウントを配り、守る | 従業員を登録してパスワードを発行し、本人が最初のログインで自分のパスワードに決め直す。違うパスワードでは入れない | J-03 から J-07、AC-J03 から AC-J07、AC-K34 | V-02、V-12 | `src/ui/LoginPanel.tsx`、`src/ui/PasswordPanel.tsx`、`src/ui/FirstPasswordPanel.tsx`、`src/ui/session.ts`、`src/domain/credential.ts`、`src/domain/role.ts`、`src/domain/visibility.ts`、`src/usecases/auth.ts` |
-| UC-17 | P-09 財務部門 | 勤怠の集計を受け取り、給与計算に使う | 人事から給与向けのCSVを受け取り、列と未確定の印を確かめて給与ソフトに読み込む | G-04、AC-G04、AC-G08 | V-39 | `src/usecases/payroll.ts`、`src/usecases/csv.ts`、`src/domain/monthly-record.ts` |
+| UC-17 | P-09 財務部門 | 勤怠の集計を受け取り、給与計算に使う | 人事から給与向けのCSVを受け取り、列と未確定の印を確かめて給与ソフトに読み込む | G-04、AC-G04、AC-G08、G-08、AC-G13 | V-39 | `src/usecases/payroll.ts`、`src/usecases/csv.ts`、`src/domain/monthly-record.ts` |
 | UC-18 | P-10 導入する担当 | 自社のデータで使い始める | 何も無いブラウザの「自社で始める」で、会社の名前と最初のシステム管理者を登録し、勤務形態、休日、36協定、締め日、従業員の順に入れる。試しのデータで試した後は「データを消して自社で始める」で始め直す | K-01、AC-K01、AC-K33、AC-K35、AC-H01、K-26、AC-K47 | V-40 | `src/ui/StartPanel.tsx`、`src/ui/LoginPanel.tsx`、`src/ui/DataPanel.tsx`、`src/usecases/data-management.ts`、`src/usecases/employees.ts`、`src/usecases/settings.ts` |
 
 ## 全部に影響する場所

@@ -55,11 +55,14 @@ describe("toCsv の数式の注入を防ぐ", () => {
         scheduledHolidayMinutes: 0,
         annualLeaveDays: 1.5,
         workingMinutes: 9600,
+        department: "=営業",
+        workStyleName: "固定",
+        workStyleKind: "固定時間",
       },
     ]);
 
     expect(bodyOf(csv)[1]).toBe(
-      "X1,'=試し,2026-12,20,9600,120,60,0,30,0,0,1.5,9600",
+      "X1,'=試し,2026-12,20,9600,120,60,0,30,0,0,1.5,9600,'=営業,固定,固定時間",
     );
   });
 
