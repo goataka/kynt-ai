@@ -131,6 +131,38 @@ export function StatusPanel({ state, user }: Props) {
           </tbody>
         </table>
       </TableScroll>
+      {summary.places.length > 0 && (
+        <TableScroll label={`${month}の、${scope}の勤務先ごとの時間`}>
+          <table>
+            <caption>
+              {month}の、{scope}の勤務先ごとの時間
+            </caption>
+            <thead>
+              <tr>
+                <th>勤務先</th>
+                <th>働いた人数</th>
+                <th>出勤日数</th>
+                <th>実労働の合計</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summary.places.map((p) => (
+                <tr key={p.place}>
+                  <td>{p.place}</td>
+                  <td>{p.people}人</td>
+                  <td>{p.days}日</td>
+                  <td>{formatMinutes(p.actualMinutes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
+      {summary.places.length > 0 && (
+        <p className="hint">
+          勤務先は、その日の出勤の打刻に入れた場所の名前です。1人が何か所かで働いた月は、それぞれの勤務先に数えます。訪問先は数えません。
+        </p>
+      )}
     </section>
   );
 }
