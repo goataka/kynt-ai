@@ -6,6 +6,7 @@ import {
   statusSummaryOf,
   statusTargetsOf,
 } from "./status-summary";
+import { recordPunch } from "./punch";
 import { createTestDependencies } from "./test-dependencies";
 
 /** 試しのデータを読み込んだ状態。now は UTC */
@@ -190,6 +191,37 @@ describe("AC-M03 所属ごとの時間", () => {
         averageLegalOvertimeMinutes: 1335,
       },
     ]);
+  });
+});
+
+describe("AC-M06 勤務先ごとの時間", () => {
+  it("AC-M06 出勤の打刻に場所の名前を入れた日を、その勤務先の人数、出勤日数、実労働に数える", async () => {
+    const now = "2026-12-25T03:00:00Z";
+    const { dependencies, store, setNow } = createTestDependencies(now);
+    await loadTestData(store, new Date(now));
+    const punch = (kind: "clockIn" | "clockOut", at: string) => {
+      setNow(at);
+      recordPunch(dependencies, {
+        employeeId: "E011",
+        kind,
+        location: "office",
+        place: "渋谷店",
+      });
+    };
+    punch("clockIn", "2026-12-26T00:00:00Z");
+    punch("clockOut", "2026-12-26T09:00:00Z");
+    const { places } = statusSummaryOf(
+      dependencies,
+      find(dependencies, "E008"),
+      "2026-12",
+    );
+    expect(places.find((p) => p.place === "渋谷店")).toEqual({
+      place: "渋谷店",
+      people: 1,
+      days: 1,
+      actualMinutes: 540,
+    });
+    expect(places.at(-1)?.place).toBe("場所の名前なし");
   });
 });
 

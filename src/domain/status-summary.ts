@@ -47,7 +47,26 @@ export type PersonStatus = Readonly<{
   closeStage: CloseStage;
   workingMinutes: number;
   legalOvertimeMinutes: number;
+  /** その月の、勤務先（出勤の打刻の場所の名前）ごとの出勤日数と実労働。要件 M-03、AC-M06 */
+  places: readonly PlaceDays[];
 }>;
+
+export type PlaceDays = Readonly<{
+  place: string;
+  days: number;
+  actualMinutes: number;
+}>;
+
+/** 勤務先ごとの時間。人数は、その勤務先で1日でも働いた人の数 */
+export type PlaceHours = Readonly<{
+  place: string;
+  people: number;
+  days: number;
+  actualMinutes: number;
+}>;
+
+/** 出勤の打刻に場所の名前が無い日の、勤務先の欄の名前 */
+export const unnamedPlace = "場所の名前なし";
 
 export type PersonRef = Readonly<{ employeeId: string; name: string }>;
 
@@ -78,6 +97,8 @@ export type StatusSummary = Readonly<{
   items: readonly StatusItem[];
   stages: readonly StageCount[];
   departments: readonly DepartmentHours[];
+  /** 勤務先ごとの時間。場所の名前のある日が無ければ空。要件 M-03、AC-M06 */
+  places: readonly PlaceHours[];
 }>;
 
 const refOf = (p: PersonStatus): PersonRef => ({
@@ -147,5 +168,23 @@ export function summarizeStatus(
       ),
     };
   });
-  return { items, stages, departments };
+  const placeNames = [
+    ...new Set(people.flatMap((p) => p.places.map(({ place }) => place))),
+  ].sort((a, b) =>
+    a === unnamedPlace ? 1 : b === unnamedPlace ? -1 : a.localeCompare(b, "ja"),
+  );
+  const places = placeNames.every((name) => name === unnamedPlace)
+    ? []
+    : placeNames.map((place): PlaceHours => {
+        const rows = people.flatMap((p) =>
+          p.places.filter((row) => row.place === place),
+        );
+        return {
+          place,
+          people: rows.length,
+          days: rows.reduce((s, row) => s + row.days, 0),
+          actualMinutes: rows.reduce((s, row) => s + row.actualMinutes, 0),
+        };
+      });
+  return { items, stages, departments, places };
 }
