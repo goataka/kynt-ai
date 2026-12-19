@@ -690,3 +690,21 @@ test(
     ).toHaveText("4日");
   },
 );
+
+test(
+  "給与向けの列 締めと出力の集計に、所属、勤務形態、勤務形態の種類の列が出る（AC-G13 L-20）",
+  { tag: ["@UC-17", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "締めと出力");
+    const table = page.getByRole("table", { name: /給与向けの集計/ });
+    await expect(
+      table.getByRole("columnheader", { name: "勤務形態の種類" }),
+    ).toBeVisible();
+    await expect(table.getByRole("row", { name: /E004/ })).toContainText(
+      "開発",
+    );
+  },
+);
