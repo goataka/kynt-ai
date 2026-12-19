@@ -704,8 +704,16 @@ test(
     await page.getByLabel("場所の名前（任意）").fill("A地区1");
     await page.getByRole("button", { name: "訪問の開始" }).click();
     await expect(page.getByText("訪問中（A地区1、")).toBeVisible();
+    // 訪問の開始の後は、場所の名前の欄が空になる。次の訪問先を入れるまで、訪問の開始は出ない
+    await expect(page.getByLabel("場所の名前（任意）")).toHaveValue("");
     await page.getByRole("button", { name: "訪問の終了" }).click();
     await expect(page.getByText(/移動中（/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "訪問の開始" })).toHaveCount(
+      0,
+    );
+    await page.getByLabel("場所の名前（任意）").fill("B地区2");
+    await page.getByRole("button", { name: "訪問の開始" }).click();
+    await expect(page.getByText("訪問中（B地区2、")).toBeVisible();
     await expect(
       page
         .getByRole("list", { name: "今日の打刻" })

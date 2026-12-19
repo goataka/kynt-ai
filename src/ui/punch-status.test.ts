@@ -28,7 +28,7 @@ describe("AC-K44 打刻の画面の、今の状態と押すボタン", () => {
     expect(status).toEqual({
       label: "勤務中（09:02から）",
       primary: PunchKind.clockOut,
-      others: [PunchKind.breakStart, PunchKind.visitStart],
+      others: [PunchKind.breakStart],
     });
   });
 
@@ -80,7 +80,7 @@ describe("AC-K44 打刻の画面の、今の状態と押すボタン", () => {
     expect(status).toEqual({
       label: "勤務中（12月16日（水） 22:00から）",
       primary: PunchKind.clockOut,
-      others: [PunchKind.clockIn, PunchKind.breakStart, PunchKind.visitStart],
+      others: [PunchKind.clockIn, PunchKind.breakStart],
       continuedFrom: "2026-12-16",
     });
   });
@@ -105,19 +105,32 @@ describe("AC-K44 打刻の画面の、今の状態と押すボタン", () => {
       primary: PunchKind.visitEnd,
       others: [],
     });
-    expect(
-      punchStatusOf(
-        [
-          punch(PunchKind.clockIn, "2026-12-17T09:00"),
-          start,
-          punch(PunchKind.visitEnd, "2026-12-17T10:30"),
-        ],
-        today,
-      ),
-    ).toEqual({
+    const afterVisit = [
+      punch(PunchKind.clockIn, "2026-12-17T09:00"),
+      start,
+      punch(PunchKind.visitEnd, "2026-12-17T10:30"),
+    ];
+    expect(punchStatusOf(afterVisit, today, true)).toEqual({
       label: "移動中（10:30に訪問を終了）",
       primary: PunchKind.visitStart,
       others: [PunchKind.breakStart, PunchKind.clockOut],
     });
+    // 次の訪問先を入れていなければ、訪問の開始は出さず、退勤を大きく出す
+    expect(punchStatusOf(afterVisit, today)).toEqual({
+      label: "移動中（10:30に訪問を終了）",
+      primary: PunchKind.clockOut,
+      others: [PunchKind.breakStart],
+    });
+  });
+
+  it("AC-A08 場所の名前を入れた時だけ、勤務中に訪問の開始を出す", () => {
+    const working = [punch(PunchKind.clockIn, "2026-12-17T09:00")];
+    expect(punchStatusOf(working, today).others).toEqual([
+      PunchKind.breakStart,
+    ]);
+    expect(punchStatusOf(working, today, true).others).toEqual([
+      PunchKind.breakStart,
+      PunchKind.visitStart,
+    ]);
   });
 });
