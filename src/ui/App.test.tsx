@@ -280,8 +280,11 @@ describe("App", () => {
     expect(screen.getByRole("status").textContent).toMatch(
       /試しのデータを読み込みました。.*役割を選んで試す.*kynt-demo/,
     );
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "従業員として入る" }),
+    // 役割を選ぶボタンへの移動は、読み込みの後の描画の effect で行うので、待ってから確かめる
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "従業員として入る" }),
+      ),
     );
   });
 
@@ -384,7 +387,9 @@ describe("App", () => {
 
     logoutNow();
 
-    expect(document.activeElement).toBe(screen.getByLabelText("従業員番号"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("従業員番号")),
+    );
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
@@ -745,8 +750,10 @@ describe("申請と承認の画面", () => {
 
     // 押し間違えても、確かめの段でやめれば承認しない
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "承認を確定する" }),
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "承認を確定する" }),
+      ),
     );
     fireEvent.click(screen.getByRole("button", { name: "やめる" }));
     expect(
@@ -2338,7 +2345,7 @@ describe("JSONの読み込みの前の確かめ", () => {
       screen.getByRole("button", { name: "データを消して自社で始める" }),
     );
     const proceed = screen.getByRole("button", { name: "すべて消して始める" });
-    expect(document.activeElement).toBe(proceed);
+    await waitFor(() => expect(document.activeElement).toBe(proceed));
     fireEvent.click(proceed);
 
     expect(
