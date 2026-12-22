@@ -272,6 +272,8 @@ function EmployeeForm({
   const update = (change: Partial<Employee>) =>
     setEmployee((current) => ({ ...current, ...change }));
   const optional = (value: string) => (value === none ? undefined : value);
+  /** 人数の欄。空は0人。整数でない値はそのまま渡し、保存の時に理由を出す */
+  const countOf = (value: string) => (value === "" ? 0 : Number(value));
   const toggleRole = (role: Role, on: boolean) =>
     update({
       roles: on
@@ -451,6 +453,35 @@ function EmployeeForm({
             {...fieldProps("adultDate")}
           />
         </label>
+        <label>
+          子の看護等休暇の対象の子の人数（小学校3年生の修了まで）
+          <input
+            type="number"
+            min={0}
+            step={1}
+            value={employee.childCareCount ?? 0}
+            onChange={(event) =>
+              update({ childCareCount: countOf(event.target.value) })
+            }
+            {...fieldProps("childCareCount", { hint: "family-leave-hint" })}
+          />
+        </label>
+        <label>
+          介護休暇の対象の家族の人数（要介護状態の家族）
+          <input
+            type="number"
+            min={0}
+            step={1}
+            value={employee.familyCareCount ?? 0}
+            onChange={(event) =>
+              update({ familyCareCount: countOf(event.target.value) })
+            }
+            {...fieldProps("familyCareCount", { hint: "family-leave-hint" })}
+          />
+        </label>
+        <p id="family-leave-hint" className="hint">
+          1人なら年5日、2人以上なら年10日を、4月から翌年3月の年度ごとに取れます（育児・介護休業法第16条の2、第16条の5）。子の年齢や家族の名前は入れず、人数だけを入れます。
+        </p>
         <div className="buttons">
           <button type="submit">保存する</button>
           <button type="button" onClick={onCancel}>

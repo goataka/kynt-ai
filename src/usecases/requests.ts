@@ -1,4 +1,10 @@
 import { canDecide } from "../domain/approval";
+import {
+  familyLeaveStatusOf,
+  isFamilyLeaveType,
+  type FamilyLeaveStatus,
+} from "../domain/family-leave";
+import { familyLeaveCountOf } from "./family-leave";
 import { toBusinessDate } from "../domain/business-date";
 import { effectivePunches } from "../domain/effective-punches";
 import type { EmployeeId } from "../domain/employee";
@@ -50,6 +56,19 @@ export type SubmitInput = Readonly<{
   sourceRequestId?: string | undefined;
 }>;
 
+/** 子の看護等休暇と介護休暇の申請の決まり。対象の人数が無いか、年度の日数を超える時は出せない。AC-E35 */
+function familyLeaveProblemOf(status: FamilyLeaveStatus) {
+  const name = status.typeId === "childCare" ? "子の看護等休暇" : "介護休暇";
+  const target = status.typeId === "childCare" ? "子" : "家族";
+  if (status.count <= 0) {
+    return `${name}の対象の${target}の人数が登録されていません。人事・労務に登録を頼んでください。`;
+  }
+  if (status.remaining < 0) {
+    return `${status.first}から${status.last}の年度に使える${name}は${status.days}日です。承認待ちも数えると足りません。`;
+  }
+  return undefined;
+}
+
 const failIf = (problem: string | undefined) => {
   if (problem !== undefined) throw new RequestRuleError(problem);
 };
@@ -63,7 +82,8 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
       "leave",
     );
   }
-  if (leave.typeId !== annualLeaveTypeId) return;
+  if (leave.typeId !== annualLeaveTypeId && !isFamilyLeaveType(leave.typeId))
+    return;
   const employee = dependencies.repositories.employees
     .list()
     .find(({ id }) => id === input.applicantId);
@@ -77,6 +97,19 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     )
     .flatMap(takenLeaveOf);
   const requested = { date: input.targetDate, ...leave };
+  if (isFamilyLeaveType(leave.typeId)) {
+    failIf(
+      familyLeaveProblemOf(
+        familyLeaveStatusOf(
+          leave.typeId,
+          familyLeaveCountOf(employee, leave.typeId),
+          [...takenLeavesOf(dependencies, employee.id), ...pending, requested],
+          input.targetDate,
+        ),
+      ),
+    );
+    return;
+  }
   const { shortage } = annualLeaveBalance(
     annualLeaveGrantsOf(dependencies, employee, input.targetDate),
     [...takenLeavesOf(dependencies, employee.id), ...pending, requested],

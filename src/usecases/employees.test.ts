@@ -331,7 +331,12 @@ describe("従業員のCSV", () => {
     const csv = toEmployeeCsv(testEmployees);
 
     expect(parseEmployeeCsv(csv)).toEqual(
-      testEmployees.map((e) => ({ ...e, retireDate: undefined })),
+      // CSVに無い対象の子の人数は、読み込みの時に今の値を残す（importEmployees）
+      testEmployees.map((e) => ({
+        ...e,
+        retireDate: undefined,
+        childCareCount: undefined,
+      })),
     );
   });
 

@@ -192,7 +192,8 @@
           "employee"
         ],
         "hireDate": "2026-04-01",
-        "workStyleId": "W02"
+        "workStyleId": "W02",
+        "childCareCount": 1
       },
       {
         "id": "E008",

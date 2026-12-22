@@ -123,6 +123,20 @@ export function describeRepositoriesContract(
       expect(settings.get()).toEqual(changed);
     });
 
+    it("子の看護等休暇と介護休暇が無い前の版の設定にも、2つの種類を足して返す。要件 E-10", () => {
+      const { settings } = createRepositories();
+      settings.save({
+        ...defaultCompanySettings,
+        leaveTypes: defaultCompanySettings.leaveTypes.filter(
+          ({ id }) => id !== "childCare" && id !== "familyCare",
+        ),
+      });
+
+      expect(settings.get().leaveTypes).toEqual(
+        defaultCompanySettings.leaveTypes,
+      );
+    });
+
     it("何も保存していない時は空を返す", () => {
       const repositories = createRepositories();
 

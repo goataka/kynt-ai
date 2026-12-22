@@ -875,6 +875,25 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("L-51 AC-E36 対象の子がいる人の休暇のタブに、子の看護等休暇の年度の日数と残りが出る。対象のいない人には出ない", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E007");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+
+    expect(
+      screen.getByRole("list", { name: "子の看護等休暇と介護休暇" })
+        .textContent,
+    ).toBe(
+      "子の看護等休暇：2026-04-01から2027-03-31の年度に5日（対象1人）。0日使い、残り5日（承認済みの予定を含む）",
+    );
+    cleanup();
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    expect(
+      screen.queryByRole("list", { name: "子の看護等休暇と介護休暇" }),
+    ).toBeNull();
+  });
+
   it("L-22 AC-E05 人事は年次有給休暇の管理簿で、基準日、付与日数、取得日、取得日数を見られる", async () => {
     // 管理簿は取った日だけを載せる（D-024）。E007 の半休の日が過ぎた後にする
     vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));

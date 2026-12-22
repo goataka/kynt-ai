@@ -1,4 +1,5 @@
 import { isDateText } from "../domain/business-date";
+import { familyLeaveTypes } from "../domain/family-leave";
 import {
   describeWeekdays,
   weekdayProblemOf,
@@ -230,6 +231,15 @@ export function saveLeaveTypes(
   const annual = trimmed.find(({ id }) => id === annualLeaveTypeId);
   if (!annual?.paid) {
     throw new SettingsRuleError("年次有給休暇は外せず、有給のままです。");
+  }
+  // 子の看護等休暇と介護休暇は法律の休暇なので外せない。名前と有給かどうかは会社が決める。要件 E-10
+  const missingFamily = familyLeaveTypes.find(
+    ({ id }) => !trimmed.some((type) => type.id === id),
+  );
+  if (missingFamily) {
+    throw new SettingsRuleError(
+      `${missingFamily.name}は法律で決まった休暇なので外せません。`,
+    );
   }
   if (trimmed.some(({ name }) => name === "")) {
     throw withField(

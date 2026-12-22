@@ -1,5 +1,6 @@
 import type { CompanyCalendar } from "./calendar";
 import { annualLeaveTypeId, type LeaveType } from "./leave";
+import { familyLeaveTypes } from "./family-leave";
 import {
   defaultOvertimeAgreement,
   type OvertimeAgreement,
@@ -43,12 +44,13 @@ export const companySettingsId = "company";
 export const defaultCompanySettings: CompanySettings = {
   id: companySettingsId,
   overtimeAgreement: defaultOvertimeAgreement,
-  /** 年次有給休暇のほかは、よくある特別休暇を置く */
+  /** 年次有給休暇のほかは、よくある特別休暇と、子の看護等休暇と介護休暇を置く */
   leaveTypes: [
     { id: annualLeaveTypeId, name: "年次有給休暇", paid: true },
     { id: "bereavement", name: "慶弔休暇", paid: true },
     { id: "special", name: "特別休暇", paid: true },
     { id: "unpaid", name: "無給休暇", paid: false },
+    ...familyLeaveTypes,
   ],
   calendar: {
     legalHolidayWeekday: 0,
