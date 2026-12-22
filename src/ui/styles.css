@@ -1355,3 +1355,41 @@ details summary {
 .try-as-outdated {
   color: var(--warn-text);
 }
+
+/*
+ * 印刷：印刷用の勤務表だけを紙に出す。ボタン、入力欄、タブは出さない。要件 G-07、受け入れ基準 AC-G06
+ */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .printable,
+  .printable * {
+    visibility: visible;
+  }
+
+  .printable {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    font-size: 10pt;
+    color: var(--text);
+    background: var(--bg);
+  }
+
+  .printable table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .printable th,
+  .printable td {
+    border: 1px solid currentColor;
+    padding: 1px 4px;
+  }
+
+  .no-print {
+    display: none;
+  }
+}
