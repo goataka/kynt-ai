@@ -1,8 +1,13 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import type { CompanyCalendar, Weekday } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
-import { saveCalendar, saveLeaveTypes } from "../usecases/settings";
+import {
+  saveCalendar,
+  saveLeaveTypes,
+  saveRestInterval,
+} from "../usecases/settings";
+import { restIntervalOf } from "../domain/rest-interval";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { ChangeNoteFields } from "./ChangeNoteFields";
@@ -48,6 +53,12 @@ export function CompanyPanel({ state, user, onError }: Props) {
         onDone={setStatus}
       />
       <LeaveTypesForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
+      <RestIntervalForm
         state={state}
         user={user}
         onError={onError}
@@ -203,6 +214,64 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
       </ul>
       {shown.length === 0 && <p>{year}年の休日はありません。</p>}
     </>
+  );
+}
+
+/**
+ * 勤務間インターバル（休息の時間）。前の勤務の退勤から次の出勤まで。足りない日に勤務表で「休息不足」の印を付ける
+ * 要件 C-07、受け入れ基準 AC-C21、AC-C22、対応表の L-50
+ */
+function RestIntervalForm({ state, user, onError, onDone }: FormProps) {
+  const current = restIntervalOf(
+    state.dependencies.repositories.settings.get(),
+  );
+  const [hours, setHours] = useState(String(current / 60));
+  const [note, setNote] = useState<ChangeNote>({});
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    let changed = false;
+    const minutes = hours === "" ? Number.NaN : Math.round(Number(hours) * 60);
+    const message = state.run(() => {
+      changed = saveRestInterval(state.dependencies, user, minutes, note);
+    });
+    onError(message);
+    if (message === undefined) setNote({});
+    onDone(
+      message !== undefined
+        ? undefined
+        : !changed
+          ? "勤務間インターバルは変わっていません。"
+          : minutes === 0
+            ? "勤務間インターバルを使わないようにしました。"
+            : `勤務間インターバルを${minutes / 60}時間にしました。`,
+    );
+  };
+  return (
+    <form onSubmit={submit}>
+      <h3>勤務間インターバル</h3>
+      <p className="hint">
+        前の勤務の退勤から次の出勤までの休息が、この時間に足りない日に、勤務表で「休息不足」の印を付けます。0にすると使いません。法律に時間数の決まりは無く、厚生労働省の手引きは9時間と11時間を例に挙げています（労働時間等設定改善法第2条の努力義務）。
+      </p>
+      <label>
+        休息の時間（時間）
+        <input
+          type="number"
+          min={0}
+          max={24}
+          step={0.5}
+          value={hours}
+          onChange={(event) => setHours(event.target.value)}
+        />
+      </label>
+      <ChangeNoteFields
+        subject="勤務間インターバル"
+        note={note}
+        onChange={setNote}
+      />
+      <button type="submit" className="secondary">
+        休息の時間を決める
+      </button>
+    </form>
   );
 }
 

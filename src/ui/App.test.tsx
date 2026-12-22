@@ -1825,6 +1825,22 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
   });
 
+  it("L-50 AC-C21 人事は休日と休暇のタブで勤務間インターバルの休息の時間を決められる。初めは11時間", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    const input = screen.getByRole("spinbutton", {
+      name: "休息の時間（時間）",
+    }) as HTMLInputElement;
+    expect(input.value).toBe("11");
+
+    fireEvent.change(input, { target: { value: "9" } });
+    fireEvent.click(screen.getByRole("button", { name: "休息の時間を決める" }));
+
+    expect(
+      await screen.findByText("勤務間インターバルを9時間にしました。"),
+    ).toBeTruthy();
+  });
+
   it("AC-H10 AC-E14 H-03 E-05 人事が会社の休日と休暇の種類を足せる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
@@ -2142,7 +2158,7 @@ describe("シフトとフレックスと管理監督者の画面", () => {
 });
 
 describe("まだ対応していない法令の項目の表示", () => {
-  it("L-13 L-14 L-16 L-24 L-42 L-50 L-51 後に回した法令の項目を、ログインの後の画面にまだ対応していない項目として出す", async () => {
+  it("L-13 L-14 L-16 L-24 L-42 L-51 後に回した法令の項目を、ログインの後の画面にまだ対応していない項目として出す", async () => {
     await renderWithDemoData("E004");
     const items = within(
       screen.getByRole("list", { name: "まだ対応していない法令の項目" }),
@@ -2153,7 +2169,6 @@ describe("まだ対応していない法令の項目の表示", () => {
       "労働基準法第35条",
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
-      "労働時間等設定改善法第2条",
       "育児・介護休業法",
     ]);
   });

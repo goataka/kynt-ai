@@ -1,4 +1,5 @@
 import { isDateText } from "../domain/business-date";
+import { restIntervalOf, restIntervalProblemOf } from "../domain/rest-interval";
 import { familyLeaveTypes } from "../domain/family-leave";
 import {
   describeWeekdays,
@@ -159,6 +160,44 @@ export function saveClosedPayrollExportOnly(
     detail: payrollExportRuleLabel(only),
     before: payrollExportRuleLabel(before),
     after: payrollExportRuleLabel(only),
+  });
+  return true;
+}
+
+/**
+ * 勤務間インターバル（休息の時間）を決める。分。0にすると使わない。人事・労務とシステム管理者だけができる
+ * 勤務表の印だけに使い、計算した時間は変えないので、締めた月があっても変えられる
+ * 要件 C-07、受け入れ基準 AC-C21、AC-C22、対応表の L-50
+ */
+export function saveRestInterval(
+  dependencies: Dependencies,
+  given: Employee,
+  minutes: number,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(dependencies, given.id, "勤務間インターバルを変更");
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "勤務間インターバルを決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const problem = restIntervalProblemOf(minutes);
+  if (problem) throw new SettingsRuleError(problem);
+  const { settings } = dependencies.repositories;
+  const before = restIntervalOf(settings.get());
+  if (before === minutes) return false;
+  settings.save({ ...settings.get(), restIntervalMinutes: minutes });
+  const labelOf = (value: number) =>
+    value === 0 ? "使わない" : `${value / 60}時間`;
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "restIntervalChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: labelOf(minutes),
+    before: labelOf(before),
+    after: labelOf(minutes),
   });
   return true;
 }

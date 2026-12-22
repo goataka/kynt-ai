@@ -1,4 +1,5 @@
 import { unrecordedLabel } from "./attendance-flags";
+import { restShortageLabel } from "./rest-interval";
 
 /**
  * 勤務表の「要確認」の印ごとの、何が起きたかと、本人と上長・人事がすること。要件 K-27、受け入れ基準 AC-K61
@@ -40,6 +41,13 @@ const guides: readonly (AttentionGuide & {
     what: "6時間を超えて働く日は45分、8時間を超える日は60分の休憩が要ります（労働基準法第34条）。",
     self: "休憩の打刻を忘れた時は、打刻修正で休憩を足します。休憩を取れなかった時は、上長に伝えます。",
     manager: "休憩を取れる段取りにし、続く時は仕事の量を見直します。",
+  },
+  {
+    label: restShortageLabel,
+    matches: (flag) => flag === restShortageLabel,
+    what: "前の勤務の退勤から、この日の出勤までの休息が、会社で決めた勤務間インターバルの時間に足りません（労働時間等設定改善法第2条の努力義務）。",
+    self: "打刻の誤りなら打刻修正で直します。遅くまで働いた次の日に早く出た時は、上長に伝えます。",
+    manager: "続く時は、始業を遅らせるなど、休息を取れる段取りにします。",
   },
   {
     label: "長時間",
