@@ -1,4 +1,5 @@
 import type { HolidayWeekdays } from "./calendar";
+import type { AttendanceRate } from "./leave";
 import type { Role } from "./role";
 
 export type EmployeeId = string;
@@ -32,6 +33,8 @@ export type Employee = Readonly<{
   driver?: boolean | undefined;
   /** 人ごとの休日の曜日。無い時は会社の暦の曜日。拠点や職種で休みの曜日が違う人のため。要件 F-11、AC-H19 */
   holidayWeekdays?: HolidayWeekdays | undefined;
+  /** 人事・労務が入れた、基準日ごとの出勤率。要件 E-11 */
+  attendanceRates?: readonly AttendanceRate[] | undefined;
 }>;
 
 /** 副業や兼業の相手との、契約の先後。管理モデルでは、先か後かで法定外の数え方が変わる */

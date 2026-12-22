@@ -2717,6 +2717,41 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
   });
 });
 
+describe("基準日の出勤率の画面", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("L-11 AC-E10 人事が休暇のタブで8割未満の出勤率を入れると、管理簿に付与なしと出る", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    fireEvent.change(screen.getByLabelText("従業員"), {
+      target: { value: "E010" },
+    });
+    fireEvent.change(screen.getByLabelText("基準日"), {
+      target: { value: "2026-10-01" },
+    });
+    fireEvent.change(screen.getByLabelText("全労働日（日）"), {
+      target: { value: "245" },
+    });
+    fireEvent.change(screen.getByLabelText("出勤した日（日）"), {
+      target: { value: "184" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "出勤率を登録する" }));
+
+    expect(
+      await screen.findByText("E010の2026-10-01の出勤率を登録しました。"),
+    ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("table", { name: "年次有給休暇の管理簿" }),
+      ).getByText("0日（出勤率75%が8割未満のため付与なし）"),
+    ).toBeTruthy();
+  });
+});
+
 describe("1か月単位の変形と36協定の1か月の画面（受け入れ確認3の補強）", () => {
   /** 試しのデータで、E011 の勤務形態を1か月単位の変形（W91）にして開く */
   async function renderWithVariable(id: string) {
