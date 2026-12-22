@@ -131,3 +131,12 @@ a:focus-visible {
   border-left: 4px solid var(--border);
   color: var(--muted);
 }
+
+.manual-note {
+  max-width: 52rem;
+  margin: 0 auto 1rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--border-strong);
+  background: var(--bg-alt);
+  color: var(--muted);
+}

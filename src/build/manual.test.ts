@@ -66,6 +66,27 @@ describe("使い方のページ", () => {
     );
   });
 
+  it("開発の文書をそのまま載せたページには、開けない記録の断りを本文の前に出す", () => {
+    const notes = manualPages.filter((page) => page.note !== undefined);
+    expect(notes.map((page) => page.name)).toEqual([
+      "release-notes",
+      "legal-matrix",
+      "personas",
+      "acceptance-criteria",
+    ]);
+    const html = renderManualPage(
+      notes[0]!,
+      "# 題\n\n本文\n",
+      "default-src 'none'",
+    );
+    expect(html).toMatch(
+      /<p class="manual-note">この文書は、開発で使う文書をそのまま載せたもの/,
+    );
+    expect(
+      renderManualPage(manualPages[0]!, "# 題\n", "default-src 'none'"),
+    ).not.toContain("manual-note");
+  });
+
   it("サイトに載せていない文書へのリンクは、リンクを外して文字だけを残す", () => {
     const html = renderManualBody(
       "[記録](../records/defects.md)と[**PR**](https://github.com/goataka/kynt-ai/pull/1)と[窓口](https://github.com/goataka/kynt-ai/discussions)",
@@ -75,7 +96,7 @@ describe("使い方のページ", () => {
     expect(html).not.toContain("/pull/1");
   });
 
-  it("AC-K40 載せたページのどれも、リポジトリの文書へリンクしない（窓口を除く）", () => {
+  it("載せたページのどれも、リポジトリの文書へリンクしない（窓口を除く）", () => {
     for (const [name, html] of rendered) {
       const repositoryLinks = hrefsOf(html).filter(
         (href) =>

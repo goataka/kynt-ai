@@ -8,7 +8,13 @@ export type ManualPage = {
   readonly name: string;
   /** リポジトリの中の文書の場所 */
   readonly source: string;
+  /** 開発の文書をそのまま載せたページに、本文の前に出す断り */
+  readonly note?: string;
 };
+
+/** 開発の文書をそのまま載せたページの断り。リンクの無い記録の番号や文書の名前が、開けない理由を書く */
+const developmentNote =
+  "この文書は、開発で使う文書をそのまま載せたものです。文の中の記録の番号（0045 など）、PRの番号、リンクの無い文書の名前は、開発の中の記録を指していて、このサイトでは開けません。";
 
 /**
  * サイトで読めるようにする文書。リリースの手順は開発の中の文書のため載せない
@@ -19,12 +25,25 @@ export const manualPages: readonly ManualPage[] = [
   { name: "feature-reference", source: "docs/manual/feature-reference.md" },
   { name: "operations-guide", source: "docs/manual/operations-guide.md" },
   { name: "introduction-guide", source: "docs/manual/introduction-guide.md" },
-  { name: "release-notes", source: "docs/release-notes.md" },
-  { name: "legal-matrix", source: "docs/compliance/legal-matrix.md" },
-  { name: "personas", source: "docs/requirements/personas.md" },
+  {
+    name: "release-notes",
+    source: "docs/release-notes.md",
+    note: developmentNote,
+  },
+  {
+    name: "legal-matrix",
+    source: "docs/compliance/legal-matrix.md",
+    note: developmentNote,
+  },
+  {
+    name: "personas",
+    source: "docs/requirements/personas.md",
+    note: developmentNote,
+  },
   {
     name: "acceptance-criteria",
     source: "docs/requirements/acceptance-criteria.md",
+    note: developmentNote,
   },
 ];
 
@@ -187,7 +206,7 @@ export function renderManualPage(
       </nav>
     </header>
     <main class="manual">
-${renderManualBody(markdown, page.source)}
+${page.note === undefined ? "" : `<p class="manual-note">${escapeHtml(page.note)}</p>\n`}${renderManualBody(markdown, page.source)}
     </main>
   </body>
 </html>
