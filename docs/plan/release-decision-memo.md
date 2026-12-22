@@ -1,9 +1,9 @@
 # リリース判定メモ
 
-**版 0.4.0 のリリース候補 `20f6a59` で書きました（2026-12-19）。リリースPRは [#339](https://github.com/goataka/kynt-ai/pull/339)。**
-判断の入口は[版 0.4.0 のリリース判断書](../release-decision/0.4.0.md)で、このメモはその詳しい中身です。
-このメモは[リリース前の手順](../pre-release.md)の RP-12 です。手順ごとの結果は[版 0.4.0 の実行の記録](../records/releases/0.4.0.md)にあります。
-版 0.3.0 の判定メモは[前の版のメモ](https://github.com/goataka/kynt-ai/blob/20f6a59654e3f2e6132eea8617670a69b83bf7a6/docs/plan/release-decision-memo.md)にあります。版 0.1.0 から続く制約は、下に書いたもののほかは変わりません。
+**版 0.5.0 のリリース候補 `a530b79` で書きました（2026-12-23）。リリースPRは [#389](https://github.com/goataka/kynt-ai/pull/389)。**
+判断の入口は[版 0.5.0 のリリース判断書](../release-decision/0.5.0.md)で、このメモはその詳しい中身です。
+このメモは[リリース前の手順](../pre-release.md)の RP-12 です。手順ごとの結果は[版 0.5.0 の実行の記録](../records/releases/0.5.0.md)にあります。
+版 0.4.0 の判定メモは[前の版のメモ](https://github.com/goataka/kynt-ai/blob/a530b790a46a91ad247287c42a472b06668af390/docs/plan/release-decision-memo.md)にあります。版 0.1.0 から続く制約は、下に書いたもののほかは変わりません。
 
 ## 目次
 
@@ -20,45 +20,47 @@
 
 - **判断**：本番リリースの可否
 - **役割**：経営者として。根拠は[0003](../records/decisions/0003-release-decision.md)
-- **何を**：[実証版 第4版](../release-notes.md#実証版-第4版)（版 0.4.0）。第3版に、検証で2社以上が求めた4つの要望と、点数の高い法令の機能3つを足し、第3版の検証の不具合を直した版
-- **どの版**：`rc/0.4.0` の先頭 `20f6a59654e3f2e6132eea8617670a69b83bf7a6`。凍結した main に、版を付ける PR [#337](https://github.com/goataka/kynt-ai/pull/337) を足したもの
+- **何を**：[実証版 第5版](../release-notes.md#実証版-第5版)（版 0.5.0）。第4版の検証（Muse、2026-12-22）の指摘のうち機能で直せるものを直し、点数の高い法令の機能を足した版
+- **どの版**：`rc/0.5.0` の先頭 `a530b790a46a91ad247287c42a472b06668af390`。凍結した main に、版を付ける PR [#387](https://github.com/goataka/kynt-ai/pull/387) を足したもの
 - **判断の方法**：オーナーがリリースPRを PR画面で Approve する。AIがマージすると公開される。差し戻す時は Request changes に理由を書く。手順は[リリースの手順](../manual/release-procedure.md)
 - **公開の前に触れる場所**：[確認用の場所](https://goataka.github.io/kynt-ai/preview/app/)
 - **Discussions**：AIの作業の環境から読めないため、公開の前に、未対応の不具合の報告が無いかを確かめてほしい
 
 ## 変更内容
 
-詳細は[リリースノート](../release-notes.md#実証版-第4版)にあります。0.3.0 の後に main に入ったPRは22件です。
+詳細は[リリースノート](../release-notes.md#実証版-第5版)にあります。0.4.0 の後に main に入ったPRは42件です。
 
-- **要望の多かったもの**：勤務先ごとの時間（PR [#333](https://github.com/goataka/kynt-ai/pull/333)、3社）、訪問の打刻と移動の時間（PR [#332](https://github.com/goataka/kynt-ai/pull/332)、2社）、給与向けのCSVの所属と勤務形態（PR [#334](https://github.com/goataka/kynt-ai/pull/334)、2社）、人ごとの休日の曜日（PR [#330](https://github.com/goataka/kynt-ai/pull/330)、2社）
-- **法令の機能**：副業・兼業の管理モデル（PR [#326](https://github.com/goataka/kynt-ai/pull/326)）、運転の業務の年960時間（PR [#327](https://github.com/goataka/kynt-ai/pull/327)、[#328](https://github.com/goataka/kynt-ai/pull/328)）、夜勤の回数と続く夜勤（PR [#329](https://github.com/goataka/kynt-ai/pull/329)）
-- **直したこと**：データ管理の確かめと前の版の試しのデータ（PR [#322](https://github.com/goataka/kynt-ai/pull/322)、D-022、D-023）、年休の数え方、記録なし、確定の前の知らせ、監査ログ、初めの値（PR [#323](https://github.com/goataka/kynt-ai/pull/323)、D-024 から D-028）
-- **文書**：紹介ページに未対応の法令と働き方の向き不向きを書き、人数の下限を外した（PR [#324](https://github.com/goataka/kynt-ai/pull/324)、[#331](https://github.com/goataka/kynt-ai/pull/331)）
-- **開発の仕組み**：記録の時刻の確かめ（#283、#321）、使用量の記録の確かめ（#317、D-021）、ほかの機能に任せる書き方の点検 R-20（#336、D-029）、テストの上限（#338、D-030）、画像の道具（#302）、0.3.0 の記録（#319、#320、#335）。画面は変わらない
+- **0.4.0 の検証の指摘**：要確認の印ごとの対処の案内（PR [#365](https://github.com/goataka/kynt-ai/pull/365)）、全員を締めた月だけ給与CSVを出す決まり（PR [#374](https://github.com/goataka/kynt-ai/pull/374)）、記録なしと打刻漏れを分ける（PR [#381](https://github.com/goataka/kynt-ai/pull/381)）、勤務形態の初めの値と監査ログの対象と月の確定の確かめ（PR [#362](https://github.com/goataka/kynt-ai/pull/362)、D-033 から D-035）
+- **育児と介護**：子の看護等休暇と介護休暇（PR [#372](https://github.com/goataka/kynt-ai/pull/372)、時間単位は [#384](https://github.com/goataka/kynt-ai/pull/384)）、育児休業、介護休業、休職の期間（PR [#382](https://github.com/goataka/kynt-ai/pull/382)、[#383](https://github.com/goataka/kynt-ai/pull/383)）
+- **健康と時間外**：18歳未満の人（PR [#351](https://github.com/goataka/kynt-ai/pull/351)）、医師の面接指導の申出（PR [#371](https://github.com/goataka/kynt-ai/pull/371)）、36協定の有効期間と予告の割合（PR [#367](https://github.com/goataka/kynt-ai/pull/367)、[#376](https://github.com/goataka/kynt-ai/pull/376)）、勤務間インターバル（PR [#375](https://github.com/goataka/kynt-ai/pull/375)）、建設の災害の復旧と復興の特例（PR [#385](https://github.com/goataka/kynt-ai/pull/385)）
+- **年休、働き方、給与**：出勤率と付与（PR [#352](https://github.com/goataka/kynt-ai/pull/352)）、時季指定（PR [#353](https://github.com/goataka/kynt-ai/pull/353)）、割増の分の金額（PR [#354](https://github.com/goataka/kynt-ai/pull/354)）、時間の数え方と根拠の条文（PR [#355](https://github.com/goataka/kynt-ai/pull/355)）、1年単位の変形（PR [#356](https://github.com/goataka/kynt-ai/pull/356)）、清算期間3か月のフレックス（PR [#360](https://github.com/goataka/kynt-ai/pull/360)）
+- **監査と導入**：ルールの変更の理由と承認（PR [#361](https://github.com/goataka/kynt-ai/pull/361)）、監査ログのつながりの確かめ（PR [#359](https://github.com/goataka/kynt-ai/pull/359)）、修正と違いの多い人の一覧（PR [#379](https://github.com/goataka/kynt-ai/pull/379)）、パソコンの記録との照合（PR [#377](https://github.com/goataka/kynt-ai/pull/377)、[#378](https://github.com/goataka/kynt-ai/pull/378)）、会社のルールの設定ファイル（PR [#380](https://github.com/goataka/kynt-ai/pull/380)）、印刷用の月の勤務表（PR [#366](https://github.com/goataka/kynt-ai/pull/366)）
+- **文書と紹介**：トップページにAIが変える時の承認と止め方、料金の比べ方、検証の評価を書いた（PR [#364](https://github.com/goataka/kynt-ai/pull/364)）。紹介をサイトで完結させ、リリースノートと対応表をサイトで読めるようにした（PR [#368](https://github.com/goataka/kynt-ai/pull/368)）
+- **開発の仕組み**：番号の重なりの確かめ（#388、D-036）、日次レポートと状況の要約の自動化（#369）、スプリントの区切り（#370）、下書きのPRの記録の待ち（#358、D-032）、検証の扱いと採点の仕方（#363、#373）、ほかの記録と依存（#325、#340、#341、#349、#350、#357）。画面は変わらない
 
 ## テスト結果
 
 | 確かめたこと | 結果 | 根拠 |
 | --- | --- | --- |
-| 単体テスト | 87ファイル、999件がすべて通る | main の [check](https://github.com/goataka/kynt-ai/actions/runs/50437351354) |
-| 画面の自動確認 | 245件すべて通った | リリースPRの [E2E](https://github.com/goataka/kynt-ai/actions/runs/50437448529) |
-| 完成の定義 | 22件のPRのどれも、PRの記録のチェックが通り、別のセッションのレビュー（問題なし）がある | 実行の記録の RP-05 |
-| 受け入れの確認 | この版で足した22の受け入れ基準と、変えた AC-D24 は、どれも番号の付いたテストがある | 実行の記録の RP-07 |
-| 法令の準拠 | 対応表の6行が変わり、L-52 から L-58 の7行が増えた。満たさない行は無い | [9回目の確認](../compliance/audits/2026-12-19.md) |
-| セキュリティ | 10項目のうち、満たす9、確かめられない1（SEC-08）。依存の脆弱性は0件 | [版 0.4.0 の前の確認](../security/audits/2026-12-19.md) |
+| 単体テスト | 115ファイル、1221件がすべて通る | リリースPRの [check](https://github.com/goataka/kynt-ai/actions/runs/51185379009)（`a530b79`） |
+| 画面の自動確認 | 248件すべて通った | リリースPRの [E2E](https://github.com/goataka/kynt-ai/actions/runs/51185378983) |
+| 完成の定義 | 42件のPRのどれも、PRの記録のチェックが通る。承認のPRの #325 はオーナーの Approve、ほかは別のセッションのレビューがある。#351 のマージの後の訂正は #352 で直した | 実行の記録の RP-05 |
+| 受け入れの確認 | この版で足した46の受け入れ基準と、変えた AC-E10、AC-E11 は、どれも番号の付いたテストがある | 実行の記録の RP-07 |
+| 法令の準拠 | 対応表の16行が変わり、L-59 が増えた。満たさない行は無い | [10回目の確認](../compliance/audits/2026-12-23.md) |
+| セキュリティ | 10項目のうち、満たす9、確かめられない1（SEC-08）。依存の脆弱性は0件 | [版 0.5.0 の前の確認](../security/audits/2026-12-23.md) |
 
 ## 影響範囲
 
 - **データの場所**：前の版と同じく、利用者のブラウザの LocalStorage だけ
-- **保存の形**：`schemaVersion` は3のまま。足した項目（休日の曜日、打刻の場所、副業、運転の業務の印）は無くても読めるので、前の版のデータをそのまま読める
-- **給与向けのCSV**：列が13から16に増える。前の13列の並びは変わらないため、列の位置で取り込む給与ソフトでも前の列は同じに読める
-- **公開されるもの**：GitHub Pages の画面、紹介ページ、リリース情報のページ。増えるページは無い
+- **保存の形**：`schemaVersion` は3のまま。足した項目（休業と災害の期間、時間単位の休暇、勤務間インターバル、給与CSVの決まり、予告の割合、ルールの変更の記録など）は無くても読めるので、前の版のデータをそのまま読める
+- **給与向けのCSV**：列の並びは変わらない。全員を締めた月だけ出す決まりを選んだ会社では、締めていない月は書き出せなくなる
+- **公開されるもの**：GitHub Pages の画面、紹介ページ、リリース情報のページ、サイトの中で読むリリースノートと対応表
 
 ## 既知の問題と制約
 
-- **副業・兼業**：管理モデルだけ。相手の会社の実際の時間を足す原則的な方法は無い（L-56）
-- **運転の業務**：年960時間だけで、改善基準告示の拘束時間と休息期間は見ない（L-52）
-- **勤務先ごとの時間**：人ごとに勤務表を計算し直すため、人数が多いと状況の一覧が遅くなりうる
+- **育児と介護**：子の看護等休暇と介護休暇、休業の期間だけ。所定外労働の制限などのほかの制度は範囲の外（L-51、L-55）
+- **医師の面接指導**：申出と受け付けた日だけ。実施と結果の記録は範囲の外（L-42）
+- **建設の災害の特例**：締めの期間と1日でも重なる月は、月の全部に特例が当たる。運転の業務の印は期間を持たず、全部の月に当たる
 - **実際の人の評価**：使いやすさの点数（SUS）は、実際の人ではまだ取っていない。[リリース計画](release-plan.md#公開の後に残っていること)に載せている
 - **そのほか**：[リリースノートの既知の問題と制約](../release-notes.md#既知の問題と制約)と、前の版のメモのとおり
 
@@ -68,13 +70,13 @@
 
 ## 戻し方
 
-- **戻す先**：版 0.3.0 の `595f22c`。Actions の画面で Deploy を `release` の上で手動で動かし、SHAの欄に入れる。手順は[切り戻し](../manual/release-procedure.md#切り戻し)
-- **データ**：戻すとデータは読めるが、0.3.0 は訪問の開始と終了の打刻を知らない。最後の打刻が訪問の開始か終了の人は打刻の画面が落ちることがあり、訪問の開始から退勤までが実労働に入らない。0.4.0 で足した設定（副業の管理モデル、運転の業務の印、人ごとの休日の曜日）は効かなくなり、法定外と休日労働の数え方が 0.4.0 と変わる。このため、公開の後に訪問の打刻か足した設定が使われた後は、戻さずに 0.4.0 の上で直す
+- **戻す先**：版 0.4.0 の `9f31a45`。Actions の画面で Deploy を `release` の上で手動で動かし、SHAの欄に入れる。手順は[切り戻し](../manual/release-procedure.md#切り戻し)
+- **データ**：戻すとデータは読めるが、0.4.0 は1年単位の変形の勤務形態と時間単位の休暇を知らない。時間単位の休暇は半日として数えられ、休業と災害の期間、勤務間インターバル、給与CSVの決まり、予告の割合も効かなくなる。このため、公開の後にこれらが使われた後は、戻さずに 0.5.0 の上で直す
 - **承認**：戻す先は前にオーナーが Approve した版なので要らない。戻した後にオーナーに知らせる
 
 ## 公開の後に確かめるもの
 
 | 項目 | 確かめる時 | 元 | 結果 |
 | --- | --- | --- | --- |
-| Deploy、`version.txt`、画面の版の目印 | マージの直後（RP-15） | [公開の後の確かめ](../manual/release-procedure.md#公開の後の確かめ) | 済み。Deploy（公開版の更新）が `9f31a45` で通り、公開の後の E2E が204件通った（2026-12-19 16:33） |
-| 検証の役（Muse）の再検証 | 公開の後（RP-16） | オーナーの指示（2026-12-18） | 途中。依頼の文案をメインのチャットに渡した（2026-12-22） |
+| Deploy、`version.txt`、画面の版の目印 | マージの直後（RP-15） | [公開の後の確かめ](../manual/release-procedure.md#公開の後の確かめ) | まだ |
+| 検証の役（Muse）の再検証 | 公開の後（RP-16） | オーナーの指示（2026-12-18） | まだ |
