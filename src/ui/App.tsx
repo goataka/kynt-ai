@@ -430,7 +430,7 @@ export function App({
                   />
                 )}
                 {shownTab === Tab.leave && (
-                  <LeavePanel state={state} user={user} />
+                  <LeavePanel state={state} user={user} onError={setError} />
                 )}
                 {shownTab === Tab.overtime && (
                   <OvertimePanel state={state} user={user} onError={setError} />
