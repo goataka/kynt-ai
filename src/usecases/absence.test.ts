@@ -4,6 +4,7 @@ import type { Employee } from "../domain/employee";
 import type { Dependencies } from "./dependencies";
 import { saveEmployee } from "./employees";
 import { recordPunch } from "./punch";
+import { submitRequest } from "./requests";
 import { statusSummaryOf } from "./status-summary";
 import { createTestDependencies } from "./test-dependencies";
 import { attentionByDateOf } from "./timesheet";
@@ -116,5 +117,48 @@ describe("E-09 休業と休職の期間", () => {
         absencePeriods: [{ kind: "childcare", from: "" }],
       }),
     ).toThrow("休業や休職の始まりの日を年-月-日で入れてください。");
+  });
+});
+
+describe("E-09 休業の期間の休暇の申請", () => {
+  it("L-11 AC-E37 育児休業の期間の日に、年次有給休暇は申請できず、理由が出る。期間の外の日は今までどおり申請できる", async () => {
+    const dependencies = await setup();
+    withAbsence(dependencies, {
+      absencePeriods: [
+        { kind: "childcare", from: "2027-01-04", until: "2027-01-31" },
+      ],
+    });
+    const request = (targetDate: string) =>
+      submitRequest(dependencies, {
+        applicantId: "E001",
+        kind: "leave",
+        targetDate,
+        reason: "私用",
+        correctedPunch: undefined,
+        leave: { typeId: "annual", unit: "full" },
+      });
+
+    expect(() => request("2027-01-05")).toThrow(
+      "2027-01-05 は育児休業 2027-01-04から2027-01-31の期間なので、年次有給休暇は申請できません。",
+    );
+    expect(() => request("2027-02-01")).not.toThrow();
+  });
+
+  it("AC-E37 休職の期間は会社の規則によるので、休暇の申請を断らない", async () => {
+    const dependencies = await setup();
+    withAbsence(dependencies, {
+      absencePeriods: [{ kind: "leaveOfAbsence", from: "2027-01-04" }],
+    });
+
+    expect(() =>
+      submitRequest(dependencies, {
+        applicantId: "E001",
+        kind: "leave",
+        targetDate: "2027-01-05",
+        reason: "私用",
+        correctedPunch: undefined,
+        leave: { typeId: "annual", unit: "full" },
+      }),
+    ).not.toThrow();
   });
 });

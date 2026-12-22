@@ -1,3 +1,4 @@
+import { AbsenceKind, absenceOn, describeAbsence } from "../domain/absence";
 import { canDecide } from "../domain/approval";
 import {
   familyLeaveStatusOf,
@@ -88,6 +89,16 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     .list()
     .find(({ id }) => id === input.applicantId);
   if (!employee) throw new RequestRuleError("申請する人が見つかりません。");
+  // 育児休業と介護休業の期間は働く日が無いので、年次有給休暇や子の看護等休暇、介護休暇を取る余地が無い（平3.12.20 基発712号）。AC-E37
+  const absence = absenceOn(employee.absencePeriods, input.targetDate);
+  if (
+    absence?.kind === AbsenceKind.childcare ||
+    absence?.kind === AbsenceKind.familyCare
+  ) {
+    throw new RequestRuleError(
+      `${input.targetDate} は${describeAbsence(absence)}の期間なので、${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? "休暇"}は申請できません。休業の期間は働く日が無いため、休暇で休む日になりません。休業を早く終えて働く時は、人事・労務に期間の終わりの日を直してもらってください。`,
+    );
+  }
   const pending = dependencies.repositories.requests
     .list()
     .filter(
