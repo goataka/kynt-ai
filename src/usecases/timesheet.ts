@@ -11,6 +11,7 @@ import {
   type Employee,
 } from "../domain/employee";
 import { calculateMonth } from "../domain/time-calculation";
+import { isMinorOn, minorWorkProblemsOf } from "../domain/minor-worker";
 import { groupByWorkDate } from "../domain/work-time";
 import {
   patternScheduledMinutesOf,
@@ -208,6 +209,10 @@ export function attentionByDateOf(
         ? [unrecordedLabel]
         : []),
       ...flagsOf(day, styleOn(day.date), requests, today),
+      // 18歳未満の人の時間外、休日労働、深夜は、法令でさせられないため要確認にする（AC-F25、AC-F26）
+      ...(isMinorOn(employee, day.date)
+        ? minorWorkProblemsOf(day).map((problem) => `18歳未満の${problem}`)
+        : []),
     ];
     if (attention.length > 0) byDate.set(day.date, attention);
   }
