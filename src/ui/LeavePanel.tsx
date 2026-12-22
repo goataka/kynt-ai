@@ -16,6 +16,7 @@ import {
 import type { AppState } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
+import { LeaveDesignationForm } from "./LeaveDesignationForm";
 
 type Props = Readonly<{
   state: AppState;
@@ -90,6 +91,7 @@ export function LeavePanel({ state, user, onError }: Props) {
         {summary.taken.map((leave) => (
           <li key={`${leave.date}-${leave.unit}`}>
             {leave.date} {nameOf(leave.typeId)}（{leaveUnitLabels[leave.unit]}）
+            {leave.designated ? "（使用者の時季指定）" : ""}
           </li>
         ))}
       </ul>
@@ -97,6 +99,7 @@ export function LeavePanel({ state, user, onError }: Props) {
         <>
           <LeaveLedger state={state} />
           <AttendanceRateForm state={state} user={user} onError={onError} />
+          <LeaveDesignationForm state={state} user={user} onError={onError} />
         </>
       )}
       <OutOfScopeNote id="L-14" />
@@ -117,8 +120,11 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
     return leaveLedgerOf(summary.grants, summary.taken, today).map((row) => ({
       employee,
       ...row,
-      takenDates: row.taken.map((t) =>
-        t.unit === "full" ? t.date : `${t.date}（${leaveUnitLabels[t.unit]}）`,
+      takenDates: row.taken.map(
+        (t) =>
+          `${t.date}${t.unit === "full" ? "" : `（${leaveUnitLabels[t.unit]}）`}${
+            t.designated ? "（時季指定）" : ""
+          }`,
       ),
     }));
   });
