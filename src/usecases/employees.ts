@@ -103,6 +103,11 @@ export function employeeProblemsOf(
       );
     }
   }
+  if (employee.adultDate !== undefined && !isDateText(employee.adultDate)) {
+    problems.push(
+      inputProblem("18歳になる日は年-月-日で入れてください。", "adultDate"),
+    );
+  }
   if (!workStyles.some(({ id }) => id === employee.workStyleId)) {
     problems.push(inputProblem("勤務形態を選んでください。", "workStyleId"));
   }
@@ -263,6 +268,7 @@ function describe(employee: Employee | undefined) {
     `副業 ${describeSecondJob(employee)}`,
     `運転の業務 ${employee.driver === true ? "あり" : "なし"}`,
     `休日の曜日 ${employee.holidayWeekdays === undefined ? "会社と同じ" : describeWeekdays(employee.holidayWeekdays)}`,
+    `18歳になる日 ${employee.adultDate ?? "なし"}`,
   ].join("、");
 }
 
@@ -633,7 +639,7 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と休日の曜日の設定は、今のまま残す（AC-H16、AC-H18、AC-H19）
+  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と休日の曜日と18歳になる日の設定は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
   const incoming = parseEmployeeCsv(csv).map((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     return {
@@ -642,6 +648,7 @@ export function importEmployees(
       secondJob: before?.secondJob,
       driver: before?.driver,
       holidayWeekdays: before?.holidayWeekdays,
+      adultDate: before?.adultDate,
     };
   });
   saveEmployees(dependencies, actor, incoming);
