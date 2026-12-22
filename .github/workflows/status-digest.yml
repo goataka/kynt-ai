@@ -5,6 +5,10 @@ name: Status digest
 # - 動く理由：要約の1行目に「動く理由：なし」か「動く理由：あり」と、どの日の要約かを出す。AIの定期の確認は、理由がある時だけ動く
 #   要約を作れなかった時も「動く理由：あり」で書き換え、前の本文の「なし」を残さない
 # - 日次レポート：前の日の役割ごとの日次レポートを作り、「日次レポート（自動）」の Issue の本文を書き換える。活動が無い日は書き換えない
+# - 読める置き場所：要約と日次レポートを、reports ブランチの status-digest.md と daily-report.md にも置く。
+#   AIの定期の確認の環境は Issue と API を読めず、raw.githubusercontent.com なら読めるため。オーナーの指示（2026-12-23 08:07）
+#   「レポートはGHAの成果物として作った上でレポートだけお願いします。」
+#   reports ブランチは置き場所だけで、コードも公開版も含まない。書き込みの権限は、定期と手動でだけ動くこのジョブに限る
 # - 根拠：オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
 # - 中身：docs/team-roles.md の「自動の確認」
 # 公開リポジトリの GitHub Actions は無料なので、費用はかからない
@@ -28,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write
       issues: write
       pull-requests: read
       actions: read
@@ -74,3 +78,30 @@ jobs:
           else
             gh issue create --title "$title" --body-file daily-report.md
           fi
+      - name: 読める置き場所に置く
+        # 日次レポートが空（前の日に活動が無い）の時は、その日付と「活動なし」を置き、前の日のレポートを残さない
+        run: |
+          day=$(TZ=Asia/Tokyo date -d yesterday +%F)
+          if [ ! -s daily-report.md ]; then
+            printf '# %s の日次レポート（自動）\n\n活動なし\n' "$day" > daily-report.md
+          fi
+          dir="$RUNNER_TEMP/reports"
+          mkdir -p "$dir"
+          cd "$dir"
+          git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+          if git fetch -q --depth=1 origin reports; then
+            git checkout -q -b reports FETCH_HEAD
+          else
+            git checkout -q --orphan reports
+          fi
+          cp "$GITHUB_WORKSPACE/digest.md" status-digest.md
+          cp "$GITHUB_WORKSPACE/daily-report.md" daily-report.md
+          printf '%s\n' "# 自動の置き場所" "" "状況の要約（status-digest.md）と前の日の日次レポート（daily-report.md）を、Status digest のワークフローが毎日 6:30 と 16:30（日本時間）に書き換えます。手で直さないでください。" > README.md
+          git add -A
+          if git diff --cached --quiet; then
+            echo "置き場所は変わらない" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898283+github-actions[bot]@users.noreply.github.com" commit -q -m "chore: 状況の要約と日次レポートを書き換える（$day）"
+          git push -q origin reports
