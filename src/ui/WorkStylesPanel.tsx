@@ -1,3 +1,4 @@
+import { flexSettlementMonthsOf } from "../domain/flex-settlement";
 import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
@@ -31,9 +32,14 @@ function timesOf(style: WorkStyle) {
     return `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
   }
   if (style.kind === WorkStyleKind.flex) {
-    return style.coreStartTime && style.coreEndTime
-      ? `コアタイム ${style.coreStartTime}から${style.coreEndTime}`
-      : "コアタイムなし";
+    const core =
+      style.coreStartTime && style.coreEndTime
+        ? `コアタイム ${style.coreStartTime}から${style.coreEndTime}`
+        : "コアタイムなし";
+    const months = flexSettlementMonthsOf(style);
+    return months > 1
+      ? `${core}、清算期間${months}か月（${style.flexSettlementStartMonth ?? ""}から）`
+      : core;
   }
   return style.startTime && style.endTime
     ? `${style.startTime}から${style.endTime}、休憩${style.breakMinutes ?? 0}分`
@@ -309,6 +315,47 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
                 {...fieldProps("coreEndTime")}
               />
             </label>
+          </fieldset>
+        )}
+        {style.kind === WorkStyleKind.flex && (
+          <fieldset>
+            <legend>清算期間</legend>
+            <label>
+              清算期間の月数
+              <select
+                value={String(style.flexSettlementMonths ?? 1)}
+                onChange={(event) =>
+                  update({ flexSettlementMonths: Number(event.target.value) })
+                }
+                {...fieldProps("flexSettlementMonths", {
+                  hint: "flex-settlement-hint",
+                })}
+              >
+                <option value="1">1か月</option>
+                <option value="2">2か月</option>
+                <option value="3">3か月</option>
+              </select>
+            </label>
+            {(style.flexSettlementMonths ?? 1) > 1 && (
+              <label>
+                清算期間の起算の月
+                <input
+                  type="month"
+                  value={style.flexSettlementStartMonth ?? ""}
+                  onChange={(event) =>
+                    update({
+                      flexSettlementStartMonth: optional(event.target.value),
+                    })
+                  }
+                  {...fieldProps("flexSettlementStartMonth", {
+                    hint: "flex-settlement-hint",
+                  })}
+                />
+              </label>
+            )}
+            <p id="flex-settlement-hint" className="hint">
+              1か月を超える時は、労使協定を労働基準監督署に届け出ます（労働基準法第32条の3第4項）。各月は週平均50時間を超えた時間を法定外にし、最後の月に清算期間の総枠を超えた残りを足します。
+            </p>
           </fieldset>
         )}
         <label>

@@ -1857,6 +1857,39 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(within(row).getByText("コアタイム 10:00から15:00")).toBeTruthy();
   });
 
+  it("L-08 AC-B29 人事がフレックスの清算期間を3か月にして登録できる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい勤務形態を足す" }),
+    );
+    fireEvent.change(screen.getByLabelText("勤務形態の番号（必須）"), {
+      target: { value: "W11" },
+    });
+    fireEvent.change(screen.getByLabelText("勤務形態の名前（必須）"), {
+      target: { value: "フレックス（3か月）" },
+    });
+    fireEvent.change(screen.getByLabelText("種類"), {
+      target: { value: "flex" },
+    });
+    fireEvent.change(screen.getByLabelText("週の所定労働日数"), {
+      target: { value: "5" },
+    });
+    fireEvent.change(screen.getByLabelText("清算期間の月数"), {
+      target: { value: "3" },
+    });
+    fireEvent.change(screen.getByLabelText("清算期間の起算の月"), {
+      target: { value: "2027-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "勤務形態を保存する" }));
+
+    await screen.findByText("W11 フレックス（3か月）を保存しました。");
+    const row = screen.getByRole("row", { name: /^W11 / });
+    expect(
+      within(row).getByText("コアタイムなし、清算期間3か月（2027-01から）"),
+    ).toBeTruthy();
+  });
+
   it("AC-B08 AC-E28 管理監督者の勤務表に、年次有給休暇の今日の時点の残りと、承認済みの予定を引いた残りが出る", async () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));

@@ -1,5 +1,6 @@
 import type { Weekday } from "./calendar";
 import { SecondJobOrder, type SecondJob } from "./employee";
+import { flexSettlementMonthsOf } from "./flex-settlement";
 import { WorkStyleKind, type WorkStyle } from "./work-style";
 
 /**
@@ -69,13 +70,24 @@ function legalOvertimeOf(input: BasisInput): CalculationBasis {
   switch (style.kind) {
     case WorkStyleKind.manager:
       return notCounted(item, ["L-10"]);
-    case WorkStyleKind.flex:
+    case WorkStyleKind.flex: {
+      const months = flexSettlementMonthsOf(style);
+      // 清算期間が1か月を超える時は、月ごとの週平均50時間と、期間の総枠で数える（第32条の3第2項）。AC-B30
+      if (months > 1) {
+        return {
+          item,
+          rule: `清算期間は${months}か月です。途中の月は、その月の労働時間が週平均50時間（週50時間×暦日数÷7）を超えた時間です。最後の月は、その月の週平均50時間を超えた時間に、期間の合計が期間の総枠（週40時間×期間の暦日数÷7）を超えた残りを足します。1日や1週では数えません。法定休日の時間は入れません。`,
+          law: "労働基準法第32条の3第2項",
+          matrixIds: ["L-08"],
+        };
+      }
       return {
         item,
         rule: `集計期間の労働時間の合計が、総枠の${hoursText(frameMinutes)}（週40時間×暦日数÷7）を超えた時間です。1日や1週では数えません。法定休日の時間は入れません。`,
         law: "労働基準法第32条の3",
         matrixIds: ["L-08"],
       };
+    }
     case WorkStyleKind.variableMonthly:
       return {
         item,

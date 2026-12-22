@@ -59,8 +59,16 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const [targetId, setTargetId] = useState(user.id);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
-  const { style, patternOn, period, result, punchesByDate, leaves, history } =
-    monthlyTimesheetOf(state.dependencies, target, month);
+  const {
+    style,
+    patternOn,
+    period,
+    result,
+    punchesByDate,
+    leaves,
+    history,
+    flexSettlement,
+  } = monthlyTimesheetOf(state.dependencies, target, month);
   const isShift = usesPatterns(style.kind);
   // 振替と代休の印は、別の月の日と入れ替えたものもあるので、その人の申請すべてから探す。要件 D-09
   const allRequests = state.dependencies.repositories.requests
@@ -155,6 +163,16 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             集計期間：{period.first}から{period.last}
           </span>
           <span>勤務形態：{workStyleLabel}</span>
+          {flexSettlement && (
+            <span>
+              清算期間：{flexSettlement.months[0]}から
+              {flexSettlement.months.at(-1)}の{flexSettlement.months.length}
+              か月のうち{flexSettlement.index + 1}か月目
+              {flexSettlement.settlement.isLast
+                ? "（清算する月）"
+                : "（週平均50時間を超えた分を法定外にする月）"}
+            </span>
+          )}
         </p>
         <details className="table-legend">
           <summary>表の見方</summary>

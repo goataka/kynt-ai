@@ -52,6 +52,13 @@ export type WorkStyle = Readonly<{
    * 無い時は週5日として読む。前の版で保存した勤務形態は週5日になり、付与は変わらない
    */
   weeklyWorkDays?: number | undefined;
+  /**
+   * フレックスの清算期間の月数。1から3。無い時は1か月。要件 B-08、受け入れ基準 AC-B29
+   * 1か月を超える時は、労使協定を労働基準監督署に届け出る（第32条の3第4項）
+   */
+  flexSettlementMonths?: number | undefined;
+  /** 清算期間の起算の月（YYYY-MM）。清算期間が1か月を超える時に使う */
+  flexSettlementStartMonth?: string | undefined;
 }>;
 
 /** 週の所定労働日数が無い勤務形態の日数 */
@@ -126,6 +133,7 @@ export function workStyleProblemsOf(style: WorkStyle): InputProblem[] {
       ),
     );
   }
+  if (style.kind === "flex") problems.push(...flexSettlementProblemsOf(style));
   if (
     style.kind === "discretionary" &&
     (!Number.isInteger(style.deemedMinutes) ||
@@ -408,3 +416,28 @@ export const defaultWorkStyles: readonly WorkStyle[] = [
     patterns: defaultShiftPatterns,
   },
 ];
+
+const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** フレックスの清算期間。1か月から3か月（第32条の3第1項第2号）。1か月を超える時は起算の月が要る */
+function flexSettlementProblemsOf(style: WorkStyle): InputProblem[] {
+  const months = style.flexSettlementMonths ?? 1;
+  if (!Number.isInteger(months) || months < 1 || months > 3) {
+    return [
+      inputProblem(
+        "清算期間は1か月から3か月にしてください（労働基準法第32条の3）。",
+        "flexSettlementMonths",
+      ),
+    ];
+  }
+  if (months === 1) return [];
+  const start = style.flexSettlementStartMonth ?? "";
+  return monthPattern.test(start)
+    ? []
+    : [
+        inputProblem(
+          "清算期間が1か月を超える時は、起算の月を入れてください。",
+          "flexSettlementStartMonth",
+        ),
+      ];
+}
