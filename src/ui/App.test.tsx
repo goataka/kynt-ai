@@ -1287,6 +1287,18 @@ describe("申請と承認の画面", () => {
     );
   });
 
+  it("AC-C34、AC-C35 勤務表で、その人の勤務形態の時間の数え方と根拠を見られる", async () => {
+    await renderWithDemoData("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(screen.getByText("この勤務表の時間の数え方と根拠"));
+
+    const table = screen.getByRole("table", { name: "時間の数え方と根拠" });
+    const row = within(table).getByRole("row", { name: /^法定外/ });
+    expect(row.textContent).toContain("総枠");
+    expect(row.textContent).toContain("第32条の3");
+    expect(row.textContent).toContain("L-08");
+  });
+
   it("AC-J01 上長は勤務表で、自分と部下だけを選べる", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
@@ -1848,7 +1860,7 @@ describe("シフトとフレックスと管理監督者の画面", () => {
   it("AC-B08 AC-E28 管理監督者の勤務表に、年次有給休暇の今日の時点の残りと、承認済みの予定を引いた残りが出る", async () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
-    expect(screen.getByText(/管理監督者/)).toBeTruthy();
+    expect(screen.getByText(/^勤務形態：管理監督者/)).toBeTruthy();
     for (const label of [
       "年休の今日の時点の残り",
       "年休の承認済みの予定を引いた残り",
