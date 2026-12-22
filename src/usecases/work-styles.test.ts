@@ -67,6 +67,7 @@ describe("勤務形態の管理", () => {
       saveWorkStyle(dependencies, byId("E002"), {
         ...w01,
         scheduledMinutes: 420,
+        endTime: "17:00",
       }),
     ).toThrow("締めた月");
     saveWorkStyle(dependencies, byId("E002"), { ...w01, name: "日勤" });

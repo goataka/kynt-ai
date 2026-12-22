@@ -1,8 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { at, testPassword } from "./helpers";
+import { at, testPassword, confirmMonthProceed } from "./helpers";
 
 /** 確定、承認、締めの前の知らせ（AC-G12）が出ていたら、位置が移った進めるボタンをキーで押す */
-async function passCloseWarningByKeyboard(page: Page, proceed: string) {
+async function passCloseWarningByKeyboard(
+  page: Page,
+  proceed: string | RegExp,
+) {
   const button = page.getByRole("button", { name: proceed });
   if (!(await button.isVisible())) return;
   await expect(button).toBeFocused();
@@ -201,7 +204,7 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
     await openTabByKeyboard(page, "勤務表");
     await tabTo(page.getByRole("button", { name: "この月の勤務表を確定する" }));
     await page.keyboard.press("Space");
-    await passCloseWarningByKeyboard(page, "このまま確定する");
+    await passCloseWarningByKeyboard(page, confirmMonthProceed);
     await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
     // 押したボタンは消えるので、位置は勤務表の見出しへ戻り、済んだことが読み上げに届く（AC-K31 AC-K32）
     await expect(

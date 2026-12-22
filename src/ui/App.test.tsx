@@ -1299,6 +1299,24 @@ describe("申請と承認の画面", () => {
     expect(row.textContent).toContain("L-08");
   });
 
+  it("AC-G13 本人が月の確定を押すと、確定の前に何が起きるかを出し、やめると確定しない（不具合 D-035）", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "勤務表を確定し、上長に出します。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("締めの状態：本人が確定")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    ).toBeTruthy();
+  });
+
   it("AC-F28 AC-F29 人事が36協定の有効期間を登録でき、切れた協定は知らせに出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
