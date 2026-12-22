@@ -37,11 +37,14 @@ describe("L-54 F-08 18歳未満の人", () => {
     ).toEqual(["時間外", "休日労働", "深夜"]);
   });
 
-  it("L-54 AC-F27 フレックスと1か月単位の変形は使えず、固定時間とシフトは使える", () => {
+  it("L-54 AC-F27 フレックスと1か月単位と1年単位の変形は使えず、固定時間とシフトは使える", () => {
     const flex = testWorkStyles.find((w) => w.kind === "flex")!;
     expect(isForbiddenStyleForMinor(flex)).toBe(true);
     expect(
       isForbiddenStyleForMinor({ ...styleOf("W01"), kind: "variableMonthly" }),
+    ).toBe(true);
+    expect(
+      isForbiddenStyleForMinor({ ...styleOf("W01"), kind: "variableYearly" }),
     ).toBe(true);
     expect(isForbiddenStyleForMinor(styleOf("W01"))).toBe(false);
     expect(isForbiddenStyleForMinor(styleOf("W06"))).toBe(false);

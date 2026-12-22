@@ -68,11 +68,14 @@ export function ShiftPanel({ state, user, onError }: Props) {
           <p className="hint">
             1か月単位の変形の人は、締めの期間を変形期間として、期間が始まる前に割り当てます。割り当ての無い日は所定0です。所定の合計は総枠（40時間×暦日数÷7）までです。週44時間の特例、妊産婦が請求した時の扱い、期間の途中の入社と退職の清算は扱いません。
           </p>
+          <p className="hint">
+            1年単位の変形の人は、対象期間の最初の月を期間が始まる前に、2か月目からの月をその月の初日の30日前までに割り当てます。所定は1日10時間、1週52時間、連続して働く日は6日までで、所定の合計は対象期間の総枠までです。対象期間が3か月を超える時は、労働日数と、48時間を超える週の数にも上限があります。特定期間は扱いません。
+          </p>
         </details>
       </div>
       <StatusMessage shown={status} />
       {target === undefined ? (
-        <p>この月に勤務形態がシフトか1か月単位の変形の人はいません。</p>
+        <p>この月に勤務形態がシフトか変形労働時間制の人はいません。</p>
       ) : (
         <>
           <label>
@@ -182,11 +185,17 @@ function ShiftMonthForm({
       </p>
       {variable && (
         <p role="note" aria-label="総枠と所定の合計">
+          {variable.yearly &&
+            `1年単位の変形の対象期間：${variable.whole.first}から${variable.whole.last}。`}
           {`総枠${hoursOf(variable.frameMinutes)}、選んでいる所定の合計${hoursOf(
-            scheduledTotalOf(Object.values(patternIds), patterns),
+            variable.otherMinutes +
+              scheduledTotalOf(Object.values(patternIds), patterns),
           )}。`}
-          {scheduledTotalOf(Object.values(patternIds), patterns) >
+          {variable.otherMinutes +
+            scheduledTotalOf(Object.values(patternIds), patterns) >
             variable.frameMinutes && "総枠を超えているので保存できません。"}
+          {variable.yearly &&
+            `この月の割り当ては${variable.yearly.deadline}まで変えられます。1日10時間、1週52時間、連続6日までです。`}
         </p>
       )}
       {patterns.length === 0 && (

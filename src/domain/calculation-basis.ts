@@ -1,7 +1,7 @@
 import type { Weekday } from "./calendar";
 import { SecondJobOrder, type SecondJob } from "./employee";
 import { flexSettlementMonthsOf } from "./flex-settlement";
-import { WorkStyleKind, type WorkStyle } from "./work-style";
+import { WorkStyleKind, isVariableKind, type WorkStyle } from "./work-style";
 
 /**
  * 勤務表の時間ごとの数え方と根拠。勤務形態で数え方が変わる時間は、その人の勤務形態の数え方を出す
@@ -50,6 +50,8 @@ const scheduledExcessRules: Readonly<Partial<Record<WorkStyleKind, string>>> = {
     "その日の勤務パターンの所定を超え、1日8時間までの時間です。週40時間を超えて法定外にした分は入れません。",
   variableMonthly:
     "その日の勤務パターンの所定を超え、1日8時間までの時間です。週や期間の基準を超えて法定外にした分は入れません。",
+  variableYearly:
+    "その日の勤務パターンの所定を超え、1日8時間までの時間です。週や対象期間の基準を超えて法定外にした分は入れません。",
 };
 
 function scheduledExcessOf(style: WorkStyle): CalculationBasis {
@@ -95,6 +97,14 @@ function legalOvertimeOf(input: BasisInput): CalculationBasis {
         law: "労働基準法第32条の2、昭63.1.1 基発1号",
         matrixIds: ["L-13"],
       };
+    case WorkStyleKind.variableYearly:
+      // 対象期間の総枠は最後の月（退職した月）に数える。週は対象期間の中で月をまたいで数える。AC-C35、AC-B34
+      return {
+        item,
+        rule: `1日は8時間とその日の所定の長い方、1週は40時間とその週の所定の合計の長い方です。週は対象期間（${style.variablePeriodMonths ?? 0}か月）の中で、月をまたいで数えます。対象期間の最後の月（途中で退職した人は退職した月）に、対象期間の労働が総枠（週40時間×対象期間の暦日数÷7）を超えた分を足します。法定休日の時間は入れません。`,
+        law: "労働基準法第32条の4、第32条の4の2",
+        matrixIds: ["L-13"],
+      };
     case WorkStyleKind.discretionary:
       return {
         item,
@@ -132,11 +142,10 @@ function legalHolidayOf(input: BasisInput): CalculationBasis {
 function scheduledHolidayOf(style: WorkStyle): CalculationBasis {
   const item = "所定休日";
   if (style.kind === WorkStyleKind.manager) return notCounted(item, ["L-10"]);
-  // 1か月単位の変形は、勤務パターンの割り当ての無い日が所定休日になる（variableDayTypeOf）
-  const scheduledHolidayDays =
-    style.kind === WorkStyleKind.variableMonthly
-      ? "法定休日ではなく、勤務パターンの割り当ての無い日"
-      : "法定休日ではない、その人の休日の曜日（人ごとの休日の曜日が無い人は会社の休日の曜日）の日";
+  // 変形労働時間制は、勤務パターンの割り当ての無い日が所定休日になる（personalDayTypeFor）
+  const scheduledHolidayDays = isVariableKind(style.kind)
+    ? "法定休日ではなく、勤務パターンの割り当ての無い日"
+    : "法定休日ではない、その人の休日の曜日（人ごとの休日の曜日が無い人は会社の休日の曜日）の日";
   return {
     item,
     rule: `${scheduledHolidayDays}の0時から24時に働いた時間です。週40時間や法定外の数に入ります。${transferNote}`,

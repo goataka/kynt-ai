@@ -7,6 +7,7 @@ export const WorkStyleKind = {
   discretionary: "discretionary",
   manager: "manager",
   variableMonthly: "variableMonthly",
+  variableYearly: "variableYearly",
 } as const;
 
 export type WorkStyleKind = (typeof WorkStyleKind)[keyof typeof WorkStyleKind];
@@ -18,17 +19,30 @@ export const workStyleKindLabels: Readonly<Record<WorkStyleKind, string>> = {
   discretionary: "裁量労働",
   manager: "管理監督者",
   variableMonthly: "1か月単位の変形",
+  variableYearly: "1年単位の変形",
 };
 
-/** 勤務パターンを日ごとに割り当てる種類。シフトと1か月単位の変形。要件 B-02、B-07 */
+/** 変形労働時間制の種類。1か月単位と1年単位。要件 B-07、B-08 */
+export const isVariableKind = (kind: WorkStyleKind) =>
+  kind === WorkStyleKind.variableMonthly ||
+  kind === WorkStyleKind.variableYearly;
+
+/** 勤務パターンを日ごとに割り当てる種類。シフトと変形労働時間制。要件 B-02、B-07、B-08 */
 export const usesPatterns = (kind: WorkStyleKind) =>
-  kind === WorkStyleKind.shift || kind === WorkStyleKind.variableMonthly;
+  kind === WorkStyleKind.shift || isVariableKind(kind);
 
 /**
  * 1か月単位の変形の勤務パターンの所定の上限。16時間
  * 法令に1日の上限の数値は無い。入力の誤りを防ぐため、長時間の印に合わせた製品の決め。要件 B-07
  */
 export const variablePatternMaxMinutes = 16 * 60;
+
+/** 1年単位の変形の勤務パターンの所定の上限。10時間。労働基準法施行規則第12条の4第4項 */
+export const yearlyPatternMaxMinutes = 10 * 60;
+
+/** 1年単位の変形の対象期間の月数。1か月を超え1年以内。労働基準法第32条の4第1項第2号 */
+export const minVariablePeriodMonths = 2;
+export const maxVariablePeriodMonths = 12;
 
 export type WorkStyle = Readonly<{
   id: string;
@@ -59,6 +73,13 @@ export type WorkStyle = Readonly<{
   flexSettlementMonths?: number | undefined;
   /** 清算期間の起算の月（YYYY-MM）。清算期間が1か月を超える時に使う */
   flexSettlementStartMonth?: string | undefined;
+  /**
+   * 1年単位の変形の対象期間の月数。2から12。要件 B-08、受け入れ基準 AC-B32
+   * 労使協定を労働基準監督署に届け出る（第32条の4第4項）
+   */
+  variablePeriodMonths?: number | undefined;
+  /** 対象期間の起算の月（YYYY-MM） */
+  variablePeriodStartMonth?: string | undefined;
 }>;
 
 /** 週の所定労働日数が無い勤務形態の日数 */
@@ -103,6 +124,13 @@ export const patternScheduledMinutesOf = (pattern: ShiftPattern) =>
 /** 1日の法定労働時間。労働基準法第32条第2項 */
 export const legalDailyMinutes = 8 * 60;
 
+/** 勤務パターンの所定の上限。1か月単位の変形は16時間、1年単位の変形は10時間、シフトは8時間 */
+export function patternMaxMinutesOf(kind: WorkStyleKind) {
+  if (kind === WorkStyleKind.variableMonthly) return variablePatternMaxMinutes;
+  if (kind === WorkStyleKind.variableYearly) return yearlyPatternMaxMinutes;
+  return legalDailyMinutes;
+}
+
 /** 休憩の下限。6時間を超えると45分、8時間を超えると60分。労働基準法第34条（L-02） */
 export function minimumBreakMinutesFor(workMinutes: number) {
   if (workMinutes > 8 * 60) return 60;
@@ -134,6 +162,9 @@ export function workStyleProblemsOf(style: WorkStyle): InputProblem[] {
     );
   }
   if (style.kind === "flex") problems.push(...flexSettlementProblemsOf(style));
+  if (style.kind === WorkStyleKind.variableYearly) {
+    problems.push(...variablePeriodProblemsOf(style));
+  }
   if (
     style.kind === "discretionary" &&
     (!Number.isInteger(style.deemedMinutes) ||
@@ -225,15 +256,12 @@ function patternProblemsOf(style: WorkStyle): InputProblem[] {
   if (!usesPatterns(style.kind)) {
     return [
       inputProblem(
-        "勤務パターンは、シフトと1か月単位の変形の勤務形態だけで使えます。",
+        "勤務パターンは、シフトと変形労働時間制の勤務形態だけで使えます。",
         "kind",
       ),
     ];
   }
-  const maxMinutes =
-    style.kind === WorkStyleKind.variableMonthly
-      ? variablePatternMaxMinutes
-      : legalDailyMinutes;
+  const maxMinutes = patternMaxMinutesOf(style.kind);
   const problems: InputProblem[] = [];
   const names = patterns.map(({ name }) => name.trim());
   const ids = patterns.map(({ id }) => id);
@@ -288,7 +316,9 @@ function patternProblemsOf(style: WorkStyle): InputProblem[] {
         inputProblem(
           style.kind === WorkStyleKind.variableMonthly
             ? `勤務パターン「${label}」の労働時間（${work}分）は、1分から16時間までにしてください。`
-            : `勤務パターン「${label}」の労働時間（${work}分）は、1分から8時間までにしてください（労働基準法第32条）。`,
+            : style.kind === WorkStyleKind.variableYearly
+              ? `勤務パターン「${label}」の労働時間（${work}分）は、1分から10時間までにしてください（労働基準法施行規則第12条の4）。`
+              : `勤務パターン「${label}」の労働時間（${work}分）は、1分から8時間までにしてください（労働基準法第32条）。`,
           field("startTime"),
           field("endTime"),
           field("breakMinutes"),
@@ -440,4 +470,32 @@ function flexSettlementProblemsOf(style: WorkStyle): InputProblem[] {
           "flexSettlementStartMonth",
         ),
       ];
+}
+
+/** 1年単位の変形の対象期間。2か月から12か月（第32条の4第1項第2号）。起算の月が要る */
+function variablePeriodProblemsOf(style: WorkStyle): InputProblem[] {
+  const months = style.variablePeriodMonths;
+  const problems: InputProblem[] = [];
+  if (
+    months === undefined ||
+    !Number.isInteger(months) ||
+    months < minVariablePeriodMonths ||
+    months > maxVariablePeriodMonths
+  ) {
+    problems.push(
+      inputProblem(
+        "対象期間は2か月から12か月にしてください（労働基準法第32条の4）。",
+        "variablePeriodMonths",
+      ),
+    );
+  }
+  if (!monthPattern.test(style.variablePeriodStartMonth ?? "")) {
+    problems.push(
+      inputProblem(
+        "対象期間の起算の月を入れてください。",
+        "variablePeriodStartMonth",
+      ),
+    );
+  }
+  return problems;
 }

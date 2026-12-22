@@ -5,6 +5,7 @@ import {
   flexSettlementMonthsFor,
   flexSettlementMonthsOf,
 } from "../domain/flex-settlement";
+import { variablePeriodMonthsFor } from "../domain/variable-yearly";
 import { unrecordedLabel } from "../domain/attendance-flags";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
@@ -192,15 +193,20 @@ function settlementMonthsOf(dependencies: Dependencies, input: CloseInput) {
     employee,
     closingPeriodOf(input.month, closingDay).first,
   );
-  if (flexSettlementMonthsOf(style) <= 1) return undefined;
-  // 入社の前に終わる月は、清算期間に入れない（在籍した期間で清算する。AC-B31）
-  return flexSettlementMonthsFor(style, input.month).filter(
+  // 1年単位の変形の対象期間も、最後の月に前の月までの時間から総枠を数えるので、同じに扱う。AC-B35
+  const months =
+    flexSettlementMonthsOf(style) > 1
+      ? flexSettlementMonthsFor(style, input.month)
+      : variablePeriodMonthsFor(style, input.month);
+  if (months.length <= 1) return undefined;
+  // 入社の前に終わる月は、清算期間に入れない（在籍した期間で清算する。AC-B31、AC-B35）
+  return months.filter(
     (month) => closingPeriodOf(month, closingDay).last >= employee.hireDate,
   );
 }
 
 /**
- * 清算期間が1か月を超えるフレックスで、同じ清算期間の前の月が締まっていない時は、その月を締めない
+ * 清算期間が1か月を超えるフレックスと1年単位の変形で、同じ期間の前の月が締まっていない時は、その月を締めない
  * 締めた月の法定外が、前の月の直しで後から変わらないようにする。要件 B-08、AC-B30
  */
 function rejectCloseAfterOpenSettlement(
@@ -215,13 +221,13 @@ function rejectCloseAfterOpenSettlement(
   );
   if (openEarlier.length > 0) {
     throw new CloseRuleError(
-      `同じ清算期間の前の月（${openEarlier.join("、")}分）を締めていないため、${input.month}分は締められません。清算期間の最後の月の法定外は前の月の時間から数えるので、前の月から順に締めてください。`,
+      `同じ清算期間（1年単位の変形は対象期間）の前の月（${openEarlier.join("、")}分）を締めていないため、${input.month}分は締められません。最後の月の法定外は前の月の時間から数えるので、前の月から順に締めてください。`,
     );
   }
 }
 
 /**
- * 清算期間が1か月を超えるフレックスで、同じ清算期間の後の月が締まっている時は、前の月の締めを解除しない
+ * 清算期間が1か月を超えるフレックスと1年単位の変形で、同じ期間の後の月が締まっている時は、前の月の締めを解除しない
  * 最後の月の法定外は前の月の時間から計算するため、前の月を直すと締めた月の数字が変わる。要件 B-08、AC-B30
  */
 function rejectReopenBeforeClosedSettlement(
@@ -236,7 +242,7 @@ function rejectReopenBeforeClosedSettlement(
   );
   if (closedLater.length > 0) {
     throw new CloseRuleError(
-      `同じ清算期間の後の月（${closedLater.join("、")}分）を締めているため、${input.month}分の締めは解除できません。清算期間の最後の月の法定外は前の月の時間から数えるので、先に後の月の締めを解除してください。`,
+      `同じ清算期間（1年単位の変形は対象期間）の後の月（${closedLater.join("、")}分）を締めているため、${input.month}分の締めは解除できません。最後の月の法定外は前の月の時間から数えるので、先に後の月の締めを解除してください。`,
     );
   }
 }
