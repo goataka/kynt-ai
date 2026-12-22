@@ -639,15 +639,21 @@ describe("36協定の有効期間（F-12）", () => {
 describe("overtimeStatusOf 建設の災害の復旧と復興の業務", () => {
   // 4月から12月まで、毎月90時間の時間外と20時間の休日労働。合計810時間
   const heavy = agreementMonthsUntil("2026-12", 4).map((m) => month(m, 90, 20));
-
-  it("AC-F34 L-53 災害の復旧と復興の業務の人は、休日を含む月100時間と平均80時間を見ず、特別条項の年720時間と年6か月は見る", () => {
-    const kinds = overtimeStatusOf(
+  const kindsWith = (
+    target: string,
+    history: readonly MonthlyOvertime[],
+    isDisasterMonth: (m: string) => boolean,
+  ) =>
+    overtimeStatusOf(
       defaultOvertimeAgreement,
-      "2026-12",
-      heavy,
+      target,
+      history,
       false,
-      true,
+      isDisasterMonth,
     ).alerts.map((a) => a.kind);
+
+  it("AC-F34 L-53 災害の復旧と復興の業務の月は、休日を含む月100時間と平均80時間を見ず、特別条項の年720時間と年6か月は見る", () => {
+    const kinds = kindsWith("2026-12", heavy, () => true);
 
     expect(kinds).not.toContain(OvertimeAlertKind.withHolidayOver);
     expect(kinds).not.toContain(OvertimeAlertKind.withHolidayNear);
@@ -658,5 +664,41 @@ describe("overtimeStatusOf 建設の災害の復旧と復興の業務", () => {
         OvertimeAlertKind.specialMonthsOver,
       ]),
     );
+  });
+
+  it("AC-F34 L-53 業務の期間の前の月は、今までどおり休日を含む月100時間と平均80時間を知らせる", () => {
+    // 業務は12月から。11月の判定は期間の前
+    const kinds = kindsWith("2026-11", heavy, (m) => m >= "2026-12");
+
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        OvertimeAlertKind.withHolidayOver,
+        OvertimeAlertKind.averageOver,
+      ]),
+    );
+  });
+
+  it("AC-F34 L-53 業務の期間の後の月は、休日を含む月100時間を見る。平均80時間は、平均に入る月に業務の月がある時は見ない", () => {
+    // 業務は11月だけ。12月の判定は期間の後
+    const isDisasterMonth = (m: string) => m === "2026-11";
+    const after = kindsWith("2026-12", heavy, isDisasterMonth);
+    expect(after).toContain(OvertimeAlertKind.withHolidayOver);
+    expect(after).not.toContain(OvertimeAlertKind.averageOver);
+
+    // 平均に業務の月が入らない月は、平均80時間を見る
+    const later = [
+      ...heavy,
+      month("2027-01", 90, 20),
+      month("2027-02", 90, 20),
+    ];
+    const kinds = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2027-02",
+      later,
+      false,
+      (m) => m === "2026-12",
+    ).alerts.map((a) => a.kind);
+    // 2か月の平均（2027-01と02）は業務の月を含まないので見る
+    expect(kinds).toContain(OvertimeAlertKind.averageOver);
   });
 });

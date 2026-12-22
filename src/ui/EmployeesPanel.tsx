@@ -1,3 +1,4 @@
+import type { DatePeriod } from "../domain/date-period";
 import {
   AbsenceKind,
   absenceKindLabels,
@@ -434,20 +435,18 @@ function EmployeeForm({
         <p id="driver-hint" className="hint">
           トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を960時間で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。36協定の画面で決めた特別条項の年の時間ではなく、法令の上限の960時間で見ます。
         </p>
-        <label>
-          <input
-            type="checkbox"
-            checked={employee.disasterRecovery === true}
-            onChange={(event) =>
-              update({ disasterRecovery: event.target.checked || undefined })
-            }
-            aria-describedby="disaster-recovery-hint"
-          />
-          建設の事業の、災害の復旧と復興の業務
-        </label>
-        <p id="disaster-recovery-hint" className="hint">
-          建設の事業で、災害の復旧と復興の業務に就く人は、休日労働を含む月100時間未満と、2から6か月の平均80時間以内を当てはめません（労働基準法第139条）。月と年の上限、特別条項の年720時間と年6か月までは当てはめます。業務が終わったら外してください。
-        </p>
+        <DisasterRecoveryFields
+          periods={employee.disasterRecoveryPeriods ?? []}
+          onChange={(periods) =>
+            update({
+              disasterRecoveryPeriods:
+                periods.length === 0 ? undefined : periods,
+            })
+          }
+          fieldProps={fieldProps("disasterRecoveryPeriods", {
+            hint: "disaster-recovery-hint",
+          })}
+        />
         <HolidayWeekdaysFields
           own={employee.holidayWeekdays}
           companyWeekdays={companyWeekdays}
@@ -883,6 +882,75 @@ function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
       </button>
       <p className="hint" id="absence-hint">
         期間の出勤日は、勤務表と状況の一覧で記録なしにせず、勤務表の状態の欄に種類を出します。期間の日は本人が打刻できないので、早く終えて働く時は終わりの日を直します。育児休業と介護休業の期間は、年次有給休暇の出勤率で出勤したものとして数えます（労働基準法第39条第10項）。出勤率は休暇のタブで人事・労務が入れます。
+      </p>
+    </fieldset>
+  );
+}
+
+type DisasterRecoveryProps = Readonly<{
+  periods: readonly DatePeriod[];
+  onChange: (periods: readonly DatePeriod[]) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 建設の事業の、災害の復旧と復興の業務に就いた期間（要件 F-14、AC-F34、L-53） */
+function DisasterRecoveryFields({
+  periods,
+  onChange,
+  fieldProps,
+}: DisasterRecoveryProps) {
+  const change = (index: number, period: DatePeriod) =>
+    onChange(periods.map((p, i) => (i === index ? period : p)));
+  return (
+    <fieldset>
+      <legend>建設の事業の、災害の復旧と復興の業務</legend>
+      {periods.map((period, index) => (
+        <div key={index} className="buttons">
+          <label>
+            {`災害の復旧と復興の業務の${index + 1}件目の始まりの日（必須）`}
+            <input
+              type="date"
+              aria-required="true"
+              value={period.from}
+              onChange={(event) =>
+                change(index, { ...period, from: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            {`災害の復旧と復興の業務の${index + 1}件目の終わりの日（決まっていなければ空）`}
+            <input
+              type="date"
+              value={period.until ?? ""}
+              onChange={(event) =>
+                change(index, {
+                  ...period,
+                  until:
+                    event.target.value === "" ? undefined : event.target.value,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => onChange(periods.filter((_, i) => i !== index))}
+          >
+            {`災害の復旧と復興の業務の${index + 1}件目を外す`}
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => onChange([...periods, { from: "" }])}
+      >
+        災害の復旧と復興の業務の期間を足す
+      </button>
+      <p id="disaster-recovery-hint" className="hint">
+        建設の事業で、災害の復旧と復興の業務に就いた期間を入れます。締めの期間がこの期間と1日でも重なる月は、休日労働を含む月100時間未満を当てはめず、2から6か月の平均80時間以内は、平均に入る月にこの業務の月が無い時だけ見ます（労働基準法第139条）。月と年の上限、特別条項の年720時間と年6か月は当てはめます。期間の外の月は、今までどおり知らせます。
       </p>
     </fieldset>
   );

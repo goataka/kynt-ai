@@ -1,3 +1,4 @@
+import { describePeriod, periodProblemOf } from "../domain/date-period";
 import { absenceProblemOf, describeAbsence } from "../domain/absence";
 import { isDateText } from "../domain/business-date";
 import {
@@ -120,6 +121,14 @@ export function employeeProblemsOf(
         inputProblem(`${label}は0以上の整数で入れてください。`, field),
       );
     }
+  }
+  // 災害の復旧と復興の業務の期間。AC-F34
+  const disasterProblem = periodProblemOf(
+    employee.disasterRecoveryPeriods,
+    "災害の復旧と復興の業務",
+  );
+  if (disasterProblem !== undefined) {
+    problems.push(inputProblem(disasterProblem, "disasterRecoveryPeriods"));
   }
   // 休業や休職の期間。AC-E24
   const absenceProblem = absenceProblemOf(employee.absencePeriods);
@@ -285,7 +294,7 @@ function describe(employee: Employee | undefined) {
     `退職 ${employee.retireDate ?? "なし"}`,
     `副業 ${describeSecondJob(employee)}`,
     `運転の業務 ${employee.driver === true ? "あり" : "なし"}`,
-    `災害の復旧と復興の業務 ${employee.disasterRecovery === true ? "あり" : "なし"}`,
+    `災害の復旧と復興の業務 ${employee.disasterRecoveryPeriods?.map(describePeriod).join("・") || "なし"}`,
     `休日の曜日 ${employee.holidayWeekdays === undefined ? "会社と同じ" : describeWeekdays(employee.holidayWeekdays)}`,
     `18歳になる日 ${employee.adultDate ?? "なし"}`,
     `看護の対象の子 ${employee.childCareCount ?? 0}人`,
@@ -670,7 +679,7 @@ export function importEmployees(
       workStyleChanges: before?.workStyleChanges,
       secondJob: before?.secondJob,
       driver: before?.driver,
-      disasterRecovery: before?.disasterRecovery,
+      disasterRecoveryPeriods: before?.disasterRecoveryPeriods,
       holidayWeekdays: before?.holidayWeekdays,
       adultDate: before?.adultDate,
       hourlyWage: before?.hourlyWage,

@@ -253,17 +253,18 @@ export type OvertimeStatus = Readonly<{
  * 無い月は0時間とする
  * driver は自動車の運転の業務に就く人。特別条項の年の上限を960時間とし、休日労働を含む月100時間未満、
  * 2から6か月平均80時間以内、月45時間を超えるのは年6か月までは見ない。AC-F22、L-52
- * disasterRecovery は建設の事業の災害の復旧と復興の業務に就く人。休日労働を含む月100時間未満と、2から6か月平均80時間以内を見ない。AC-F34、L-53
+ * isDisasterRecoveryMonth は、建設の事業の災害の復旧と復興の業務に就いた月か。その月は休日労働を含む月100時間未満を見ない。
+ * 2から6か月平均80時間以内は、平均に入る月がどれもその業務の月でない時だけ見る（業務の月の時間で、業務の外の月に知らせを出さない。AIの判断）。AC-F34、L-53
  */
 export function overtimeStatusOf(
   generalAgreement: OvertimeAgreement,
   month: string,
   history: readonly MonthlyOvertime[],
   driver = false,
-  disasterRecovery = false,
+  isDisasterRecoveryMonth: (month: string) => boolean = () => false,
 ): OvertimeStatus {
-  // 休日労働を含む月100時間未満と、2から6か月平均80時間以内を見ない人。運転の業務と、建設の災害の復旧と復興の業務
-  const withoutHolidayCaps = driver || disasterRecovery;
+  // 休日労働を含む月100時間未満を見ない月。運転の業務の人と、建設の災害の復旧と復興の業務の月
+  const withoutHolidayCaps = driver || isDisasterRecoveryMonth(month);
   const agreement = driver
     ? driverAgreementOf(generalAgreement)
     : generalAgreement;
@@ -291,6 +292,8 @@ export function overtimeStatusOf(
       count,
       minutes: Math.floor(total / count),
       over: total > legalOvertimeCaps.averageWithHolidayMinutes * count,
+      // 平均に入る月に、災害の復旧と復興の業務の月があるか
+      hasDisasterMonth: months.some((m) => isDisasterRecoveryMonth(m.month)),
     };
   });
   const maxAverageMinutes = Math.max(...averages.map((a) => a.minutes));
@@ -402,9 +405,9 @@ export function overtimeStatusOf(
   }
 
   // 2から6か月の平均。AC-F05。運転の業務と、建設の災害の復旧と復興の業務には当てはめない
-  const overAverage = withoutHolidayCaps
+  const overAverage = driver
     ? undefined
-    : averages.find((a) => a.over);
+    : averages.find((a) => a.over && !a.hasDisasterMonth);
   if (overAverage) {
     add(
       OvertimeAlertKind.averageOver,
