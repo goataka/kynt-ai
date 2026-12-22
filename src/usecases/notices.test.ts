@@ -599,3 +599,45 @@ describe("L-54 F-08 18歳未満の人の知らせ", () => {
     );
   });
 });
+
+describe("36協定の有効期間の知らせ（F-12）", () => {
+  const withValidity = (
+    dependencies: Dependencies,
+    validFrom: string,
+    validTo: string,
+  ) => {
+    const settings = dependencies.repositories.settings.get();
+    dependencies.repositories.settings.save({
+      ...settings,
+      overtimeAgreement: { ...settings.overtimeAgreement, validFrom, validTo },
+    });
+  };
+  const employeeOf = (dependencies: Dependencies, id: string) =>
+    dependencies.repositories.employees.list().find((e) => e.id === id)!;
+  const agreementNotices = (dependencies: Dependencies, id: string) =>
+    noticesFor(dependencies, employeeOf(dependencies, id)).filter(
+      ({ employeeId }) => employeeId === "company",
+    );
+
+  it("AC-F29 有効期間が切れる30日前から、人事・労務、システム管理者、経営者に予告し、従業員には出さない", async () => {
+    const { dependencies } = await setup("2026-12-25T03:00:00Z");
+    withValidity(dependencies, "2026-04-01", "2027-01-20");
+
+    const [notice] = agreementNotices(dependencies, "E002");
+    expect(notice).toMatchObject({ level: "warning" });
+    expect(notice?.message).toContain("2027-01-20で切れます（あと26日）");
+    expect(agreementNotices(dependencies, "E001")).toHaveLength(1);
+    expect(agreementNotices(dependencies, "E004")).toEqual([]);
+  });
+
+  it("AC-F29 有効期間が切れた後は、上限超過と同じ重さで知らせる。31日より前と、期間の無い協定には出さない", async () => {
+    const { dependencies } = await setup("2026-12-25T03:00:00Z");
+    withValidity(dependencies, "2025-12-01", "2026-11-30");
+    const [expired] = agreementNotices(dependencies, "E002");
+    expect(expired).toMatchObject({ level: "violation" });
+    expect(expired?.message).toContain("2026-11-30で切れています");
+
+    withValidity(dependencies, "2026-04-01", "2027-03-31");
+    expect(agreementNotices(dependencies, "E002")).toEqual([]);
+  });
+});
