@@ -2619,7 +2619,7 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     fireEvent.click(screen.getByRole("button", { name: "E005を変える" }));
     fireEvent.change(
       screen.getByLabelText(
-        "18歳になる日（18歳未満の人だけ。生年月日は入れない）",
+        "18歳になる日（18歳未満の人だけ。18歳になったら空にする）",
       ),
       { target: { value: "2027-06-01" } },
     );

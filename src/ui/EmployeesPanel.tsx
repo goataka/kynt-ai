@@ -441,7 +441,7 @@ function EmployeeForm({
           fieldProps={fieldProps("secondJob", { hint: "second-job-hint" })}
         />
         <label>
-          18歳になる日（18歳未満の人だけ。生年月日は入れない）
+          18歳になる日（18歳未満の人だけ。18歳になったら空にする）
           <input
             type="date"
             value={employee.adultDate ?? ""}

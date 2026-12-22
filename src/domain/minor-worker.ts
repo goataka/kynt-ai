@@ -4,7 +4,7 @@ import { WorkStyleKind, type WorkStyle } from "./work-style";
 
 /**
  * その日に満18歳未満か。要件 F-08、労働基準法第60条、第61条
- * 生年月日は持たず、18歳になる日（18歳の誕生日）だけを持つ。その日から18歳として扱う
+ * 生年月日の代わりに18歳になる日（18歳の誕生日）だけを持つ。生年月日と同じ重さの個人の情報として扱う。その日から18歳として扱う
  */
 export function isMinorOn(employee: Employee, date: string) {
   return employee.adultDate !== undefined && date < employee.adultDate;
@@ -25,7 +25,7 @@ export function isForbiddenStyleForMinor(style: WorkStyle) {
 /**
  * 18歳未満の人の、その日の労働のうち法令でさせられないものの名前
  * 法定外の時間外と法定休日の労働は第60条第1項（36協定を適用しない）、深夜は第61条第1項
- * 暫定：第61条の交替制の例外と、第33条の災害の時の例外は扱わない
+ * 暫定：第61条の交替制の例外と第4項の事業の例外、第33条の災害の時の例外は扱わない
  */
 export function minorWorkProblemsOf(day: DailyResult): string[] {
   return [
