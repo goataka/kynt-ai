@@ -31,6 +31,7 @@ import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { TableScroll } from "./TableScroll";
+import { PremiumWageSection } from "./PremiumWageSection";
 
 type Props = Readonly<{
   state: AppState;
@@ -249,6 +250,12 @@ export function ClosingPanel({ state, user, onError }: Props) {
           ))}
         </dl>
       </details>
+      <PremiumWageSection
+        state={state}
+        user={user}
+        month={month}
+        onError={onError}
+      />
     </section>
   );
 }

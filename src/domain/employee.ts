@@ -35,6 +35,11 @@ export type Employee = Readonly<{
   holidayWeekdays?: HolidayWeekdays | undefined;
   /** 人事・労務が入れた、基準日ごとの出勤率。要件 E-11 */
   attendanceRates?: readonly AttendanceRate[] | undefined;
+  /**
+   * 割増賃金の元になる1時間あたりの賃金（円）。人事・労務が入れる。要件 C-06
+   * 公開の実証版では架空の値だけを入れる。CSVには入れない
+   */
+  hourlyWage?: number | undefined;
 }>;
 
 /** 副業や兼業の相手との、契約の先後。管理モデルでは、先か後かで法定外の数え方が変わる */
