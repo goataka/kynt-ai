@@ -27,7 +27,7 @@ const grantOf = (dependencies: Dependencies, id: string, date: string) =>
 describe("L-11 基準日の出勤率", () => {
   it("L-11 AC-E10 人事が8割未満の出勤率を入れると、その基準日には付与せず、監査ログに残る", async () => {
     const { dependencies } = await setup();
-    // E010 は、2025-10-01 から2026-09-30の1年に私傷病の休職が3か月あり、出勤率は75%（試しのデータの説明）
+    // E010 は、2025-10-01 から2026-09-30の1年に私傷病の欠勤が3か月あり、出勤率は75%（試しのデータの説明）
     expect(grantOf(dependencies, "E010", "2026-10-01")?.days).toBe(20);
 
     recordAttendanceRate(dependencies, find(dependencies, "E002"), "E010", {
