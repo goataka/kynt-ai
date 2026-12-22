@@ -40,6 +40,13 @@ export type Employee = Readonly<{
    * 公開の実証版では架空の値だけを入れる。CSVには入れない
    */
   hourlyWage?: number | undefined;
+  /**
+   * 子の看護等休暇の対象になる子（小学校3年生の修了まで）の人数。人事・労務が入れる。要件 E-10
+   * 子の年齢や名前は持たず、人数だけを持つ。無い時は0人
+   */
+  childCareCount?: number | undefined;
+  /** 介護休暇の対象になる、要介護状態の家族の人数。人事・労務が入れる。要件 E-10 */
+  familyCareCount?: number | undefined;
 }>;
 
 /** 副業や兼業の相手との、契約の先後。管理モデルでは、先か後かで法定外の数え方が変わる */

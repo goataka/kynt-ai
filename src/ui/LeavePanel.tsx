@@ -9,6 +9,8 @@ import {
 } from "../domain/leave";
 import { toBusinessDate } from "../domain/business-date";
 import { leaveSummaryOf } from "../usecases/leave";
+import { familyLeaveSummaryOf } from "../usecases/family-leave";
+import type { FamilyLeaveStatus } from "../domain/family-leave";
 import {
   grantDatesOf,
   recordAttendanceRate,
@@ -86,6 +88,10 @@ export function LeavePanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
+      <FamilyLeaveSummary
+        statuses={familyLeaveSummaryOf(dependencies, user)}
+        nameOf={nameOf}
+      />
       <h3>取得した休暇</h3>
       <ul aria-label="取得した休暇">
         {summary.taken.map((leave) => (
@@ -104,6 +110,31 @@ export function LeavePanel({ state, user, onError }: Props) {
       )}
       <OutOfScopeNote id="L-14" />
     </section>
+  );
+}
+
+/** 子の看護等休暇と介護休暇の、今の年度の日数と残り。対象が0人の種類は出さない。AC-E36、要件 E-10 */
+function FamilyLeaveSummary({
+  statuses,
+  nameOf,
+}: Readonly<{
+  statuses: readonly FamilyLeaveStatus[];
+  nameOf: (typeId: string) => string;
+}>) {
+  if (statuses.length === 0) return null;
+  return (
+    <>
+      <h3>子の看護等休暇と介護休暇</h3>
+      <ul aria-label="子の看護等休暇と介護休暇">
+        {statuses.map((status) => (
+          <li key={status.typeId}>
+            {nameOf(status.typeId)}：{status.first}から{status.last}の年度に
+            {status.days}日（対象{status.count}人）。{status.used}日使い、残り
+            {status.remaining}日（承認済みの予定を含む）
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

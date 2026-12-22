@@ -118,6 +118,9 @@ const employees = [
   }),
 );
 
+// 子の看護等休暇を試せるように、短時間で働く山本さんに対象の子を1人入れる（要件 E-10）。人数だけで、子の情報は持たない
+employees.find(({ id }) => id === "E007").childCareCount = 1;
+
 const instant = (date, time) =>
   new Date(`${date}T${time}:00+09:00`).toISOString();
 const nextDay = (date) => {

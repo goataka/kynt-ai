@@ -13,6 +13,7 @@ import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
 import type { HealthInterviewRequest } from "../domain/health-interview";
+import { withFamilyLeaveTypes } from "../domain/family-leave";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -103,9 +104,16 @@ export function createCollectionRepositories(
     },
     settings: {
       save: (settings) => upsert(store, CollectionName.settings, settings),
-      get: () =>
-        store.read<CompanySettings>(CollectionName.settings)[0] ??
-        defaultCompanySettings,
+      // 子の看護等休暇と介護休暇は法律の休暇なので、会社の種類に無い時も足す。要件 E-10
+      get: () => {
+        const settings =
+          store.read<CompanySettings>(CollectionName.settings)[0] ??
+          defaultCompanySettings;
+        return {
+          ...settings,
+          leaveTypes: withFamilyLeaveTypes(settings.leaveTypes),
+        };
+      },
     },
     credentials: {
       save: (credential) =>
