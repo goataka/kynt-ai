@@ -148,7 +148,12 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
  * 確定、承認、締めの前の知らせ（AC-G12）が出ていたら、進める。出るかは、期間が終わったかと、要確認の日があるかで決まる
  * 押した時の画面の変化はその場で済むので、押した直後に確かめられる
  */
-export async function passCloseWarning(page: Page, proceed: string) {
+export async function passCloseWarning(page: Page, proceed: string | RegExp) {
   const button = page.getByRole("button", { name: proceed });
   if (await button.isVisible()) await button.click();
 }
+
+/**
+ * 本人の月の確定を進める。知らせがある時は「このまま確定する」、無い時も確かめの「確定する」が出る（AC-G13、不具合 D-035）
+ */
+export const confirmMonthProceed = /^(このまま)?確定する$/;
