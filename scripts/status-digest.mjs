@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { previousJapanDay, rowsByRole, usagePath } from "./daily-report.mjs";
 
 export const planPath = "docs/plan/release-plan.md";
 export const rolesPath = "docs/team-roles.md";
@@ -78,6 +79,7 @@ export function reasonsOf({
   errors = [],
   todayPlan = [],
   rolesDue = [],
+  dailyReportDay,
 }) {
   return [
     ...overdue.map((r) => `計画の着手漏れ：${r}`),
@@ -87,6 +89,11 @@ export function reasonsOf({
     ...errors.map((e) => `要約の確かめが落ちた：${e}`),
     ...todayPlan.map((r) => `今日の計画：${r}`),
     ...rolesDue.map((r) => `今日の点検：${r}`),
+    ...(dailyReportDay
+      ? [
+          `日次レポート：${dailyReportDay} の分がある。マネージャーが「日次レポート（自動）」を読み、要点を添えてオーナーに報告する`,
+        ]
+      : []),
   ];
 }
 
@@ -246,6 +253,14 @@ function main() {
   }
   out.push("## 受け入れ基準のテスト", "", summary.trim(), "");
 
+  // 朝（日本時間の正午より前）の要約だけで、前の日に活動があれば日次レポートの報告を理由に足す。夕方に二度動かないため
+  const morning = (new Date().getUTCHours() + 9) % 24 < 12;
+  const yesterday = previousJapanDay();
+  const hadActivity = attempt(errors, "使用量の記録を読めない", false, () =>
+    morning
+      ? rowsByRole(readFileSync(usagePath, "utf8"), yesterday).size > 0
+      : false,
+  );
   const reasons = reasonsOf({
     overdue: plan.overdue,
     monitorOpen: monitor.map((i) => i.number),
@@ -259,6 +274,7 @@ function main() {
         includeDaily: false,
       }),
     ),
+    dailyReportDay: hadActivity ? yesterday : undefined,
   });
   console.log([...reasonLines(reasons, label), ...out].join("\n"));
 }
