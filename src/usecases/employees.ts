@@ -640,7 +640,7 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と休日の曜日と18歳になる日の設定と、基準日ごとの出勤率は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
+  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と休日の曜日と18歳になる日の設定と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
   const incoming = parseEmployeeCsv(csv).map((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     return {
@@ -650,6 +650,7 @@ export function importEmployees(
       driver: before?.driver,
       holidayWeekdays: before?.holidayWeekdays,
       adultDate: before?.adultDate,
+      hourlyWage: before?.hourlyWage,
       ...(before?.attendanceRates
         ? { attendanceRates: before.attendanceRates }
         : {}),
