@@ -3,6 +3,7 @@
 // 決まりは docs/process.md の「変更の種類ごとに必ず通す手順」と「レビューの分離」
 // 根拠：オーナーの指示（2026-12-15 20:01）「対応漏れが発生しないよう開発プロセスを定義して、各対応毎に実行されたか記録を残すようにしてください。それをレビューする人は別の役割として定義して、不正が行われないようにしてください。」
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { fileURLToPath } from "node:url";
 
 export const kinds = [
@@ -218,6 +219,7 @@ export function problems({
 function ghJson(path) {
   const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], {
     encoding: "utf8",
+    maxBuffer: execMaxBuffer,
   });
   return JSON.parse(out).flat();
 }
