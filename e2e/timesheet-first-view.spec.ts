@@ -63,3 +63,19 @@ test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れ
     });
   }
 });
+
+test(
+  "AC-G06 暗い配色の端末で印刷しても、勤務表は白地に黒の文字になる",
+  { tag: ["@UC-10", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T08:55");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    await page.getByRole("button", { name: "印刷用に開く" }).click();
+    await page.emulateMedia({ media: "print", colorScheme: "dark" });
+    const printable = page.locator(".printable");
+    await expect(printable).toHaveCSS("color", "rgb(27, 35, 41)");
+    await expect(printable).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  },
+);
