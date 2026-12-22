@@ -93,6 +93,42 @@ describe("agreementMonthsUntil", () => {
 });
 
 describe("L-04 月45時間と年360時間", () => {
+  it("L-04 AC-F33 予告の割合を70%にすると、月の時間外が31時間30分で予告し、月末の見込みの文も70%で出す", () => {
+    const early = { ...withoutSpecial, warningPercent: 70 };
+    expect(kindsOf(early, "2026-12", [month("2026-12", 31)])).toEqual([]);
+    expect(
+      kindsOf(early, "2026-12", [
+        { ...month("2026-12", 31), legalOvertimeMinutes: 31 * h + 30 },
+      ]),
+    ).toEqual([OvertimeAlertKind.monthlyNear]);
+    expect(
+      forecastAlertOf(early, "2026-12", 10 * h, 32 * h)?.message,
+    ).toContain("上限の7割に届きます");
+    expect(
+      forecastAlertOf(
+        { ...withoutSpecial, warningPercent: 85 },
+        "2026-12",
+        10 * h,
+        39 * h,
+      )?.message,
+    ).toContain("上限の85%に届きます");
+  });
+
+  it("AC-F33 予告の割合は50から95%の整数で、無い時は8割", () => {
+    expect(
+      agreementProblemsOf({ ...withoutSpecial, warningPercent: 50 }),
+    ).toEqual([]);
+    [49, 96, 82.5, Number.NaN].forEach((warningPercent) =>
+      expect(
+        agreementProblemsOf({ ...withoutSpecial, warningPercent }),
+        String(warningPercent),
+      ).toEqual(["予告の割合は50から95%の整数です。"]),
+    );
+    expect(kindsOf(withoutSpecial, "2026-12", [month("2026-12", 35)])).toEqual(
+      [],
+    );
+  });
+
   it("AC-F01 月の時間外が36時間に達すると予告する", () => {
     expect(kindsOf(withoutSpecial, "2026-12", [month("2026-12", 35)])).toEqual(
       [],

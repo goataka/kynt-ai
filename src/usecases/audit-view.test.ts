@@ -85,6 +85,24 @@ describe("監査ログ 要件 I-01 から I-03", () => {
     );
   });
 
+  it("AC-F33 予告の割合を変えると、36協定の変更の前と後に予告の割合が出る", async () => {
+    const { dependencies } = await setup();
+    const agreement = {
+      startMonth: 4,
+      monthlyLimitMinutes: 45 * 60,
+      yearlyLimitMinutes: 360 * 60,
+      specialClause: undefined,
+    };
+    saveOvertimeAgreement(dependencies, find(dependencies, "E002"), agreement);
+    saveOvertimeAgreement(dependencies, find(dependencies, "E002"), {
+      ...agreement,
+      warningPercent: 70,
+    });
+    const log = dependencies.repositories.auditLogs.list().at(-1)!;
+    expect(log.before).toContain("予告80%");
+    expect(log.after).toContain("予告70%");
+  });
+
   it("AC-I04 対象の欄に、申請と打刻の番号（UUID）や英語の値を出さず、読める名前を出す（不具合 D-034）", async () => {
     const { dependencies } = await setup();
     operate(dependencies);

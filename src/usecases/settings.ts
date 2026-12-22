@@ -1,4 +1,5 @@
 import { isDateText } from "../domain/business-date";
+import { defaultWarningPercent } from "../domain/overtime-agreement";
 import { restIntervalOf, restIntervalProblemOf } from "../domain/rest-interval";
 import { familyLeaveTypes } from "../domain/family-leave";
 import {
@@ -72,6 +73,7 @@ function describeAgreement(agreement: OvertimeAgreement | undefined) {
     agreement.validFrom === undefined
       ? undefined
       : `有効期間${agreement.validFrom}から${agreement.validTo ?? ""}まで`,
+    `予告${agreement.warningPercent ?? defaultWarningPercent}%`,
   ]
     .filter((part) => part !== undefined)
     .join("、");
