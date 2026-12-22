@@ -16,6 +16,7 @@ import { CloseStage } from "../domain/monthly-close";
 import {
   addMonthsTo,
   agreementMonthsUntil,
+  agreementValidityOf,
   healthCheckThresholdMinutes,
   OvertimeAlertKind,
 } from "../domain/overtime-agreement";
@@ -387,12 +388,60 @@ export function rankedNoticesFor(
 type LabeledNotice = Notice &
   Readonly<{ legal: boolean; correctionDate: string | undefined }>;
 
+/**
+ * 36協定の有効期間の知らせ。会社に1つで、人事・労務、システム管理者、経営者に出す。要件 F-12、AC-F29
+ * 切れる30日前から予告し、切れた後は上限超過と同じ重さで出す（協定の無い時間外と休日労働は違反になる）
+ */
+function agreementValidityNotices(
+  dependencies: Dependencies,
+  user: Employee,
+  today: string,
+): LabeledNotice[] {
+  const isCompanyViewer = user.roles.some(
+    (role) => role === "hr" || role === "admin" || role === "executive",
+  );
+  if (!isCompanyViewer) return [];
+  const { overtimeAgreement } = dependencies.repositories.settings.get();
+  const validity = agreementValidityOf(overtimeAgreement, today);
+  if (validity === undefined) return [];
+  const notice =
+    validity.kind === "expired"
+      ? {
+          level: "violation" as const,
+          message: `36協定の有効期間が${validity.validTo}で切れています。新しい協定を結んで届け出るまで、時間外と休日の労働はさせられません。届け出た協定を36協定のタブで登録してください。`,
+        }
+      : {
+          level: "warning" as const,
+          message: `36協定の有効期間が${validity.validTo}で切れます（あと${validity.daysLeft}日）。新しい協定を結び、届け出てください。`,
+        };
+  return [
+    {
+      employeeId: "company",
+      ...notice,
+      legal: true,
+      correctionDate: undefined,
+    },
+  ];
+}
+
 function labeledNoticesFor(
   dependencies: Dependencies,
   user: Employee,
 ): LabeledNotice[] {
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
+  return [
+    ...agreementValidityNotices(dependencies, user, today),
+    ...employeeNoticesFor(dependencies, user, employees, today),
+  ];
+}
+
+function employeeNoticesFor(
+  dependencies: Dependencies,
+  user: Employee,
+  employees: readonly Employee[],
+  today: string,
+): LabeledNotice[] {
   // 見られる知らせが1つも無い人は、知らせを求めない。全員の分を毎回求めると、人数が多い時に画面が遅くなる。docs/references/data-volume.md
   const widest: Audience = { manager: true, executive: true };
   return employees
