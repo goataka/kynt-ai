@@ -1317,6 +1317,22 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-K61 勤務表に、要確認の印の種類ごとの日数と、本人と上長・人事のすることが出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+
+    const guide = screen.getByRole("region", {
+      name: "要確認の日と、すること",
+    });
+    const items = within(guide).getAllByRole("listitem");
+    expect(items.length).toBeGreaterThan(0);
+    items.forEach((item) => {
+      expect(item.textContent).toMatch(/（\d+日）：/);
+      expect(item.textContent).toContain("本人：");
+      expect(item.textContent).toContain("上長と人事・労務：");
+    });
+  });
+
   it("AC-F28 AC-F29 人事が36協定の有効期間を登録でき、切れた協定は知らせに出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));

@@ -1,0 +1,89 @@
+import { unrecordedLabel } from "./attendance-flags";
+
+/**
+ * 勤務表の「要確認」の印ごとの、何が起きたかと、本人と上長・人事がすること。要件 K-27、受け入れ基準 AC-K61
+ * 利用者：勤務表を見る本人、上長、人事・労務。要確認の日が多い時に、どれから何をすればよいかが分からない（U-13、U-05）
+ * 出どころ：検証の役（Muse）の 0.4.0 の評価「要確認の多さと対処の分からなさ」（2026-12-22）
+ */
+export type AttentionGuide = Readonly<{
+  /** 印の名前。勤務表の状態の欄の言葉と同じ */
+  label: string;
+  /** 何が起きたか */
+  what: string;
+  /** 本人がすること */
+  self: string;
+  /** 上長と人事・労務がすること */
+  manager: string;
+}>;
+
+const guides: readonly (AttentionGuide & {
+  matches: (flag: string) => boolean;
+})[] = [
+  {
+    label: unrecordedLabel,
+    matches: (flag) => flag === unrecordedLabel,
+    what: "出勤日に、打刻も休暇もありません。",
+    self: "働いた日なら、申請のタブの「打刻修正」で出勤と退勤を足します。休んだ日なら、休暇を申請します。",
+    manager:
+      "欠勤とするかは会社の決まりで決めます。本人に、働いたか休んだかを確かめてください。",
+  },
+  {
+    label: "打刻漏れ",
+    matches: (flag) => flag === "打刻漏れ",
+    what: "出勤の後の退勤の打刻がありません。",
+    self: "申請のタブの「打刻修正」で、退勤の時刻を足します。",
+    manager: "本人に打刻修正を申請してもらい、承認します。",
+  },
+  {
+    label: "休憩不足",
+    matches: (flag) => flag === "休憩不足",
+    what: "6時間を超えて働く日は45分、8時間を超える日は60分の休憩が要ります（労働基準法第34条）。",
+    self: "休憩の打刻を忘れた時は、打刻修正で休憩を足します。休憩を取れなかった時は、上長に伝えます。",
+    manager: "休憩を取れる段取りにし、続く時は仕事の量を見直します。",
+  },
+  {
+    label: "長時間",
+    matches: (flag) => flag === "長時間",
+    what: "1日の実労働が16時間を超えました。",
+    self: "打刻の誤りなら打刻修正で直します。本当に働いた時は、上長に伝え、次の日は休息を取ります。",
+    manager: "打刻が正しいかと、健康の具合を本人に確かめます。",
+  },
+  {
+    label: "申請なし",
+    matches: (flag) => flag.endsWith("の申請なし"),
+    what: "残業や休日出勤をしましたが、申請がありません。",
+    self: "申請のタブで、残業か休日出勤を後から申請します。",
+    manager:
+      "本人に申請してもらい、承認します。事前に申請する決まりなら、本人に伝えます。",
+  },
+  {
+    label: "申請との違い",
+    matches: (flag) => flag.startsWith("申請より"),
+    what: "申請した時間と、働いた時間が30分以上違います。",
+    self: "予定と違った理由を、上長に伝えます。",
+    manager: "実際の時間を確かめ、続く時は申請の出し方を本人と決めます。",
+  },
+  {
+    label: "18歳未満の労働",
+    matches: (flag) => flag.startsWith("18歳未満の"),
+    what: "18歳未満の人の時間外、休日労働、深夜の労働です。法令でさせられません（労働基準法第60条、第61条）。",
+    self: "上長に伝えます。",
+    manager:
+      "勤務を見直し、18歳未満の人に時間外、休日、22時から5時の仕事をさせないようにします。",
+  },
+];
+
+/**
+ * その月の要確認の印を、種類ごとの日数と対処にまとめる。勤務表の並びと同じ順で、印の無い種類は入れない
+ */
+export function attentionGuidesOf(
+  attentionByDate: ReadonlyMap<string, readonly string[]>,
+): (AttentionGuide & { days: number })[] {
+  const flags = [...attentionByDate.values()];
+  return guides
+    .map(({ matches, ...guide }) => ({
+      ...guide,
+      days: flags.filter((day) => day.some(matches)).length,
+    }))
+    .filter(({ days }) => days > 0);
+}

@@ -35,6 +35,10 @@ import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { PrintableTimesheet } from "./PrintableTimesheet";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
+import {
+  attentionGuidesOf,
+  type AttentionGuide,
+} from "../domain/attention-guide";
 
 type Props = Readonly<{
   state: AppState;
@@ -307,6 +311,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           </tbody>
         </table>
       </TableScroll>
+      <AttentionGuideList guides={attentionGuidesOf(attentionByDate)} />
       <h3>この月の合計と確定</h3>
       <dl className="totals">
         <dt>出勤日数</dt>
@@ -424,6 +429,32 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           </table>
         </TableScroll>
       </details>
+    </section>
+  );
+}
+
+/**
+ * 要確認の印の種類ごとに、日数、何が起きたか、本人と上長・人事がすることを出す。要件 K-27、受け入れ基準 AC-K61
+ * 印の無い月は何も出さない
+ */
+function AttentionGuideList({
+  guides,
+}: Readonly<{ guides: readonly (AttentionGuide & { days: number })[] }>) {
+  if (guides.length === 0) return null;
+  return (
+    <section aria-labelledby="attention-guide-heading">
+      <h3 id="attention-guide-heading">要確認の日と、すること</h3>
+      <ul>
+        {guides.map((guide) => (
+          <li key={guide.label}>
+            <strong>{`${guide.label}（${guide.days}日）`}</strong>：{guide.what}
+            <br />
+            本人：{guide.self}
+            <br />
+            上長と人事・労務：{guide.manager}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
