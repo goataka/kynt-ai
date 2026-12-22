@@ -1,3 +1,8 @@
+import {
+  AbsenceKind,
+  absenceKindLabels,
+  type AbsencePeriod,
+} from "../domain/absence";
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
@@ -482,6 +487,15 @@ function EmployeeForm({
         <p id="family-leave-hint" className="hint">
           1人なら年5日、2人以上なら年10日を、4月から翌年3月の年度ごとに取れます（育児・介護休業法第16条の2、第16条の5）。子の年齢や家族の名前は入れず、人数だけを入れます。
         </p>
+        <AbsencePeriodsFields
+          periods={employee.absencePeriods ?? []}
+          onChange={(periods) =>
+            update({
+              absencePeriods: periods.length === 0 ? undefined : periods,
+            })
+          }
+          fieldProps={fieldProps("absencePeriods", { hint: "absence-hint" })}
+        />
         <div className="buttons">
           <button type="submit">保存する</button>
           <button type="button" onClick={onCancel}>
@@ -769,6 +783,92 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
       )}
       <p className="hint" id="second-job-hint">
         二つの上限の合計は80時間以内にし、自社の上限は自社の36協定の範囲にします。自社が先の時は法定外と休日労働の合計、後の時は働いた時間のすべてが、自社の上限を超えると知らせます。締めの期間が開始日から終了日と1日でも重なる月は、月の全体に当てはめます。締めた月の計算が変わる変更はできません。
+      </p>
+    </fieldset>
+  );
+}
+
+type AbsenceProps = Readonly<{
+  periods: readonly AbsencePeriod[];
+  onChange: (periods: readonly AbsencePeriod[]) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 育児休業、介護休業、休職などの期間（要件 E-09、AC-E24、AC-E25） */
+function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
+  const change = (index: number, period: AbsencePeriod) =>
+    onChange(periods.map((p, i) => (i === index ? period : p)));
+  return (
+    <fieldset>
+      <legend>休業と休職の期間</legend>
+      {periods.map((period, index) => (
+        <div key={index} className="buttons">
+          <label>
+            {`${index + 1}件目の種類`}
+            <select
+              value={period.kind}
+              onChange={(event) =>
+                change(index, {
+                  ...period,
+                  kind: event.target.value as AbsenceKind,
+                })
+              }
+              {...fieldProps}
+            >
+              {Object.values(AbsenceKind).map((kind) => (
+                <option key={kind} value={kind}>
+                  {absenceKindLabels[kind]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {`${index + 1}件目の始まりの日（必須）`}
+            <input
+              type="date"
+              aria-required="true"
+              value={period.from}
+              onChange={(event) =>
+                change(index, { ...period, from: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            {`${index + 1}件目の終わりの日（決まっていなければ空）`}
+            <input
+              type="date"
+              value={period.until ?? ""}
+              onChange={(event) =>
+                change(index, {
+                  ...period,
+                  until:
+                    event.target.value === "" ? undefined : event.target.value,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => onChange(periods.filter((_, i) => i !== index))}
+          >
+            {`${index + 1}件目を外す`}
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        onClick={() =>
+          onChange([...periods, { kind: AbsenceKind.childcare, from: "" }])
+        }
+      >
+        休業や休職の期間を足す
+      </button>
+      <p className="hint" id="absence-hint">
+        期間の出勤日は、勤務表と状況の一覧で記録なしにせず、勤務表の状態の欄に種類を出します。期間の日は本人が打刻できないので、早く終えて働く時は終わりの日を直します。育児休業と介護休業の期間は、年次有給休暇の出勤率で出勤したものとして数えます（労働基準法第39条第10項）。出勤率は休暇のタブで人事・労務が入れます。
       </p>
     </fieldset>
   );

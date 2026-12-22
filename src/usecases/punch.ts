@@ -1,3 +1,4 @@
+import { absenceOn, describeAbsence } from "../domain/absence";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { EmployeeId } from "../domain/employee";
 import {
@@ -74,6 +75,25 @@ function assertNotBefore(recorded: readonly Punch[], now: Date) {
 }
 
 /**
+ * 育児休業や休職などの期間の日は打刻できない。期間を早く終えて働く時は、人事・労務が期間を直す。AC-E25
+ */
+function assertNotAbsent(
+  dependencies: Dependencies,
+  employeeId: string,
+  today: string,
+) {
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === employeeId);
+  const absence = absenceOn(employee?.absencePeriods, today);
+  if (absence !== undefined) {
+    throw new Error(
+      `今日は${describeAbsence(absence)}の期間なので、打刻できません。休業や休職を早く終えて働く時は、人事・労務に期間の終わりの日を直してもらってください。`,
+    );
+  }
+}
+
+/**
  * 打刻する。時計の戻りは、実際に打刻した記録で確かめる
  * 次に押せる打刻は、承認された打刻修正を重ねた打刻のうち、今までのもので決める
  * 先の時刻に直す打刻修正は申請も承認もできないが、前の版で承認されたものが残っていても、今日の打刻を止めない。受け入れ基準 AC-D16
@@ -90,6 +110,7 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
   );
   const today = toBusinessDate(now);
   assertNotClosed(dependencies, input.employeeId, today);
+  assertNotAbsent(dependencies, input.employeeId, today);
   if (!allowedNextKinds(history, today).includes(input.kind)) {
     throw new PunchNotAllowedError(input.kind);
   }

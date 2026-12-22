@@ -1,3 +1,4 @@
+import type { AbsencePeriod } from "./absence";
 import type { HolidayWeekdays } from "./calendar";
 import type { AttendanceRate } from "./leave";
 import type { Role } from "./role";
@@ -47,6 +48,8 @@ export type Employee = Readonly<{
   childCareCount?: number | undefined;
   /** 介護休暇の対象になる、要介護状態の家族の人数。人事・労務が入れる。要件 E-10 */
   familyCareCount?: number | undefined;
+  /** 育児休業、介護休業、休職などの期間。この期間の出勤日は記録なしにせず、打刻もできない。要件 E-09、AC-E24、AC-E25 */
+  absencePeriods?: readonly AbsencePeriod[] | undefined;
 }>;
 
 /** 副業や兼業の相手との、契約の先後。管理モデルでは、先か後かで法定外の数え方が変わる */

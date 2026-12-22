@@ -1,3 +1,4 @@
+import { absenceKindLabels, absenceOn } from "../domain/absence";
 import { useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import { dayTypeLabels } from "../domain/calendar";
@@ -118,13 +119,19 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   };
 
   const { leaveTypes } = state.dependencies.repositories.settings.get();
-  const leaveLabelsOf = (date: string) =>
-    leaves
-      .filter((leave) => leave.date === date)
-      .map(
-        (leave) =>
-          `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitLabels[leave.unit]}）`,
-      );
+  // 育児休業や休職などの期間の日は、その種類を休暇と同じ欄に出す。AC-E24
+  const leaveLabelsOf = (date: string) => {
+    const absence = absenceOn(target.absencePeriods, date);
+    return [
+      ...(absence === undefined ? [] : [absenceKindLabels[absence.kind]]),
+      ...leaves
+        .filter((leave) => leave.date === date)
+        .map(
+          (leave) =>
+            `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitLabels[leave.unit]}）`,
+        ),
+    ];
+  };
   // 取得の日数は今日までの日だけを数え、先の予定は入れない。D-024
   const annualLeaveDays = leaves
     .filter(
