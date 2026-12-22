@@ -882,6 +882,37 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("L-51 AC-E38 子の看護等休暇は時間単位を選んで時間数を入れて申請でき、年次有給休暇には時間単位が出ない", async () => {
+    await renderWithDemoData("E007");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "leave" },
+    });
+    expect(
+      within(screen.getByLabelText("単位")).queryByRole("option", {
+        name: "時間単位",
+      }),
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText("休暇の種類"), {
+      target: { value: "childCare" },
+    });
+    fireEvent.change(screen.getByLabelText("単位"), {
+      target: { value: "hours" },
+    });
+    fireEvent.change(screen.getByLabelText("時間数（1時間ずつ）"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "子の通院" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    const mine = screen.getByRole("list", { name: "自分の申請" });
+    expect(
+      within(mine).getByText(/休暇（子の看護等休暇、2時間）：承認待ち/),
+    ).toBeTruthy();
+  });
+
   it("L-51 AC-E36 対象の子がいる人の休暇のタブに、子の看護等休暇の年度の日数と残りが出る。対象のいない人には出ない", async () => {
     vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
     await renderWithDemoData("E007");
@@ -891,7 +922,7 @@ describe("申請と承認の画面", () => {
       screen.getByRole("list", { name: "子の看護等休暇と介護休暇" })
         .textContent,
     ).toBe(
-      "子の看護等休暇：2026-04-01から2027-03-31の年度に5日（対象1人）。0日使い、残り5日（承認済みの予定を含む）",
+      "子の看護等休暇：2026-04-01から2027-03-31の年度に5日（対象1人、時間単位の1日は6時間）。残り5日（承認済みの予定を含む）",
     );
     cleanup();
     await renderWithDemoData("E004");

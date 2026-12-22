@@ -5,7 +5,7 @@ import {
   isFamilyLeaveType,
   type FamilyLeaveStatus,
 } from "../domain/family-leave";
-import { familyLeaveCountOf } from "./family-leave";
+import { familyLeaveCountOf, familyLeaveDayHoursOn } from "./family-leave";
 import { toBusinessDate } from "../domain/business-date";
 import { effectivePunches } from "../domain/effective-punches";
 import type { EmployeeId } from "../domain/employee";
@@ -22,6 +22,8 @@ import {
   annualLeaveBalance,
   annualLeaveTypeId,
   type LeaveDetail,
+  LeaveUnit,
+  leaveUnitText,
 } from "../domain/leave";
 import { splitIntervals } from "../domain/work-intervals";
 import { groupByWorkDate } from "../domain/work-time";
@@ -65,7 +67,7 @@ function familyLeaveProblemOf(status: FamilyLeaveStatus) {
     return `${name}の対象の${target}の人数が登録されていません。人事・労務に登録を頼んでください。`;
   }
   if (status.remaining < 0) {
-    return `${status.first}から${status.last}の年度に使える${name}は${status.days}日です。承認待ちも数えると足りません。`;
+    return `${status.first}から${status.last}の年度に使える${name}は${status.days}日（1日は${status.dayHours}時間）です。承認待ちも数えると足りません。`;
   }
   return undefined;
 }
@@ -82,6 +84,25 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
       new RequestRuleError("休暇の種類を選んでください。"),
       "leave",
     );
+  }
+  // 時間単位は、子の看護等休暇と介護休暇だけ（育児・介護休業法施行規則第34条、第40条）。年次有給休暇の時間単位は労使協定が要るので、まだ扱わない。AC-E38
+  if (leave.unit === LeaveUnit.hours) {
+    if (!isFamilyLeaveType(leave.typeId)) {
+      throw withField(
+        new RequestRuleError(
+          "時間単位で申請できるのは、子の看護等休暇と介護休暇です。",
+        ),
+        "leave",
+      );
+    }
+    if (!Number.isInteger(leave.hours) || (leave.hours ?? 0) < 1) {
+      throw withField(
+        new RequestRuleError(
+          "時間単位の時間数は、1以上の整数で入れてください。",
+        ),
+        "leave",
+      );
+    }
   }
   if (leave.typeId !== annualLeaveTypeId && !isFamilyLeaveType(leave.typeId))
     return;
@@ -116,6 +137,7 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
           familyLeaveCountOf(employee, leave.typeId),
           [...takenLeavesOf(dependencies, employee.id), ...pending, requested],
           input.targetDate,
+          familyLeaveDayHoursOn(dependencies, employee, input.targetDate),
         ),
       ),
     );
@@ -313,7 +335,8 @@ function describeRequest(request: AttendanceRequest) {
   if (request.plannedMinutes !== undefined) {
     parts.push(`予定${request.plannedMinutes}分`);
   }
-  if (request.leave) parts.push(request.leave.typeId, request.leave.unit);
+  if (request.leave)
+    parts.push(request.leave.typeId, leaveUnitText(request.leave));
   if (request.swapDate) parts.push(`休みにする日${request.swapDate}`);
   if (request.sourceRequestId) {
     parts.push(`元の休日出勤${request.sourceRequestId}`);

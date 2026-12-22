@@ -26,6 +26,8 @@ export const LeaveUnit = {
   full: "full",
   morning: "morning",
   afternoon: "afternoon",
+  /** 時間単位。子の看護等休暇と介護休暇だけで使う。要件 E-13、AC-E38 */
+  hours: "hours",
 } as const;
 
 export type LeaveUnit = (typeof LeaveUnit)[keyof typeof LeaveUnit];
@@ -34,11 +36,27 @@ export const leaveUnitLabels: Readonly<Record<LeaveUnit, string>> = {
   full: "全日",
   morning: "午前半休",
   afternoon: "午後半休",
+  hours: "時間単位",
 };
 
-export const leaveDaysOf = (unit: LeaveUnit) => (unit === "full" ? 1 : 0.5);
+/** 全日と半休の日数。時間単位は日数に入れず、子の看護等休暇と介護休暇の残りで時間として数える */
+export const leaveDaysOf = (unit: LeaveUnit) =>
+  unit === "full" ? 1 : unit === "hours" ? 0 : 0.5;
 
-export type LeaveDetail = Readonly<{ typeId: string; unit: LeaveUnit }>;
+export type LeaveDetail = Readonly<{
+  typeId: string;
+  unit: LeaveUnit;
+  /** 時間単位の時の時間数。1以上の整数 */
+  hours?: number | undefined;
+}>;
+
+/** 画面で読む単位。時間単位は「2時間」のように時間数を出す */
+export const leaveUnitText = (
+  leave: Readonly<{ unit: LeaveUnit; hours?: number | undefined }>,
+) =>
+  leave.unit === "hours"
+    ? `${leave.hours ?? 0}時間`
+    : leaveUnitLabels[leave.unit];
 
 export type LeaveType = Readonly<{ id: string; name: string; paid: boolean }>;
 
@@ -47,6 +65,8 @@ export type TakenLeave = Readonly<{
   date: string;
   typeId: string;
   unit: LeaveUnit;
+  /** 時間単位の時の時間数 */
+  hours?: number | undefined;
   /** 使用者の時季指定で決まった日。要件 E-12 */
   designated?: boolean | undefined;
 }>;

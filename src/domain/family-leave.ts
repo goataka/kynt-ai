@@ -52,7 +52,24 @@ export type FamilyLeaveStatus = Readonly<{
   days: number;
   used: number;
   remaining: number;
+  /** 1日分の時間数。1日の所定労働時間を時間に切り上げたもの（育児・介護休業法施行規則第34条、第40条） */
+  dayHours: number;
+  /** 年度の残りを時間で数えたもの。時間単位を取った時の残りを「4日と3時間」のように出すために使う */
+  remainingHours: number;
 }>;
+
+/** 1日の所定労働時間（分）から、時間単位の1日分の時間数を出す。1時間に満たない端数は切り上げる。所定の無い勤務形態は8時間 */
+export const familyLeaveDayHoursOf = (scheduledMinutes: number) =>
+  scheduledMinutes > 0 ? Math.ceil(scheduledMinutes / 60) : 8;
+
+/** 時間で数えた量を、「4日と3時間」のように読む */
+export function familyLeaveAmountText(hours: number, dayHours: number) {
+  const days = Math.floor(hours / dayHours);
+  const rest = hours - days * dayHours;
+  if (rest === 0) return `${days}日`;
+  if (days === 0) return `${rest}時間`;
+  return `${days}日と${rest}時間`;
+}
 
 /** その年度の日数、使った日数、残り。取得には承認待ちや予定も入れてよい（申請の時に足りるかを見るため） */
 export function familyLeaveStatusOf(
@@ -60,11 +77,30 @@ export function familyLeaveStatusOf(
   count: number,
   taken: readonly TakenLeave[],
   date: string,
+  dayHours = 8,
 ): FamilyLeaveStatus {
   const { first, last } = familyLeaveYearOf(date);
   const days = familyLeaveDaysFor(count);
-  const used = taken
-    .filter((t) => t.typeId === typeId && t.date >= first && t.date <= last)
-    .reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
-  return { typeId, count, first, last, days, used, remaining: days - used };
+  const inYear = taken.filter(
+    (t) => t.typeId === typeId && t.date >= first && t.date <= last,
+  );
+  // 全日と半休は日で、時間単位は時間で数え、時間で足してから日に直す。AC-E38
+  const usedHours =
+    inYear.reduce((sum, t) => sum + leaveDaysOf(t.unit), 0) * dayHours +
+    inYear.reduce(
+      (sum, t) => sum + (t.unit === "hours" ? (t.hours ?? 0) : 0),
+      0,
+    );
+  const remainingHours = days * dayHours - usedHours;
+  return {
+    typeId,
+    count,
+    first,
+    last,
+    days,
+    used: usedHours / dayHours,
+    remaining: remainingHours / dayHours,
+    dayHours,
+    remainingHours,
+  };
 }
