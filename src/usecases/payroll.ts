@@ -275,6 +275,15 @@ export function payrollCsvFileOf(
     );
   }
   const isUnconfirmed = state.openEmployeeIds.length > 0;
+  // 会社が全員を締めた月だけと決めた時は、確かめても未確定のままは出さない。AC-G14
+  if (
+    isUnconfirmed &&
+    dependencies.repositories.settings.get().closedPayrollExportOnly
+  ) {
+    throw new PayrollRuleError(
+      `${month}分は、締めていない人が${state.openEmployeeIds.length}人います。この会社は、全員を締めた月だけ給与向けのCSVを書き出す決まりです。全員を締めてから書き出してください。`,
+    );
+  }
   if (isUnconfirmed && !options.unconfirmedAccepted) {
     throw new PayrollRuleError(
       `${month}分は、締めていない人が${state.openEmployeeIds.length}人いて、数が未確定です。未確定のまま書き出すことを確かめてから書き出してください。`,

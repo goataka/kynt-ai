@@ -1096,6 +1096,34 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-G14 全員を締めた月だけ書き出す決まりにすると、締めていない人がいる月は確かめを出さずに理由を出す", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "全員を締めた月だけ給与向けのCSVを書き出す",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "書き出しの決まりを決める" }),
+    );
+    expect(
+      await screen.findByText(
+        "全員を締めた月だけ給与向けのCSVを書き出すようにしました。",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
+    );
+    expect(
+      await screen.findByText(
+        /全員を締めた月だけ給与向けのCSVを書き出す決まりです/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert", { name: /未確定/ })).toBeNull();
+  });
+
   it("L-20 AC-G10 締めと出力の画面に、締めの流れと、CSVのすべての列の意味が出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));

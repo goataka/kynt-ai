@@ -15,7 +15,11 @@ import {
   payrollRowsOf,
   toPayrollCsv,
 } from "./payroll";
-import { saveClosingDay, SettingsRuleError } from "./settings";
+import {
+  saveClosedPayrollExportOnly,
+  saveClosingDay,
+  SettingsRuleError,
+} from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 
@@ -288,6 +292,65 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
         unconfirmedAccepted: true,
       }).fileName,
     ).toBe("kynt-ai-payroll-2026-12-未確定.csv");
+  });
+
+  it("AC-G14 全員を締めた月だけ書き出す決まりにすると、確かめても未確定の月は出さず、全員を締めた月は出す", async () => {
+    const dependencies = await setup("2027-01-05T03:00:00Z");
+    const e002 = find(dependencies, "E002");
+    saveClosedPayrollExportOnly(dependencies, e002, true, {
+      reason: "給与の締めの統制",
+    });
+
+    expect(() =>
+      payrollCsvFileOf(dependencies, e002, "2026-12", {
+        unconfirmedAccepted: true,
+      }),
+    ).toThrow("全員を締めた月だけ給与向けのCSVを書き出す決まりです");
+    closeAll(dependencies, "2026-12");
+    expect(payrollCsvFileOf(dependencies, e002, "2026-12").fileName).toBe(
+      "kynt-ai-payroll-2026-12.csv",
+    );
+  });
+
+  it("AC-G14 I-07 書き出しの決まりは人事・労務とシステム管理者だけが変えられ、会社のルールの変更として監査ログに残る", async () => {
+    const dependencies = await setup();
+    expect(() =>
+      saveClosedPayrollExportOnly(
+        dependencies,
+        find(dependencies, "E004"),
+        true,
+      ),
+    ).toThrow(SettingsRuleError);
+
+    saveClosedPayrollExportOnly(
+      dependencies,
+      find(dependencies, "E002"),
+      true,
+      {
+        reason: "給与の締めの統制",
+      },
+    );
+
+    const log = dependencies.repositories.auditLogs.list().at(-1)!;
+    expect([log.action, log.before, log.after]).toEqual([
+      "payrollExportRuleChanged",
+      "未確定でも確かめて書き出せる",
+      "全員を締めた月だけ書き出す",
+    ]);
+    expect(log.reason).toContain("給与の締めの統制");
+    // 同じ値のまま決めても、何も変えず監査ログも残さない
+    const count = dependencies.repositories.auditLogs.list().length;
+    expect(
+      saveClosedPayrollExportOnly(
+        dependencies,
+        find(dependencies, "E002"),
+        true,
+      ),
+    ).toBe(false);
+    expect(dependencies.repositories.auditLogs.list()).toHaveLength(count);
+    expect(
+      dependencies.repositories.settings.get().closedPayrollExportOnly,
+    ).toBe(true);
   });
 
   it("L-20 AC-G08 全員を締めた月は、未確定を付けない", async () => {
