@@ -67,7 +67,12 @@ function describeAgreement(agreement: OvertimeAgreement | undefined) {
     special === undefined
       ? "特別条項なし"
       : `特別条項：年${hours(special.yearlyLimitMinutes)}、休日労働を含め月${hours(special.monthlyWithHolidayCapMinutes)}で上限超過、年${special.monthsPerYear}回まで`,
-  ].join("、");
+    agreement.validFrom === undefined
+      ? undefined
+      : `有効期間${agreement.validFrom}から${agreement.validTo ?? ""}まで`,
+  ]
+    .filter((part) => part !== undefined)
+    .join("、");
 }
 
 /**

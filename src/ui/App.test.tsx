@@ -1333,6 +1333,28 @@ describe("申請と承認の画面", () => {
     });
   });
 
+  it("AC-F28 AC-F29 人事が36協定の有効期間を登録でき、切れた協定は知らせに出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    fireEvent.change(screen.getByLabelText("有効期間の始まり"), {
+      target: { value: "2025-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("有効期間の終わり"), {
+      target: { value: "2025-12-31" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "36協定を登録する" }));
+
+    expect(
+      await screen.findAllByText(/36協定の有効期間が2025-12-31で切れています/),
+    ).toBeTruthy();
+    expect(
+      (screen.getByLabelText("有効期間の終わり") as HTMLInputElement).value,
+    ).toBe("2025-12-31");
+    expect(
+      screen.getAllByText(/36協定の有効期間が2025-12-31で切れています/).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("AC-J01 上長は勤務表で、自分と部下だけを選べる", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
