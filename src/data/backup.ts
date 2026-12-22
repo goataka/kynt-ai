@@ -126,6 +126,7 @@ export const collectionLabels: Readonly<Record<CollectionName, string>> = {
   monthlyRecords: "月の合計",
   monthlyCloses: "月の締め",
   shiftAssignments: "シフト",
+  healthInterviewRequests: "医師の面接指導の申出",
 };
 
 /**

@@ -143,6 +143,13 @@ export const unchangeableRecords: readonly Readonly<{
     label: "締めた月の記録",
     fixed: (item) => (item as { stage?: unknown }).stage === CloseStage.closed,
   },
+  {
+    name: CollectionName.healthInterviewRequests,
+    label: "受け付けた医師の面接指導の申出",
+    // 受け付けた後は、申出の日と受け付けた日を変えない（安衛則第52条の3）。受付待ちは、書き出した後に受け付けられることがある
+    fixed: (item) =>
+      (item as { acceptedOn?: unknown }).acceptedOn !== undefined,
+  },
 ];
 
 /**

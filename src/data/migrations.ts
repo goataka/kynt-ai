@@ -6,8 +6,16 @@ import { CollectionName } from "./collection-store";
  * - 1：最初の形
  * - 2：移行した月の合計（monthlyRecords）と月の締め（monthlyCloses）が、必ずある
  * - 3：シフトの割り当て（shiftAssignments）が、必ずある
+ *
+ * 後から足した集まりで、無ければ空とみなすものは、版を上げずに optionalCollections に足す
+ * 保存のキーが変わらないので、前の版に戻しても今のデータを読める（切り戻しの時のデータ）。AIの判断（2026-12-22）
  */
 export const schemaVersion = 3;
+
+/** 無ければ空とみなす集まり。版3の後に足した */
+export const optionalCollections: readonly CollectionName[] = [
+  "healthInterviewRequests",
+];
 
 export type Collections = Readonly<Record<CollectionName, readonly unknown[]>>;
 type LooseCollections = Readonly<Partial<Record<string, readonly unknown[]>>>;
@@ -50,7 +58,12 @@ export function migrate(
       throw new UnsupportedVersionError(`版 ${version} の移行がありません。`);
     current = step(current);
   }
-  return current;
+  if (optionalCollections.every((name) => current[name] !== undefined))
+    return current;
+  return Object.fromEntries([
+    ...optionalCollections.map((name) => [name, current[name] ?? []]),
+    ...Object.entries(current),
+  ]) as LooseCollections;
 }
 
 /** すべての集まりが配列なら、今の版の形とみなす */
