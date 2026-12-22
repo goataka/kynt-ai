@@ -3,6 +3,7 @@ import { addDays, dayTypeOf, weekdayOf } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
 import { calculateMonth } from "../domain/time-calculation";
 import { groupByWorkDate } from "../domain/work-time";
+import { defaultWorkStyles, workStyleProblemsOf } from "../domain/work-style";
 import { effectivePunches } from "../domain/effective-punches";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import { createMemoryStore } from "../data/memory/memory-store";
@@ -295,5 +296,20 @@ describe("D-014 2027年1月より後に読み込んでも、今の月の勤怠�
     expect(data.agreementStartMonth).toBe(5);
     const e007 = data.employees.find((e) => e.id === "E007")!;
     expect(e007.hireDate).toBe(addDays("2026-04-01", 35));
+  });
+});
+
+describe("最初から入っている勤務形態の始業、終業、休憩（不具合 D-033）", () => {
+  it("AC-B37 試しのデータと自社で始めた時の、固定時間、短時間、裁量労働、管理監督者は、所定と合う始業、終業、休憩が入っている", () => {
+    const styles = [...testWorkStyles, ...defaultWorkStyles].filter(
+      ({ kind }) => ["fixed", "discretionary", "manager"].includes(kind),
+    );
+    expect(styles.length).toBeGreaterThanOrEqual(8);
+    styles.forEach((style) => {
+      expect(style.startTime, style.id).toBeDefined();
+      expect(style.endTime, style.id).toBeDefined();
+      expect(style.breakMinutes, style.id).toBeGreaterThan(0);
+      expect(workStyleProblemsOf(style), style.id).toEqual([]);
+    });
   });
 });
