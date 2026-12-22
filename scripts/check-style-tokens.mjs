@@ -22,9 +22,30 @@ export function directColors(css) {
     .filter(({ text }) => colorValue.test(text) && !tokenDefinition.test(text));
 }
 
+/**
+ * 使っているのに、同じファイルで決めていない変数を返す。決めていない変数の宣言は効かず、黙って消える
+ * 使い方のページの断りの枠の線が出なかった（レビュー 6462262258）ことの再発防止
+ * 代わりの値を添えた var(--名前, 値) は、画面の部品から値を渡すものなので見ない
+ */
+export function undefinedTokens(css) {
+  const defined = new Set(
+    [...css.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]),
+  );
+  const used = new Set(
+    [...css.matchAll(/var\((--[a-z0-9-]+)\s*\)/g)].map((m) => m[1]),
+  );
+  return [...used].filter((name) => !defined.has(name)).sort();
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   let failed = false;
   for (const file of styleFiles) {
+    for (const name of undefinedTokens(readFileSync(file, "utf8"))) {
+      console.error(
+        `${file}：${name} を使っているが、このファイルで決めていない`,
+      );
+      failed = true;
+    }
     for (const { line, text } of directColors(readFileSync(file, "utf8"))) {
       console.error(`${file}:${line} 色は見た目の決まりの変数で書く：${text}`);
       failed = true;
