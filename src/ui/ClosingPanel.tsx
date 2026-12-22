@@ -25,7 +25,10 @@ import {
   currentMonthOf,
 } from "../usecases/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
-import { saveClosingDay } from "../usecases/settings";
+import {
+  saveClosedPayrollExportOnly,
+  saveClosingDay,
+} from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
@@ -60,7 +63,8 @@ export function ClosingPanel({ state, user, onError }: Props) {
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   // 締め日、締め、書き出しが済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
   const [status, setStatus] = useStatusMessage();
-  const { closingDay } = state.dependencies.repositories.settings.get();
+  const { closingDay, closedPayrollExportOnly } =
+    state.dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
   const rows = payrollRowsOf(state.dependencies, user, month);
   const monthState = payrollMonthStateOf(state.dependencies, month, rows);
@@ -121,6 +125,12 @@ export function ClosingPanel({ state, user, onError }: Props) {
         onError={onError}
         onDone={setStatus}
       />
+      <PayrollExportRuleForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
       <label>
         対象月
         <input
@@ -147,7 +157,10 @@ export function ClosingPanel({ state, user, onError }: Props) {
       {!monthState.beforeStart && monthState.openEmployeeIds.length > 0 && (
         <p role="note">
           締めていない人が{monthState.openEmployeeIds.length}
-          人います。その人の数は未確定で、締めるまでに変わることがあります。書き出すCSVのファイル名には「未確定」が付きます。
+          人います。その人の数は未確定で、締めるまでに変わることがあります。
+          {closedPayrollExportOnly
+            ? "この会社は全員を締めた月だけ書き出す決まりなので、全員を締めるまで給与向けのCSVは書き出せません。"
+            : "書き出すCSVのファイル名には「未確定」が付きます。"}
         </p>
       )}
       <label>
@@ -175,7 +188,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
         className="primary"
         onClick={() => {
           // 締めていない人がいる月は、すぐには書き出さず、未確定であることを確かめてもらう。AC-G08
+          // 全員を締めた月だけ書き出す決まりの時は、確かめずに理由を出す。AC-G14
           if (
+            !closedPayrollExportOnly &&
             !monthState.beforeStart &&
             monthState.openEmployeeIds.length > 0
           ) {
@@ -259,6 +274,53 @@ export function ClosingPanel({ state, user, onError }: Props) {
         onError={onError}
       />
     </section>
+  );
+}
+
+/** 給与向けのCSVを、全員を締めた月だけ書き出す決まり。要件 G-09、AC-G14 */
+function PayrollExportRuleForm({ state, user, onError, onDone }: FormProps) {
+  const current =
+    state.dependencies.repositories.settings.get().closedPayrollExportOnly ===
+    true;
+  const [only, setOnly] = useState(current);
+  const [note, setNote] = useState<ChangeNote>({});
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const message = state.run(() =>
+      saveClosedPayrollExportOnly(state.dependencies, user, only, note),
+    );
+    onError(message);
+    if (message === undefined) setNote({});
+    onDone(
+      message === undefined
+        ? only
+          ? "全員を締めた月だけ給与向けのCSVを書き出すようにしました。"
+          : "未確定の月も、確かめて給与向けのCSVを書き出せるようにしました。"
+        : undefined,
+    );
+  };
+  return (
+    <form onSubmit={submit}>
+      <label>
+        <input
+          type="checkbox"
+          checked={only}
+          onChange={(e) => setOnly(e.target.checked)}
+        />
+        全員を締めた月だけ給与向けのCSVを書き出す
+      </label>
+      <p className="hint">
+        入れると、締めていない人がいる月は、確かめても書き出せません。途中の数が給与に使われることを防ぎたい会社のための決まりです。
+      </p>
+      <ChangeNoteFields
+        subject="給与向けのCSVの書き出しの決まり"
+        note={note}
+        onChange={setNote}
+      />
+      <button type="submit" className="secondary">
+        書き出しの決まりを決める
+      </button>
+    </form>
   );
 }
 

@@ -119,6 +119,48 @@ export function saveClosingDay(
   });
 }
 
+const payrollExportRuleLabel = (only: boolean) =>
+  only ? "全員を締めた月だけ書き出す" : "未確定でも確かめて書き出せる";
+
+/**
+ * 給与向けのCSVを、全員を締めた月だけ書き出せるようにするか。人事・労務とシステム管理者だけが決める。要件 G-09、AC-G14
+ * 締めていない人の数が給与に使われないよう、統制の強い会社が選べるようにする。監査ログに会社のルールの変更として残す
+ */
+export function saveClosedPayrollExportOnly(
+  dependencies: Dependencies,
+  given: Employee,
+  only: boolean,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "給与向けのCSVの書き出しの決まりを変更",
+  );
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "給与向けのCSVの書き出しの決まりを変えられるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().closedPayrollExportOnly === true;
+  if (before === only) return;
+  settings.save({
+    ...settings.get(),
+    closedPayrollExportOnly: only ? true : undefined,
+  });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "payrollExportRuleChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: payrollExportRuleLabel(only),
+    before: payrollExportRuleLabel(before),
+    after: payrollExportRuleLabel(only),
+  });
+}
+
 function describeCalendar(calendar: CompanyCalendar) {
   return `${describeWeekdays(calendar)}、休日 ${calendar.holidays.length}日`;
 }

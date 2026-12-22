@@ -32,6 +32,11 @@ export type CompanySettings = Readonly<{
   demoDataVersion?: number | undefined;
   /** 締め日。1日から28日。無い時は月末締め。要件 G-04 */
   closingDay?: number | undefined;
+  /**
+   * true の時は、全員を締めた月だけ給与向けのCSVを書き出せる。未確定のままの書き出しを止める。要件 G-09、AC-G14
+   * 無い時は、未確定であることを確かめたうえで書き出せる（AC-G08）
+   */
+  closedPayrollExportOnly?: true | undefined;
 }>;
 
 export const companySettingsId = "company";
