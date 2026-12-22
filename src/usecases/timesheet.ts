@@ -1,5 +1,10 @@
 import { toBusinessDate } from "../domain/business-date";
 import {
+  restIntervalOf,
+  restShortageLabel,
+  restShortagesOf,
+} from "../domain/rest-interval";
+import {
   flagsOf,
   isUnrecordedWorkday,
   unrecordedLabel,
@@ -337,7 +342,7 @@ export function monthlyTimesheetOf(
 }
 
 /**
- * その月の日ごとの、手を打つ要る印（記録なし、打刻漏れ、休憩不足、長時間、申請との違い）。印の無い日は入れない
+ * その月の日ごとの、手を打つ要る印（記録なし、打刻漏れ、休憩不足、休息不足、長時間、申請との違い）。印の無い日は入れない
  * 勤務表の「要確認」、状況の一覧の打刻漏れ、本人の確定の前の確かめで、同じ数え方を使う。AC-K57、AC-M01、不具合 D-025
  */
 export function attentionByDateOf(
@@ -367,6 +372,11 @@ export function attentionByDateOf(
     return weeklyWorkDaysOf(dayStyle) < companyWeeklyDays;
   };
   const leaveDates = new Set(leaves.map(({ date }) => date));
+  // 前の勤務の退勤から、その日の最初の出勤までが会社の休息の時間に足りない日。月をまたいでも測る。AC-C20、L-50
+  const restShortages = restShortagesOf(
+    punchesByDate,
+    restIntervalOf(settings),
+  );
   const byDate = new Map<string, readonly string[]>();
   for (const day of result.days) {
     const attention = [
@@ -382,6 +392,7 @@ export function attentionByDateOf(
         ? [unrecordedLabel]
         : []),
       ...flagsOf(day, styleOn(day.date), requests, today),
+      ...(restShortages.has(day.date) ? [restShortageLabel] : []),
       // 18歳未満の人の時間外、休日労働、深夜は、法令でさせられないため要確認にする（AC-F25、AC-F26）
       ...(isMinorOn(employee, day.date)
         ? minorWorkProblemsOf(day).map((problem) => `18歳未満の${problem}`)

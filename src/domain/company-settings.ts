@@ -37,6 +37,8 @@ export type CompanySettings = Readonly<{
    * 無い時は、未確定であることを確かめたうえで書き出せる（AC-G08）
    */
   closedPayrollExportOnly?: true | undefined;
+  /** 勤務間インターバル（休息の時間）。分。無い時は11時間、0は使わない。要件 C-07、AC-C20 から AC-C22 */
+  restIntervalMinutes?: number | undefined;
 }>;
 
 export const companySettingsId = "company";
