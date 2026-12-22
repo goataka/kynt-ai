@@ -7,6 +7,7 @@ import {
   punch,
   switchUser,
   passCloseWarning,
+  confirmMonthProceed,
 } from "./helpers";
 
 /**
@@ -243,7 +244,7 @@ test(
       await page
         .getByRole("button", { name: "この月の勤務表を確定する" })
         .click();
-      await passCloseWarning(page, "このまま確定する");
+      await passCloseWarning(page, confirmMonthProceed);
       await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
 
       await switchUser(page, "E003");

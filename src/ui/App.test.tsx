@@ -1299,6 +1299,24 @@ describe("申請と承認の画面", () => {
     expect(row.textContent).toContain("L-08");
   });
 
+  it("AC-G13 本人が月の確定を押すと、確定の前に何が起きるかを出し、やめると確定しない（不具合 D-035）", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "勤務表を確定し、上長に出します。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("締めの状態：本人が確定")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    ).toBeTruthy();
+  });
+
   it("AC-J01 上長は勤務表で、自分と部下だけを選べる", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
@@ -1973,6 +1991,56 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     const row = screen.getByRole("row", { name: /^W12 / });
     expect(within(row).getByText(/対象期間12か月（2027-04から）/)).toBeTruthy();
   });
+  it("AC-G06 本人が勤務表を印刷用に開くと、番号、氏名、月、日ごとの時間、月の合計、締めの状態が出て、ボタンと入力欄は無い", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(screen.getByRole("button", { name: "印刷用に開く" }));
+
+    const sheet = screen.getByRole("region", { name: "印刷用の勤務表" });
+    const valueOf = (term: string) =>
+      within(sheet).getByText(term).nextElementSibling?.textContent;
+    expect(valueOf("従業員番号")).toBe("E004");
+    expect(valueOf("氏名")).toBeTruthy();
+    expect(valueOf("締めの状態")).toBeTruthy();
+    expect(valueOf("集計期間")).toMatch(/^\d{4}-\d{2}-\d{2}から/);
+    const headers = within(sheet)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual(
+      expect.arrayContaining([
+        "日付",
+        "出勤",
+        "退勤",
+        "休憩",
+        "実労働",
+        "法定外",
+      ]),
+    );
+    expect(within(sheet).getByLabelText("月の合計")).toBeTruthy();
+    expect(within(sheet).queryAllByRole("button")).toEqual([]);
+    expect(within(sheet).queryAllByRole("textbox")).toEqual([]);
+    expect(within(sheet).queryAllByRole("combobox")).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表に戻る" }));
+    expect(screen.getByRole("button", { name: "印刷用に開く" })).toBeTruthy();
+  });
+
+  it.each(["E003", "E002"])(
+    "AC-G06 上長と人事の %s は、対象の人の勤務表を印刷用に開ける",
+    async (id) => {
+      await renderWithDemoData(id);
+      fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+      fireEvent.change(screen.getByLabelText("対象の人"), {
+        target: { value: "E004" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "印刷用に開く" }));
+
+      const sheet = screen.getByRole("region", { name: "印刷用の勤務表" });
+      expect(
+        within(sheet).getByText("従業員番号").nextElementSibling?.textContent,
+      ).toBe("E004");
+    },
+  );
 
   it("AC-B08 AC-E28 管理監督者の勤務表に、年次有給休暇の今日の時点の残りと、承認済みの予定を引いた残りが出る", async () => {
     await renderWithDemoData("E003");

@@ -32,6 +32,7 @@ import { formatMinutes } from "./format";
 import { CalculationBasisList } from "./CalculationBasisList";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { PrintableTimesheet } from "./PrintableTimesheet";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
 
@@ -57,6 +58,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     today,
   );
   const [targetId, setTargetId] = useState(user.id);
+  const [printing, setPrinting] = useState(false);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
   const {
@@ -130,6 +132,40 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     style.name === workStyleKindLabels[style.kind]
       ? style.name
       : `${style.name}（${workStyleKindLabels[style.kind]}）`;
+
+  if (printing) {
+    return (
+      <section aria-labelledby="timesheet-heading">
+        <h2 id="timesheet-heading">勤務表（印刷用）</h2>
+        <p className="no-print">
+          <button type="button" onClick={() => window.print()}>
+            印刷する
+          </button>
+          <button type="button" onClick={() => setPrinting(false)}>
+            勤務表に戻る
+          </button>
+        </p>
+        <PrintableTimesheet
+          target={target}
+          month={month}
+          period={period}
+          style={style}
+          result={result}
+          stageLabel={closeStageLabels[stage]}
+          printedOn={today}
+          timeOf={(date, kind) =>
+            timeOf(
+              date,
+              kind === "clockIn" ? PunchKind.clockIn : PunchKind.clockOut,
+              kind === "clockIn" ? "first" : "last",
+            )
+          }
+          noteOf={(date) => leaveLabelsOf(date).join("、")}
+          annualLeaveDays={annualLeaveDays}
+        />
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby="timesheet-heading">
@@ -309,19 +345,23 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
       <p>締めの状態：{closeStageLabels[stage]}</p>
+      <button type="button" onClick={() => setPrinting(true)}>
+        印刷用に開く
+      </button>
       {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
         <button
           type="button"
           onClick={() => {
             // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
-            const warnings = closeWarningsOf(
-              state.dependencies,
-              user.id,
-              month,
-              CloseAction.confirm,
+            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G13、不具合 D-035
+            setCloseWarnings(
+              closeWarningsOf(
+                state.dependencies,
+                user.id,
+                month,
+                CloseAction.confirm,
+              ),
             );
-            if (warnings.length > 0) setCloseWarnings(warnings);
-            else confirmMonth(false);
           }}
         >
           この月の勤務表を確定する
@@ -330,8 +370,11 @@ export function TimesheetPanel({ state, user, onError }: Props) {
       {closeWarnings !== undefined && (
         <CloseWarningConfirm
           warnings={closeWarnings}
-          proceedLabel="このまま確定する"
-          onProceed={() => confirmMonth(true)}
+          notice={`${month}分の勤務表を確定し、上長に出します。確定した後に直す時は、上長に差し戻してもらいます。`}
+          proceedLabel={
+            closeWarnings.length > 0 ? "このまま確定する" : "確定する"
+          }
+          onProceed={() => confirmMonth(closeWarnings.length > 0)}
           onCancel={() => setCloseWarnings(undefined)}
         />
       )}
