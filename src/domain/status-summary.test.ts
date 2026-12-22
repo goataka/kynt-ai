@@ -55,18 +55,28 @@ describe("L-04 L-12 AC-M01 状況の一覧の件数", () => {
     expect(idsOf(itemOf(summary, "overtimeExceeded").people)).toEqual(["E"]);
   });
 
-  it("AC-M01 7つの項目をいつも同じ順で出し、当てはまる人がいなければ0にする", () => {
+  it("AC-M07 打刻漏れだけの人と記録なしだけの人は、それぞれの項目にだけ数える", () => {
+    const split = summarizeStatus([
+      person("P", { missingClockOutDays: 1 }),
+      person("Q", { unrecordedDays: 2 }),
+    ]);
+    expect(idsOf(itemOf(split, "missingClockOut").people)).toEqual(["P"]);
+    expect(idsOf(itemOf(split, "unrecorded").people)).toEqual(["Q"]);
+  });
+
+  it("AC-M01 AC-M07 8つの項目をいつも同じ順で出し、当てはまる人がいなければ0にする", () => {
     expect(summary.items.map((i) => i.label)).toEqual([
       "承認待ちの申請",
       "承認待ちの月の確定",
-      "打刻漏れと記録なし",
+      "打刻漏れ",
+      "記録なし",
       "36協定の予告",
       "36協定の上限超過",
       "年5日の不足",
       "月80時間超（週40時間を超えた時間）",
     ]);
     expect(summarizeStatus([person("F")]).items.map((i) => i.count)).toEqual([
-      0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0,
     ]);
   });
 
