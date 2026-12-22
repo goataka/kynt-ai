@@ -1892,6 +1892,38 @@ describe("申請と承認の画面", () => {
     expect(await screen.findByText(/月の上限の7割に届く人は/)).toBeTruthy();
   });
 
+  it("AC-K62 人事は休日と休暇のタブで会社のルールの設定ファイルを読み込め、休息の時間の欄が読み込んだ値になる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    const file = new File(
+      [
+        JSON.stringify({
+          format: "kynt-ai-rules",
+          version: 1,
+          restIntervalMinutes: 540,
+        }),
+      ],
+      "rules.json",
+      { type: "application/json" },
+    );
+    fireEvent.change(screen.getByLabelText("読み込む設定ファイル"), {
+      target: { files: [file] },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "設定ファイルを読み込む" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "設定ファイルから、勤務間インターバルを変えました。勤怠の記録は変えていません。",
+      ),
+    ).toBeTruthy();
+    const input = screen.getByRole("spinbutton", {
+      name: "休息の時間（時間）",
+    }) as HTMLInputElement;
+    expect(input.value).toBe("9");
+  });
+
   it("L-50 AC-C21 人事は休日と休暇のタブで勤務間インターバルの休息の時間を決められる。初めは11時間", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
