@@ -131,12 +131,3 @@ a:focus-visible {
   border-left: 4px solid var(--border);
   color: var(--muted);
 }
-
-.manual-footer {
-  max-width: 52rem;
-  margin: 2rem auto 0;
-  padding: 1rem;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.9rem;
-}

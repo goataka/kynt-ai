@@ -21,7 +21,10 @@ function hrefsOf(html: string): string[] {
 const rendered = new Map(
   manualPages.map((page) => [
     page.name,
-    renderManualBody(readFileSync(join(process.cwd(), page.source), "utf8")),
+    renderManualBody(
+      readFileSync(join(process.cwd(), page.source), "utf8"),
+      page.source,
+    ),
   ]),
 );
 
@@ -32,7 +35,7 @@ describe("使い方のページ", () => {
     expect(headingSlug("Hello World!")).toBe("hello-world");
   });
 
-  it("サイトに載せる文書へのリンクはそのページへ、ほかの文書は GitHub へ、外と目印はそのまま", () => {
+  it("サイトに載せる文書へのリンクはそのページへ、ほかの文書とリポジトリへのリンクは外し、窓口と外と目印はそのまま", () => {
     expect(rewriteManualLink("operations-guide.md#バックアップと戻し方")).toBe(
       "../operations-guide/#バックアップと戻し方",
     );
@@ -40,15 +43,47 @@ describe("使い方のページ", () => {
       "../feature-reference/",
     );
     expect(rewriteManualLink("../release-notes.md#入っている機能")).toBe(
-      "https://github.com/goataka/kynt-ai/blob/main/docs/release-notes.md#入っている機能",
+      "../release-notes/#入っている機能",
     );
-    expect(rewriteManualLink("release-procedure.md#切り戻し")).toBe(
-      "https://github.com/goataka/kynt-ai/blob/main/docs/manual/release-procedure.md#切り戻し",
-    );
+    expect(
+      rewriteManualLink("manual/feature-reference.md", "docs/release-notes.md"),
+    ).toBe("../feature-reference/");
+    expect(rewriteManualLink("release-procedure.md#切り戻し")).toBeUndefined();
+    expect(
+      rewriteManualLink("https://github.com/goataka/kynt-ai/pull/253"),
+    ).toBeUndefined();
+    expect(
+      rewriteManualLink("https://github.com/goataka/kynt-ai"),
+    ).toBeUndefined();
+    expect(
+      rewriteManualLink(
+        "https://github.com/goataka/kynt-ai/discussions/categories",
+      ),
+    ).toBe("https://github.com/goataka/kynt-ai/discussions/categories");
     expect(rewriteManualLink("#申請")).toBe("#申請");
     expect(rewriteManualLink("https://example.com/a.md")).toBe(
       "https://example.com/a.md",
     );
+  });
+
+  it("サイトに載せていない文書へのリンクは、リンクを外して文字だけを残す", () => {
+    const html = renderManualBody(
+      "[記録](../records/defects.md)と[**PR**](https://github.com/goataka/kynt-ai/pull/1)と[窓口](https://github.com/goataka/kynt-ai/discussions)",
+    );
+    expect(html).toContain("<p>記録と<strong>PR</strong>と<a href=");
+    expect(html).not.toContain("defects.md");
+    expect(html).not.toContain("/pull/1");
+  });
+
+  it("AC-K40 載せたページのどれも、リポジトリの文書へリンクしない（窓口を除く）", () => {
+    for (const [name, html] of rendered) {
+      const repositoryLinks = hrefsOf(html).filter(
+        (href) =>
+          href.startsWith("https://github.com/goataka/kynt-ai") &&
+          !href.startsWith("https://github.com/goataka/kynt-ai/discussions"),
+      );
+      expect({ name, repositoryLinks }).toEqual({ name, repositoryLinks: [] });
+    }
   });
 
   it("見出しに目印が付き、同じ見出しは番号で分ける。文書の中のHTMLは文字として出す", () => {
@@ -65,7 +100,7 @@ describe("使い方のページ", () => {
     );
   });
 
-  it("ページには題、CSP、noindex、元の文書へのリンクがある", () => {
+  it("ページには題、CSP、noindex があり、リポジトリへはリンクしない", () => {
     const html = renderManualPage(
       manualPages[0]!,
       "# 機能リファレンス\n\n本文\n",
@@ -80,9 +115,7 @@ describe("使い方のページ", () => {
     expect(html).toContain(
       '<meta name="robots" content="noindex, nofollow" />',
     );
-    expect(html).toContain(
-      "https://github.com/goataka/kynt-ai/blob/main/docs/manual/feature-reference.md",
-    );
+    expect(html).not.toContain("https://github.com/goataka/kynt-ai/blob");
     expect(manualTitle("本文だけ")).toBe("使い方");
   });
 
