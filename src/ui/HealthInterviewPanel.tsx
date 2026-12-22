@@ -44,7 +44,10 @@ export function HealthInterviewRequestSection({ state, user, onError }: Props) {
     <section aria-labelledby="health-interview-heading">
       <h3 id="health-interview-heading">医師の面接指導の申出</h3>
       <p>
-        週40時間を超えて働いた時間が、月80時間を超えました。疲労がたまっていれば、医師の面接指導を申し出られます（労働安全衛生法第66条の8）。申し出たことと日付は人事・労務だけに伝わり、上長には出ません。面接の結果はここには残しません。
+        {months.length > 0
+          ? "週40時間を超えて働いた時間が、月80時間を超えました。疲労がたまっていれば、医師の面接指導を申し出られます（労働安全衛生法第66条の8）。"
+          : "申し出た医師の面接指導の受付の状況です。"}
+        申し出たことと日付は、画面と知らせでは人事・労務だけに出て、上長と経営者には出ません。ただし、操作の記録として監査ログとデータの書き出しに残り、システム管理者と監査役も見られます。面接の結果はここには残しません。
       </p>
       {months.map((month) => (
         <button key={month} type="button" onClick={() => request(month)}>

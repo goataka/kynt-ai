@@ -2906,7 +2906,7 @@ describe("医師の面接指導の申出の画面", () => {
     vi.useRealTimers();
   });
 
-  it("L-42 AC-F30 AC-F31 本人が申請のタブで申し出て、人事が36協定のタブで受け付ける", async () => {
+  it("L-42 AC-F30 AC-F31 AC-F32 本人が申請のタブで申し出て、人事が36協定のタブで受け付ける", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-03T03:00:00Z"));
     await renderWithDemoData("E003");
@@ -2924,6 +2924,8 @@ describe("医師の面接指導の申出の画面", () => {
         screen.getByRole("list", { name: "自分の面接指導の申出" }),
       ).getByText(/人事・労務の受付待ち/),
     ).toBeTruthy();
+    // AC-F32：申出の事実が監査ログに残り、システム管理者と監査役も見られることを本人に出す
+    expect(screen.getByText(/システム管理者と監査役も見られます/)).toBeTruthy();
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
