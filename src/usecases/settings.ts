@@ -125,6 +125,7 @@ const payrollExportRuleLabel = (only: boolean) =>
 /**
  * 給与向けのCSVを、全員を締めた月だけ書き出せるようにするか。人事・労務とシステム管理者だけが決める。要件 G-09、AC-G14
  * 締めていない人の数が給与に使われないよう、統制の強い会社が選べるようにする。監査ログに会社のルールの変更として残す
+ * 変えた時は true。今と同じ値の時は何も変えず、監査ログも残さず false を返す
  */
 export function saveClosedPayrollExportOnly(
   dependencies: Dependencies,
@@ -145,7 +146,7 @@ export function saveClosedPayrollExportOnly(
   }
   const { settings } = dependencies.repositories;
   const before = settings.get().closedPayrollExportOnly === true;
-  if (before === only) return;
+  if (before === only) return false;
   settings.save({
     ...settings.get(),
     closedPayrollExportOnly: only ? true : undefined,
@@ -159,6 +160,7 @@ export function saveClosedPayrollExportOnly(
     before: payrollExportRuleLabel(before),
     after: payrollExportRuleLabel(only),
   });
+  return true;
 }
 
 function describeCalendar(calendar: CompanyCalendar) {

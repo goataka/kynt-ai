@@ -294,7 +294,7 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
     ).toBe("kynt-ai-payroll-2026-12-未確定.csv");
   });
 
-  it("L-20 AC-G14 全員を締めた月だけ書き出す決まりにすると、確かめても未確定の月は出さず、全員を締めた月は出す", async () => {
+  it("AC-G14 全員を締めた月だけ書き出す決まりにすると、確かめても未確定の月は出さず、全員を締めた月は出す", async () => {
     const dependencies = await setup("2027-01-05T03:00:00Z");
     const e002 = find(dependencies, "E002");
     saveClosedPayrollExportOnly(dependencies, e002, true, {
@@ -338,6 +338,16 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
       "全員を締めた月だけ書き出す",
     ]);
     expect(log.reason).toContain("給与の締めの統制");
+    // 同じ値のまま決めても、何も変えず監査ログも残さない
+    const count = dependencies.repositories.auditLogs.list().length;
+    expect(
+      saveClosedPayrollExportOnly(
+        dependencies,
+        find(dependencies, "E002"),
+        true,
+      ),
+    ).toBe(false);
+    expect(dependencies.repositories.auditLogs.list()).toHaveLength(count);
     expect(
       dependencies.repositories.settings.get().closedPayrollExportOnly,
     ).toBe(true);

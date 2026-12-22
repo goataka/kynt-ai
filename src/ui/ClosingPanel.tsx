@@ -286,17 +286,25 @@ function PayrollExportRuleForm({ state, user, onError, onDone }: FormProps) {
   const [note, setNote] = useState<ChangeNote>({});
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const message = state.run(() =>
-      saveClosedPayrollExportOnly(state.dependencies, user, only, note),
-    );
+    let changed = false;
+    const message = state.run(() => {
+      changed = saveClosedPayrollExportOnly(
+        state.dependencies,
+        user,
+        only,
+        note,
+      );
+    });
     onError(message);
     if (message === undefined) setNote({});
     onDone(
-      message === undefined
-        ? only
-          ? "全員を締めた月だけ給与向けのCSVを書き出すようにしました。"
-          : "未確定の月も、確かめて給与向けのCSVを書き出せるようにしました。"
-        : undefined,
+      message !== undefined
+        ? undefined
+        : !changed
+          ? "書き出しの決まりは変わっていません。"
+          : only
+            ? "全員を締めた月だけ給与向けのCSVを書き出すようにしました。"
+            : "未確定の月も、確かめて給与向けのCSVを書き出せるようにしました。",
     );
   };
   return (
