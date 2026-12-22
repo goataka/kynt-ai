@@ -99,7 +99,7 @@ describe("K-28 会社のルールの設定ファイル", () => {
     expect(after).toEqual({ ...before, restIntervalMinutes: 600 });
   });
 
-  it("AC-K63 法令の上限を超える36協定の入ったファイルは、画面と同じ理由で断られ、前の項目も含めて何も変わらない", async () => {
+  it("L-04 AC-K63 法令の上限を超える36協定の入ったファイルは、画面と同じ理由で断られ、前の項目も含めて何も変わらない", async () => {
     const { dependencies, store } = await setup();
     const before = ruleSettingsFileOf(dependencies);
     const current = JSON.parse(before) as {
@@ -118,6 +118,31 @@ describe("K-28 会社のルールの設定ファイル", () => {
         importRuleSettings(dependencies, find(dependencies, "E002"), json),
       ),
     ).toThrow("月の上限は45時間までです。");
+    expect(ruleSettingsFileOf(dependencies)).toBe(before);
+  });
+
+  it("L-05 AC-K63 特別条項の月の上限が100時間を超える設定ファイルは、画面と同じ理由で断られ、何も変わらない", async () => {
+    const { dependencies, store } = await setup();
+    const before = ruleSettingsFileOf(dependencies);
+    const current = JSON.parse(before) as {
+      overtimeAgreement: Record<string, unknown>;
+    };
+    const json = fileWith(dependencies, {
+      overtimeAgreement: {
+        ...current.overtimeAgreement,
+        specialClause: {
+          yearlyLimitMinutes: 720 * 60,
+          monthlyWithHolidayCapMinutes: 110 * 60,
+          monthsPerYear: 6,
+        },
+      },
+    });
+
+    expect(() =>
+      store.transaction(() =>
+        importRuleSettings(dependencies, find(dependencies, "E002"), json),
+      ),
+    ).toThrow("特別条項の月の上限は、休日労働を含めて100時間未満です。");
     expect(ruleSettingsFileOf(dependencies)).toBe(before);
   });
 
