@@ -9,6 +9,7 @@ export const CollectionName = {
   monthlyRecords: "monthlyRecords",
   monthlyCloses: "monthlyCloses",
   shiftAssignments: "shiftAssignments",
+  healthInterviewRequests: "healthInterviewRequests",
 } as const;
 
 export type CollectionName =
