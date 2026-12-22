@@ -1,3 +1,4 @@
+import { absenceProblemOf, describeAbsence } from "../domain/absence";
 import { isDateText } from "../domain/business-date";
 import {
   addDays,
@@ -119,6 +120,11 @@ export function employeeProblemsOf(
         inputProblem(`${label}は0以上の整数で入れてください。`, field),
       );
     }
+  }
+  // 休業や休職の期間。AC-E24
+  const absenceProblem = absenceProblemOf(employee.absencePeriods);
+  if (absenceProblem !== undefined) {
+    problems.push(inputProblem(absenceProblem, "absencePeriods"));
   }
   if (!workStyles.some(({ id }) => id === employee.workStyleId)) {
     problems.push(inputProblem("勤務形態を選んでください。", "workStyleId"));
@@ -283,6 +289,7 @@ function describe(employee: Employee | undefined) {
     `18歳になる日 ${employee.adultDate ?? "なし"}`,
     `看護の対象の子 ${employee.childCareCount ?? 0}人`,
     `介護の対象の家族 ${employee.familyCareCount ?? 0}人`,
+    `休業と休職 ${employee.absencePeriods?.map(describeAbsence).join("・") || "なし"}`,
   ].join("、");
 }
 
@@ -654,7 +661,7 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
+  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
   const incoming = parseEmployeeCsv(csv).map((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     return {
@@ -667,6 +674,7 @@ export function importEmployees(
       hourlyWage: before?.hourlyWage,
       childCareCount: before?.childCareCount,
       familyCareCount: before?.familyCareCount,
+      absencePeriods: before?.absencePeriods,
       ...(before?.attendanceRates
         ? { attendanceRates: before.attendanceRates }
         : {}),

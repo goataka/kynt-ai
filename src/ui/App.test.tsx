@@ -2034,6 +2034,32 @@ describe("申請と承認の画面", () => {
   });
 });
 
+describe("休業と休職の期間の画面", () => {
+  it("L-11 AC-E24 人事が従業員のタブで休職の期間を足すと、勤務表の状態の欄に休職と出て、記録なしが出ない", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E001を変える" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "休業や休職の期間を足す" }),
+    );
+    fireEvent.change(screen.getByLabelText("1件目の種類"), {
+      target: { value: "leaveOfAbsence" },
+    });
+    fireEvent.change(screen.getByLabelText("1件目の始まりの日（必須）"), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await screen.findByText("E001を変えました。");
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E001" },
+    });
+    expect((await screen.findAllByText("休職")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^記録なし/)).toBeNull();
+  });
+});
+
 describe("シフトとフレックスと管理監督者の画面", () => {
   it("AC-B05 上長がシフトの部下に日ごとの勤務パターンを割り当て、勤務表に出る", async () => {
     await renderWithDemoData("E008");

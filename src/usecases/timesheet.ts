@@ -1,3 +1,4 @@
+import { absenceOn } from "../domain/absence";
 import { toBusinessDate } from "../domain/business-date";
 import { pcGapLabel, pcGapOf, pcGapText } from "../domain/pc-log";
 import {
@@ -396,7 +397,10 @@ export function attentionByDateOf(
         retireDate: employee.retireDate,
         startedOn,
         hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
-        hasLeave: leaveDates.has(day.date),
+        // 育児休業や休職などの期間の日は、欠勤ではないので記録なしにしない。AC-E24
+        hasLeave:
+          leaveDates.has(day.date) ||
+          absenceOn(employee.absencePeriods, day.date) !== undefined,
       })
         ? [unrecordedLabel]
         : []),
