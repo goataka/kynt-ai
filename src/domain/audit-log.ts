@@ -20,6 +20,12 @@ export type AuditLog = Readonly<{
   after?: string | undefined;
   /** 理由やコメント */
   reason?: string | undefined;
+  /** データの読み込みで足した監査ログの件数。データの読み込みの記録だけにある */
+  importedAuditLogs?: number | undefined;
+  /** 1つ前の記録の印。つながりの始まりは空。印を入れる前の記録には無い。要件 I-06 */
+  previousHash?: string | undefined;
+  /** この記録の印。中身と previousHash の SHA-256。要件 I-06 */
+  hash?: string | undefined;
 }>;
 
 /** 操作の名前。画面とCSVに出す */
@@ -58,6 +64,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "data.reset": "試しのデータへの置き換え",
   "data.cleared": "自社で始めるためのデータの消去",
   "data.export": "データの書き出し",
+  "auditLog.verify": "監査ログの確かめ",
 };
 
 export const auditActionLabelOf = (action: string) =>

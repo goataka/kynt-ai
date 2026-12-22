@@ -402,7 +402,7 @@ export function App({
                   <ClosingPanel state={state} user={user} onError={setError} />
                 )}
                 {shownTab === Tab.audit && (
-                  <AuditPanel state={state} user={user} />
+                  <AuditPanel state={state} user={user} onError={setError} />
                 )}
                 {shownTab === Tab.workStyles && (
                   <WorkStylesPanel
