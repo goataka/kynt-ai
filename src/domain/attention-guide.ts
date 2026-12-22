@@ -52,7 +52,7 @@ const guides: readonly (AttentionGuide & {
   },
   {
     label: pcGapLabel,
-    matches: (flag) => flag === pcGapLabel,
+    matches: (flag) => flag.startsWith(pcGapLabel),
     what: "パソコンのログオンより出勤が、またはログオフより退勤が30分以上離れています。打刻の外で働いた時間があるかもしれません（労働時間の適正な把握のためのガイドライン）。",
     self: "打刻の前や後に働いた時は、打刻修正で直すか、残業を申請します。私用でパソコンを使った時は、上長にそう伝えます。",
     manager: "本人に実態を確かめ、働いた時間なら打刻と申請を直してもらいます。",
