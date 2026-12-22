@@ -32,6 +32,7 @@ import { formatMinutes } from "./format";
 import { CalculationBasisList } from "./CalculationBasisList";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { PrintableTimesheet } from "./PrintableTimesheet";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
 
@@ -57,6 +58,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     today,
   );
   const [targetId, setTargetId] = useState(user.id);
+  const [printing, setPrinting] = useState(false);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
   const {
@@ -130,6 +132,40 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     style.name === workStyleKindLabels[style.kind]
       ? style.name
       : `${style.name}（${workStyleKindLabels[style.kind]}）`;
+
+  if (printing) {
+    return (
+      <section aria-labelledby="timesheet-heading">
+        <h2 id="timesheet-heading">勤務表（印刷用）</h2>
+        <p className="no-print">
+          <button type="button" onClick={() => window.print()}>
+            印刷する
+          </button>
+          <button type="button" onClick={() => setPrinting(false)}>
+            勤務表に戻る
+          </button>
+        </p>
+        <PrintableTimesheet
+          target={target}
+          month={month}
+          period={period}
+          style={style}
+          result={result}
+          stageLabel={closeStageLabels[stage]}
+          printedOn={today}
+          timeOf={(date, kind) =>
+            timeOf(
+              date,
+              kind === "clockIn" ? PunchKind.clockIn : PunchKind.clockOut,
+              kind === "clockIn" ? "first" : "last",
+            )
+          }
+          noteOf={(date) => leaveLabelsOf(date).join("、")}
+          annualLeaveDays={annualLeaveDays}
+        />
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby="timesheet-heading">
@@ -309,6 +345,9 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
       <p>締めの状態：{closeStageLabels[stage]}</p>
+      <button type="button" onClick={() => setPrinting(true)}>
+        印刷用に開く
+      </button>
       {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
         <button
           type="button"
