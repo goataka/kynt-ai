@@ -197,7 +197,7 @@ describe("新-43 子の看護等休暇と介護休暇の時間単位", () => {
     expect(() => applyHours(dependencies, "2027-01-12", 1)).not.toThrow();
   });
 
-  it("AC-E38 年次有給休暇は時間単位で申請できず、時間数は1以上の整数にする", async () => {
+  it("AC-E38 年次有給休暇は時間単位で申請できず、時間数は1以上で1日分に満たない整数にする", async () => {
     const dependencies = await setup();
     setCounts(dependencies, 1);
 
@@ -210,6 +210,16 @@ describe("新-43 子の看護等休暇と介護休暇の時間単位", () => {
     expect(() => applyHours(dependencies, "2027-01-04", 1.5)).toThrow(
       "時間単位の時間数は、1以上の整数で入れてください。",
     );
+    const { dayHours } = familyLeaveSummaryOf(
+      dependencies,
+      find(dependencies, "E007"),
+    )[0]!;
+    expect(() => applyHours(dependencies, "2027-01-04", dayHours)).toThrow(
+      `時間単位は、1日分（${dayHours}時間）に満たない時間数で申請してください。`,
+    );
+    expect(() =>
+      applyHours(dependencies, "2027-01-04", dayHours - 1),
+    ).not.toThrow();
   });
 
   it("L-11 AC-E37 介護休業の期間の日には、子の看護等休暇も申請できない", async () => {

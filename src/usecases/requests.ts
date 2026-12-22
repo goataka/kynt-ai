@@ -130,6 +130,20 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     .flatMap(takenLeaveOf);
   const requested = { date: input.targetDate, ...leave };
   if (isFamilyLeaveType(leave.typeId)) {
+    // 時間単位は、1日の所定労働時間数に満たない範囲で取る。1日分以上は全日で申請する（施行規則第34条、第40条）。AC-E38
+    const dayHours = familyLeaveDayHoursOn(
+      dependencies,
+      employee,
+      input.targetDate,
+    );
+    if (leave.unit === LeaveUnit.hours && (leave.hours ?? 0) >= dayHours) {
+      throw withField(
+        new RequestRuleError(
+          `時間単位は、1日分（${dayHours}時間）に満たない時間数で申請してください。${dayHours}時間以上は全日で申請してください。`,
+        ),
+        "leave",
+      );
+    }
     failIf(
       familyLeaveProblemOf(
         familyLeaveStatusOf(
