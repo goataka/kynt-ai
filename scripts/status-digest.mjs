@@ -3,6 +3,7 @@
 // 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、受け入れ基準のテストの数
 // 根拠：作業記録 2026-12-15（オーナーの指示「チェックなどもGHAに移譲できる部分はそちらをうまく利用してください。」）
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { previousJapanDay, rowsByRole, usagePath } from "./daily-report.mjs";
@@ -120,7 +121,12 @@ const watchedRuns = [
 ];
 
 function gh(path) {
-  return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
+  return JSON.parse(
+    execFileSync("gh", ["api", path], {
+      encoding: "utf8",
+      maxBuffer: execMaxBuffer,
+    }),
+  );
 }
 
 /** 失敗を errors に積み、代わりの値を返す。要約が途中で止まって、古い本文が残らないようにする */
@@ -232,7 +238,7 @@ function main() {
             "-f",
             `query=query { repository(owner: "${owner}", name: "${name}") { discussions(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number createdAt category { name } } } } }`,
           ],
-          { encoding: "utf8" },
+          { encoding: "utf8", maxBuffer: execMaxBuffer },
         ),
       ).data.repository.discussions.nodes,
   );
@@ -245,7 +251,7 @@ function main() {
     summary = execFileSync(
       "node",
       ["scripts/check-compliance-tests.mjs", "--summary"],
-      { encoding: "utf8" },
+      { encoding: "utf8", maxBuffer: execMaxBuffer },
     );
   } catch (error) {
     errors.push("受け入れ基準のテストの確かめが落ちた");

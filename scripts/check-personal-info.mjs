@@ -3,6 +3,7 @@
 // ファイルを渡さない時は、git が管理する全部のファイルを確かめる
 // 根拠：docs/security/README.md の「個人情報と機密情報」と「試しのデータ」
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -103,7 +104,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files =
     args.length > 0
       ? args
-      : execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
+      : execFileSync("git", ["ls-files", "-z"], {
+          encoding: "utf8",
+          maxBuffer: execMaxBuffer,
+        })
           .split("\0")
           .filter(Boolean);
   const count = check(files);

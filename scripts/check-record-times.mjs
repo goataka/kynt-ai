@@ -3,6 +3,7 @@
 // 比べる時刻は、今のコミット（HEAD）の時刻。2つ目の引数にコミットを渡すと、その時刻で比べる（CI ではPRの先頭のコミット。試しのマージのコミットは main が進むたびに新しくなるため）。足した行はそれより前に書かれているため、時刻が5分を超えて先なら落とす
 // 経緯は docs/records/defects.md の D-012
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { fileURLToPath } from "node:url";
 
 export const workLog = "docs/records/work-log.md";
@@ -72,7 +73,7 @@ export function futureUsageLogLines(before, after, now) {
 }
 
 const git = (args) =>
-  execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  execFileSync("git", args, { encoding: "utf8", maxBuffer: execMaxBuffer });
 
 const readAt = (rev, file) => {
   try {
