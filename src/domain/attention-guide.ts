@@ -1,5 +1,6 @@
 import { unrecordedLabel } from "./attendance-flags";
 import { restShortageLabel } from "./rest-interval";
+import { pcGapLabel } from "./pc-log";
 
 /**
  * 勤務表の「要確認」の印ごとの、何が起きたかと、本人と上長・人事がすること。要件 K-27、受け入れ基準 AC-K61
@@ -48,6 +49,13 @@ const guides: readonly (AttentionGuide & {
     what: "前の勤務の退勤から、この日の出勤までの休息が、会社で決めた勤務間インターバルの時間に足りません（労働時間等設定改善法第2条の努力義務）。",
     self: "打刻の誤りなら打刻修正で直します。遅くまで働いた次の日に早く出た時は、上長に伝えます。",
     manager: "続く時は、始業を遅らせるなど、休息を取れる段取りにします。",
+  },
+  {
+    label: pcGapLabel,
+    matches: (flag) => flag === pcGapLabel,
+    what: "パソコンのログオンより出勤が、またはログオフより退勤が30分以上離れています。打刻の外で働いた時間があるかもしれません（労働時間の適正な把握のためのガイドライン）。",
+    self: "打刻の前や後に働いた時は、打刻修正で直すか、残業を申請します。私用でパソコンを使った時は、上長にそう伝えます。",
+    manager: "本人に実態を確かめ、働いた時間なら打刻と申請を直してもらいます。",
   },
   {
     label: "長時間",

@@ -211,6 +211,23 @@ export function describeRepositoriesContract(
       expect(shiftAssignments.listByEmployee("e2")).toHaveLength(1);
     });
 
+    it("パソコンの記録は、同じ人と日を置き換え、人ごとに返す。要件 A-08", () => {
+      const { pcLogs } = createRepositories();
+      const log = {
+        id: "E004-2026-12-01",
+        employeeId: "E004",
+        date: "2026-12-01",
+        logonAt: "2026-12-01T00:00:00.000Z",
+      };
+      pcLogs.save(log);
+      pcLogs.save({ ...log, logonAt: "2026-12-01T00:30:00.000Z" });
+      pcLogs.save({ ...log, id: "E005-2026-12-01", employeeId: "E005" });
+
+      expect(pcLogs.listByEmployee("E004")).toEqual([
+        { ...log, logonAt: "2026-12-01T00:30:00.000Z" },
+      ]);
+    });
+
     it("医師の面接指導の申出を、同じ人と月は上書きする", () => {
       const { healthInterviewRequests } = createRepositories();
       const request = {

@@ -1,4 +1,5 @@
 import { toBusinessDate } from "../domain/business-date";
+import { pcGapLabel, pcGapOf } from "../domain/pc-log";
 import {
   restIntervalOf,
   restShortageLabel,
@@ -342,7 +343,7 @@ export function monthlyTimesheetOf(
 }
 
 /**
- * その月の日ごとの、手を打つ要る印（記録なし、打刻漏れ、休憩不足、休息不足、長時間、申請との違い）。印の無い日は入れない
+ * その月の日ごとの、手を打つ要る印（記録なし、打刻漏れ、休憩不足、休息不足、長時間、申請との違い、パソコンとの差）。印の無い日は入れない
  * 勤務表の「要確認」、状況の一覧の打刻漏れ、本人の確定の前の確かめで、同じ数え方を使う。AC-K57、AC-M01、不具合 D-025
  */
 export function attentionByDateOf(
@@ -377,8 +378,15 @@ export function attentionByDateOf(
     punchesByDate,
     restIntervalOf(settings),
   );
+  // パソコンの使用時間の記録と打刻の差。読み込んだ日だけを見る。AC-A10、L-32
+  const pcLogs = new Map(
+    dependencies.repositories.pcLogs
+      .listByEmployee(employee.id)
+      .map((log) => [log.date, log]),
+  );
   const byDate = new Map<string, readonly string[]>();
   for (const day of result.days) {
+    const pcLog = pcLogs.get(day.date);
     const attention = [
       ...(!isAssignedOff(day.date) &&
       isUnrecordedWorkday(day, {
@@ -393,6 +401,9 @@ export function attentionByDateOf(
         : []),
       ...flagsOf(day, styleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
+      ...(pcLog && pcGapOf(pcLog, punchesByDate.get(day.date) ?? [])
+        ? [pcGapLabel]
+        : []),
       // 18歳未満の人の時間外、休日労働、深夜は、法令でさせられないため要確認にする（AC-F25、AC-F26）
       ...(isMinorOn(employee, day.date)
         ? minorWorkProblemsOf(day).map((problem) => `18歳未満の${problem}`)

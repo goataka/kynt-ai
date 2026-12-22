@@ -9,6 +9,7 @@ import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
 import type { HealthInterviewRequest } from "../domain/health-interview";
+import type { PcLog } from "../domain/pc-log";
 
 export type EmployeeRepository = Readonly<{
   list: () => readonly Employee[];
@@ -75,6 +76,12 @@ export type HealthInterviewRequestRepository = Readonly<{
   list: () => readonly HealthInterviewRequest[];
 }>;
 
+/** パソコンの使用時間の記録。同じ人と日は上書きする。要件 A-08 */
+export type PcLogRepository = Readonly<{
+  save: (log: PcLog) => void;
+  listByEmployee: (employeeId: EmployeeId) => readonly PcLog[];
+}>;
+
 export type Repositories = Readonly<{
   employees: EmployeeRepository;
   punches: PunchRepository;
@@ -87,4 +94,5 @@ export type Repositories = Readonly<{
   monthlyCloses: MonthlyCloseRepository;
   shiftAssignments: ShiftAssignmentRepository;
   healthInterviewRequests: HealthInterviewRequestRepository;
+  pcLogs: PcLogRepository;
 }>;

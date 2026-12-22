@@ -166,6 +166,8 @@ export const changeableOnImport: Readonly<
   credentials: "パスワードは本人が決め直す",
   monthlyRecords: "前のシステムから移した月の合計は、移し直しで変わる",
   shiftAssignments: "シフトは月が始まる前に組み直す",
+  pcLogs:
+    "パソコンの使用時間の記録は、会社の仕組みから書き出し直して読み込み直す",
 };
 
 const byId = (items: readonly unknown[]) =>
