@@ -1825,6 +1825,20 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
   });
 
+  it("L-04 AC-F33 人事は36協定のタブで予告する割合を決められる。初めは80%", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    const input = screen.getByRole("spinbutton", {
+      name: "予告する割合（上限の%）",
+    }) as HTMLInputElement;
+    expect(input.value).toBe("80");
+
+    fireEvent.change(input, { target: { value: "70" } });
+    fireEvent.click(screen.getByRole("button", { name: "36協定を登録する" }));
+
+    expect(await screen.findByText(/月の上限の7割に届く人は/)).toBeTruthy();
+  });
+
   it("L-50 AC-C21 人事は休日と休暇のタブで勤務間インターバルの休息の時間を決められる。初めは11時間", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
