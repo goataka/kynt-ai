@@ -176,6 +176,29 @@ describe("従業員の管理", () => {
     ).toBe(true);
   });
 
+  it("AC-F34 L-53 災害の復旧と復興の業務の期間は、保存すると監査ログに残り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      disasterRecoveryPeriods: [{ from: "2026-12-01", until: "2027-03-31" }],
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("災害の復旧と復興の業務 なし");
+    expect(log?.after).toContain(
+      "災害の復旧と復興の業務 2026-12-01から2027-03-31",
+    );
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.disasterRecoveryPeriods,
+    ).toEqual([{ from: "2026-12-01", until: "2027-03-31" }]);
+  });
+
   it("AC-H19 L-03 F-11 人ごとの休日の曜日は監査ログに残り、法定休日と所定休日の重なりと、締めた月がある人の変更は断り、CSVで取り込んでも今のまま残る", () => {
     const { dependencies } = setup();
     const own = {

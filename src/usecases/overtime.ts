@@ -1,3 +1,4 @@
+import { overlapsDays } from "../domain/date-period";
 import { DayType } from "../domain/calendar";
 import { closingPeriodOf, daysOf, isWithin } from "../domain/closing";
 import type { Employee } from "../domain/employee";
@@ -125,7 +126,17 @@ export function overtimeReportOf(
   const agreement = agreementForStyle(overtimeAgreement, style);
   const status = isManager
     ? undefined
-    : overtimeStatusOf(agreement, month, history, employee.driver === true);
+    : overtimeStatusOf(
+        agreement,
+        month,
+        history,
+        employee.driver === true,
+        (m) =>
+          employee.disasterRecoveryPeriods?.some((period) => {
+            const { first, last } = closingPeriodOf(m, closingDay);
+            return overlapsDays(period, first, last);
+          }) ?? false,
+      );
   const forecastMinutes =
     status && today !== undefined
       ? monthEndForecastFor(dependencies, employee, month, today)
