@@ -1,3 +1,4 @@
+import { HealthInterviewRequestSection } from "./HealthInterviewPanel";
 import { useState, type FormEvent } from "react";
 import {
   fromBusinessDateTime,
@@ -396,6 +397,11 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
           </li>
         ))}
       </ul>
+      <HealthInterviewRequestSection
+        state={state}
+        user={user}
+        onError={onError}
+      />
     </section>
   );
 }
