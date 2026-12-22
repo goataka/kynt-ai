@@ -38,6 +38,7 @@ export function AuditPanel({ state, user, onError }: Props) {
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
   const [actorId, setActorId] = useState("");
+  const [ruleChangesOnly, setRuleChangesOnly] = useState(false);
   const [report, setReport] = useState<AuditChainReport>();
   // 条件を変えたら、出す件数を最初の区切りに戻す
   const [shownCount, setShownCount] = useState(auditPageSize);
@@ -50,6 +51,7 @@ export function AuditPanel({ state, user, onError }: Props) {
     from,
     to,
     actorId,
+    ruleChangesOnly,
   });
   const shown = logs.slice(0, shownCount);
   const rest = logs.length - shown.length;
@@ -89,6 +91,17 @@ export function AuditPanel({ state, user, onError }: Props) {
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={ruleChangesOnly}
+            onChange={(e) => {
+              setRuleChangesOnly(e.target.checked);
+              setShownCount(auditPageSize);
+            }}
+          />
+          会社のルールの変更だけ（36協定、締め日、休日、休暇の種類、勤務形態）
         </label>
       </fieldset>
       <ChainCheck

@@ -1399,6 +1399,37 @@ describe("申請と承認の画面", () => {
     ).toHaveLength(1);
   });
 
+  it("AC-I07 システム管理者が理由と承認を書いて休暇の種類を足すと、ルールの変更だけに絞った監査ログに理由と承認が出る", async () => {
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.change(screen.getByLabelText("休暇の種類の変更の理由"), {
+      target: { value: "制度を足す" },
+    });
+    fireEvent.change(screen.getByLabelText("休暇の種類の変更の承認"), {
+      target: { value: "社長の決裁" },
+    });
+    fireEvent.change(screen.getByLabelText("足す休暇の名前（必須）"), {
+      target: { value: "リフレッシュ休暇" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休暇の種類を足す" }));
+    expect(
+      (screen.getByLabelText("休暇の種類の変更の理由") as HTMLInputElement)
+        .value,
+    ).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
+    fireEvent.click(screen.getByLabelText(/会社のルールの変更だけ/));
+    const table = screen.getByRole("table", { name: "監査ログの検索の結果" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.length).toBeGreaterThan(0);
+    rows.forEach((row) =>
+      expect(row.textContent).toMatch(
+        /36協定の変更|締め日の変更|休日の変更|休暇の種類の変更|勤務形態の/,
+      ),
+    );
+    expect(rows[0]?.textContent).toContain("制度を足す（承認：社長の決裁）");
+  });
+
   it("従業員には締めと出力のタブが出ない", async () => {
     await renderWithDemoData();
 

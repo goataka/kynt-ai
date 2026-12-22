@@ -5,6 +5,8 @@ import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import { saveCalendar, saveLeaveTypes } from "../usecases/settings";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { ChangeNoteFields } from "./ChangeNoteFields";
+import type { ChangeNote } from "../domain/rule-change";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
@@ -58,6 +60,7 @@ export function CompanyPanel({ state, user, onError }: Props) {
 
 function CalendarForm({ state, user, onError, onDone }: FormProps) {
   const { calendar } = state.dependencies.repositories.settings.get();
+  const [note, setNote] = useState<ChangeNote>({});
   const [newHoliday, setNewHoliday] = useState("");
   const [year, setYear] = useState(
     state.dependencies.now().getFullYear().toString(),
@@ -65,10 +68,11 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
   const { record, fieldProps } = useFieldErrors();
   const save = (next: CompanyCalendar, done: string) => {
     const message = state.run(
-      () => saveCalendar(state.dependencies, user, next),
+      () => saveCalendar(state.dependencies, user, next, note),
       record(),
     );
     onError(message);
+    if (message === undefined) setNote({});
     onDone(message === undefined ? done : undefined);
     return message === undefined;
   };
@@ -80,6 +84,7 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
   return (
     <>
       <h3>休日の決まり</h3>
+      <ChangeNoteFields subject="休日" note={note} onChange={setNote} />
       <label>
         法定休日の曜日
         <select
@@ -203,15 +208,17 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
 
 function LeaveTypesForm({ state, user, onError, onDone }: FormProps) {
   const { leaveTypes } = state.dependencies.repositories.settings.get();
+  const [note, setNote] = useState<ChangeNote>({});
   const [name, setName] = useState("");
   const [paid, setPaid] = useState(true);
   const { record, fieldProps } = useFieldErrors();
   const save = (next: readonly LeaveType[], done: string) => {
     const message = state.run(
-      () => saveLeaveTypes(state.dependencies, user, next),
+      () => saveLeaveTypes(state.dependencies, user, next, note),
       record(),
     );
     onError(message);
+    if (message === undefined) setNote({});
     onDone(message === undefined ? done : undefined);
     return message === undefined;
   };
@@ -219,6 +226,7 @@ function LeaveTypesForm({ state, user, onError, onDone }: FormProps) {
   return (
     <>
       <h3>休暇の種類</h3>
+      <ChangeNoteFields subject="休暇の種類" note={note} onChange={setNote} />
       <ul aria-label="休暇の種類">
         {leaveTypes.map((type) => (
           <li key={type.id}>
