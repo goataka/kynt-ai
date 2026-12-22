@@ -45,6 +45,23 @@ describe("L-50 C-07 勤務間インターバル", () => {
     expect(flagsOn(dependencies, "2026-12-19")).not.toContain("休息不足");
   });
 
+  it("L-50 AC-C20 月をまたいでも、前の月の末日の遅い退勤から測る", async () => {
+    const dependencies = await setup();
+    const punch = (id: string, kind: "clockIn" | "clockOut", local: string) =>
+      dependencies.repositories.punches.append({
+        id,
+        employeeId: "E011",
+        kind,
+        location: "office",
+        punchedAt: new Date(`${local}:00+09:00`).toISOString(),
+      });
+    punch("edge-in-1", "clockIn", "2026-11-30T14:00");
+    punch("edge-out-1", "clockOut", "2026-11-30T23:30");
+
+    // 12月1日の出勤は試しのデータでは9時。休息は9時間30分で、11時間に足りない
+    expect(flagsOn(dependencies, "2026-12-01")).toContain("休息不足");
+  });
+
   it("L-50 AC-C21 休息の時間を9時間にすると休息不足は出ず、0にすると使わない", async () => {
     const dependencies = await setup();
     addShortRest(dependencies);
