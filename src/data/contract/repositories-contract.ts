@@ -196,5 +196,22 @@ export function describeRepositoriesContract(
       ]);
       expect(shiftAssignments.listByEmployee("e2")).toHaveLength(1);
     });
+
+    it("医師の面接指導の申出を、同じ人と月は上書きする", () => {
+      const { healthInterviewRequests } = createRepositories();
+      const request = {
+        id: "e1:2026-11",
+        employeeId: "e1",
+        month: "2026-11",
+        requestedOn: "2026-12-02",
+      };
+
+      healthInterviewRequests.save(request);
+      healthInterviewRequests.save({ ...request, acceptedOn: "2026-12-03" });
+
+      expect(healthInterviewRequests.list()).toEqual([
+        { ...request, acceptedOn: "2026-12-03" },
+      ]);
+    });
   });
 }
