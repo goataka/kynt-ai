@@ -1,4 +1,10 @@
-import { japanDate, planRows, rolesDueToday } from "./status-digest.mjs";
+import {
+  anomaliesOf,
+  anomalySection,
+  japanDate,
+  planRows,
+  rolesDueToday,
+} from "./status-digest.mjs";
 
 const plan = [
   "| 日 | 作業 | 終わりの条件 |",
@@ -56,5 +62,29 @@ describe("japanDate", () => {
       day: 15,
       weekday: 2,
     });
+  });
+});
+
+describe("異常の節", () => {
+  it("異常が無い時は1行目でなしと分かる", () => {
+    expect(anomalySection(anomaliesOf({}))[0]).toBe("**異常：なし**");
+  });
+
+  it("着手漏れ、監視、main の確かめ、新しい不具合や要望、要約の失敗を数えて並べる", () => {
+    const lines = anomalySection(
+      anomaliesOf({
+        overdue: ["12/20：版の検証"],
+        monitorOpen: [12],
+        failedRuns: ["ci.yml（https://example.com/run）"],
+        newDiscussions: ["Discussions #5（不具合の報告）"],
+        errors: ["Discussions を読めない"],
+      }),
+    );
+    expect(lines[0]).toBe("**異常：あり（5件）**");
+    expect(lines).toContain("- 計画の着手漏れ：12/20：版の検証");
+    expect(lines).toContain("- 監視の Issue が開いている：#12");
+    expect(lines).toContain(
+      "- 新しい不具合の報告や要望：Discussions #5（不具合の報告）",
+    );
   });
 });

@@ -1,0 +1,89 @@
+// 役割ごとの日次レポートを、使用量の記録とPRのレビューの記録から決まった手順で作る
+// 使い方：GH_TOKEN=… GH_REPO=owner/name node scripts/daily-report.mjs [2026-12-22]（日付を省くと日本時間の前の日）
+// 出すもの：担当（役割）ごとの作業、トークンかその目安、完了・未完了、PR。レビューの記録の数と結果
+// 活動が無い日は何も出さない（オーナーの指示 2026-12-15 23:24「日次のレポートは活動が無い日は不要です。」）
+// 根拠：オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { reviewsOn } from "./count-reviews.mjs";
+
+export const usagePath = "docs/records/usage-log.md";
+
+/** 日本時間の前の日を 2026-12-22 の形で返す */
+export function previousJapanDay(now = new Date()) {
+  return new Date(now.getTime() + 9 * 3600 * 1000 - 86400000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** 使用量の記録の表から、その日の行を担当ごとにまとめる */
+export function rowsByRole(markdown, day) {
+  const groups = new Map();
+  for (const line of markdown.split("\n")) {
+    if (!line.startsWith(`| ${day} |`)) continue;
+    const cells = line.split("|").map((c) => c.trim());
+    const [, , start, end, work, role, tokens, estimate, pr, note] = cells;
+    const row = {
+      time: `${start}から${end}`,
+      work,
+      tokens: tokens && tokens !== "-" ? tokens : (estimate ?? "-"),
+      status: note && note !== "-" ? note : "-",
+      pr: pr || "-",
+    };
+    const key = role || "-";
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return groups;
+}
+
+/** 日次レポートの本文を作る。活動が無い日は空の文字を返す */
+export function dailyReport(markdown, day, reviewResults = []) {
+  const groups = rowsByRole(markdown, day);
+  if (groups.size === 0 && reviewResults.length === 0) return "";
+  const out = [`# ${day} の日次レポート（自動）`, ""];
+  out.push(
+    "使用量の記録と、PRのレビューの記録から作った。マネージャーは要点を添えてオーナーに報告する。",
+    "記録はPRのマージで main に入るため、マージ前の作業は次の日のレポートに出ることがある。",
+    "",
+  );
+  for (const [role, rows] of groups) {
+    out.push(`## ${role}`, "");
+    out.push("| 時刻 | 作業 | トークン | 完了・未完了 | PR |");
+    out.push("| --- | --- | --- | --- | --- |");
+    for (const r of rows)
+      out.push(
+        `| ${r.time} | ${r.work} | ${r.tokens} | ${r.status} | ${r.pr} |`,
+      );
+    out.push("");
+  }
+  if (reviewResults.length > 0) {
+    const counts = new Map();
+    for (const r of reviewResults) counts.set(r, (counts.get(r) ?? 0) + 1);
+    out.push(
+      "## レビュー",
+      "",
+      `- レビューの記録：${reviewResults.length}件（${[...counts].map(([k, v]) => `${k} ${v}件`).join("、")}）`,
+      "",
+    );
+  }
+  return out.join("\n");
+}
+
+function main() {
+  const day = process.argv[2] ?? previousJapanDay();
+  const repo = process.env.GH_REPO;
+  const gh = (path) =>
+    JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
+  const pulls = gh(
+    `repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`,
+  );
+  const results = pulls.flatMap((pr) =>
+    reviewsOn(day, gh(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`)),
+  );
+  process.stdout.write(
+    dailyReport(readFileSync(usagePath, "utf8"), day, results),
+  );
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

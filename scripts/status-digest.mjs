@@ -64,6 +64,46 @@ export function rolesDueToday(markdown, today) {
   return due;
 }
 
+/**
+ * 定期の確認でAIが動くかを決める異常の一覧。どれも無ければ、AIは要約を読むだけで終える
+ * オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
+ */
+export function anomaliesOf({
+  overdue = [],
+  monitorOpen = [],
+  failedRuns = [],
+  newDiscussions = [],
+  errors = [],
+}) {
+  return [
+    ...overdue.map((r) => `計画の着手漏れ：${r}`),
+    ...monitorOpen.map((n) => `監視の Issue が開いている：#${n}`),
+    ...failedRuns.map((r) => `main の確かめが落ちている：${r}`),
+    ...newDiscussions.map((d) => `新しい不具合の報告や要望：${d}`),
+    ...errors.map((e) => `要約の確かめが落ちた：${e}`),
+  ];
+}
+
+/** 異常の節。1行目だけで、AIが動くかが分かるようにする */
+export function anomalySection(anomalies) {
+  return anomalies.length === 0
+    ? ["**異常：なし**", ""]
+    : [
+        `**異常：あり（${anomalies.length}件）**`,
+        "",
+        ...anomalies.map((a) => `- ${a}`),
+        "",
+      ];
+}
+
+const watchedWorkflows = [
+  "ci.yml",
+  "e2e.yml",
+  "deploy.yml",
+  "leaks.yml",
+  "monitor.yml",
+];
+
 function gh(path) {
   return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
 }
@@ -76,9 +116,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     "",
   ];
   out.push(
-    "AIの定期の確認で読むための要約です。作り方は docs/team-roles.md の「自動の確認」。",
+    "AIの定期の確認で読むための要約です。作り方は docs/team-roles.md の「自動の確認」。異常が無い時、AIは動かない。",
     "",
   );
+  const anomalyAt = out.length;
+  const errors = [];
 
   const plan = planRows(readFileSync(planPath, "utf8"), today);
   out.push(
@@ -127,6 +169,47 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     "",
   );
 
+  const failedRuns = [];
+  for (const workflow of watchedWorkflows) {
+    try {
+      const run = gh(
+        `repos/${repo}/actions/workflows/${workflow}/runs?branch=main&status=completed&per_page=1`,
+      ).workflow_runs?.[0];
+      if (run && run.conclusion === "failure")
+        failedRuns.push(`${workflow}（${run.html_url}）`);
+    } catch (error) {
+      errors.push(
+        `${workflow} の実行を読めない（${String(error.message).split("\n")[0]}）`,
+      );
+    }
+  }
+
+  const since = Date.now() - 24 * 3600 * 1000;
+  const newDiscussions = [];
+  try {
+    const [owner, name] = repo.split("/");
+    const data = JSON.parse(
+      execFileSync(
+        "gh",
+        [
+          "api",
+          "graphql",
+          "-f",
+          `query=query { repository(owner: "${owner}", name: "${name}") { discussions(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title createdAt category { name } } } } }`,
+        ],
+        { encoding: "utf8" },
+      ),
+    );
+    for (const d of data.data.repository.discussions.nodes) {
+      if (Date.parse(d.createdAt) >= since)
+        newDiscussions.push(`Discussions #${d.number}（${d.category.name}）`);
+    }
+  } catch (error) {
+    errors.push(
+      `Discussions を読めない（${String(error.message).split("\n")[0]}）`,
+    );
+  }
+
   let summary;
   try {
     summary = execFileSync(
@@ -138,5 +221,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     summary = `${error.stdout ?? ""}- **確かめ**：落ちた。${String(error.stderr ?? "").split("\n")[0]}`;
   }
   out.push("## 受け入れ基準のテスト", "", summary.trim(), "");
+  out.splice(
+    anomalyAt,
+    0,
+    ...anomalySection(
+      anomaliesOf({
+        overdue: plan.overdue,
+        monitorOpen: monitor.map((i) => i.number),
+        failedRuns,
+        newDiscussions,
+        errors,
+      }),
+    ),
+  );
   console.log(out.join("\n"));
 }
