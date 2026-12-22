@@ -45,7 +45,7 @@ export function planRows(markdown, today) {
 }
 
 /** 役割の表から、今日点検する役割を選ぶ */
-export function rolesDueToday(markdown, today) {
+export function rolesDueToday(markdown, today, { includeDaily = true } = {}) {
   const section = markdown.split("## 役割と点検")[1]?.split("\n## ")[0] ?? "";
   const due = [];
   for (const line of section.split("\n")) {
@@ -56,7 +56,7 @@ export function rolesDueToday(markdown, today) {
     const what = cells[2];
     const schedule = cells[cells.length - 2];
     const isDue =
-      schedule === "毎日" ||
+      (includeDaily && schedule === "毎日") ||
       schedule === `毎週${weekdays[today.weekday]}曜` ||
       (schedule === "毎月1日" && today.day === 1);
     if (isDue) due.push(`${role}：${what.slice(0, 60)}`);
@@ -65,78 +65,99 @@ export function rolesDueToday(markdown, today) {
 }
 
 /**
- * 定期の確認でAIが動くかを決める異常の一覧。どれも無ければ、AIは要約を読むだけで終える
+ * 定期の確認でAIが動く理由の一覧。どれも無ければ、AIは要約の1行目を読むだけで終える
+ * 異常（着手漏れ、監視、main と release の確かめの失敗、新しい不具合の報告や要望、要約の失敗）と、
+ * 決めた時機のやること（今日の計画、今日点検する役割）を数える
  * オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
  */
-export function anomaliesOf({
+export function reasonsOf({
   overdue = [],
   monitorOpen = [],
   failedRuns = [],
   newDiscussions = [],
   errors = [],
+  todayPlan = [],
+  rolesDue = [],
 }) {
   return [
     ...overdue.map((r) => `計画の着手漏れ：${r}`),
     ...monitorOpen.map((n) => `監視の Issue が開いている：#${n}`),
-    ...failedRuns.map((r) => `main の確かめが落ちている：${r}`),
+    ...failedRuns.map((r) => `確かめが落ちている：${r}`),
     ...newDiscussions.map((d) => `新しい不具合の報告や要望：${d}`),
     ...errors.map((e) => `要約の確かめが落ちた：${e}`),
+    ...todayPlan.map((r) => `今日の計画：${r}`),
+    ...rolesDue.map((r) => `今日の点検：${r}`),
   ];
 }
 
-/** 異常の節。1行目だけで、AIが動くかが分かるようにする */
-export function anomalySection(anomalies) {
-  return anomalies.length === 0
-    ? ["**異常：なし**", ""]
+/** 要約の先頭の行。1行目だけで、AIが動くかが分かるようにする */
+export function reasonLines(reasons, label) {
+  return reasons.length === 0
+    ? [`**動く理由：なし**（${label}）`, ""]
     : [
-        `**異常：あり（${anomalies.length}件）**`,
+        `**動く理由：あり（${reasons.length}件）**（${label}）`,
         "",
-        ...anomalies.map((a) => `- ${a}`),
+        ...reasons.map((r) => `- ${r}`),
         "",
       ];
 }
 
-const watchedWorkflows = [
-  "ci.yml",
-  "e2e.yml",
-  "deploy.yml",
-  "leaks.yml",
-  "monitor.yml",
+/** 見張る実行。公開の Deploy は release でも動くので、release も見る */
+const watchedRuns = [
+  ["ci.yml", "main"],
+  ["e2e.yml", "main"],
+  ["deploy.yml", "main"],
+  ["deploy.yml", "release"],
+  ["leaks.yml", "main"],
+  ["monitor.yml", "main"],
 ];
 
 function gh(path) {
   return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** 失敗を errors に積み、代わりの値を返す。要約が途中で止まって、古い本文が残らないようにする */
+function attempt(errors, what, fallback, run) {
+  try {
+    return run();
+  } catch (error) {
+    errors.push(`${what}（${String(error.message).split("\n")[0]}）`);
+    return fallback;
+  }
+}
+
+function main() {
   const repo = process.env.GH_REPO;
   const today = japanDate();
+  const label = `${today.month}/${today.day} ${weekdays[today.weekday]}曜の要約`;
+  const errors = [];
   const out = [
     `# 状況の要約（${today.month}/${today.day} ${weekdays[today.weekday]}曜）`,
     "",
-  ];
-  out.push(
-    "AIの定期の確認で読むための要約です。作り方は docs/team-roles.md の「自動の確認」。異常が無い時、AIは動かない。",
+    "AIの定期の確認で読むための要約です。作り方は docs/team-roles.md の「自動の確認」。1行目が「動く理由：なし」の時、AIは動かない。",
     "",
-  );
-  const anomalyAt = out.length;
-  const errors = [];
+  ];
 
-  const plan = planRows(readFileSync(planPath, "utf8"), today);
+  const plan = attempt(
+    errors,
+    "計画を読めない",
+    { today: [], overdue: [] },
+    () => planRows(readFileSync(planPath, "utf8"), today),
+  );
   out.push(
     "## 今日の計画",
     "",
     ...(plan.today.length ? plan.today.map((r) => `- ${r}`) : ["- なし"]),
     "",
-  );
-  out.push(
     "## 計画の着手漏れ",
     "",
     ...(plan.overdue.length ? plan.overdue.map((r) => `- ${r}`) : ["- なし"]),
     "",
   );
 
-  const pulls = gh(`repos/${repo}/pulls?state=open&per_page=100`);
+  const pulls = attempt(errors, "開いているPRを読めない", [], () =>
+    gh(`repos/${repo}/pulls?state=open&per_page=100`),
+  );
   out.push("## 開いているPR", "");
   if (pulls.length === 0) out.push("- なし");
   for (const pr of pulls) {
@@ -149,7 +170,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   out.push("");
 
-  const roles = rolesDueToday(readFileSync(rolesPath, "utf8"), today);
+  const roles = attempt(errors, "役割の表を読めない", [], () =>
+    rolesDueToday(readFileSync(rolesPath, "utf8"), today),
+  );
   out.push(
     "## 今日点検する役割",
     "",
@@ -157,8 +180,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     "",
   );
 
-  const monitor = gh(`repos/${repo}/issues?state=open&per_page=100`).filter(
-    (i) => !i.pull_request && i.title.startsWith("監視:"),
+  const monitor = attempt(errors, "監視の Issue を読めない", [], () =>
+    gh(`repos/${repo}/issues?state=open&per_page=100`).filter(
+      (i) => !i.pull_request && i.title.startsWith("監視:"),
+    ),
   );
   out.push(
     "## 監視",
@@ -170,45 +195,43 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   );
 
   const failedRuns = [];
-  for (const workflow of watchedWorkflows) {
-    try {
-      const run = gh(
-        `repos/${repo}/actions/workflows/${workflow}/runs?branch=main&status=completed&per_page=1`,
-      ).workflow_runs?.[0];
-      if (run && run.conclusion === "failure")
-        failedRuns.push(`${workflow}（${run.html_url}）`);
-    } catch (error) {
-      errors.push(
-        `${workflow} の実行を読めない（${String(error.message).split("\n")[0]}）`,
-      );
-    }
+  for (const [workflow, branch] of watchedRuns) {
+    const run = attempt(
+      errors,
+      `${workflow}（${branch}）の実行を読めない`,
+      undefined,
+      () =>
+        gh(
+          `repos/${repo}/actions/workflows/${workflow}/runs?branch=${branch}&status=completed&per_page=1`,
+        ).workflow_runs?.[0],
+    );
+    if (run && run.conclusion === "failure")
+      failedRuns.push(`${workflow}（${branch}、${run.html_url}）`);
   }
 
   const since = Date.now() - 24 * 3600 * 1000;
-  const newDiscussions = [];
-  try {
-    const [owner, name] = repo.split("/");
-    const data = JSON.parse(
-      execFileSync(
-        "gh",
-        [
-          "api",
-          "graphql",
-          "-f",
-          `query=query { repository(owner: "${owner}", name: "${name}") { discussions(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title createdAt category { name } } } } }`,
-        ],
-        { encoding: "utf8" },
-      ),
-    );
-    for (const d of data.data.repository.discussions.nodes) {
-      if (Date.parse(d.createdAt) >= since)
-        newDiscussions.push(`Discussions #${d.number}（${d.category.name}）`);
-    }
-  } catch (error) {
-    errors.push(
-      `Discussions を読めない（${String(error.message).split("\n")[0]}）`,
-    );
-  }
+  const [owner, name] = String(repo).split("/");
+  const discussions = attempt(
+    errors,
+    "Discussions を読めない",
+    [],
+    () =>
+      JSON.parse(
+        execFileSync(
+          "gh",
+          [
+            "api",
+            "graphql",
+            "-f",
+            `query=query { repository(owner: "${owner}", name: "${name}") { discussions(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number createdAt category { name } } } } }`,
+          ],
+          { encoding: "utf8" },
+        ),
+      ).data.repository.discussions.nodes,
+  );
+  const newDiscussions = discussions
+    .filter((d) => Date.parse(d.createdAt) >= since)
+    .map((d) => `Discussions #${d.number}（${d.category.name}）`);
 
   let summary;
   try {
@@ -218,21 +241,26 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       { encoding: "utf8" },
     );
   } catch (error) {
+    errors.push("受け入れ基準のテストの確かめが落ちた");
     summary = `${error.stdout ?? ""}- **確かめ**：落ちた。${String(error.stderr ?? "").split("\n")[0]}`;
   }
   out.push("## 受け入れ基準のテスト", "", summary.trim(), "");
-  out.splice(
-    anomalyAt,
-    0,
-    ...anomalySection(
-      anomaliesOf({
-        overdue: plan.overdue,
-        monitorOpen: monitor.map((i) => i.number),
-        failedRuns,
-        newDiscussions,
-        errors,
+
+  const reasons = reasonsOf({
+    overdue: plan.overdue,
+    monitorOpen: monitor.map((i) => i.number),
+    failedRuns,
+    newDiscussions,
+    errors,
+    // 済んだと書いた計画の行と、毎日の点検は数えない。毎日の点検は、この要約と自動の確認が代わりに見る
+    todayPlan: plan.today.filter((r) => !donePattern.test(r)),
+    rolesDue: attempt(errors, "役割の表を読めない", [], () =>
+      rolesDueToday(readFileSync(rolesPath, "utf8"), today, {
+        includeDaily: false,
       }),
     ),
-  );
-  console.log(out.join("\n"));
+  });
+  console.log([...reasonLines(reasons, label), ...out].join("\n"));
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

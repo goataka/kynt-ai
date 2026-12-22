@@ -2,7 +2,8 @@ name: Status digest
 
 # 状況の要約。AIが毎日7時と17時の確認で、計画、PR、点検する役割、監視をまとめて読まずに済むようにする
 # - 結果：「状況の要約（自動）」の Issue の本文を書き換える。本文の書き換えでは知らせは届かない
-# - 異常：要約の1行目に「異常：なし」か「異常：あり」を出す。AIの定期の確認は、異常がある時だけ動く
+# - 動く理由：要約の1行目に「動く理由：なし」か「動く理由：あり」と、どの日の要約かを出す。AIの定期の確認は、理由がある時だけ動く
+#   要約を作れなかった時も「動く理由：あり」で書き換え、前の本文の「なし」を残さない
 # - 日次レポート：前の日の役割ごとの日次レポートを作り、「日次レポート（自動）」の Issue の本文を書き換える。活動が無い日は書き換えない
 # - 根拠：オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
 # - 中身：docs/team-roles.md の「自動の確認」
@@ -43,7 +44,10 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: 要約を作る
-        run: node scripts/status-digest.mjs > digest.md
+        run: |
+          if ! node scripts/status-digest.mjs > digest.md; then
+            printf '%s\n\n%s\n' "**動く理由：あり（1件）**（要約を作れなかった）" "- 要約の確かめが落ちた：状況の要約を作るスクリプトが止まった（Actions の実行を見る）" > digest.md
+          fi
       - name: 要約の Issue を書き換える
         run: |
           cat digest.md >> "$GITHUB_STEP_SUMMARY"
