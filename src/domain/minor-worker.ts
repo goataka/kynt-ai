@@ -1,6 +1,6 @@
 import type { Employee } from "./employee";
 import type { DailyResult } from "./time-calculation";
-import { WorkStyleKind, type WorkStyle } from "./work-style";
+import { WorkStyleKind, isVariableKind, type WorkStyle } from "./work-style";
 
 /**
  * その日に満18歳未満か。要件 F-08、労働基準法第60条、第61条
@@ -16,10 +16,7 @@ export function isMinorOn(employee: Employee, date: string) {
  * 暫定：第60条第3項の例外（1週48時間、1日8時間の範囲の変形）は扱わない
  */
 export function isForbiddenStyleForMinor(style: WorkStyle) {
-  return (
-    style.kind === WorkStyleKind.flex ||
-    style.kind === WorkStyleKind.variableMonthly
-  );
+  return style.kind === WorkStyleKind.flex || isVariableKind(style.kind);
 }
 
 /**

@@ -68,6 +68,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     leaves,
     history,
     flexSettlement,
+    variablePeriod,
   } = monthlyTimesheetOf(state.dependencies, target, month);
   const isShift = usesPatterns(style.kind);
   // 振替と代休の印は、別の月の日と入れ替えたものもあるので、その人の申請すべてから探す。要件 D-09
@@ -171,6 +172,16 @@ export function TimesheetPanel({ state, user, onError }: Props) {
               {flexSettlement.settlement.isLast
                 ? "（清算する月）"
                 : "（週平均50時間を超えた分を法定外にする月）"}
+            </span>
+          )}
+          {variablePeriod && (
+            <span>
+              対象期間：{variablePeriod.months[0]}から
+              {variablePeriod.months.at(-1)}の{variablePeriod.months.length}
+              か月のうち{variablePeriod.index + 1}か月目
+              {variablePeriod.variablePeriod.isLast
+                ? "（総枠で清算する月）"
+                : ""}
             </span>
           )}
         </p>

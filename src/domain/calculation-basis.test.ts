@@ -66,6 +66,23 @@ describe("勤務表の時間の数え方と根拠", () => {
     expect(basis.law).toContain("第32条の2");
   });
 
+  it("AC-C35 AC-B34 1年単位の変形の法定外は、週を月をまたいで数え、対象期間の総枠を最後の月に足す", () => {
+    const basis = calculationBasisOf({
+      style: {
+        ...styleOf(WorkStyleKind.variableYearly),
+        variablePeriodMonths: 12,
+      },
+      legalHolidayWeekday: 0,
+      frameMinutes: 177 * 60 + 8,
+    }).find((b) => b.item === "法定外")!;
+    expect(basis.rule).toContain("対象期間（12か月）");
+    expect(basis.rule).toContain("月をまたいで");
+    expect(basis.law).toContain("第32条の4");
+    expect(find(WorkStyleKind.variableYearly, "所定休日").rule).toContain(
+      "勤務パターンの割り当ての無い日",
+    );
+  });
+
   it("AC-B30 清算期間3か月のフレックスの法定外は、週平均50時間と期間の総枠で数える", () => {
     const basis = calculationBasisOf({
       style: {

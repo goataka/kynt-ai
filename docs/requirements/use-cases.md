@@ -53,6 +53,7 @@
 - `src/main.tsx`
 - `src/domain/time-calculation.ts`
 - `src/domain/flex-settlement.ts`
+- `src/domain/variable-yearly.ts`
 - `src/domain/audit-chain.ts`
 - `src/domain/sha256.ts`
 - `src/domain/calendar.ts`
