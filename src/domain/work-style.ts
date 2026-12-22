@@ -408,6 +408,9 @@ export const defaultWorkStyles: readonly WorkStyle[] = [
     kind: "fixed",
     scheduledMinutes: 480,
     deemedMinutes: 0,
+    startTime: "09:00",
+    endTime: "18:00",
+    breakMinutes: 60,
   },
   {
     id: "W02",
@@ -415,6 +418,9 @@ export const defaultWorkStyles: readonly WorkStyle[] = [
     kind: "fixed",
     scheduledMinutes: 360,
     deemedMinutes: 0,
+    startTime: "10:00",
+    endTime: "17:00",
+    breakMinutes: 60,
   },
   {
     id: "W03",
@@ -429,6 +435,9 @@ export const defaultWorkStyles: readonly WorkStyle[] = [
     kind: "discretionary",
     scheduledMinutes: 480,
     deemedMinutes: 480,
+    startTime: "09:00",
+    endTime: "18:00",
+    breakMinutes: 60,
   },
   {
     id: "W05",
@@ -436,6 +445,9 @@ export const defaultWorkStyles: readonly WorkStyle[] = [
     kind: "manager",
     scheduledMinutes: 480,
     deemedMinutes: 0,
+    startTime: "09:00",
+    endTime: "18:00",
+    breakMinutes: 60,
   },
   {
     id: "W06",

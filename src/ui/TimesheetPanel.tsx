@@ -353,14 +353,15 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           type="button"
           onClick={() => {
             // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
-            const warnings = closeWarningsOf(
-              state.dependencies,
-              user.id,
-              month,
-              CloseAction.confirm,
+            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G13、不具合 D-035
+            setCloseWarnings(
+              closeWarningsOf(
+                state.dependencies,
+                user.id,
+                month,
+                CloseAction.confirm,
+              ),
             );
-            if (warnings.length > 0) setCloseWarnings(warnings);
-            else confirmMonth(false);
           }}
         >
           この月の勤務表を確定する
@@ -369,8 +370,11 @@ export function TimesheetPanel({ state, user, onError }: Props) {
       {closeWarnings !== undefined && (
         <CloseWarningConfirm
           warnings={closeWarnings}
-          proceedLabel="このまま確定する"
-          onProceed={() => confirmMonth(true)}
+          notice={`${month}分の勤務表を確定し、上長に出します。確定した後に直す時は、上長に差し戻してもらいます。`}
+          proceedLabel={
+            closeWarnings.length > 0 ? "このまま確定する" : "確定する"
+          }
+          onProceed={() => confirmMonth(closeWarnings.length > 0)}
           onCancel={() => setCloseWarnings(undefined)}
         />
       )}
