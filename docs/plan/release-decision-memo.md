@@ -1,6 +1,6 @@
 # リリース判定メモ
 
-**版 0.5.0 のリリース候補 `a530b79` で書きました（2026-12-23）。リリースPRは [#389](https://github.com/goataka/kynt-ai/pull/389)。**
+**版 0.5.0 のリリース候補 `a530b79` で書き、記録の確かめの直しで `bec4f26` に進めました（2026-12-23）。リリースPRは [#389](https://github.com/goataka/kynt-ai/pull/389)。**
 判断の入口は[版 0.5.0 のリリース判断書](../release-decision/0.5.0.md)で、このメモはその詳しい中身です。
 このメモは[リリース前の手順](../pre-release.md)の RP-12 です。手順ごとの結果は[版 0.5.0 の実行の記録](../records/releases/0.5.0.md)にあります。
 版 0.4.0 の判定メモは[前の版のメモ](https://github.com/goataka/kynt-ai/blob/a530b790a46a91ad247287c42a472b06668af390/docs/plan/release-decision-memo.md)にあります。版 0.1.0 から続く制約は、下に書いたもののほかは変わりません。
@@ -21,8 +21,8 @@
 - **判断**：本番リリースの可否
 - **役割**：経営者として。根拠は[0003](../records/decisions/0003-release-decision.md)
 - **何を**：[実証版 第5版](../release-notes.md#実証版-第5版)（版 0.5.0）。第4版の検証（Muse、2026-12-22）の指摘のうち機能で直せるものを直し、点数の高い法令の機能を足した版
-- **どの版**：`rc/0.5.0` の先頭 `a530b790a46a91ad247287c42a472b06668af390`。凍結した main に、版を付ける PR [#387](https://github.com/goataka/kynt-ai/pull/387) を足したもの
-- **判断の方法**：オーナーがリリースPRを PR画面で Approve する。AIがマージすると公開される。差し戻す時は Request changes に理由を書く。手順は[リリースの手順](../manual/release-procedure.md)
+- **どの版**：`rc/0.5.0` の先頭 `bec4f26015d3e99ee2135d69984b03d76a72b7cd`。凍結した main に、版を付ける PR [#387](https://github.com/goataka/kynt-ai/pull/387)、記録の PR [#390](https://github.com/goataka/kynt-ai/pull/390)、記録の確かめの直し PR [#391](https://github.com/goataka/kynt-ai/pull/391)（D-037）を足したもの
+- **判断の方法**：オーナーが、先に記録の確かめの直しを `release` に入れるPR [#392](https://github.com/goataka/kynt-ai/pull/392) を、次にリリースPRを PR画面で Approve する。#392 は、リリースPRの記録の確かめが `release` の古いスクリプトで動き、出力の上限で落ちるため（D-037）。AIがマージすると公開される。差し戻す時は Request changes に理由を書く。手順は[リリースの手順](../manual/release-procedure.md)
 - **公開の前に触れる場所**：[確認用の場所](https://goataka.github.io/kynt-ai/preview/app/)
 - **Discussions**：AIの作業の環境から読めないため、公開の前に、未対応の不具合の報告が無いかを確かめてほしい
 
