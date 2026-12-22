@@ -1380,6 +1380,25 @@ describe("申請と承認の画面", () => {
     expect(rows()).toBe(500);
   });
 
+  it("AC-I06 監査が監査ログの書き換えを確かめると、跡が無いことと最後の印が出て、確かめたことも残る", async () => {
+    await renderWithDemoData("E010");
+    fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "監査ログの書き換えを確かめる" }),
+    );
+
+    expect(
+      await screen.findByText(
+        /件を確かめました。書き換えと削除の跡はありません。/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/最後の記録の印：/)).toBeTruthy();
+    const table = screen.getByRole("table", { name: "監査ログの検索の結果" });
+    expect(
+      within(table).getAllByRole("row", { name: /監査ログの確かめ/ }),
+    ).toHaveLength(1);
+  });
+
   it("従業員には締めと出力のタブが出ない", async () => {
     await renderWithDemoData();
 
