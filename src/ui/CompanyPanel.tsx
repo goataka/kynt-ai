@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import type { CompanyCalendar, Weekday } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
@@ -8,6 +8,12 @@ import {
   saveRestInterval,
 } from "../usecases/settings";
 import { restIntervalOf } from "../domain/rest-interval";
+import {
+  importRuleSettings,
+  ruleSettingsFileOf,
+  ruleSettingsItems,
+} from "../usecases/rule-settings";
+import { downloadText } from "./download";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { ChangeNoteFields } from "./ChangeNoteFields";
@@ -43,29 +49,108 @@ const labelOf = (day: number) =>
 export function CompanyPanel({ state, user, onError }: Props) {
   // 保存が済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
   const [status, setStatus] = useStatusMessage();
+  // 設定ファイルを読み込んだ後に、各欄を読み込んだ値で出し直す
+  const [loaded, setLoaded] = useState(0);
   return (
     <section aria-labelledby="company-heading">
       <h2 id="company-heading">休日と休暇の種類</h2>
-      <CalendarForm
+      <Fragment key={loaded}>
+        <CalendarForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+        <LeaveTypesForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+        <RestIntervalForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+      </Fragment>
+      <RuleSettingsFile
         state={state}
         user={user}
         onError={onError}
-        onDone={setStatus}
-      />
-      <LeaveTypesForm
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={setStatus}
-      />
-      <RestIntervalForm
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={setStatus}
+        onDone={(message) => {
+          setStatus(message);
+          if (message !== undefined) setLoaded((count) => count + 1);
+        }}
       />
       <StatusMessage shown={status} />
     </section>
+  );
+}
+
+/**
+ * 会社のルールの設定ファイル。今のルールを書き出し、自社のルールから作った設定の案を読み込む
+ * 勤怠の記録は変えない。要件 K-28、受け入れ基準 AC-K62、AC-K63
+ */
+function RuleSettingsFile({ state, user, onError, onDone }: FormProps) {
+  const [note, setNote] = useState<ChangeNote>({});
+  const [file, setFile] = useState<File | undefined>();
+  const exportFile = () => {
+    downloadText(
+      "会社のルール.json",
+      ruleSettingsFileOf(state.dependencies),
+      "application/json",
+    );
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!file) {
+      onError("読み込む設定ファイルを選んでください。");
+      return;
+    }
+    const json = await file.text();
+    let changed: string[] = [];
+    const message = state.run(() => {
+      changed = importRuleSettings(state.dependencies, user, json, note);
+    });
+    onError(message);
+    if (message !== undefined) {
+      onDone(undefined);
+      return;
+    }
+    setNote({});
+    onDone(
+      changed.length === 0
+        ? "設定ファイルのルールは、今のルールと同じでした。何も変えていません。"
+        : `設定ファイルから、${changed.join("、")}を変えました。勤怠の記録は変えていません。`,
+    );
+  };
+  return (
+    <form onSubmit={(event) => void submit(event)}>
+      <h3>会社のルールの設定ファイル</h3>
+      <p className="hint">
+        {`会社のルール（${Object.values(ruleSettingsItems).join("、")}）だけを、JSONのファイルで書き出し、読み込みます。打刻や申請、締めた月などの勤怠の記録は変わりません。書き出したファイルを直したものや、自社の就業規則から作った設定の案を、試しに入れられます。ファイルに書いた項目だけが変わり、画面で登録する時と同じ確かめを通ります。1つでも入れられない項目があれば、何も変えません。`}
+      </p>
+      <button type="button" className="secondary" onClick={exportFile}>
+        今のルールを書き出す
+      </button>
+      <label>
+        読み込む設定ファイル
+        <input
+          type="file"
+          accept=".json,application/json"
+          onChange={(event) => setFile(event.target.files?.[0])}
+        />
+      </label>
+      <ChangeNoteFields
+        subject="設定ファイルでのルール"
+        note={note}
+        onChange={setNote}
+      />
+      <button type="submit" className="secondary">
+        設定ファイルを読み込む
+      </button>
+    </form>
   );
 }
 
