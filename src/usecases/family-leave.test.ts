@@ -1,4 +1,5 @@
 import { loadTestData } from "../demo/test-data";
+import { familyLeaveAmountText } from "../domain/family-leave";
 import { LeaveUnit } from "../domain/leave";
 import type { Dependencies } from "./dependencies";
 import { importEmployees, saveEmployee, toEmployeeCsv } from "./employees";
@@ -72,7 +73,7 @@ describe("E-10 子の看護等休暇と介護休暇", () => {
     apply(dependencies, "2027-01-08", "childCare", LeaveUnit.morning);
     apply(dependencies, "2027-01-08", "childCare", LeaveUnit.afternoon);
     expect(() => apply(dependencies, "2027-01-12")).toThrow(
-      "2026-04-01から2027-03-31の年度に使える子の看護等休暇は5日です。承認待ちも数えると足りません。",
+      "2026-04-01から2027-03-31の年度に使える子の看護等休暇は5日（1日は6時間）です。承認待ちも数えると足りません。",
     );
     // 年度が変われば、また5日取れる
     expect(() => apply(dependencies, "2027-04-05")).not.toThrow();
@@ -127,5 +128,110 @@ describe("E-10 子の看護等休暇と介護休暇", () => {
         leaveTypes.filter(({ id }) => id !== "familyCare"),
       ),
     ).toThrow(SettingsRuleError);
+  });
+});
+
+describe("新-43 子の看護等休暇と介護休暇の時間単位", () => {
+  const applyHours = (
+    dependencies: Dependencies,
+    targetDate: string,
+    hours: number,
+    typeId = "childCare",
+  ) =>
+    submitRequest(dependencies, {
+      applicantId: "E007",
+      kind: "leave",
+      targetDate,
+      reason: "子の通院の付き添い",
+      correctedPunch: undefined,
+      leave: { typeId, unit: LeaveUnit.hours, hours },
+    });
+
+  it("L-51 AC-E38 時間単位で申請でき、年度の残りが時間で減り、1日分の時間数（所定労働時間を時間に切り上げ）で日と時間に分けて出る", async () => {
+    const dependencies = await setup();
+    setCounts(dependencies, 1);
+    const before = familyLeaveSummaryOf(
+      dependencies,
+      find(dependencies, "E007"),
+    )[0]!;
+
+    const request = applyHours(dependencies, "2027-01-04", 2);
+    decideRequest(dependencies, {
+      requestId: request.id,
+      deciderId: "E003",
+      decision: "approved",
+      comment: "",
+    });
+
+    const after = familyLeaveSummaryOf(
+      dependencies,
+      find(dependencies, "E007"),
+    )[0]!;
+    expect(after.remainingHours).toBe(before.remainingHours - 2);
+    expect(after.remainingHours).toBe(5 * after.dayHours - 2);
+    expect(familyLeaveAmountText(after.remainingHours, after.dayHours)).toBe(
+      `4日と${after.dayHours - 2}時間`,
+    );
+  });
+
+  it("L-51 AC-E38 時間単位を足して年度の日数を超える申請は出せない", async () => {
+    const dependencies = await setup();
+    setCounts(dependencies, 1);
+    const { dayHours } = familyLeaveSummaryOf(
+      dependencies,
+      find(dependencies, "E007"),
+    )[0]!;
+    for (const date of [
+      "2027-01-04",
+      "2027-01-05",
+      "2027-01-06",
+      "2027-01-07",
+    ]) {
+      apply(dependencies, date);
+    }
+    applyHours(dependencies, "2027-01-08", dayHours - 1);
+
+    expect(() => applyHours(dependencies, "2027-01-12", 2)).toThrow(
+      "年度に使える子の看護等休暇は5日",
+    );
+    expect(() => applyHours(dependencies, "2027-01-12", 1)).not.toThrow();
+  });
+
+  it("AC-E38 年次有給休暇は時間単位で申請できず、時間数は1以上で1日分に満たない整数にする", async () => {
+    const dependencies = await setup();
+    setCounts(dependencies, 1);
+
+    expect(() => applyHours(dependencies, "2027-01-04", 2, "annual")).toThrow(
+      "時間単位で申請できるのは、子の看護等休暇と介護休暇です。",
+    );
+    expect(() => applyHours(dependencies, "2027-01-04", 0)).toThrow(
+      "時間単位の時間数は、1以上の整数で入れてください。",
+    );
+    expect(() => applyHours(dependencies, "2027-01-04", 1.5)).toThrow(
+      "時間単位の時間数は、1以上の整数で入れてください。",
+    );
+    const { dayHours } = familyLeaveSummaryOf(
+      dependencies,
+      find(dependencies, "E007"),
+    )[0]!;
+    expect(() => applyHours(dependencies, "2027-01-04", dayHours)).toThrow(
+      `時間単位は、1日分（${dayHours}時間）に満たない時間数で申請してください。`,
+    );
+    expect(() =>
+      applyHours(dependencies, "2027-01-04", dayHours - 1),
+    ).not.toThrow();
+  });
+
+  it("L-11 AC-E37 介護休業の期間の日には、子の看護等休暇も申請できない", async () => {
+    const dependencies = await setup();
+    saveEmployee(dependencies, find(dependencies, "E002"), {
+      ...find(dependencies, "E007"),
+      childCareCount: 1,
+      absencePeriods: [{ kind: "familyCare", from: "2027-01-04" }],
+    });
+
+    expect(() => apply(dependencies, "2027-01-05")).toThrow(
+      "介護休業 2027-01-04からの期間なので、子の看護等休暇は申請できません。",
+    );
   });
 });

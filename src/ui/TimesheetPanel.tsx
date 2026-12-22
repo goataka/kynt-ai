@@ -8,7 +8,7 @@ import {
   annualLeaveTypeId,
   isTakenBy,
   leaveDaysOf,
-  leaveUnitLabels,
+  leaveUnitText,
 } from "../domain/leave";
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
@@ -128,7 +128,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         .filter((leave) => leave.date === date)
         .map(
           (leave) =>
-            `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitLabels[leave.unit]}）`,
+            `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitText(leave)}）`,
         ),
     ];
   };

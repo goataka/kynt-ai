@@ -24,6 +24,7 @@ import {
   leaveUnitLabels,
   type LeaveDetail,
 } from "../domain/leave";
+import { isFamilyLeaveType } from "../domain/family-leave";
 import { compensatorySourcesOf } from "../domain/substitute-holiday";
 import { pastSwapDayNoteOf } from "../usecases/substitute-holiday";
 import { leaveSummaryOf } from "../usecases/leave";
@@ -332,7 +333,15 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               休暇の種類
               <select
                 value={leave.typeId}
-                onChange={(e) => setLeave({ ...leave, typeId: e.target.value })}
+                onChange={(e) =>
+                  // 時間単位を選べない種類に変えた時は、全日に戻す
+                  setLeave(
+                    leave.unit === LeaveUnit.hours &&
+                      !isFamilyLeaveType(e.target.value)
+                      ? { typeId: e.target.value, unit: LeaveUnit.full }
+                      : { ...leave, typeId: e.target.value },
+                  )
+                }
                 {...fieldProps("leave")}
               >
                 {leaveTypes.map((type) => (
@@ -346,17 +355,46 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               単位
               <select
                 value={leave.unit}
-                onChange={(e) =>
-                  setLeave({ ...leave, unit: e.target.value as LeaveUnit })
-                }
+                onChange={(e) => {
+                  const unit = e.target.value as LeaveUnit;
+                  setLeave({
+                    typeId: leave.typeId,
+                    unit,
+                    ...(unit === LeaveUnit.hours
+                      ? { hours: leave.hours ?? 1 }
+                      : {}),
+                  });
+                }}
               >
-                {Object.values(LeaveUnit).map((unit) => (
-                  <option key={unit} value={unit}>
-                    {leaveUnitLabels[unit]}
-                  </option>
-                ))}
+                {Object.values(LeaveUnit)
+                  // 時間単位は、子の看護等休暇と介護休暇だけ。AC-E38
+                  .filter(
+                    (unit) =>
+                      unit !== LeaveUnit.hours ||
+                      isFamilyLeaveType(leave.typeId),
+                  )
+                  .map((unit) => (
+                    <option key={unit} value={unit}>
+                      {leaveUnitLabels[unit]}
+                    </option>
+                  ))}
               </select>
             </label>
+            {leave.unit === LeaveUnit.hours && (
+              <label>
+                時間数（1時間ずつ）
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={Number.isNaN(leave.hours) ? "" : (leave.hours ?? 1)}
+                  onChange={(e) =>
+                    setLeave({ ...leave, hours: e.target.valueAsNumber })
+                  }
+                  {...fieldProps("leave")}
+                />
+              </label>
+            )}
             <AnnualLeaveRemaining summary={leaveSummary} />
           </fieldset>
         )}

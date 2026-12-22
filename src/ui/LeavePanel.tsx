@@ -5,12 +5,16 @@ import {
   lastDayBefore,
   leaveLedgerOf,
   leaveUnitLabels,
+  leaveUnitText,
   type AnnualLeaveGrant,
 } from "../domain/leave";
 import { toBusinessDate } from "../domain/business-date";
 import { leaveSummaryOf } from "../usecases/leave";
 import { familyLeaveSummaryOf } from "../usecases/family-leave";
-import type { FamilyLeaveStatus } from "../domain/family-leave";
+import {
+  familyLeaveAmountText,
+  type FamilyLeaveStatus,
+} from "../domain/family-leave";
 import {
   grantDatesOf,
   recordAttendanceRate,
@@ -95,8 +99,8 @@ export function LeavePanel({ state, user, onError }: Props) {
       <h3>取得した休暇</h3>
       <ul aria-label="取得した休暇">
         {summary.taken.map((leave) => (
-          <li key={`${leave.date}-${leave.unit}`}>
-            {leave.date} {nameOf(leave.typeId)}（{leaveUnitLabels[leave.unit]}）
+          <li key={`${leave.date}-${leave.typeId}-${leave.unit}`}>
+            {leave.date} {nameOf(leave.typeId)}（{leaveUnitText(leave)}）
             {leave.designated ? "（使用者の時季指定）" : ""}
           </li>
         ))}
@@ -129,8 +133,10 @@ function FamilyLeaveSummary({
         {statuses.map((status) => (
           <li key={status.typeId}>
             {nameOf(status.typeId)}：{status.first}から{status.last}の年度に
-            {status.days}日（対象{status.count}人）。{status.used}日使い、残り
-            {status.remaining}日（承認済みの予定を含む）
+            {status.days}日（対象{status.count}人、時間単位の1日は
+            {status.dayHours}時間）。残り
+            {familyLeaveAmountText(status.remainingHours, status.dayHours)}
+            （承認済みの予定を含む）
           </li>
         ))}
       </ul>

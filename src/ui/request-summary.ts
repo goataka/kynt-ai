@@ -1,5 +1,5 @@
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
-import { leaveUnitLabels, type LeaveType } from "../domain/leave";
+import { leaveUnitText, type LeaveType } from "../domain/leave";
 import { punchKindLabels } from "../domain/punch";
 import { requestKindLabels, type AttendanceRequest } from "../domain/request";
 import { formatMinutes } from "./format";
@@ -19,7 +19,7 @@ export function requestSummary(
     const name =
       leaveTypes.find(({ id }) => id === request.leave?.typeId)?.name ??
       request.leave.typeId;
-    parts.push(`（${name}、${leaveUnitLabels[request.leave.unit]}）`);
+    parts.push(`（${name}、${leaveUnitText(request.leave)}）`);
   }
   const corrected = request.correctedPunch;
   if (corrected) {
