@@ -51,6 +51,8 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "shift.assign": "シフトの割り当て",
   leaveTypesChanged: "休暇の種類の変更",
   "leave.attendanceRate": "出勤率の登録",
+  "leave.designate": "年次有給休暇の時季指定",
+  "leave.withdrawDesignation": "時季指定の取り消し",
   "data.import": "データの読み込み",
   "data.reset": "試しのデータへの置き換え",
   "data.cleared": "自社で始めるためのデータの消去",
