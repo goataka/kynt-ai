@@ -1,5 +1,5 @@
 import { toBusinessDate } from "../domain/business-date";
-import { pcGapLabel, pcGapOf } from "../domain/pc-log";
+import { pcGapLabel, pcGapOf, pcGapText } from "../domain/pc-log";
 import {
   restIntervalOf,
   restShortageLabel,
@@ -387,6 +387,7 @@ export function attentionByDateOf(
   const byDate = new Map<string, readonly string[]>();
   for (const day of result.days) {
     const pcLog = pcLogs.get(day.date);
+    const pcGap = pcLog && pcGapOf(pcLog, punchesByDate.get(day.date) ?? []);
     const attention = [
       ...(!isAssignedOff(day.date) &&
       isUnrecordedWorkday(day, {
@@ -401,9 +402,8 @@ export function attentionByDateOf(
         : []),
       ...flagsOf(day, styleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
-      ...(pcLog && pcGapOf(pcLog, punchesByDate.get(day.date) ?? [])
-        ? [pcGapLabel]
-        : []),
+      // 何分ずれたかを添え、パソコンの記録を別に見なくても確かめられるようにする
+      ...(pcGap ? [`${pcGapLabel}（${pcGapText(pcGap)}）`] : []),
       // 18歳未満の人の時間外、休日労働、深夜は、法令でさせられないため要確認にする（AC-F25、AC-F26）
       ...(isMinorOn(employee, day.date)
         ? minorWorkProblemsOf(day).map((problem) => `18歳未満の${problem}`)

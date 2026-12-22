@@ -93,8 +93,34 @@ describe("L-32 A-08 パソコンの記録の読み込み", () => {
     );
 
     // 試しのデータの E011 は9時に出勤する。12月1日は90分、12月2日は15分の差
-    expect(byDate.get("2026-12-01")).toContain("パソコンとの差");
-    expect(byDate.get("2026-12-02") ?? []).not.toContain("パソコンとの差");
+    expect(byDate.get("2026-12-01")).toContain(
+      "パソコンとの差（ログオンより出勤が90分遅い）",
+    );
+    expect(
+      (byDate.get("2026-12-02") ?? []).some((flag) =>
+        flag.startsWith("パソコンとの差"),
+      ),
+    ).toBe(false);
+  });
+
+  it("L-32 AC-A10 機能リファレンスのCSVの例を、2026年12月22日に読み込んだ試しのデータに読み込むと、E004 の12月1日だけに差が出る", async () => {
+    const dependencies = await setup();
+    importPcLogs(
+      dependencies,
+      find(dependencies, "E002"),
+      csv("E004,2026-12-01,08:20,20:10", "E004,2026-12-02,12:50,00:05"),
+    );
+    const byDate = attentionByDateOf(
+      dependencies,
+      find(dependencies, "E004"),
+      "2026-12",
+    );
+    const gaps = [...byDate.entries()].flatMap(([date, flags]) =>
+      flags.filter((f) => f.startsWith("パソコンとの差")).map((f) => [date, f]),
+    );
+    expect(gaps).toEqual([
+      ["2026-12-01", "パソコンとの差（ログオンより出勤が40分遅い）"],
+    ]);
   });
 
   it("L-32 AC-A11 ログオフがログオンより前の時刻なら、翌日のログオフとして読む", async () => {
