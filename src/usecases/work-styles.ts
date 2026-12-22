@@ -20,6 +20,7 @@ import {
 } from "../domain/work-style";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
+import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { problemsError, withField } from "./input-field";
 
@@ -258,6 +259,8 @@ export function saveWorkStyle(
   dependencies: Dependencies,
   given: Employee,
   style: WorkStyle,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "勤務形態を登録");
   if (!canManageWorkStyles(actor)) {
@@ -348,5 +351,6 @@ export function saveWorkStyle(
     detail: next.name,
     before: describe(before),
     after: describe(next),
+    reason: changeNoteText(note),
   });
 }

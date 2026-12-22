@@ -13,6 +13,8 @@ import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { ChangeNoteFields } from "./ChangeNoteFields";
+import type { ChangeNote } from "../domain/rule-change";
 import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
@@ -195,6 +197,7 @@ function AgreementForm({
   });
   const set = (key: keyof typeof form, value: string | boolean) =>
     setForm({ ...form, [key]: value });
+  const [note, setNote] = useState<ChangeNote>({});
   // 登録が済んだことを、読み上げにも知らせる。AC-K31
   const [status, setStatus] = useStatusMessage();
 
@@ -213,9 +216,10 @@ function AgreementForm({
         : undefined,
     };
     const message = state.run(() =>
-      saveOvertimeAgreement(state.dependencies, user, agreement),
+      saveOvertimeAgreement(state.dependencies, user, agreement, note),
     );
     onError(message);
+    if (message === undefined) setNote({});
     setStatus(message === undefined ? "36協定を登録しました。" : undefined);
   };
 
@@ -285,6 +289,9 @@ function AgreementForm({
                 />
               </label>
             </>
+          )}
+          {canEdit && (
+            <ChangeNoteFields subject="36協定" note={note} onChange={setNote} />
           )}
           {canEdit && <button type="submit">36協定を登録する</button>}
         </fieldset>
