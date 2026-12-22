@@ -1,6 +1,10 @@
 import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
+import {
+  flexSettlementMonthsFor,
+  flexSettlementMonthsOf,
+} from "../domain/flex-settlement";
 import { unrecordedLabel } from "../domain/attendance-flags";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
@@ -13,7 +17,7 @@ import {
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
-import { attentionByDateOf } from "./timesheet";
+import { attentionByDateOf, workStyleOf } from "./timesheet";
 import { withField } from "./input-field";
 
 export class CloseRuleError extends Error {}
@@ -176,6 +180,67 @@ export function closeWarningsOf(
   return warnings;
 }
 
+/** 清算期間が1か月を超えるフレックスの人の、その月を含む清算期間の月。1か月の人は undefined */
+function settlementMonthsOf(dependencies: Dependencies, input: CloseInput) {
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === input.employeeId);
+  if (!employee) return undefined;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const style = workStyleOf(
+    dependencies,
+    employee,
+    closingPeriodOf(input.month, closingDay).first,
+  );
+  if (flexSettlementMonthsOf(style) <= 1) return undefined;
+  // 入社の前に終わる月は、清算期間に入れない（在籍した期間で清算する。AC-B31）
+  return flexSettlementMonthsFor(style, input.month).filter(
+    (month) => closingPeriodOf(month, closingDay).last >= employee.hireDate,
+  );
+}
+
+/**
+ * 清算期間が1か月を超えるフレックスで、同じ清算期間の前の月が締まっていない時は、その月を締めない
+ * 締めた月の法定外が、前の月の直しで後から変わらないようにする。要件 B-08、AC-B30
+ */
+function rejectCloseAfterOpenSettlement(
+  dependencies: Dependencies,
+  input: CloseInput,
+) {
+  const months = settlementMonthsOf(dependencies, input) ?? [];
+  const openEarlier = months.filter(
+    (month) =>
+      month < input.month &&
+      closeStageOf(dependencies, input.employeeId, month) !== CloseStage.closed,
+  );
+  if (openEarlier.length > 0) {
+    throw new CloseRuleError(
+      `同じ清算期間の前の月（${openEarlier.join("、")}分）を締めていないため、${input.month}分は締められません。清算期間の最後の月の法定外は前の月の時間から数えるので、前の月から順に締めてください。`,
+    );
+  }
+}
+
+/**
+ * 清算期間が1か月を超えるフレックスで、同じ清算期間の後の月が締まっている時は、前の月の締めを解除しない
+ * 最後の月の法定外は前の月の時間から計算するため、前の月を直すと締めた月の数字が変わる。要件 B-08、AC-B30
+ */
+function rejectReopenBeforeClosedSettlement(
+  dependencies: Dependencies,
+  input: CloseInput,
+) {
+  const months = settlementMonthsOf(dependencies, input) ?? [];
+  const closedLater = months.filter(
+    (month) =>
+      month > input.month &&
+      closeStageOf(dependencies, input.employeeId, month) === CloseStage.closed,
+  );
+  if (closedLater.length > 0) {
+    throw new CloseRuleError(
+      `同じ清算期間の後の月（${closedLater.join("、")}分）を締めているため、${input.month}分の締めは解除できません。清算期間の最後の月の法定外は前の月の時間から数えるので、先に後の月の締めを解除してください。`,
+    );
+  }
+}
+
 /**
  * 月の締めを1段階進める、または戻す。順番は飛ばせない。要件 G-01、G-02
  * 受け入れ基準 AC-G01、AC-G03
@@ -231,6 +296,12 @@ export function changeCloseStage(
     throw new CloseRuleError(
       `今は「${closeStageLabels[current]}」なので、${actionLabels[input.action]}はできません。「${closeStageLabels[from]}」の時にできます。`,
     );
+  }
+  if (input.action === CloseAction.reopen) {
+    rejectReopenBeforeClosedSettlement(dependencies, input);
+  }
+  if (input.action === CloseAction.close) {
+    rejectCloseAfterOpenSettlement(dependencies, input);
   }
   repositories.monthlyCloses.save({
     id: monthlyCloseIdOf(input.employeeId, input.month),
