@@ -1360,6 +1360,25 @@ details summary {
  * 印刷：印刷用の勤務表だけを紙に出す。ボタン、入力欄、タブは出さない。要件 G-07、受け入れ基準 AC-G06
  */
 @media print {
+  /* 紙とPDFは配色によらず白地に黒の文字にする。暗い配色の端末でも、明るい配色の値に決め直す（レビュー 6461496722） */
+  :root {
+    --bg: #ffffff;
+    --bg-alt: #f3f6f8;
+    --text: #1b2329;
+    --muted: #4a5864;
+    --accent: #0b6b62;
+    --accent-hover: #095a52;
+    --accent-text: #ffffff;
+    --accent-soft: #e2f2ef;
+    --border: #d5dde3;
+    --border-strong: #6b7b88;
+    --warn-bg: #fff6dc;
+    --warn-border: #b98900;
+    --warn-text: #7a5400;
+    --danger: #b3261e;
+    --danger-bg: #fdecea;
+  }
+
   body * {
     visibility: hidden;
   }
