@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 
 type Props = Readonly<{
+  /** 知らせの上に出す、進めると何が起きるかの説明。不具合 D-035 */
+  notice?: string | undefined;
   warnings: readonly string[];
   /** 進めるボタンの文字。例：このまま確定する */
   proceedLabel: string;
@@ -14,6 +16,7 @@ type Props = Readonly<{
  */
 export function CloseWarningConfirm({
   warnings,
+  notice,
   proceedLabel,
   onProceed,
   onCancel,
@@ -23,11 +26,14 @@ export function CloseWarningConfirm({
   useEffect(() => proceedRef.current?.focus(), []);
   return (
     <div role="alert">
-      <ul>
-        {warnings.map((warning) => (
-          <li key={warning}>{warning}</li>
-        ))}
-      </ul>
+      {notice !== undefined && <p>{notice}</p>}
+      {warnings.length > 0 && (
+        <ul>
+          {warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
       <button type="button" ref={proceedRef} onClick={onProceed}>
         {proceedLabel}
       </button>

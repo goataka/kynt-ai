@@ -2,6 +2,7 @@ import { loadTestData } from "../demo/test-data";
 import { CloseAction } from "../domain/monthly-close";
 import type { AuditLog } from "../domain/audit-log";
 import {
+  auditRowOf,
   AuditViewRuleError,
   searchAuditLogs,
   toAuditCsv,
@@ -84,6 +85,24 @@ describe("監査ログ 要件 I-01 から I-03", () => {
     );
   });
 
+  it("AC-I04 対象の欄に、申請と打刻の番号（UUID）や英語の値を出さず、読める名前を出す（不具合 D-034）", async () => {
+    const { dependencies } = await setup();
+    operate(dependencies);
+    const { employees, requests, auditLogs } = dependencies.repositories;
+    const targets = auditLogs
+      .list()
+      .slice(-6)
+      .map(
+        (log) => auditRowOf(log, employees.list(), requests.list()).targetId,
+      );
+
+    expect(
+      targets.filter((target) => /[0-9a-f]{8}-|^[a-z]+$/.test(target)),
+    ).toEqual([]);
+    expect(targets).toEqual(expect.arrayContaining(["打刻", "会社の設定"]));
+    expect(targets.some((target) => /^申請（E004 /.test(target))).toBe(true);
+  });
+
   it("AC-I01 日時、操作した人、権限、操作、対象、変更前、変更後、理由が残る", async () => {
     const { dependencies } = await setup();
     operate(dependencies);
@@ -151,7 +170,7 @@ describe("監査ログ 要件 I-01 から I-03", () => {
     );
     const [header, first] = csv.replace("﻿", "").split("\r\n");
     expect(header).toBe(
-      "日時,操作した人,氏名,権限,操作,対象,変更前,変更後,理由,詳細,印",
+      "日時,操作した人,氏名,権限,操作,対象,変更前,変更後,理由,詳細,対象の番号,印",
     );
     expect(first).toMatch(/^2026-12-25 08:30,E004,田中 翔太,従業員,申請,/);
     // 最後の列は記録の印。要件 I-06
