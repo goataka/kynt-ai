@@ -26,14 +26,14 @@ const targetIds = (dependencies: Dependencies, viewerId: string) =>
   );
 
 describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", () => {
-  it("AC-M05 打刻が1件も無く記録なしの日だけがある人も打刻漏れに数え、シフトの割り当ての無い日は数えない（D-025）", async () => {
+  it("AC-M05 AC-M07 打刻が1件も無く記録なしの日だけがある人を記録なしに数え、シフトの割り当ての無い日は数えない（D-025）", async () => {
     const { dependencies } = await setup();
     const people = idsOf(
       statusSummaryOf(
         dependencies,
         find(dependencies, "E002"),
         "2026-12",
-      ).items.find((i) => i.kind === "missingClockOut")!.people,
+      ).items.find((i) => i.kind === "unrecorded")!.people,
     );
 
     expect(people).toContain("E001");
@@ -56,13 +56,13 @@ describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", 
         dependencies,
         find(dependencies, "E002"),
         "2026-12",
-      ).items.find((i) => i.kind === "missingClockOut")!.people,
+      ).items.find((i) => i.kind === "unrecorded")!.people,
     );
 
     expect(people).not.toContain("E001");
   });
 
-  it("L-32 AC-M01 承認待ち、打刻漏れ、36協定の予告の件数と、当てはまる人が出る", async () => {
+  it("L-32 AC-M01 AC-M07 承認待ち、打刻漏れ、記録なし、36協定の予告の件数と、当てはまる人が出る", async () => {
     const { dependencies } = await setup();
     const summary = statusSummaryOf(
       dependencies,
@@ -78,9 +78,10 @@ describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", 
       "E025",
       "E030",
     ]);
-    // 退勤の打刻漏れ（E004、E030）に加え、出勤日に打刻も休暇も無い日のある人も数える。D-025
+    // 退勤の打刻漏れ（E004、E030）と、出勤日に打刻も休暇も無い日（記録なし）は分けて数える。D-025、AC-M07
+    expect(idsOf(item("missingClockOut").people)).toEqual(["E004", "E030"]);
     // 試しのデータの最初の10人は、受け入れ基準の場面の日だけに打刻があり、ほかの出勤日は記録なしになる
-    expect(idsOf(item("missingClockOut").people)).toEqual([
+    expect(idsOf(item("unrecorded").people)).toEqual([
       "E001",
       "E002",
       "E003",
@@ -91,7 +92,6 @@ describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", 
       "E008",
       "E009",
       "E010",
-      "E030",
     ]);
     expect(idsOf(item("overtimeWarning").people)).toEqual(["E011"]);
     expect(item("overtimeExceeded").count).toBe(0);
@@ -272,6 +272,7 @@ describe("L-41 AC-F07 AC-M01 月80時間超は、状況の一覧でも人事・�
       "pendingRequests",
       "pendingCloses",
       "missingClockOut",
+      "unrecorded",
       "overtimeWarning",
       "overtimeExceeded",
       "fiveDaysShort",

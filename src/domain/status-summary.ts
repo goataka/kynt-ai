@@ -8,6 +8,7 @@ export const StatusItemKind = {
   pendingRequests: "pendingRequests",
   pendingCloses: "pendingCloses",
   missingClockOut: "missingClockOut",
+  unrecorded: "unrecorded",
   overtimeWarning: "overtimeWarning",
   overtimeExceeded: "overtimeExceeded",
   fiveDaysShort: "fiveDaysShort",
@@ -19,7 +20,8 @@ export type StatusItemKind =
 export const statusItemLabels: Readonly<Record<StatusItemKind, string>> = {
   pendingRequests: "承認待ちの申請",
   pendingCloses: "承認待ちの月の確定",
-  missingClockOut: "打刻漏れと記録なし",
+  missingClockOut: "打刻漏れ",
+  unrecorded: "記録なし",
   overtimeWarning: "36協定の予告",
   overtimeExceeded: "36協定の上限超過",
   fiveDaysShort: "年5日の不足",
@@ -110,7 +112,9 @@ const matches: Readonly<Record<StatusItemKind, (p: PersonStatus) => boolean>> =
   {
     pendingRequests: (p) => p.pendingRequests > 0,
     pendingCloses: (p) => p.pendingCloses > 0,
-    missingClockOut: (p) => p.missingClockOutDays > 0 || p.unrecordedDays > 0,
+    // 打刻漏れ（出勤の後の退勤が無い）と記録なし（出勤日に打刻も休暇も無い）は、本人に頼むことが違うので分けて数える。要件 M-04、AC-M07
+    missingClockOut: (p) => p.missingClockOutDays > 0,
+    unrecorded: (p) => p.unrecordedDays > 0,
     overtimeWarning: (p) => p.overtimeWarning,
     overtimeExceeded: (p) => p.overtimeExceeded,
     fiveDaysShort: (p) => p.fiveDaysShort,
