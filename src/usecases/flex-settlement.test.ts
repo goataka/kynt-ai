@@ -184,4 +184,41 @@ describe("清算期間3か月のフレックスの勤務表（B-08）", () => {
     reopen("2027-01");
     expect(closeStageOf(dependencies, "E005", "2027-01")).toBe(CloseStage.open);
   });
+
+  it("AC-B30 同じ清算期間の前の月を締めていない時は、後の月を締めない。前の月から順に締めれば締められる", () => {
+    const { dependencies } = setup();
+    const { repositories } = dependencies;
+    const approve = (month: string) =>
+      repositories.monthlyCloses.save({
+        id: `E005-${month}`,
+        employeeId: "E005",
+        month,
+        stage: CloseStage.approved,
+        updatedAt: "2027-04-01T00:00:00.000Z",
+        updatedBy: "E003",
+      });
+    ["2027-01", "2027-02", "2027-03"].forEach(approve);
+    const hr = byId("E002");
+    const close = (month: string) =>
+      changeCloseStage(dependencies, hr, {
+        warningsAccepted: true,
+        action: CloseAction.close,
+        employeeId: "E005",
+        month,
+      });
+
+    expect(() => close("2027-03")).toThrow(
+      /2027-01、2027-02分）を締めていない/,
+    );
+    expect(closeStageOf(dependencies, "E005", "2027-03")).toBe(
+      CloseStage.approved,
+    );
+
+    close("2027-01");
+    close("2027-02");
+    close("2027-03");
+    expect(closeStageOf(dependencies, "E005", "2027-03")).toBe(
+      CloseStage.closed,
+    );
+  });
 });
