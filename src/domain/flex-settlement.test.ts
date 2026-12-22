@@ -52,7 +52,7 @@ describe("清算期間が1か月を超えるフレックス（B-08）", () => {
     expect(flexSettlementMonthsFor(flex(), "2027-02")).toEqual(["2027-02"]);
   });
 
-  it("S-38 1か月の週平均50時間は、50時間×暦日数÷7。31日は221時間25分", () => {
+  it("S-43 1か月の週平均50時間は、50時間×暦日数÷7。31日は221時間25分", () => {
     expect(fiftyHourLimitMinutesOf(31)).toBe(221 * 60 + 25);
     expect(fiftyHourLimitMinutesOf(30)).toBe(214 * 60 + 17);
     expect(fiftyHourLimitMinutesOf(28)).toBe(200 * 60);

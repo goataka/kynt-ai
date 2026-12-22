@@ -7,6 +7,12 @@ import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 import { saveWorkStyle, WorkStyleRuleError } from "./work-styles";
+import { CloseAction, CloseStage } from "../domain/monthly-close";
+import {
+  changeCloseStage,
+  closeStageOf,
+  CloseRuleError,
+} from "./monthly-close";
 
 /*
  * 清算期間3か月のフレックス。要件 B-08
@@ -143,5 +149,39 @@ describe("清算期間3か月のフレックスの勤務表（B-08）", () => {
         flexSettlementStartMonth: undefined,
       }),
     ).toThrow(WorkStyleRuleError);
+  });
+
+  it("AC-B30 同じ清算期間の後の月が締まっている時は、前の月の締めを解除しない。後の月を先に解除すれば解除できる", () => {
+    const { dependencies } = setup();
+    const { repositories } = dependencies;
+    for (const month of ["2027-01", "2027-03"]) {
+      repositories.monthlyCloses.save({
+        id: `E005-${month}`,
+        employeeId: "E005",
+        month,
+        stage: CloseStage.closed,
+        updatedAt: "2027-04-01T00:00:00.000Z",
+        updatedBy: "E002",
+      });
+    }
+    const hr = byId("E002");
+    const reopen = (month: string) =>
+      changeCloseStage(dependencies, hr, {
+        warningsAccepted: true,
+        action: CloseAction.reopen,
+        employeeId: "E005",
+        month,
+        reason: "打刻の直し",
+      });
+
+    expect(() => reopen("2027-01")).toThrow(CloseRuleError);
+    expect(() => reopen("2027-01")).toThrow(/2027-03分）を締めている/);
+    expect(closeStageOf(dependencies, "E005", "2027-01")).toBe(
+      CloseStage.closed,
+    );
+
+    reopen("2027-03");
+    reopen("2027-01");
+    expect(closeStageOf(dependencies, "E005", "2027-01")).toBe(CloseStage.open);
   });
 });
