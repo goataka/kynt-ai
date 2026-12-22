@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { correctionRankingOf } from "../usecases/correction-ranking";
+import { currentMonthOf } from "../usecases/monthly-close";
 import {
   auditChainProblemLabels,
   type AuditChainReport,
@@ -104,7 +106,7 @@ export function AuditPanel({ state, user, onError }: Props) {
               setShownCount(auditPageSize);
             }}
           />
-          会社のルールの変更だけ（36協定、締め日、休日、休暇の種類、勤務形態）
+          会社のルールの変更だけ（36協定、締め日、給与向けのCSVの書き出しの決まり、勤務間インターバル、休日、休暇の種類、勤務形態）
         </label>
       </fieldset>
       <ChainCheck
@@ -167,7 +169,63 @@ export function AuditPanel({ state, user, onError }: Props) {
           続きの{Math.min(rest, auditPageSize)}件を出す
         </button>
       )}
+      <CorrectionRanking state={state} />
     </section>
+  );
+}
+
+/**
+ * 打刻の修正が多い人と、打刻と申告やパソコンの記録の違いが大きい人。調べる人の当たりを付ける
+ * 要件 I-05、受け入れ基準 AC-I08、対応表の L-32
+ */
+function CorrectionRanking({ state }: Readonly<{ state: AppState }>) {
+  const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
+  const rows = correctionRankingOf(state.dependencies, month);
+  const caption = `${month}分の、修正と違いの多い人`;
+  return (
+    <>
+      <h3>修正と違いの多い人</h3>
+      <p className="hint">
+        その月の分に、承認された打刻修正の件数、残業や休日出勤の申請と打刻が30分以上違う日（申請なしを含む）、パソコンの記録と打刻が30分以上違う日を、人ごとに数えます。多い人から並べます。多いことは不正を意味しません。本人と上長に実態を確かめる手がかりにします。
+      </p>
+      <label>
+        対象月
+        <input
+          type="month"
+          value={month}
+          onChange={(event) => setMonth(event.target.value)}
+        />
+      </label>
+      {rows.length === 0 ? (
+        <p>{month}分に、修正や違いのある人はいません。</p>
+      ) : (
+        <TableScroll label={caption}>
+          <table>
+            <caption>{caption}</caption>
+            <thead>
+              <tr>
+                <th>番号</th>
+                <th>氏名</th>
+                <th>打刻修正（件）</th>
+                <th>申請との違い（日）</th>
+                <th>パソコンとの差（日）</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.employee.id}>
+                  <td>{row.employee.id}</td>
+                  <td>{row.employee.name}</td>
+                  <td>{row.corrections}</td>
+                  <td>{row.discrepancyDays}</td>
+                  <td>{row.pcGapDays}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
+    </>
   );
 }
 

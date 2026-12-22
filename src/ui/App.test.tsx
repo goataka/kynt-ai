@@ -1425,6 +1425,33 @@ describe("申請と承認の画面", () => {
     ).toBeNull();
   });
 
+  it("L-32 AC-I08 監査は監査ログのタブで、月を選んで修正と違いの多い人の一覧を見られる", async () => {
+    await renderWithDemoData("E010");
+    fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
+
+    const month = (screen.getByLabelText("対象月") as HTMLInputElement).value;
+    const table = screen.queryByRole("table", {
+      name: `${month}分の、修正と違いの多い人`,
+    });
+    const empty = screen.queryByText(
+      `${month}分に、修正や違いのある人はいません。`,
+    );
+    expect(table ?? empty).not.toBeNull();
+    if (table) {
+      expect(
+        within(table)
+          .getAllByRole("columnheader")
+          .map((cell) => cell.textContent),
+      ).toEqual([
+        "番号",
+        "氏名",
+        "打刻修正（件）",
+        "申請との違い（日）",
+        "パソコンとの差（日）",
+      ]);
+    }
+  });
+
   it("AC-I02、AC-I03 監査は監査ログを人で絞って見られ、直す操作や消す操作はない", async () => {
     await renderWithDemoData("E010");
     fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
