@@ -13,6 +13,7 @@ import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
 import type { HealthInterviewRequest } from "../domain/health-interview";
+import type { PcLog } from "../domain/pc-log";
 import { withFamilyLeaveTypes } from "../domain/family-leave";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
@@ -163,6 +164,13 @@ export function createCollectionRepositories(
         store.read<HealthInterviewRequest>(
           CollectionName.healthInterviewRequests,
         ),
+    },
+    pcLogs: {
+      save: (log) => upsert(store, CollectionName.pcLogs, log),
+      listByEmployee: (employeeId) =>
+        store
+          .read<PcLog>(CollectionName.pcLogs)
+          .filter((log) => log.employeeId === employeeId),
     },
   };
 }

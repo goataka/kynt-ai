@@ -1825,6 +1825,25 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
   });
 
+  it("L-32 AC-A09 AC-A10 人事は締めと出力のタブでパソコンの記録を読み込め、差のある日に勤務表で印が付く", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    const file = new File(
+      ["番号,日付,ログオン,ログオフ\r\nE002,2026-12-01,07:30,\r\n"],
+      "pc.csv",
+      { type: "text/csv" },
+    );
+    fireEvent.change(screen.getByLabelText("パソコンの記録のCSVを読み込む"), {
+      target: { files: [file] },
+    });
+
+    expect(
+      await screen.findByText("パソコンの記録を1件読み込みました。"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(await screen.findAllByText(/パソコンとの差/)).not.toHaveLength(0);
+  });
+
   it("L-04 AC-F33 人事は36協定のタブで予告する割合を決められる。初めは80%", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));

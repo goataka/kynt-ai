@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { importPcLogs, pcLogCsvHeader } from "../usecases/pc-log";
 import { closingPeriodOf, latestClosingDay } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
@@ -126,6 +127,12 @@ export function ClosingPanel({ state, user, onError }: Props) {
         onDone={setStatus}
       />
       <PayrollExportRuleForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
+      <PcLogImport
         state={state}
         user={user}
         onError={onError}
@@ -274,6 +281,44 @@ export function ClosingPanel({ state, user, onError }: Props) {
         onError={onError}
       />
     </section>
+  );
+}
+
+/**
+ * パソコンの使用時間の記録の読み込み。打刻と30分以上違う日に、勤務表で「パソコンとの差」の印を付ける
+ * 要件 A-08、AC-A09、AC-A10、対応表の L-32
+ */
+function PcLogImport({ state, user, onError, onDone }: FormProps) {
+  const importCsv = async (file: File | undefined) => {
+    if (!file) return;
+    const csv = await file.text();
+    let count = 0;
+    const message = state.run(() => {
+      count = importPcLogs(state.dependencies, user, csv);
+    });
+    onError(message);
+    onDone(
+      message === undefined
+        ? `パソコンの記録を${count}件読み込みました。`
+        : undefined,
+    );
+  };
+  return (
+    <>
+      <h3>パソコンの記録との照合</h3>
+      <label>
+        パソコンの記録のCSVを読み込む
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          onChange={(event) => void importCsv(event.target.files?.[0])}
+        />
+      </label>
+      <p className="hint">
+        会社のパソコンの管理の仕組みから、「{pcLogCsvHeader.join(",")}
+        」の4列で、人と日ごとに最初のログオンと最後のログオフ（時:分）を書き出して読み込みます。ログオンより出勤が、またはログオフより退勤が30分以上離れている日に、勤務表で「パソコンとの差」の印を付けます。同じ人と日は読み込み直しで置き換えます。
+      </p>
+    </>
   );
 }
 

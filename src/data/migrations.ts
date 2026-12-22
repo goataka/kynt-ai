@@ -15,6 +15,7 @@ export const schemaVersion = 3;
 /** 無ければ空とみなす集まり。版3の後に足した */
 export const optionalCollections: readonly CollectionName[] = [
   "healthInterviewRequests",
+  "pcLogs",
 ];
 
 export type Collections = Readonly<Record<CollectionName, readonly unknown[]>>;

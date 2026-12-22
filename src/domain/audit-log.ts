@@ -44,6 +44,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   closingDayChanged: "締め日の変更",
   payrollExportRuleChanged: "給与向けのCSVの書き出しの決まりの変更",
   restIntervalChanged: "勤務間インターバルの変更",
+  "pcLog.import": "パソコンの記録の読み込み",
   "payroll.exportUnconfirmed": "未確定の給与向けのCSVの書き出し",
   login: "ログイン",
   loginFailed: "ログインの失敗",
