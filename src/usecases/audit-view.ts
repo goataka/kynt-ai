@@ -2,6 +2,7 @@ import { verifyAuditChain } from "../domain/audit-chain";
 import { auditActionLabelOf, type AuditLog } from "../domain/audit-log";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
+import { requestKindLabels, type AttendanceRequest } from "../domain/request";
 import { roleLabels } from "../domain/role";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
@@ -49,15 +50,44 @@ export function searchAuditLogs(
     .toSorted((a, b) => b.occurredAt.localeCompare(a.occurredAt));
 }
 
+/** 番号でない対象の名前。英語の値を画面とCSVに出さない。不具合 D-034 */
+const targetNames: Readonly<Record<string, string>> = {
+  company: "会社の設定",
+  auditLogs: "監査ログ",
+  data: "すべてのデータ",
+};
+
+/**
+ * 対象を読める名前にする。申請は申請した人、種類、日付で、打刻は「打刻」と出す（中身は詳細の欄）
+ * もとの番号はCSVの「対象の番号」に残す。要件 I-03、受け入れ基準 AC-I04、不具合 D-034
+ */
+export function auditTargetLabelOf(
+  log: AuditLog,
+  requests: readonly AttendanceRequest[],
+) {
+  const named = targetNames[log.targetId];
+  if (named !== undefined) return named;
+  if (log.action === "punch") return "打刻";
+  const request = requests.find(({ id }) => id === log.targetId);
+  if (request !== undefined) {
+    return `申請（${request.applicantId} ${requestKindLabels[request.kind]} ${request.targetDate}）`;
+  }
+  return log.targetId;
+}
+
 /** 画面とCSVに出す、1行の値 */
-export function auditRowOf(log: AuditLog, employees: readonly Employee[]) {
+export function auditRowOf(
+  log: AuditLog,
+  employees: readonly Employee[],
+  requests: readonly AttendanceRequest[] = [],
+) {
   return {
     occurredAt: `${toBusinessDate(log.occurredAt)} ${toBusinessTime(log.occurredAt)}`,
     actorId: log.actorId,
     actorName: employees.find(({ id }) => id === log.actorId)?.name ?? "",
     roles: (log.actorRoles ?? []).map((r) => roleLabels[r]).join("、"),
     action: auditActionLabelOf(log.action),
-    targetId: log.targetId,
+    targetId: auditTargetLabelOf(log, requests),
     before: log.before ?? "",
     after: log.after ?? "",
     reason: log.reason ?? "",
@@ -87,12 +117,17 @@ export const auditColumns: readonly (readonly [string, keyof AuditRow])[] = [
 export function toAuditCsv(
   logs: readonly AuditLog[],
   employees: readonly Employee[],
+  requests: readonly AttendanceRequest[] = [],
 ) {
   return toCsv([
-    [...auditColumns.map(([label]) => label), "印"],
+    [...auditColumns.map(([label]) => label), "対象の番号", "印"],
     ...logs.map((log) => {
-      const row = auditRowOf(log, employees);
-      return [...auditColumns.map(([, key]) => row[key]), log.hash ?? ""];
+      const row = auditRowOf(log, employees, requests);
+      return [
+        ...auditColumns.map(([, key]) => row[key]),
+        log.targetId,
+        log.hash ?? "",
+      ];
     }),
   ]);
 }

@@ -46,6 +46,7 @@ export function AuditPanel({ state, user, onError }: Props) {
     setShownCount(auditPageSize);
   };
   const employees = state.dependencies.repositories.employees.list();
+  const requests = state.dependencies.repositories.requests.list();
   const logs = searchAuditLogs(state.dependencies, user, {
     from,
     to,
@@ -57,7 +58,9 @@ export function AuditPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="audit-heading">
       <h2 id="audit-heading">監査ログ</h2>
-      <p>監査ログは追記だけで、直すことも消すこともできません。</p>
+      <p>
+        監査ログは追記だけで、直すことも消すこともできません。データの読み込みや試しのデータへの置き換えでも消えず、前の記録も残ります。
+      </p>
       <fieldset>
         <legend>検索の条件</legend>
         <label>
@@ -113,7 +116,7 @@ export function AuditPanel({ state, user, onError }: Props) {
         onClick={() =>
           downloadCsv(
             `kynt-ai-audit-${from}-${to}.csv`,
-            toAuditCsv(logs, employees),
+            toAuditCsv(logs, employees, requests),
           )
         }
       >
@@ -131,7 +134,7 @@ export function AuditPanel({ state, user, onError }: Props) {
           </thead>
           <tbody>
             {shown.map((log) => {
-              const row = auditRowOf(log, employees);
+              const row = auditRowOf(log, employees, requests);
               return (
                 <tr key={log.id}>
                   {auditColumns.map(([label, key]) => (

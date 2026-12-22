@@ -8,6 +8,7 @@ import {
   passCloseWarning,
   switchUser,
   testPassword,
+  confirmMonthProceed,
 } from "./helpers";
 
 /**
@@ -55,7 +56,7 @@ async function confirmMonth(page: Page, month: string) {
   await openTab(page, "勤務表");
   await page.getByLabel("月", { exact: true }).fill(month);
   await page.getByRole("button", { name: "この月の勤務表を確定する" }).click();
-  await passCloseWarning(page, "このまま確定する");
+  await passCloseWarning(page, confirmMonthProceed);
   await expect(page.getByText("締めの状態：本人が確定")).toBeVisible();
 }
 

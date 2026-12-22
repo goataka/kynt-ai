@@ -8,14 +8,20 @@
         "name": "固定時間",
         "kind": "fixed",
         "scheduledMinutes": 480,
-        "deemedMinutes": 0
+        "deemedMinutes": 0,
+        "startTime": "09:00",
+        "endTime": "18:00",
+        "breakMinutes": 60
       },
       {
         "id": "W02",
         "name": "短時間",
         "kind": "fixed",
         "scheduledMinutes": 360,
-        "deemedMinutes": 0
+        "deemedMinutes": 0,
+        "startTime": "10:00",
+        "endTime": "17:00",
+        "breakMinutes": 60
       },
       {
         "id": "W03",
@@ -31,14 +37,20 @@
         "name": "裁量労働",
         "kind": "discretionary",
         "scheduledMinutes": 480,
-        "deemedMinutes": 540
+        "deemedMinutes": 540,
+        "startTime": "09:00",
+        "endTime": "18:00",
+        "breakMinutes": 60
       },
       {
         "id": "W05",
         "name": "管理監督者",
         "kind": "manager",
         "scheduledMinutes": 480,
-        "deemedMinutes": 0
+        "deemedMinutes": 0,
+        "startTime": "09:00",
+        "endTime": "18:00",
+        "breakMinutes": 60
       },
       {
         "id": "W06",
