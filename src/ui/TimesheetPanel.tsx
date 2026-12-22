@@ -29,6 +29,7 @@ import {
 import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import { CalculationBasisList } from "./CalculationBasisList";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import type { AppState } from "./useAppState";
@@ -306,6 +307,12 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         />
       )}
       <StatusMessage shown={status} />
+      <CalculationBasisList
+        state={state}
+        employee={target}
+        style={style}
+        period={period}
+      />
       <details>
         <summary>打刻の履歴</summary>
         <p>
