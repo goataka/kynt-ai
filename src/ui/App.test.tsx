@@ -2613,6 +2613,24 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     expect(invalidFields()).toEqual([]);
   });
 
+  it("L-54 AC-F27 人事が18歳になる日を入れると、フレックスの人に法令違反の知らせが出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E005を変える" }));
+    fireEvent.change(
+      screen.getByLabelText(
+        "18歳になる日（18歳未満の人だけ。生年月日は入れない）",
+      ),
+      { target: { value: "2027-06-01" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await screen.findByText("E005を変えました。");
+
+    expect(
+      (await screen.findAllByText(/18歳未満で、勤務形態がフレックス/)).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("AC-K11 従業員の勤務形態の変更の適用日が誤りなら、その変更の行を囲み、外すボタンに誤りの文を結び付ける", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));

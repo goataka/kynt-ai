@@ -14,6 +14,11 @@ export type Employee = Readonly<{
   hireDate: string;
   /** 退職日。この日の翌日からログインできない。要件 H-01 */
   retireDate?: string | undefined;
+  /**
+   * 18歳になる日（18歳の誕生日）。18歳未満の人の時間外、休日、深夜の制限に使う。要件 F-08
+   * 生年月日の代わりにこの日だけを持ち、18歳以上の人は空にする
+   */
+  adultDate?: string | undefined;
   /** 今の勤務形態。workStyleChanges が無い時や、最初の変更の前に使う */
   workStyleId: string;
   /**

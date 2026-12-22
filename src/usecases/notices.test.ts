@@ -99,7 +99,7 @@ describe("L-04 L-12 AC-F01 AC-F02 AC-E04 知らせを受ける上長は、承認
       ),
     ).toEqual(["E008", "E003"]);
 
-    // 月36時間の予告と、年6回に達した予告（AC-F20）
+    // 月36時間の予告と、年6回に達した予告（AC-F25）
     expect(messagesAbout(dependencies, "E003", "E011")).toHaveLength(2);
     expect(messagesAbout(dependencies, "E008", "E011")).toHaveLength(2);
     expect(messagesAbout(dependencies, "E004", "E011")).toEqual([]);
@@ -405,7 +405,7 @@ describe("AC-K45 画面に出す知らせの並び", () => {
   });
 });
 
-describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
+describe("L-56 AC-F26 副業・兼業の上限の知らせ", () => {
   const withSecondJob = (
     dependencies: Dependencies,
     order: "first" | "later",
@@ -426,7 +426,7 @@ describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
       m.includes("副業・兼業"),
     );
 
-  it("L-56 AC-F21 自社が先の人は、法定外と休日労働が自社の上限を超えると、本人と上長と人事に知らせる", async () => {
+  it("L-56 AC-F26 自社が先の人は、法定外と休日労働が自社の上限を超えると、本人と上長と人事に知らせる", async () => {
     const { dependencies } = await setup();
     withSecondJob(dependencies, "first", 0);
     ["E004", "E003", "E002"].forEach((viewerId) => {
@@ -437,19 +437,19 @@ describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
     expect(secondJob(dependencies, "E005")).toEqual([]);
   });
 
-  it("L-56 AC-F21 上限を超えていなければ知らせない", async () => {
+  it("L-56 AC-F26 上限を超えていなければ知らせない", async () => {
     const { dependencies } = await setup();
     withSecondJob(dependencies, "first", 80);
     expect(secondJob(dependencies, "E004")).toEqual([]);
   });
 
-  it("L-56 AC-F21 AC-H17 開始日が今月の期間より後なら、今月には当てはめず知らせない", async () => {
+  it("L-56 AC-F26 AC-H17 開始日が今月の期間より後なら、今月には当てはめず知らせない", async () => {
     const { dependencies } = await setup();
     withSecondJob(dependencies, "later", 0, "2027-01-01");
     expect(secondJob(dependencies, "E004")).toEqual([]);
   });
 
-  it("L-56 AC-F21 AC-H17 開始日が今月の期間の途中でも、今月の全体に当てはめて知らせる", async () => {
+  it("L-56 AC-F26 AC-H17 開始日が今月の期間の途中でも、今月の全体に当てはめて知らせる", async () => {
     const { dependencies } = await setup();
     withSecondJob(dependencies, "later", 10, "2026-12-20");
     expect(secondJob(dependencies, "E004")).toEqual([
@@ -457,7 +457,7 @@ describe("L-56 AC-F21 副業・兼業の上限の知らせ", () => {
     ]);
   });
 
-  it("L-56 AC-F21 AC-C28 自社が後の人は、働いた時間のすべてを自社の上限と比べる", async () => {
+  it("L-56 AC-F26 AC-C28 自社が後の人は、働いた時間のすべてを自社の上限と比べる", async () => {
     const { dependencies } = await setup();
     withSecondJob(dependencies, "later", 10);
     expect(secondJob(dependencies, "E004")).toEqual([
@@ -528,5 +528,74 @@ describe("L-57 夜勤の回数と続く夜勤の知らせ", () => {
   it("AC-F24 間に休みがあれば、続く夜勤の知らせは出さない", async () => {
     const dependencies = await nights("01", "02", "04");
     expect(nightMessages(dependencies, "E002")).toEqual([]);
+  });
+});
+
+describe("L-54 F-08 18歳未満の人の知らせ", () => {
+  const setAdultDate = (
+    dependencies: Dependencies,
+    id: string,
+    adultDate: string,
+  ) =>
+    dependencies.repositories.employees.save({
+      ...find(dependencies, id),
+      adultDate,
+    });
+  const lateNight = (dependencies: Dependencies) => {
+    // 2026-12-21 の9時から22時30分まで。法定外の時間外と深夜がある
+    dependencies.repositories.punches.append({
+      id: "minor-clockIn",
+      employeeId: "E004",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-21T00:00:00.000Z",
+    });
+    dependencies.repositories.punches.append({
+      id: "minor-clockOut",
+      employeeId: "E004",
+      kind: "clockOut",
+      location: "office",
+      punchedAt: "2026-12-21T13:30:00.000Z",
+    });
+  };
+
+  it("L-54 AC-F26 18歳未満の人の時間外と深夜を、本人、承認者、人事、経営者に法令違反として知らせる", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E004", "2027-06-01");
+    lateNight(dependencies);
+    const minor = (viewerId: string) =>
+      noticesFor(dependencies, find(dependencies, viewerId)).filter(
+        (n) => n.employeeId === "E004" && n.message.includes("18歳未満"),
+      );
+
+    ["E004", "E003", "E002", "E001"].forEach((viewerId) => {
+      expect(minor(viewerId)).toContainEqual({
+        employeeId: "E004",
+        level: "violation",
+        message: expect.stringMatching(/2026-12-21に時間外、深夜の労働/),
+      });
+    });
+    expect(minor("E005")).toEqual([]);
+  });
+
+  it("L-54 AC-F25 18歳になった日から後の労働は知らせない", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E004", "2026-12-21");
+    lateNight(dependencies);
+
+    expect(
+      messagesAbout(dependencies, "E002", "E004").filter(
+        (m) => m.includes("18歳未満") && m.includes("2026-12-2"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("L-54 AC-F27 18歳未満の人の勤務形態がフレックスなら知らせる", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E005", "2027-06-01");
+
+    expect(messagesAbout(dependencies, "E003", "E005")).toContainEqual(
+      expect.stringContaining("勤務形態がフレックス"),
+    );
   });
 });

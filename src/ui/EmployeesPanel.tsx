@@ -440,6 +440,17 @@ function EmployeeForm({
           onChange={(secondJob) => update({ secondJob })}
           fieldProps={fieldProps("secondJob", { hint: "second-job-hint" })}
         />
+        <label>
+          18歳になる日（18歳未満の人だけ。生年月日は入れない）
+          <input
+            type="date"
+            value={employee.adultDate ?? ""}
+            onChange={(event) =>
+              update({ adultDate: optional(event.target.value) })
+            }
+            {...fieldProps("adultDate")}
+          />
+        </label>
         <div className="buttons">
           <button type="submit">保存する</button>
           <button type="button" onClick={onCancel}>
