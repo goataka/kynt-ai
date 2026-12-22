@@ -43,7 +43,40 @@ export type OvertimeAgreement = Readonly<{
         monthsPerYear: number;
       }>
     | undefined;
+  /**
+   * 協定の有効期間の始まりと終わり（YYYY-MM-DD）。届け出た協定の期間を入れる。無い時は見張らない
+   * 要件 F-12、受け入れ基準 AC-F28、AC-F29。前の版で保存した協定には無い
+   */
+  validFrom?: string | undefined;
+  validTo?: string | undefined;
 }>;
+
+/** 有効期間が切れる何日前から予告するか。新しい協定を結んで届け出る間をとる（AIの判断） */
+export const agreementExpiryNoticeDays = 30;
+
+export type AgreementValidity =
+  | Readonly<{ kind: "expiring"; validTo: string; daysLeft: number }>
+  | Readonly<{ kind: "expired"; validTo: string }>;
+
+/**
+ * 協定の有効期間の見張り。切れる30日前から予告し、切れた後は知らせる
+ * 協定の無い時間外と休日労働は第32条と第35条の違反になる（第36条第1項）。要件 F-12
+ */
+export function agreementValidityOf(
+  agreement: OvertimeAgreement,
+  today: string,
+): AgreementValidity | undefined {
+  const { validTo } = agreement;
+  if (validTo === undefined) return undefined;
+  if (today > validTo) return { kind: "expired", validTo };
+  const daysLeft = Math.round(
+    (Date.parse(`${validTo}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) /
+      86_400_000,
+  );
+  return daysLeft <= agreementExpiryNoticeDays
+    ? { kind: "expiring", validTo, daysLeft }
+    : undefined;
+}
 
 /** 4月起算で、法令の上限いっぱいの特別条項つき協定とする。会社ごとの協定の設定（要件 F-05）は年末の範囲の外 */
 export const defaultOvertimeAgreement: OvertimeAgreement = {
@@ -83,6 +116,14 @@ export function agreementProblemsOf(agreement: OvertimeAgreement): string[] {
     special.monthsPerYear <= legalOvertimeCaps.specialMonthsPerYear
       ? undefined
       : "月の上限を超えられるのは年6か月までです。",
+    (agreement.validFrom === undefined) === (agreement.validTo === undefined)
+      ? undefined
+      : "有効期間は、始まりと終わりの両方を入れてください。",
+    agreement.validFrom === undefined ||
+    agreement.validTo === undefined ||
+    agreement.validFrom <= agreement.validTo
+      ? undefined
+      : "有効期間の終わりは、始まりより後にしてください。",
   ].filter((problem) => problem !== undefined);
 }
 

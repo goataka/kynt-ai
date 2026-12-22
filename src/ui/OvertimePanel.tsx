@@ -196,6 +196,8 @@ function AgreementForm({
       special?.monthlyWithHolidayCapMinutes ?? 100 * 60,
     ),
     specialMonths: String(special?.monthsPerYear ?? 6),
+    validFrom: current.validFrom ?? "",
+    validTo: current.validTo ?? "",
   });
   const set = (key: keyof typeof form, value: string | boolean) =>
     setForm({ ...form, [key]: value });
@@ -216,6 +218,8 @@ function AgreementForm({
             monthsPerYear: Number(form.specialMonths),
           }
         : undefined,
+      validFrom: form.validFrom === "" ? undefined : form.validFrom,
+      validTo: form.validTo === "" ? undefined : form.validTo,
     };
     const message = state.run(() =>
       saveOvertimeAgreement(state.dependencies, user, agreement, note),
@@ -238,6 +242,22 @@ function AgreementForm({
               max={12}
               value={form.startMonth}
               onChange={(e) => set("startMonth", e.target.value)}
+            />
+          </label>
+          <label>
+            有効期間の始まり
+            <input
+              type="date"
+              value={form.validFrom}
+              onChange={(e) => set("validFrom", e.target.value)}
+            />
+          </label>
+          <label>
+            有効期間の終わり
+            <input
+              type="date"
+              value={form.validTo}
+              onChange={(e) => set("validTo", e.target.value)}
             />
           </label>
           <label>
