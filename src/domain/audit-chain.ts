@@ -98,7 +98,8 @@ export function verifyAuditChain(logs: readonly AuditLog[]): AuditChainReport {
   logs.forEach((log, index) => {
     const position = index + 1;
     if (log.hash === undefined) {
-      if (seen.size === 0) legacyCount += 1;
+      // 印を入れる前の記録と、前の版の書き出しから読み込んだ記録は、印が無くても跡にしない
+      if (seen.size === 0 || imported.has(index)) legacyCount += 1;
       else problems.push({ position, log, kind: "missingHash" });
       return;
     }

@@ -65,6 +65,42 @@ describe("データの読み込み", () => {
     expect(verifyAuditChain(auditOf(dependencies)).problems).toEqual([]);
   });
 
+  it("AC-I06 前の版（印の無い版）の書き出しを読み込んでも、読み込んだ記録を跡にせず、印を入れる前の記録として数える", async () => {
+    const source = await setupWithTestData();
+    const exported = exportBackup(
+      source.store,
+      new Date("2026-12-14T00:00:00Z"),
+    );
+    const oldLog = {
+      id: "old-version",
+      actorId: "E004",
+      action: "punch",
+      targetId: "E004",
+      occurredAt: "2026-12-10T00:00:00.000Z",
+      detail: "",
+    };
+    const json = JSON.stringify({
+      ...exported,
+      collections: {
+        ...exported.collections,
+        auditLogs: [oldLog, { ...oldLog, id: "old-2" }],
+      },
+    });
+    const { dependencies, store } = await setupWithTestData();
+    await login(dependencies, "E001", testPassword);
+
+    importData(dependencies, store, "E001", json);
+    recordPunch(dependencies, {
+      employeeId: "E001",
+      kind: "clockIn",
+      location: "office",
+    });
+
+    const report = verifyAuditChain(auditOf(dependencies));
+    expect(report.problems).toEqual([]);
+    expect(report.legacyCount).toBe(2);
+  });
+
   it("AC-K02 空で始めた最初の管理者が読み込むと、書き出した時と同じ状態に戻り、監査ログは足される", async () => {
     const source = await setupWithTestData();
     await login(source.dependencies, "E004", testPassword);

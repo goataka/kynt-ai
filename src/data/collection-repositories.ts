@@ -81,9 +81,13 @@ export function createCollectionRepositories(
       // 1つ前の記録の印をつなぐ。要件 I-06
       append: (log) => {
         const logs = store.read<AuditLog>(CollectionName.auditLogs);
+        // 印の無い記録（前の版の書き出しから読み込んだ記録など）は飛ばし、印のある最後の記録につなぐ
         store.write(CollectionName.auditLogs, [
           ...logs,
-          chainAuditLog(logs.at(-1), log),
+          chainAuditLog(
+            logs.findLast(({ hash }) => hash !== undefined),
+            log,
+          ),
         ]);
       },
       list: () => store.read<AuditLog>(CollectionName.auditLogs),
