@@ -103,7 +103,7 @@ describe("L-32 A-08 パソコンの記録の読み込み", () => {
     ).toBe(false);
   });
 
-  it("L-32 AC-A10 機能リファレンスのCSVの例を試しのデータで読み込むと、E004 の12月1日だけに差が出る", async () => {
+  it("L-32 AC-A10 機能リファレンスのCSVの例を、2026年12月22日に読み込んだ試しのデータに読み込むと、E004 の12月1日だけに差が出る", async () => {
     const dependencies = await setup();
     importPcLogs(
       dependencies,
