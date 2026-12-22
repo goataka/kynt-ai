@@ -3,6 +3,7 @@ import { auditActionLabelOf, type AuditLog } from "../domain/audit-log";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { roleLabels } from "../domain/role";
+import { isRuleChange } from "../domain/rule-change";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { toCsv } from "./csv";
@@ -19,6 +20,8 @@ export type AuditQuery = Readonly<{
   from?: string | undefined;
   to?: string | undefined;
   actorId?: EmployeeId | undefined;
+  /** 会社のルールの変更（36協定、締め日、休日、休暇の種類、勤務形態）だけにする。要件 I-07 */
+  ruleChangesOnly?: boolean | undefined;
 }>;
 
 /** 監査ログを期間と人で探す。新しい順で、同じ時刻は後に残したものが先。要件 I-03、受け入れ基準 AC-I02 */
@@ -42,7 +45,8 @@ export function searchAuditLogs(
         (query.to === undefined || query.to === "" || date <= query.to) &&
         (query.actorId === undefined ||
           query.actorId === "" ||
-          log.actorId === query.actorId)
+          log.actorId === query.actorId) &&
+        (query.ruleChangesOnly !== true || isRuleChange(log.action))
       );
     })
     .toReversed()

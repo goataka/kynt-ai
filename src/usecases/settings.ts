@@ -14,6 +14,7 @@ import {
 } from "../domain/overtime-agreement";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
+import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { withField } from "./input-field";
 import { isClosedOn } from "./monthly-close";
@@ -29,6 +30,8 @@ export function saveOvertimeAgreement(
   dependencies: Dependencies,
   given: Employee,
   agreement: OvertimeAgreement,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "36協定を登録");
   if (!canEditCompany(actor)) {
@@ -44,6 +47,7 @@ export function saveOvertimeAgreement(
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "overtimeAgreementChanged",
+    reason: changeNoteText(note),
     targetId: "company",
     detail: "",
     before: describeAgreement(before),
@@ -74,6 +78,8 @@ export function saveClosingDay(
   dependencies: Dependencies,
   given: Employee,
   closingDay: number | undefined,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "締め日を変更");
   if (!canEditCompany(actor)) {
@@ -99,6 +105,7 @@ export function saveClosingDay(
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "closingDayChanged",
+    reason: changeNoteText(note),
     targetId: "company",
     detail: labelOf(closingDay),
     before: labelOf(before),
@@ -135,6 +142,8 @@ export function saveCalendar(
   dependencies: Dependencies,
   given: Employee,
   calendar: CompanyCalendar,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "休日を登録");
   if (!canEditCompany(actor)) {
@@ -183,6 +192,7 @@ export function saveCalendar(
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "calendarChanged",
+    reason: changeNoteText(note),
     targetId: "company",
     detail: changed.join("、"),
     before: describeCalendar(before),
@@ -199,6 +209,8 @@ export function saveLeaveTypes(
   dependencies: Dependencies,
   given: Employee,
   leaveTypes: readonly LeaveType[],
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "休暇の種類を登録");
   if (!canEditCompany(actor)) {
@@ -246,6 +258,7 @@ export function saveLeaveTypes(
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "leaveTypesChanged",
+    reason: changeNoteText(note),
     targetId: "company",
     detail: "",
     before: describe(before),

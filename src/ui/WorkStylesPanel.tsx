@@ -18,6 +18,8 @@ import { useFieldErrors } from "./field-error";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { ChangeNoteFields } from "./ChangeNoteFields";
+import type { ChangeNote } from "../domain/rule-change";
 import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
@@ -98,9 +100,9 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
           initial={editing.style}
           isNew={editing.isNew}
           onCancel={() => setEditing(undefined)}
-          onSave={(style, onFailure) => {
+          onSave={(style, note, onFailure) => {
             const message = state.run(
-              () => saveWorkStyle(state.dependencies, user, style),
+              () => saveWorkStyle(state.dependencies, user, style, note),
               onFailure,
             );
             onError(message);
@@ -172,7 +174,7 @@ type FormProps = Readonly<{
   isNew: boolean;
   onCancel: () => void;
   /** onFailure で、誤りのある欄を受け取る */
-  onSave: (style: WorkStyle, onFailure: OnFailure) => void;
+  onSave: (style: WorkStyle, note: ChangeNote, onFailure: OnFailure) => void;
 }>;
 
 const toNumber = (value: string) => (value === "" ? 0 : Number(value));
@@ -188,12 +190,13 @@ function nextPatternId(patterns: readonly ShiftPattern[]) {
 
 function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
   const [style, setStyle] = useState(initial);
+  const [note, setNote] = useState<ChangeNote>({});
   const { record, fieldProps } = useFieldErrors();
   const update = (change: Partial<WorkStyle>) =>
     setStyle((current) => ({ ...current, ...change }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ ...style, id: style.id.trim() }, record());
+    onSave({ ...style, id: style.id.trim() }, note, record());
   };
 
   return (
@@ -441,6 +444,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             {...fieldProps("breakMinutes", { hint: "minutes-hint" })}
           />
         </label>
+        <ChangeNoteFields subject="勤務形態" note={note} onChange={setNote} />
         <div className="buttons">
           <button type="submit">勤務形態を保存する</button>
           <button type="button" onClick={onCancel}>

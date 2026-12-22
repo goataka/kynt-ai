@@ -31,6 +31,8 @@ import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { TableScroll } from "./TableScroll";
+import { ChangeNoteFields } from "./ChangeNoteFields";
+import type { ChangeNote } from "../domain/rule-change";
 import { PremiumWageSection } from "./PremiumWageSection";
 
 type Props = Readonly<{
@@ -265,6 +267,7 @@ function ClosingDayForm({ state, user, onError, onDone }: FormProps) {
   const [value, setValue] = useState(
     current === undefined ? monthEnd : String(current),
   );
+  const [note, setNote] = useState<ChangeNote>({});
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const message = state.run(() =>
@@ -272,9 +275,11 @@ function ClosingDayForm({ state, user, onError, onDone }: FormProps) {
         state.dependencies,
         user,
         value === monthEnd ? undefined : Number(value),
+        note,
       ),
     );
     onError(message);
+    if (message === undefined) setNote({});
     onDone(
       message === undefined
         ? `締め日を${value === monthEnd ? "月末" : `${value}日`}にしました。`
@@ -296,6 +301,7 @@ function ClosingDayForm({ state, user, onError, onDone }: FormProps) {
           )}
         </select>
       </label>
+      <ChangeNoteFields subject="締め日" note={note} onChange={setNote} />
       <button type="submit" className="secondary">
         締め日を決める
       </button>
