@@ -135,6 +135,12 @@ function validate(
       `${employee.id}には、その日を含む1年に、時季指定で取らせる日がありません。年10日以上付与された人で、本人が取った日と、承認済みや申請中の取る予定の日を合わせて5日に足りない年だけ指定できます。`,
     );
   }
+  // 指定は全日だけ。足りないのが1日に満たない年に全日を指定すると5日を超えるため断る。第39条第8項
+  if (year !== undefined && year.shortage < 1) {
+    fail(
+      `${employee.id}の足りない日数は${year.shortage}日で、1日に満たないため全日では指定できません。半日の指定はまだ入れていないため、本人と話して半日の休暇を申請してもらってください。`,
+    );
+  }
   if (personalDayTypeFor(dependencies, employee.id)(date) !== DayType.workday) {
     fail(`${date}は${employee.id}の休日です。働く日を指定してください。`);
   }

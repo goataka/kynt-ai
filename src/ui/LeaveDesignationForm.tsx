@@ -86,6 +86,8 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
           <li key={`${s.employee.id}-${s.grantDate}`}>
             {s.employee.id} {s.employee.name}：{s.grantDate}の付与、{s.lastDay}
             までに、あと{s.shortage}日
+            {s.shortage < 1 &&
+              "（1日に満たないため全日では指定できません。本人と話して半日の休暇を申請してもらってください）"}
           </li>
         ))}
       </ul>

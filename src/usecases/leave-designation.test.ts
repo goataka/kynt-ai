@@ -126,6 +126,32 @@ describe("L-12 E-12 年次有給休暇の時季指定", () => {
     );
   });
 
+  it("AC-E31 足りないのが半日の人には、全日で指定しない", async () => {
+    const { dependencies } = await setup();
+    submitRequest(dependencies, {
+      applicantId: "E007",
+      kind: "leave",
+      targetDate: "2027-03-02",
+      reason: "私用",
+      correctedPunch: undefined,
+      leave: { typeId: "annual", unit: LeaveUnit.morning },
+    });
+    const hr = find(dependencies, "E002");
+    ["2027-02-02", "2027-02-03", "2027-02-04"].forEach((date) =>
+      designateLeave(dependencies, hr, input(date)),
+    );
+    expect(shortageOfE007(dependencies)).toEqual([
+      { grantDate: "2026-10-01", shortage: 0.5 },
+    ]);
+
+    expect(() => designateLeave(dependencies, hr, input("2027-02-05"))).toThrow(
+      "1日に満たないため全日では指定できません",
+    );
+    expect(shortageOfE007(dependencies)).toEqual([
+      { grantDate: "2026-10-01", shortage: 0.5 },
+    ]);
+  });
+
   it.each([
     ["人事・労務でない人", "E003", input("2027-02-02"), "人事・労務です"],
     ["今日の日", "E002", input("2026-12-20"), "明日より後の日"],
