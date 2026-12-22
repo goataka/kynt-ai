@@ -285,6 +285,7 @@ function describe(employee: Employee | undefined) {
     `退職 ${employee.retireDate ?? "なし"}`,
     `副業 ${describeSecondJob(employee)}`,
     `運転の業務 ${employee.driver === true ? "あり" : "なし"}`,
+    `災害の復旧と復興の業務 ${employee.disasterRecovery === true ? "あり" : "なし"}`,
     `休日の曜日 ${employee.holidayWeekdays === undefined ? "会社と同じ" : describeWeekdays(employee.holidayWeekdays)}`,
     `18歳になる日 ${employee.adultDate ?? "なし"}`,
     `看護の対象の子 ${employee.childCareCount ?? 0}人`,
@@ -661,7 +662,7 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
+  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と災害の復旧と復興の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
   const incoming = parseEmployeeCsv(csv).map((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     return {
@@ -669,6 +670,7 @@ export function importEmployees(
       workStyleChanges: before?.workStyleChanges,
       secondJob: before?.secondJob,
       driver: before?.driver,
+      disasterRecovery: before?.disasterRecovery,
       holidayWeekdays: before?.holidayWeekdays,
       adultDate: before?.adultDate,
       hourlyWage: before?.hourlyWage,

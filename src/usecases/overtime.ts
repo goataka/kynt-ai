@@ -125,7 +125,13 @@ export function overtimeReportOf(
   const agreement = agreementForStyle(overtimeAgreement, style);
   const status = isManager
     ? undefined
-    : overtimeStatusOf(agreement, month, history, employee.driver === true);
+    : overtimeStatusOf(
+        agreement,
+        month,
+        history,
+        employee.driver === true,
+        employee.disasterRecovery === true,
+      );
   const forecastMinutes =
     status && today !== undefined
       ? monthEndForecastFor(dependencies, employee, month, today)

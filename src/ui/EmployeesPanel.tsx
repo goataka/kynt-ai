@@ -434,6 +434,20 @@ function EmployeeForm({
         <p id="driver-hint" className="hint">
           トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を960時間で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。36協定の画面で決めた特別条項の年の時間ではなく、法令の上限の960時間で見ます。
         </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={employee.disasterRecovery === true}
+            onChange={(event) =>
+              update({ disasterRecovery: event.target.checked || undefined })
+            }
+            aria-describedby="disaster-recovery-hint"
+          />
+          建設の事業の、災害の復旧と復興の業務
+        </label>
+        <p id="disaster-recovery-hint" className="hint">
+          建設の事業で、災害の復旧と復興の業務に就く人は、休日労働を含む月100時間未満と、2から6か月の平均80時間以内を当てはめません（労働基準法第139条）。月と年の上限、特別条項の年720時間と年6か月までは当てはめます。業務が終わったら外してください。
+        </p>
         <HolidayWeekdaysFields
           own={employee.holidayWeekdays}
           companyWeekdays={companyWeekdays}

@@ -635,3 +635,28 @@ describe("36協定の有効期間（F-12）", () => {
     ).toBeUndefined();
   });
 });
+
+describe("overtimeStatusOf 建設の災害の復旧と復興の業務", () => {
+  // 4月から12月まで、毎月90時間の時間外と20時間の休日労働。合計810時間
+  const heavy = agreementMonthsUntil("2026-12", 4).map((m) => month(m, 90, 20));
+
+  it("AC-F34 L-53 災害の復旧と復興の業務の人は、休日を含む月100時間と平均80時間を見ず、特別条項の年720時間と年6か月は見る", () => {
+    const kinds = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2026-12",
+      heavy,
+      false,
+      true,
+    ).alerts.map((a) => a.kind);
+
+    expect(kinds).not.toContain(OvertimeAlertKind.withHolidayOver);
+    expect(kinds).not.toContain(OvertimeAlertKind.withHolidayNear);
+    expect(kinds).not.toContain(OvertimeAlertKind.averageOver);
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        OvertimeAlertKind.specialYearlyOver,
+        OvertimeAlertKind.specialMonthsOver,
+      ]),
+    );
+  });
+});

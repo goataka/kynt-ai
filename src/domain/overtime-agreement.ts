@@ -253,13 +253,17 @@ export type OvertimeStatus = Readonly<{
  * 無い月は0時間とする
  * driver は自動車の運転の業務に就く人。特別条項の年の上限を960時間とし、休日労働を含む月100時間未満、
  * 2から6か月平均80時間以内、月45時間を超えるのは年6か月までは見ない。AC-F22、L-52
+ * disasterRecovery は建設の事業の災害の復旧と復興の業務に就く人。休日労働を含む月100時間未満と、2から6か月平均80時間以内を見ない。AC-F34、L-53
  */
 export function overtimeStatusOf(
   generalAgreement: OvertimeAgreement,
   month: string,
   history: readonly MonthlyOvertime[],
   driver = false,
+  disasterRecovery = false,
 ): OvertimeStatus {
+  // 休日労働を含む月100時間未満と、2から6か月平均80時間以内を見ない人。運転の業務と、建設の災害の復旧と復興の業務
+  const withoutHolidayCaps = driver || disasterRecovery;
   const agreement = driver
     ? driverAgreementOf(generalAgreement)
     : generalAgreement;
@@ -374,9 +378,9 @@ export function overtimeStatusOf(
     }
   }
 
-  // 休日労働を含む月の合計。特別条項の有無によらない。AC-F04。運転の業務には当てはめない
+  // 休日労働を含む月の合計。特別条項の有無によらない。AC-F04。運転の業務と、建設の災害の復旧と復興の業務には当てはめない
   const overWithHoliday =
-    !driver &&
+    !withoutHolidayCaps &&
     (withHolidayMinutes >= legalOvertimeCaps.monthlyWithHolidayMinutes ||
       (special !== undefined &&
         withHolidayMinutes >= special.monthlyWithHolidayCapMinutes));
@@ -386,7 +390,10 @@ export function overtimeStatusOf(
       "exceeded",
       `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}で、月100時間未満の上限を超えました。`,
     );
-  } else if (!driver && withHolidayMinutes >= withHolidayWarningMinutes) {
+  } else if (
+    !withoutHolidayCaps &&
+    withHolidayMinutes >= withHolidayWarningMinutes
+  ) {
     add(
       OvertimeAlertKind.withHolidayNear,
       "warning",
@@ -394,8 +401,10 @@ export function overtimeStatusOf(
     );
   }
 
-  // 2から6か月の平均。AC-F05。運転の業務には当てはめない
-  const overAverage = driver ? undefined : averages.find((a) => a.over);
+  // 2から6か月の平均。AC-F05。運転の業務と、建設の災害の復旧と復興の業務には当てはめない
+  const overAverage = withoutHolidayCaps
+    ? undefined
+    : averages.find((a) => a.over);
   if (overAverage) {
     add(
       OvertimeAlertKind.averageOver,

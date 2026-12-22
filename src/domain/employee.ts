@@ -32,6 +32,11 @@ export type Employee = Readonly<{
   secondJob?: SecondJob | undefined;
   /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
   driver?: boolean | undefined;
+  /**
+   * 建設の事業で、災害の復旧と復興の業務に就く。休日労働を含む月100時間未満と、2から6か月の平均80時間以内を当てはめない
+   * 業務が終わったら外す。要件 F-14、AC-F34、L-53（労働基準法第139条）
+   */
+  disasterRecovery?: boolean | undefined;
   /** 人ごとの休日の曜日。無い時は会社の暦の曜日。拠点や職種で休みの曜日が違う人のため。要件 F-11、AC-H19 */
   holidayWeekdays?: HolidayWeekdays | undefined;
   /** 人事・労務が入れた、基準日ごとの出勤率。要件 E-11 */
