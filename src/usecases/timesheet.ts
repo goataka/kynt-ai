@@ -10,7 +10,15 @@ import {
   workStyleIdOn,
   type Employee,
 } from "../domain/employee";
-import { calculateMonth } from "../domain/time-calculation";
+import {
+  flexSettlementMonthsFor,
+  flexSettlementMonthsOf,
+  type FlexSettlement,
+} from "../domain/flex-settlement";
+import {
+  calculateMonth,
+  flexWorkedMinutesOf,
+} from "../domain/time-calculation";
 import { isMinorOn, minorWorkProblemsOf } from "../domain/minor-worker";
 import { groupByWorkDate } from "../domain/work-time";
 import {
@@ -23,7 +31,12 @@ import {
 import { calendarFor, DayType, dayTypeOf } from "../domain/calendar";
 import { holidaySwapsOf } from "../domain/substitute-holiday";
 import { styleWithPattern } from "../domain/shift";
-import { closingPeriodOf, isWithin } from "../domain/closing";
+import {
+  closingPeriodOf,
+  daysOf,
+  isWithin,
+  type Period,
+} from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
@@ -75,11 +88,12 @@ const unassignedVariableStyle = (style: WorkStyle): WorkStyle => ({
   breakMinutes: undefined,
 });
 
-/** その月の分の勤務表。締め日の設定で期間を決める。承認された打刻修正を反映して計算する。承認された休暇も返す */
-export function monthlyTimesheetOf(
+/** その月の時間を計算する。清算期間が1か月を超えるフレックスは、flexSettlement で前の月までの実績を渡す */
+function calculateTimesheet(
   dependencies: Dependencies,
   employee: Employee,
   month: string,
+  flexSettlement: FlexSettlement | undefined,
 ) {
   const { closingDay } = dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
@@ -133,6 +147,7 @@ export function monthlyTimesheetOf(
     period,
     style,
     styleOn,
+    flexSettlement,
     dayTypeOf: personalDayTypeOf,
     specifiedMinutesOf: isVariable ? specifiedMinutesOf : undefined,
     punchesOf: (date) => punchesByDate.get(date) ?? [],
@@ -141,6 +156,85 @@ export function monthlyTimesheetOf(
     laterContract:
       secondJobIn(employee, period)?.order === SecondJobOrder.later,
   });
+  return { style, styleOn, patternOn, period, result, punchesByDate };
+}
+
+/** 在籍した日だけに切った期間。在籍した日が無ければ undefined */
+function employedPartOf(period: Period, employee: Employee) {
+  const first =
+    employee.hireDate > period.first ? employee.hireDate : period.first;
+  const retire = employee.retireDate;
+  const last =
+    retire !== undefined && retire < period.last ? retire : period.last;
+  return first <= last ? { first, last } : undefined;
+}
+
+/**
+ * 清算期間が1か月を超えるフレックスの、この月の位置と前の月までの実績。1か月の人は undefined
+ * 途中で入社や退職をした人は、在籍した期間で清算し、退職した月を最後の月とする（第32条の3の2）。要件 B-08、AC-B30
+ */
+function flexSettlementFor(
+  dependencies: Dependencies,
+  employee: Employee,
+  style: WorkStyle,
+  month: string,
+) {
+  if (flexSettlementMonthsOf(style) <= 1) return undefined;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const months = flexSettlementMonthsFor(style, month);
+  const periods = months.map((m) => closingPeriodOf(m, closingDay));
+  const index = months.indexOf(month);
+  const whole = {
+    first: periods[0]?.first ?? "",
+    last: periods.at(-1)?.last ?? "",
+  };
+  const employed = employedPartOf(whole, employee);
+  const retireDate = employee.retireDate;
+  const current = periods[index];
+  const retiresThisMonth =
+    retireDate !== undefined &&
+    current !== undefined &&
+    isWithin(retireDate, current);
+  const priors = months.slice(0, index).map(
+    (prior) =>
+      calculateTimesheet(dependencies, employee, prior, {
+        isLast: false,
+        periodDays: 0,
+        priorWorkedMinutes: 0,
+        priorExcessMinutes: 0,
+      }).result,
+  );
+  const settlement: FlexSettlement = {
+    isLast: index === months.length - 1 || retiresThisMonth,
+    periodDays: employed ? daysOf(employed) : 0,
+    priorWorkedMinutes: priors.reduce(
+      (total, r) => total + flexWorkedMinutesOf(r.days),
+      0,
+    ),
+    priorExcessMinutes: priors.reduce(
+      (total, r) => total + r.legalOvertimeMinutes,
+      0,
+    ),
+  };
+  return { months, index, settlement };
+}
+
+/** その月の分の勤務表。締め日の設定で期間を決める。承認された打刻修正を反映して計算する。承認された休暇も返す */
+export function monthlyTimesheetOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+) {
+  const { closingDay } = dependencies.repositories.settings.get();
+  const first = closingPeriodOf(month, closingDay).first;
+  const flex = flexSettlementFor(
+    dependencies,
+    employee,
+    workStyleOf(dependencies, employee, first),
+    month,
+  );
+  const { style, styleOn, patternOn, period, result, punchesByDate } =
+    calculateTimesheet(dependencies, employee, month, flex?.settlement);
   const leaves = takenLeavesOf(dependencies, employee.id).filter((leave) =>
     isWithin(leave.date, period),
   );
@@ -160,6 +254,7 @@ export function monthlyTimesheetOf(
     leaves,
     requests,
     history,
+    flexSettlement: flex,
   };
 }
 

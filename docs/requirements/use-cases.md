@@ -52,6 +52,7 @@
 - `src/ui/useAppState.ts`
 - `src/main.tsx`
 - `src/domain/time-calculation.ts`
+- `src/domain/flex-settlement.ts`
 - `src/domain/calendar.ts`
 - `src/domain/employee.ts`
 - `src/usecases/dependencies.ts`

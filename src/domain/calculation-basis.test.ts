@@ -66,6 +66,21 @@ describe("勤務表の時間の数え方と根拠", () => {
     expect(basis.law).toContain("第32条の2");
   });
 
+  it("AC-B30 清算期間3か月のフレックスの法定外は、週平均50時間と期間の総枠で数える", () => {
+    const basis = calculationBasisOf({
+      style: {
+        ...styleOf(WorkStyleKind.flex),
+        flexSettlementMonths: 3,
+        flexSettlementStartMonth: "2027-01",
+      },
+      legalHolidayWeekday: 0,
+      frameMinutes: 0,
+    }).find((b) => b.item === "法定外");
+    expect(basis?.rule).toContain("清算期間は3か月");
+    expect(basis?.rule).toContain("週平均50時間");
+    expect(basis?.law).toContain("第32条の3第2項");
+  });
+
   it("AC-C35 裁量労働の法定外は、みなし時間で数える", () => {
     const basis = find(WorkStyleKind.discretionary, "法定外", 540);
     expect(basis.rule).toContain("みなし時間の9時間");
