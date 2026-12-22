@@ -2,6 +2,7 @@
 // 使い方：node scripts/count-reviews.mjs 2026-12-16 [見るPRの数（既定は30）]
 // 決まりは docs/records/daily-reports/README.md の「書く人」。回数を覚えで書かない（不具合の記録 D-005）
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { fileURLToPath } from "node:url";
 
 /** レビューの一覧から、日本時間でその日に付いたレビューの記録の結果を返す */
@@ -22,7 +23,12 @@ function main() {
     process.exit(2);
   }
   const gh = (path) =>
-    JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
+    JSON.parse(
+      execFileSync("gh", ["api", path], {
+        encoding: "utf8",
+        maxBuffer: execMaxBuffer,
+      }),
+    );
   const pulls = gh(
     `repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=${count}`,
   );

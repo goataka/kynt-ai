@@ -4,6 +4,7 @@
 // 活動が無い日は何も出さない（オーナーの指示 2026-12-15 23:24「日次のレポートは活動が無い日は不要です。」）
 // 根拠：オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { reviewsOn } from "./count-reviews.mjs";
@@ -74,7 +75,12 @@ function main() {
   const day = process.argv[2] ?? previousJapanDay();
   const repo = process.env.GH_REPO;
   const gh = (path) =>
-    JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
+    JSON.parse(
+      execFileSync("gh", ["api", path], {
+        encoding: "utf8",
+        maxBuffer: execMaxBuffer,
+      }),
+    );
   const pulls = gh(
     `repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`,
   );
