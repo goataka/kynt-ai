@@ -365,7 +365,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           type="button"
           onClick={() => {
             // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
-            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G13、不具合 D-035
+            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
             setCloseWarnings(
               closeWarningsOf(
                 state.dependencies,

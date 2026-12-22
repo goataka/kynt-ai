@@ -1384,7 +1384,7 @@ describe("申請と承認の画面", () => {
     expect(row.textContent).toContain("L-08");
   });
 
-  it("AC-G13 本人が月の確定を押すと、確定の前に何が起きるかを出し、やめると確定しない（不具合 D-035）", async () => {
+  it("AC-G15 本人が月の確定を押すと、確定の前に何が起きるかを出し、やめると確定しない（不具合 D-035）", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
     fireEvent.click(

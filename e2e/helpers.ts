@@ -154,6 +154,6 @@ export async function passCloseWarning(page: Page, proceed: string | RegExp) {
 }
 
 /**
- * 本人の月の確定を進める。知らせがある時は「このまま確定する」、無い時も確かめの「確定する」が出る（AC-G13、不具合 D-035）
+ * 本人の月の確定を進める。知らせがある時は「このまま確定する」、無い時も確かめの「確定する」が出る（AC-G15、不具合 D-035）
  */
 export const confirmMonthProceed = /^(このまま)?確定する$/;
