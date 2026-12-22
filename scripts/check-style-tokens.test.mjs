@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directColors } from "./check-style-tokens.mjs";
+import { directColors, undefinedTokens } from "./check-style-tokens.mjs";
 
 describe("画面の色が見た目の決まりの変数で書かれているか", () => {
   it("変数を決める行の色の値は通す", () => {
@@ -20,5 +20,13 @@ describe("画面の色が見た目の決まりの変数で書かれているか"
     expect(
       directColors("/* 前は #555 だった */\na { color: var(--text); }"),
     ).toEqual([]);
+  });
+});
+
+describe("決めていない変数の確かめ", () => {
+  it("同じファイルで決めていない変数を見つけ、決めた変数は見つけない", () => {
+    const css =
+      ":root {\n  --border: #ccc;\n}\n.a {\n  border: 1px solid var(--border);\n  border-left: 4px solid var(--border-strong);\n  order: var(--bar-order, 50);\n}";
+    expect(undefinedTokens(css)).toEqual(["--border-strong"]);
   });
 });

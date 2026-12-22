@@ -136,7 +136,7 @@ a:focus-visible {
   max-width: 52rem;
   margin: 0 auto 1rem;
   padding: 0.75rem 1rem;
-  border-left: 4px solid var(--border-strong);
+  border-left: 4px solid var(--border);
   background: var(--bg-alt);
   color: var(--muted);
 }
