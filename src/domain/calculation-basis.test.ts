@@ -128,6 +128,23 @@ describe("勤務表の時間の数え方と根拠", () => {
     ).toBe(false);
   });
 
+  it("AC-C36 法定休日と所定休日は、振替の後の区分で数えることを示す", () => {
+    for (const item of ["法定休日", "所定休日"]) {
+      expect(find(WorkStyleKind.fixed, item).rule).toContain(
+        "振替が承認された日は、振り替えた後の区分",
+      );
+    }
+  });
+
+  it("AC-C36 所定休日は、1か月単位の変形では割り当ての無い日、ほかはその人の休日の曜日で示す", () => {
+    expect(find(WorkStyleKind.variableMonthly, "所定休日").rule).toContain(
+      "勤務パターンの割り当ての無い日",
+    );
+    expect(find(WorkStyleKind.fixed, "所定休日").rule).toContain(
+      "その人の休日の曜日",
+    );
+  });
+
   it("所定外は、所定を使う勤務形態だけで数える", () => {
     expect(find(WorkStyleKind.fixed, "所定外").rule).toContain("所定を超え");
     expect(find(WorkStyleKind.flex, "所定外").rule).toContain(

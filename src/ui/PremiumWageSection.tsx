@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import { premiumPercents } from "../domain/premium-wage";
 import { premiumWageRowsOf, recordHourlyWage } from "../usecases/premium-wage";
+import { TableScroll } from "./TableScroll";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -82,7 +83,7 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
         </fieldset>
       </form>
       {status && <p role="status">{status}</p>}
-      <div className="table-scroll">
+      <TableScroll label={`${month}分の割増賃金の割増の分`}>
         <table>
           <caption>{month}分の割増賃金の割増の分</caption>
           <thead>
@@ -112,7 +113,7 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </section>
   );
 }

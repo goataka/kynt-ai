@@ -100,6 +100,10 @@ function legalOvertimeOf(input: BasisInput): CalculationBasis {
   }
 }
 
+/** 承認された振替は、振り替えた後の区分で数える（personalDayTypeFor）。D-09、AC-D23 */
+const transferNote =
+  "振替が承認された日は、振り替えた後の区分で数えます。休みにした日が元の休日の区分になり、元の休日は出勤日になります。";
+
 function legalHolidayOf(input: BasisInput): CalculationBasis {
   const item = "法定休日";
   if (input.style.kind === WorkStyleKind.manager)
@@ -107,20 +111,25 @@ function legalHolidayOf(input: BasisInput): CalculationBasis {
   const weekday = weekdayNames[input.legalHolidayWeekday];
   return {
     item,
-    rule: `法定休日（毎週${weekday}曜日）の0時から24時に働いた時間です。日をまたいだ勤務は、暦日で分けます。`,
+    rule: `その人の法定休日（毎週${weekday}曜日）の0時から24時に働いた時間です。日をまたいだ勤務は、暦日で分けます。${transferNote}`,
     law: "労働基準法第35条、昭23.4.5 基発535号",
-    matrixIds: ["L-03"],
+    matrixIds: ["L-03", "L-16"],
   };
 }
 
 function scheduledHolidayOf(style: WorkStyle): CalculationBasis {
   const item = "所定休日";
   if (style.kind === WorkStyleKind.manager) return notCounted(item, ["L-10"]);
+  // 1か月単位の変形は、勤務パターンの割り当ての無い日が所定休日になる（variableDayTypeOf）
+  const scheduledHolidayDays =
+    style.kind === WorkStyleKind.variableMonthly
+      ? "法定休日ではなく、勤務パターンの割り当ての無い日"
+      : "法定休日ではない、その人の休日の曜日（人ごとの休日の曜日が無い人は会社の休日の曜日）の日";
   return {
     item,
-    rule: "法定休日ではない会社の休日の0時から24時に働いた時間です。週40時間や法定外の数に入ります。",
+    rule: `${scheduledHolidayDays}の0時から24時に働いた時間です。週40時間や法定外の数に入ります。${transferNote}`,
     law: "社内の決め（就業規則）。法定外になった分は労働基準法第32条",
-    matrixIds: ["L-01"],
+    matrixIds: ["L-01", "L-16"],
   };
 }
 

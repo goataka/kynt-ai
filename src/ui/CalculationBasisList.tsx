@@ -4,6 +4,7 @@ import { daysOf, type Period } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import { periodFrameMinutesOf } from "../domain/time-calculation";
 import type { WorkStyle } from "../domain/work-style";
+import { TableScroll } from "./TableScroll";
 import type { AppState } from "./useAppState";
 
 type Props = Readonly<{
@@ -41,7 +42,7 @@ export function CalculationBasisList({
         {style.name}
         の数え方です。数字が合わないと思った時に、どの規則で数えたかを確かめられます。
       </p>
-      <div className="table-scroll">
+      <TableScroll label="時間の数え方と根拠">
         <table>
           <caption>時間の数え方と根拠</caption>
           <thead>
@@ -65,7 +66,7 @@ export function CalculationBasisList({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </details>
   );
 }
