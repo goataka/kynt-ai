@@ -1,6 +1,7 @@
 import {
   agreementMonthsUntil,
   agreementProblemsOf,
+  agreementValidityOf,
   defaultOvertimeAgreement,
   excessForHealthOf,
   forecastAlertOf,
@@ -547,5 +548,54 @@ describe("overtimeStatusOf 自動車の運転の業務", () => {
     expect(status.alerts.map((a) => a.kind)).toContain(
       OvertimeAlertKind.monthlyOver,
     );
+  });
+});
+
+describe("36協定の有効期間（F-12）", () => {
+  it("AC-F28 有効期間は始まりと終わりの両方を入れ、終わりは始まりより後にする。入れない協定も登録できる", () => {
+    const base = defaultOvertimeAgreement;
+    expect(agreementProblemsOf(base)).toEqual([]);
+    expect(
+      agreementProblemsOf({
+        ...base,
+        validFrom: "2026-04-01",
+        validTo: "2027-03-31",
+      }),
+    ).toEqual([]);
+    expect(agreementProblemsOf({ ...base, validFrom: "2026-04-01" })).toEqual([
+      "有効期間は、始まりと終わりの両方を入れてください。",
+    ]);
+    expect(
+      agreementProblemsOf({
+        ...base,
+        validFrom: "2027-04-01",
+        validTo: "2026-03-31",
+      }),
+    ).toEqual(["有効期間の終わりは、始まりより後にしてください。"]);
+  });
+
+  it("AC-F29 切れる日の30日前から予告し、切れた次の日から切れたと出す", () => {
+    const agreement = {
+      ...defaultOvertimeAgreement,
+      validFrom: "2026-04-01",
+      validTo: "2027-03-31",
+    };
+    expect(agreementValidityOf(agreement, "2027-02-28")).toBeUndefined();
+    expect(agreementValidityOf(agreement, "2027-03-01")).toEqual({
+      kind: "expiring",
+      validTo: "2027-03-31",
+      daysLeft: 30,
+    });
+    expect(agreementValidityOf(agreement, "2027-03-31")).toMatchObject({
+      kind: "expiring",
+      daysLeft: 0,
+    });
+    expect(agreementValidityOf(agreement, "2027-04-01")).toEqual({
+      kind: "expired",
+      validTo: "2027-03-31",
+    });
+    expect(
+      agreementValidityOf(defaultOvertimeAgreement, "2027-04-01"),
+    ).toBeUndefined();
   });
 });
