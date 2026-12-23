@@ -2149,6 +2149,18 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(screen.getByText(/中番（10:00から19:00）/)).toBeTruthy();
   });
 
+  it("L-08 AC-C38 フレックスの人の勤務表に、清算期間の総枠までの残りが出て、ほかの人には出ない", async () => {
+    await renderWithDemoData("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const totals = screen.getByLabelText("フレックスの総枠までの残り");
+    expect(within(totals).getByText("清算期間の総枠")).toBeTruthy();
+    expect(within(totals).getByText("総枠までの残り")).toBeTruthy();
+    cleanup();
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(screen.queryByLabelText("フレックスの総枠までの残り")).toBeNull();
+  });
+
   it("AC-B05 シフトの画面は、従業員には出ない", async () => {
     await renderWithDemoData("E004");
     expect(screen.queryByRole("button", { name: "シフト" })).toBeNull();

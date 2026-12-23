@@ -88,3 +88,29 @@ export function flexMonthExcessOf(
   );
   return monthly + final;
 }
+
+/** フレックスの清算期間の総枠と、今までの総労働（法定休日の分を除く）、総枠までの残りと、超えた時間。要件 C-08、AC-C38 */
+export type FlexFrame = Readonly<{
+  frameMinutes: number;
+  workedMinutes: number;
+  remainingMinutes: number;
+  excessMinutes: number;
+}>;
+
+/**
+ * 清算期間の総枠と今までの総労働から、残りと超えた時間を出す
+ * periodDays は清算期間の暦日数（途中で入社や退職をした人は在籍した日数）、workedMinutes は前の月からこの月までの総労働
+ */
+export function flexFrameOf(
+  periodDays: number,
+  workedMinutes: number,
+  frameMinutesOf: (days: number) => number,
+): FlexFrame {
+  const frameMinutes = frameMinutesOf(periodDays);
+  return {
+    frameMinutes,
+    workedMinutes,
+    remainingMinutes: Math.max(0, frameMinutes - workedMinutes),
+    excessMinutes: Math.max(0, workedMinutes - frameMinutes),
+  };
+}

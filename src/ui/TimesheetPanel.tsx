@@ -78,6 +78,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     leaves,
     history,
     flexSettlement,
+    flexFrame,
     variablePeriod,
   } = timesheet;
   // 遅刻、早退、欠勤。要件 A-10
@@ -384,6 +385,24 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dt>年休の承認済みの予定を引いた残り</dt>
         <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
+      {flexFrame && (
+        <>
+          <h3>フレックスの総枠までの残り</h3>
+          <p className="hint">
+            清算期間の法定の総枠（40時間×期間の日数÷7）と、清算期間の初めから今までの総労働（法定休日の分を除く）です。総枠を超えた時間は法定外になります。
+          </p>
+          <dl className="totals" aria-label="フレックスの総枠までの残り">
+            <dt>清算期間の総枠</dt>
+            <dd>{formatMinutes(flexFrame.frameMinutes)}</dd>
+            <dt>今までの総労働</dt>
+            <dd>{formatMinutes(flexFrame.workedMinutes)}</dd>
+            <dt>総枠までの残り</dt>
+            <dd>{formatMinutes(flexFrame.remainingMinutes)}</dd>
+            <dt>総枠を超えた時間</dt>
+            <dd>{formatMinutes(flexFrame.excessMinutes)}</dd>
+          </dl>
+        </>
+      )}
       <p>締めの状態：{closeStageLabels[stage]}</p>
       <button type="button" onClick={() => setPrinting(true)}>
         印刷用に開く
