@@ -92,7 +92,7 @@ export function reasonsOf({
     ...rolesDue.map((r) => `今日の点検：${r}`),
     ...(dailyReportDay
       ? [
-          `日次レポート：${dailyReportDay} の分がある。マネージャーが「日次レポート（自動）」を読み、要点を添えてオーナーに報告する`,
+          `日次レポート：${dailyReportDay} の分がある。マネージャーが reports ブランチの daily-report.md をそのままオーナーに届ける`,
         ]
       : []),
   ];
