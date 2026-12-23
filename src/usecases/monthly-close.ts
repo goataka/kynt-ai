@@ -70,6 +70,49 @@ export function assertNotClosed(
   }
 }
 
+/**
+ * 確定や承認をした月の中身が変わった時に、未確定に戻す。本人の確定と上長の承認を、変わった後の中身でやり直す
+ * 締めた月は assertNotClosed で変更を断るので、ここには来ない。不具合 D-047、受け入れ基準 AC-G17
+ */
+export function reopenChangedMonths(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+  employeeId: EmployeeId,
+  dates: readonly string[],
+) {
+  const { repositories } = dependencies;
+  const { closingDay } = repositories.settings.get();
+  const months = [
+    ...new Set(dates.map((date) => monthOfDate(date, closingDay))),
+  ];
+  months.forEach((month) => {
+    const current = closeStageOf(dependencies, employeeId, month);
+    if (current !== CloseStage.confirmed && current !== CloseStage.approved) {
+      return;
+    }
+    const changed = dates
+      .filter((date) => monthOfDate(date, closingDay) === month)
+      .toSorted();
+    repositories.monthlyCloses.save({
+      id: monthlyCloseIdOf(employeeId, month),
+      employeeId,
+      month,
+      stage: CloseStage.open,
+      updatedAt: dependencies.now().toISOString(),
+      updatedBy: actorId,
+    });
+    recordAudit(dependencies, {
+      actorId,
+      action: "monthlyClose.changedAfterConfirm",
+      targetId: monthlyCloseIdOf(employeeId, month),
+      detail: `${changed.join("、")}の勤務が変わった`,
+      before: closeStageLabels[current],
+      after: closeStageLabels[CloseStage.open],
+      reason: "確定の後に中身が変わったため、確定と承認をやり直す",
+    });
+  });
+}
+
 const isHr = (actor: Employee) =>
   actor.roles.includes("hr") || actor.roles.includes("admin");
 
@@ -164,7 +207,11 @@ export function closeWarningsOf(
   const warnings: string[] = [];
   if (today < last) {
     warnings.push(
-      `${month}分の期間は${last}までで、まだ終わっていません。${actionLabels[action]}すると、この後の打刻や申請の分は、締めを解除するまで月の合計に入りません。`,
+      `${month}分の期間は${last}までで、まだ終わっていません。${
+        action === CloseAction.close
+          ? "締めると、この後の打刻や申請の分は、締めを解除するまで月の合計に入りません。"
+          : `${actionLabels[action]}の後に打刻や申請で中身が変わると、未確定に戻り、確定と承認をやり直します。`
+      }`,
     );
   }
   const attention = [
