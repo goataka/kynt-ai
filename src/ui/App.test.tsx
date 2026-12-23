@@ -2151,6 +2151,39 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(row && within(row).getByText("遅番（13:00から22:00）")).toBeTruthy();
   });
 
+  it("L-50 AC-C39 上長が遅番の次の日に早番を割り当てると、休息の注意が出て、保存はできる", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    const options = within(
+      screen.getByLabelText("2026-12-06の勤務パターン"),
+    ).getAllByRole("option");
+    const valueOf = (label: string) =>
+      options
+        .find((o) => o.textContent?.startsWith(label))
+        ?.getAttribute("value") ?? "";
+    fireEvent.change(screen.getByLabelText("2026-12-06の勤務パターン"), {
+      target: { value: valueOf("遅番") },
+    });
+    fireEvent.change(screen.getByLabelText("2026-12-07の勤務パターン"), {
+      target: { value: valueOf("早番") },
+    });
+    expect(
+      screen.getByRole("note", { name: "2026-12-07の休息の注意" }).textContent,
+    ).toMatch(/会社の休息の時間（11時間0分）より短い/);
+    expect(
+      screen.queryByRole("note", { name: "2026-12-06の休息の注意" }),
+    ).toBeNull();
+    // 試しのデータの20日の夜勤と21日の早番は、休息が0時間
+    expect(
+      screen.getByRole("note", { name: "2026-12-21の休息の注意" }).textContent,
+    ).toMatch(/0時間0分しか空いていません/);
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+    await screen.findByText(/12のシフトを保存しました/);
+  });
+
   it("AC-B05 人事が勤務形態に勤務パターンを足すと、一覧に出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
