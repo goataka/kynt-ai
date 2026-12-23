@@ -5,6 +5,7 @@ import {
   canSeeStatusSummary,
   statusSummaryOf,
   statusTargetsOf,
+  todayStatusOf,
 } from "./status-summary";
 import { recordPunch } from "./punch";
 import { createTestDependencies } from "./test-dependencies";
@@ -277,5 +278,85 @@ describe("L-41 AC-F07 AC-M01 月80時間超は、状況の一覧でも人事・�
       "overtimeExceeded",
       "fiveDaysShort",
     ]);
+  });
+});
+
+describe("今日の出勤の状況（M-02）", () => {
+  const todayIds = (dependencies: Dependencies, viewerId: string) =>
+    todayStatusOf(dependencies, find(dependencies, viewerId)).flatMap((g) =>
+      idsOf(g.people),
+    );
+
+  it("AC-M04 J-02 上長は部下だけを見て、人事は全員を見る", async () => {
+    const { dependencies } = await setup();
+
+    expect(todayIds(dependencies, "E008").toSorted()).toEqual(
+      targetIds(dependencies, "E008").toSorted(),
+    );
+    expect(todayIds(dependencies, "E008")).not.toContain("E004");
+    expect(todayIds(dependencies, "E002")).toContain("E004");
+  });
+
+  it("AC-M04 1人は1つの状況にだけ入り、6つの状況を順に出す", async () => {
+    const { dependencies } = await setup();
+    const groups = todayStatusOf(dependencies, find(dependencies, "E002"));
+    const ids = groups.flatMap((g) => idsOf(g.people));
+
+    expect(groups.map((g) => g.label)).toEqual([
+      "勤務中",
+      "休憩中",
+      "退勤",
+      "未出勤",
+      "休暇",
+      "休日",
+    ]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("AC-M04 打刻した人は勤務中に、休日でも未出勤に入れない", async () => {
+    const { dependencies } = await setup("2026-12-27T03:00:00Z");
+    // 2026-12-27 は日曜で、法定休日
+    dependencies.repositories.punches.append({
+      id: "AC-M04-in",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-27T01:00:00Z",
+    });
+    const groups = todayStatusOf(dependencies, find(dependencies, "E002"));
+    const of = (label: string) =>
+      idsOf(groups.find((g) => g.label === label)!.people);
+
+    expect(of("勤務中")).toContain("E010");
+    expect(of("未出勤")).toEqual([]);
+    expect(of("休日")).toContain("E004");
+  });
+
+  it("AC-M04 変形労働時間制の人は、割り当ての無い日を未出勤に入れず休日に出す。勤務表の記録なしと同じ（D-025）", async () => {
+    // 2026-12-25（金）の始業の前。E036 は1か月単位の変形で、この日に割り当てがある
+    const { dependencies } = await setup("2026-12-24T23:00:00Z");
+    const stateOf = (id: string) =>
+      todayStatusOf(dependencies, find(dependencies, "E002")).find((g) =>
+        idsOf(g.people).includes(id),
+      )!.label;
+
+    expect(stateOf("E036")).toBe("未出勤");
+    dependencies.repositories.shiftAssignments.remove("E036:2026-12-25");
+    expect(stateOf("E036")).toBe("休日");
+  });
+
+  it("AC-M04 AC-E24 育児休業や休職などの期間の人は、未出勤に入れず休暇に出す", async () => {
+    const { dependencies } = await setup("2026-12-24T23:00:00Z");
+    const stateOf = (id: string) =>
+      todayStatusOf(dependencies, find(dependencies, "E002")).find((g) =>
+        idsOf(g.people).includes(id),
+      )!.label;
+    expect(stateOf("E010")).toBe("未出勤");
+
+    dependencies.repositories.employees.save({
+      ...find(dependencies, "E010"),
+      absencePeriods: [{ kind: "childcare", from: "2026-12-01" }],
+    });
+    expect(stateOf("E010")).toBe("休暇");
   });
 });
