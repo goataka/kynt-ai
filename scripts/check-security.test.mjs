@@ -1,4 +1,6 @@
 import {
+  checkFrameGuard,
+  frameGuardText,
   checkCodeowners,
   checkHtml,
   checkWorkflow,
@@ -196,6 +198,18 @@ describe("checkCodeowners", () => {
   it("外された場所を見つける", () => {
     expect(checkCodeowners("/docs/records/decisions/ @owner\n")).toEqual([
       "CODEOWNERS: /.github/CODEOWNERS の承認者が無い",
+    ]);
+  });
+});
+
+describe("checkFrameGuard D-046", () => {
+  it("AC-K68 画面の JS に枠の中の守りがあれば問題なし", () => {
+    expect(checkFrameGuard(["a", `x${frameGuardText}y`])).toEqual([]);
+  });
+
+  it("AC-K68 どの JS にも守りが無ければ知らせる", () => {
+    expect(checkFrameGuard(["a", "b"])).toEqual([
+      "画面の JS に、枠の中で開かれた時の守りが無い",
     ]);
   });
 });

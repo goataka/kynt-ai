@@ -51,6 +51,7 @@
 - `src/ui/App.tsx`
 - `src/ui/useAppState.ts`
 - `src/main.tsx`
+- `src/ui/frame-guard.ts`
 - `src/domain/time-calculation.ts`
 - `src/domain/flex-settlement.ts`
 - `src/domain/variable-yearly.ts`
