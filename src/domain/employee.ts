@@ -15,6 +15,11 @@ export type Employee = Readonly<{
   managerId: EmployeeId | undefined;
   /** 上長が不在の時に代わりに承認する人。上長ごとに1人（業務要件の回答、0045） */
   delegateId: EmployeeId | undefined;
+  /**
+   * 代理承認者が承認できる期間。上長の不在の間だけ代わりに承認させ、期間が過ぎたら自動で外す。無い時はいつでも承認できる（AC-D02）
+   * 要件 D-14、受け入れ基準 AC-D28
+   */
+  delegatePeriod?: DatePeriod | undefined;
   roles: readonly Role[];
   hireDate: string;
   /** 退職日。この日の翌日からログインできない。要件 H-01 */

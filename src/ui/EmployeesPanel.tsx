@@ -363,6 +363,11 @@ function EmployeeForm({
             ))}
           </select>
         </label>
+        <DelegatePeriodFields
+          period={employee.delegatePeriod}
+          onChange={(delegatePeriod) => update({ delegatePeriod })}
+          fieldProps={fieldProps("delegatePeriod")}
+        />
         {/* チェックボックスには枠が出ないため、誤りの時は囲みを太い枠にする */}
         <fieldset className={isInvalid("roles") ? "invalid-entry" : undefined}>
           <legend>権限（1つ以上）</legend>
@@ -1145,6 +1150,52 @@ function DisasterRecoveryFields({
       <p id="disaster-recovery-hint" className="hint">
         建設の事業で、災害の復旧と復興の業務に就いた期間を入れます。締めの期間がこの期間と1日でも重なる月は、休日労働を含む月100時間未満を当てはめず、2から6か月の平均80時間以内は、平均に入る月にこの業務の月が無い時だけ見ます（労働基準法第139条）。月と年の上限、特別条項の年720時間と年6か月は当てはめます。期間の外の月は、今までどおり知らせます。
       </p>
+    </fieldset>
+  );
+}
+
+/**
+ * 代理承認者が承認できる期間。上長の不在の間だけにし、過ぎたら自動で外す。空の時はいつでも承認できる
+ * 要件 D-14、受け入れ基準 AC-D28。利用者：不在の間だけ代理承認者を立てたい上長と、それを管理する人事・労務
+ */
+function DelegatePeriodFields({
+  period,
+  onChange,
+  fieldProps,
+}: Readonly<{
+  period: DatePeriod | undefined;
+  onChange: (period: DatePeriod | undefined) => void;
+  fieldProps: object;
+}>) {
+  const set = (from: string, until: string) =>
+    onChange(
+      from === "" && until === ""
+        ? undefined
+        : { from, until: until === "" ? undefined : until },
+    );
+  return (
+    <fieldset>
+      <legend>代理承認者が承認できる期間（任意）</legend>
+      <p className="hint">
+        上長の不在の間だけ代わりに承認させる時に入れます。期間の外では、代理承認者は承認できず、知らせも届きません。空の時は、いつでも承認できます。終わりの日を空にすると、始まりの日から後はずっと承認できます。
+      </p>
+      <label>
+        代理の始まりの日
+        <input
+          type="date"
+          value={period?.from ?? ""}
+          onChange={(event) => set(event.target.value, period?.until ?? "")}
+          {...fieldProps}
+        />
+      </label>
+      <label>
+        代理の終わりの日
+        <input
+          type="date"
+          value={period?.until ?? ""}
+          onChange={(event) => set(period?.from ?? "", event.target.value)}
+        />
+      </label>
     </fieldset>
   );
 }

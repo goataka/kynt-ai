@@ -214,6 +214,23 @@ export function employeeProblemsOf(
       );
     }
   }
+  const delegatePeriodProblem = periodProblemOf(
+    employee.delegatePeriod && [employee.delegatePeriod],
+    "代理承認者の期間",
+  );
+  if (delegatePeriodProblem !== undefined) {
+    problems.push(inputProblem(delegatePeriodProblem, "delegatePeriod"));
+  } else if (
+    employee.delegatePeriod !== undefined &&
+    employee.delegateId === undefined
+  ) {
+    problems.push(
+      inputProblem(
+        "代理承認者の期間を入れる時は、代理承認者も選んでください。",
+        "delegatePeriod",
+      ),
+    );
+  }
   if (employee.delegateId !== undefined && !exists(employee.delegateId)) {
     problems.push(
       inputProblem(
@@ -306,7 +323,7 @@ function describe(employee: Employee | undefined) {
     employee.name,
     employee.department,
     `上長 ${employee.managerId ?? "なし"}`,
-    `代理 ${employee.delegateId ?? "なし"}`,
+    `代理 ${employee.delegateId ?? "なし"}${employee.delegatePeriod ? `（${describePeriod(employee.delegatePeriod)}）` : ""}`,
     employee.roles.map((role) => roleLabels[role]).join("・"),
     `勤務形態 ${employee.workStyleId}`,
     `勤務形態の変更 ${describeChanges(employee) || "なし"}`,
@@ -694,12 +711,17 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴と、副業・兼業とほかの会社の時間の申告と社会保険に入っていない短時間の人の印と有期の契約と運転の業務と災害の復旧と復興の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
+  // CSVに無い代理承認者の期間（AC-D28）と、勤務形態の変更の履歴と、副業・兼業とほかの会社の時間の申告と社会保険に入っていない短時間の人の印と有期の契約と運転の業務と災害の復旧と復興の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
   const incoming = parseEmployeeCsv(csv).map((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     return {
       ...employee,
       workStyleChanges: before?.workStyleChanges,
+      // 代理承認者を変えない時だけ、期間を残す。CSVで代理承認者を変えた時は、前の人の期間を引き継がない
+      delegatePeriod:
+        before?.delegateId === employee.delegateId
+          ? before?.delegatePeriod
+          : undefined,
       secondJob: before?.secondJob,
       driver: before?.driver,
       shortTimeUninsured: before?.shortTimeUninsured,

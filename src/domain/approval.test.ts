@@ -43,6 +43,50 @@ describe("approverIdsFor", () => {
   });
 });
 
+describe("代理承認者の期間（D-14）", () => {
+  it("AC-D28 期間の日だけ代理承認者が承認者に入り、期間の前と後は上長だけになる", () => {
+    const employees = withChanges({
+      E008: { delegatePeriod: { from: "2026-12-24", until: "2027-01-05" } },
+    });
+    expect(approverIdsFor("E009", employees, "2026-12-23")).toEqual(["E008"]);
+    expect(approverIdsFor("E009", employees, "2026-12-24")).toEqual([
+      "E008",
+      "E003",
+    ]);
+    expect(approverIdsFor("E009", employees, "2027-01-05")).toEqual([
+      "E008",
+      "E003",
+    ]);
+    expect(approverIdsFor("E009", employees, "2027-01-06")).toEqual(["E008"]);
+  });
+
+  it("AC-D28 終わりの日の無い期間は、始まりの日から後ずっと承認者に入る。期間の無い時は今までどおりいつでも入る（AC-D02）", () => {
+    const open = withChanges({
+      E008: { delegatePeriod: { from: "2026-12-24" } },
+    });
+    expect(approverIdsFor("E009", open, "2026-12-23")).toEqual(["E008"]);
+    expect(approverIdsFor("E009", open, "2027-06-01")).toEqual([
+      "E008",
+      "E003",
+    ]);
+    expect(approverIdsFor("E009", testEmployees, "2020-01-01")).toEqual([
+      "E008",
+      "E003",
+    ]);
+  });
+
+  it("AC-D28 上長が退職して期間の外の時は、承認者がいないので人事・労務とシステム管理者が承認する", () => {
+    const employees = withChanges({
+      E008: {
+        retireDate: "2026-12-20",
+        delegatePeriod: { from: "2027-01-01", until: "2027-01-05" },
+      },
+    });
+    expect(approverIdsFor("E009", employees, today)).toEqual([]);
+    expect(deciderIdsFor("E009", employees, today)).toContain("E002");
+  });
+});
+
 describe("deciderIdsFor", () => {
   it("L-04 L-20 AC-D18 上長か代理承認者がいれば、その人たちだけが承認する", () => {
     expect(deciderIdsFor("E009", testEmployees, today)).toEqual([

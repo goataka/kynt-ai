@@ -7,6 +7,7 @@ import type { AttendanceRequest } from "./request";
  * 上長も代理承認者もいない人の申請を誰が承認するかは deciderIdsFor で決める
  * 承認は1段階（業務要件の回答、0045）。要件 D-04、H-01、受け入れ基準 AC-D18
  * 上長の不在を切り替える設定は持たず、代理承認者はいつでも承認できる（AC-D02）。不在の時に承認が止まらないことを優先し、誰が承認したかは監査ログで分かる
+ * 上長に代理承認者の期間がある時は、その期間の日だけ代理承認者が承認する。期間が過ぎると自動で外れる（要件 D-14、AC-D28）
  */
 export function approverIdsFor(
   applicantId: EmployeeId,
@@ -16,7 +17,14 @@ export function approverIdsFor(
   const applicant = employees.find(({ id }) => id === applicantId);
   const manager = employees.find(({ id }) => id === applicant?.managerId);
   if (!manager) return [];
-  const delegate = employees.find(({ id }) => id === manager.delegateId);
+  const period = manager.delegatePeriod;
+  const inPeriod =
+    period === undefined ||
+    (period.from <= today &&
+      (period.until === undefined || today <= period.until));
+  const delegate = inPeriod
+    ? employees.find(({ id }) => id === manager.delegateId)
+    : undefined;
   return [manager, delegate].flatMap((e) =>
     e !== undefined && !hasRetiredBy(e, today) ? [e.id] : [],
   );
