@@ -6,10 +6,17 @@ import {
   nightStreakDaysToWarn,
   nightWorkDaysForHealthCheck,
 } from "../domain/night";
+import {
+  isForbiddenStyleForMinor,
+  isMinorOn,
+  minorWorkProblemsOf,
+} from "../domain/minor-worker";
+import { workStyleKindLabels } from "../domain/work-style";
 import { CloseStage } from "../domain/monthly-close";
 import {
   addMonthsTo,
   agreementMonthsUntil,
+  agreementValidityOf,
   healthCheckThresholdMinutes,
   OvertimeAlertKind,
 } from "../domain/overtime-agreement";
@@ -20,7 +27,7 @@ import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
-import { monthlyTimesheetOf } from "./timesheet";
+import { monthlyTimesheetOf, workStyleOf } from "./timesheet";
 
 export type Notice = Readonly<{
   /** 誰についての知らせか */
@@ -64,7 +71,7 @@ function leaveNotices(
             employeeId: employee.id,
             level: "warning",
             audience: toManagerAndHr,
-            message: `${who}は、年次有給休暇をあと${5 - status.takenDays - status.plannedDays}日、${until}までに取る必要があります。`,
+            message: `${who}は、年次有給休暇をあと${5 - status.takenDays - status.plannedDays}日、${until}までに取る必要があります。足りない日は、人事・労務が本人の意見を聞いて時季を指定します（労働基準法第39条第7項）。`,
           },
         ];
       }
@@ -98,6 +105,53 @@ function missingClockOutNotices(
     }));
 }
 
+/**
+ * 18歳未満の人の時間外、休日、深夜の労働と、使えない勤務形態の知らせ。要件 F-08、AC-F25〜AC-F27
+ * 法令に反するため violation とし、本人、承認者、人事・労務、経営者に出す
+ * 打刻漏れと同じく、今日が入る月の分と、その前の月の分を見る
+ */
+function minorNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  if (employee.adultDate === undefined) return [];
+  const today = toBusinessDate(dependencies.now());
+  const current = currentMonthOf(dependencies);
+  const previous = addMonthsTo(current, -1);
+  const who = `${employee.name}（${employee.id}）`;
+  const audience: Audience = { manager: true, executive: true };
+  const workNotices = [previous, current]
+    .flatMap(
+      (month) => monthlyTimesheetOf(dependencies, employee, month).result.days,
+    )
+    .filter((day) => isMinorOn(employee, day.date))
+    .flatMap((day): AddressedNotice[] => {
+      const problems = minorWorkProblemsOf(day);
+      if (problems.length === 0) return [];
+      return [
+        {
+          employeeId: employee.id,
+          level: "violation",
+          audience,
+          message: `${who}は18歳未満で、${day.date}に${problems.join("、")}の労働があります。18歳未満の人には、法定の時間を超える労働、法定休日の労働、22時から5時の労働をさせられません（労働基準法第60条、第61条）。`,
+        },
+      ];
+    });
+  const style = workStyleOf(dependencies, employee, today);
+  const styleNotices: AddressedNotice[] =
+    isMinorOn(employee, today) && isForbiddenStyleForMinor(style)
+      ? [
+          {
+            employeeId: employee.id,
+            level: "violation",
+            audience,
+            message: `${who}は18歳未満で、勤務形態が${workStyleKindLabels[style.kind]}です。18歳未満の人には、フレックスと変形労働時間制を使えません（労働基準法第60条）。従業員のタブで勤務形態を変えます。`,
+          },
+        ]
+      : [];
+  return [...styleNotices, ...workNotices];
+}
+
 /** 期間が終わった後に、前の期間の月80時間の知らせを出し続ける日数。L-41 */
 const healthNoticeDays = 14;
 
@@ -119,7 +173,7 @@ const cumulativeAlertKinds: ReadonlySet<OvertimeAlertKind> = new Set([
 /**
  * 36協定の予告と上限超過は、本人、上長、人事・労務に。上限超過は経営者にも。AC-F01〜AC-F06
  * 月末の見込みの予告も、本人、上長、人事・労務に。AC-F15
- * 月80時間を超えた時間は、本人と人事・労務に。AC-F07
+ * 月80時間を超えた時間は、本人と人事・労務に。AC-F07。まだ申し出ていない月は、医師の面接指導を申し出られることも出す。AC-F30
  * 今日が入る月の分（締め日に合わせる）と、前の月の分を出す。AC-F17、AC-G07
  * 前の月の36協定の予告と上限超過は、その人の前の月を締めるまで出す
  * 前の月の月80時間の知らせは、締めたかどうかによらず、その期間が終わってから2週間（healthNoticeDays）出し続ける。安衛則第52条の2第3項の「おおむね2週間以内」に合わせる。製品企画の答え（2026-12-14）
@@ -200,7 +254,11 @@ function overtimeNoticesOf(
             employeeId: employee.id,
             level: "warning",
             audience: { manager: false, executive: false },
-            message: `${who}：${month}の、週40時間を超えて働いた時間が${hoursOf(report.healthExcessMinutes)}で、80時間を超えました。`,
+            message: `${who}：${month}の、週40時間を超えて働いた時間が${hoursOf(report.healthExcessMinutes)}で、80時間を超えました。${
+              hasRequested(dependencies, employee, month)
+                ? ""
+                : "疲労がたまっていれば、本人が申請のタブで医師の面接指導を申し出られます（労働安全衛生法第66条の8）。"
+            }`,
           },
         ]
       : [];
@@ -286,6 +344,36 @@ function nightStreakNotices(
   ];
 }
 
+const hasRequested = (
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+) => requestsOf(dependencies, employee).some((r) => r.month === month);
+
+const requestsOf = (dependencies: Dependencies, employee: Employee) =>
+  dependencies.repositories.healthInterviewRequests
+    .list()
+    .filter((r) => r.employeeId === employee.id);
+
+/**
+ * 医師の面接指導の申出を、人事・労務がまだ受け付けていない知らせ。本人と人事・労務に出し、上長と経営者には出さない
+ * 受け付けるまで出し続ける。労働安全衛生規則第52条の3。受け入れ基準 AC-F31、AC-F32
+ */
+function healthInterviewNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const who = `${employee.name}（${employee.id}）`;
+  return requestsOf(dependencies, employee)
+    .filter((r) => r.acceptedOn === undefined)
+    .map((r) => ({
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false },
+      message: `${who}：${r.month}分の医師の面接指導の申出（${r.requestedOn}）を、人事・労務がまだ受け付けていません。人事・労務が「36協定」のタブで受け付け、遅滞なく面接指導を手配します（労働安全衛生規則第52条の3）。`,
+    }));
+}
+
 function canSee(
   viewer: Employee,
   about: Employee,
@@ -334,12 +422,60 @@ export function rankedNoticesFor(
 type LabeledNotice = Notice &
   Readonly<{ legal: boolean; correctionDate: string | undefined }>;
 
+/**
+ * 36協定の有効期間の知らせ。会社に1つで、人事・労務、システム管理者、経営者に出す。要件 F-12、AC-F29
+ * 切れる30日前から予告し、切れた後は上限超過と同じ重さで出す（協定の無い時間外と休日労働は違反になる）
+ */
+function agreementValidityNotices(
+  dependencies: Dependencies,
+  user: Employee,
+  today: string,
+): LabeledNotice[] {
+  const isCompanyViewer = user.roles.some(
+    (role) => role === "hr" || role === "admin" || role === "executive",
+  );
+  if (!isCompanyViewer) return [];
+  const { overtimeAgreement } = dependencies.repositories.settings.get();
+  const validity = agreementValidityOf(overtimeAgreement, today);
+  if (validity === undefined) return [];
+  const notice =
+    validity.kind === "expired"
+      ? {
+          level: "violation" as const,
+          message: `36協定の有効期間が${validity.validTo}で切れています。新しい協定を結んで届け出るまで、時間外と休日の労働はさせられません。届け出た協定を36協定のタブで登録してください。`,
+        }
+      : {
+          level: "warning" as const,
+          message: `36協定の有効期間が${validity.validTo}で切れます（あと${validity.daysLeft}日）。新しい協定を結び、届け出てください。`,
+        };
+  return [
+    {
+      employeeId: "company",
+      ...notice,
+      legal: true,
+      correctionDate: undefined,
+    },
+  ];
+}
+
 function labeledNoticesFor(
   dependencies: Dependencies,
   user: Employee,
 ): LabeledNotice[] {
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
+  return [
+    ...agreementValidityNotices(dependencies, user, today),
+    ...employeeNoticesFor(dependencies, user, employees, today),
+  ];
+}
+
+function employeeNoticesFor(
+  dependencies: Dependencies,
+  user: Employee,
+  employees: readonly Employee[],
+  today: string,
+): LabeledNotice[] {
   // 見られる知らせが1つも無い人は、知らせを求めない。全員の分を毎回求めると、人数が多い時に画面が遅くなる。docs/references/data-volume.md
   const widest: Audience = { manager: true, executive: true };
   return employees
@@ -363,6 +499,8 @@ function labeledNoticesFor(
           ...overtimeNotices(dependencies, employee),
           ...secondJobNotices(dependencies, employee),
           ...nightWorkHealthNotices(dependencies, employee),
+          ...minorNotices(dependencies, employee),
+          ...healthInterviewNotices(dependencies, employee),
         ].map((notice) => ({
           ...notice,
           legal: true,

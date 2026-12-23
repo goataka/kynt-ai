@@ -123,6 +123,20 @@ export function describeRepositoriesContract(
       expect(settings.get()).toEqual(changed);
     });
 
+    it("子の看護等休暇と介護休暇が無い前の版の設定にも、2つの種類を足して返す。要件 E-10", () => {
+      const { settings } = createRepositories();
+      settings.save({
+        ...defaultCompanySettings,
+        leaveTypes: defaultCompanySettings.leaveTypes.filter(
+          ({ id }) => id !== "childCare" && id !== "familyCare",
+        ),
+      });
+
+      expect(settings.get().leaveTypes).toEqual(
+        defaultCompanySettings.leaveTypes,
+      );
+    });
+
     it("何も保存していない時は空を返す", () => {
       const repositories = createRepositories();
 
@@ -195,6 +209,40 @@ export function describeRepositoriesContract(
         assign("e1", "2026-12-01", "P2"),
       ]);
       expect(shiftAssignments.listByEmployee("e2")).toHaveLength(1);
+    });
+
+    it("パソコンの記録は、同じ人と日を置き換え、人ごとに返す。要件 A-08", () => {
+      const { pcLogs } = createRepositories();
+      const log = {
+        id: "E004-2026-12-01",
+        employeeId: "E004",
+        date: "2026-12-01",
+        logonAt: "2026-12-01T00:00:00.000Z",
+      };
+      pcLogs.save(log);
+      pcLogs.save({ ...log, logonAt: "2026-12-01T00:30:00.000Z" });
+      pcLogs.save({ ...log, id: "E005-2026-12-01", employeeId: "E005" });
+
+      expect(pcLogs.listByEmployee("E004")).toEqual([
+        { ...log, logonAt: "2026-12-01T00:30:00.000Z" },
+      ]);
+    });
+
+    it("医師の面接指導の申出を、同じ人と月は上書きする", () => {
+      const { healthInterviewRequests } = createRepositories();
+      const request = {
+        id: "e1:2026-11",
+        employeeId: "e1",
+        month: "2026-11",
+        requestedOn: "2026-12-02",
+      };
+
+      healthInterviewRequests.save(request);
+      healthInterviewRequests.save({ ...request, acceptedOn: "2026-12-03" });
+
+      expect(healthInterviewRequests.list()).toEqual([
+        { ...request, acceptedOn: "2026-12-03" },
+      ]);
     });
   });
 }

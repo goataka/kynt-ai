@@ -5,6 +5,14 @@ import { writeFileSync } from "node:fs";
 
 const output = new URL("../src/demo/test-data.json", import.meta.url);
 
+/** 決まった時間で働く勤務形態の始業と終業 */
+const fixedTimes = {
+  W01: ["09:00", "18:00"],
+  W02: ["10:00", "17:00"],
+  W04: ["09:00", "18:00"],
+  W05: ["09:00", "18:00"],
+};
+
 const workStyles = [
   ["W01", "固定時間", "fixed", 480, 0],
   ["W02", "短時間", "fixed", 360, 0],
@@ -19,6 +27,12 @@ const workStyles = [
   kind,
   scheduledMinutes,
   deemedMinutes,
+  // AC-B37：決まった時間で働く勤務形態の始業、終業、休憩。所定と合わせる（不具合 D-033）
+  ...(fixedTimes[id] && {
+    startTime: fixedTimes[id][0],
+    endTime: fixedTimes[id][1],
+    breakMinutes: 60,
+  }),
   // AC-B05：シフトの勤務パターン。test-data.md の W06
   ...(kind === "shift" && {
     patterns: [
@@ -103,6 +117,9 @@ const employees = [
     workStyleId,
   }),
 );
+
+// 子の看護等休暇を試せるように、短時間で働く山本さんに対象の子を1人入れる（要件 E-10）。人数だけで、子の情報は持たない
+employees.find(({ id }) => id === "E007").childCareCount = 1;
 
 const instant = (date, time) =>
   new Date(`${date}T${time}:00+09:00`).toISOString();
@@ -309,6 +326,8 @@ const monthlyRecords = [
   ...["2026-10", "2026-11"].map((m) => monthlyRecord("E011", m, 30, 0)),
   // AC-F13、AC-F07：管理監督者の、週40時間を超えた時間が90時間
   monthlyRecord("E003", "2026-10", 0, 0, 90),
+  // AC-F30：管理監督者の11月の週40時間を超えた時間が90時間。12月に医師の面接指導を申し出られる（L-42）
+  monthlyRecord("E003", "2026-11", 0, 0, 90),
 ];
 
 // AC-G01、AC-G02：11月分は、E004 が締め済み、E005 が本人の確定まで

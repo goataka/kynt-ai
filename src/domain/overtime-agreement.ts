@@ -43,7 +43,45 @@ export type OvertimeAgreement = Readonly<{
         monthsPerYear: number;
       }>
     | undefined;
+  /**
+   * 協定の有効期間の始まりと終わり（YYYY-MM-DD）。届け出た協定の期間を入れる。無い時は見張らない
+   * 要件 F-12、受け入れ基準 AC-F28、AC-F29。前の版で保存した協定には無い
+   */
+  validFrom?: string | undefined;
+  validTo?: string | undefined;
+  /**
+   * 上限の何%で予告するか。50から95の整数。無い時は80（8割）。要件 F-05、AC-F33
+   * 前の版で保存した協定には無い
+   */
+  warningPercent?: number | undefined;
 }>;
+
+/** 有効期間が切れる何日前から予告するか。新しい協定を結んで届け出る間をとる（AIの判断） */
+export const agreementExpiryNoticeDays = 30;
+
+export type AgreementValidity =
+  | Readonly<{ kind: "expiring"; validTo: string; daysLeft: number }>
+  | Readonly<{ kind: "expired"; validTo: string }>;
+
+/**
+ * 協定の有効期間の見張り。切れる30日前から予告し、切れた後は知らせる
+ * 協定の無い時間外と休日労働は第32条と第35条の違反になる（第36条第1項）。要件 F-12
+ */
+export function agreementValidityOf(
+  agreement: OvertimeAgreement,
+  today: string,
+): AgreementValidity | undefined {
+  const { validTo } = agreement;
+  if (validTo === undefined) return undefined;
+  if (today > validTo) return { kind: "expired", validTo };
+  const daysLeft = Math.round(
+    (Date.parse(`${validTo}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) /
+      86_400_000,
+  );
+  return daysLeft <= agreementExpiryNoticeDays
+    ? { kind: "expiring", validTo, daysLeft }
+    : undefined;
+}
 
 /** 4月起算で、法令の上限いっぱいの特別条項つき協定とする。会社ごとの協定の設定（要件 F-05）は年末の範囲の外 */
 export const defaultOvertimeAgreement: OvertimeAgreement = {
@@ -83,6 +121,20 @@ export function agreementProblemsOf(agreement: OvertimeAgreement): string[] {
     special.monthsPerYear <= legalOvertimeCaps.specialMonthsPerYear
       ? undefined
       : "月の上限を超えられるのは年6か月までです。",
+    agreement.warningPercent === undefined ||
+    (Number.isInteger(agreement.warningPercent) &&
+      agreement.warningPercent >= warningPercentRange.min &&
+      agreement.warningPercent <= warningPercentRange.max)
+      ? undefined
+      : `予告の割合は${warningPercentRange.min}から${warningPercentRange.max}%の整数です。`,
+    (agreement.validFrom === undefined) === (agreement.validTo === undefined)
+      ? undefined
+      : "有効期間は、始まりと終わりの両方を入れてください。",
+    agreement.validFrom === undefined ||
+    agreement.validTo === undefined ||
+    agreement.validFrom <= agreement.validTo
+      ? undefined
+      : "有効期間の終わりは、始まりより後にしてください。",
   ].filter((problem) => problem !== undefined);
 }
 
@@ -159,8 +211,19 @@ export type OvertimeAlert = Readonly<{
   message: string;
 }>;
 
-/** 上限の8割に達したら予告する（業務要件の回答、0045）。会社ごとの設定（要件 F-05）は年末の範囲の外 */
-export const warningRatio = 0.8;
+/** 上限の8割に達したら予告する（業務要件の回答、0045）。会社ごとに50から95%で変えられる（要件 F-05、AC-F33） */
+export const defaultWarningPercent = 80;
+export const warningPercentRange = { min: 50, max: 95 } as const;
+
+/** その協定の予告の割合（0.5から0.95） */
+export const warningRatioOf = (agreement: OvertimeAgreement) =>
+  (agreement.warningPercent ?? defaultWarningPercent) / 100;
+
+/** 予告の割合の読み方。10の倍数は「8割」、ほかは「85%」 */
+export function warningPercentLabel(agreement: OvertimeAgreement) {
+  const percent = agreement.warningPercent ?? defaultWarningPercent;
+  return percent % 10 === 0 ? `${percent / 10}割` : `${percent}%`;
+}
 /** 時間外と休日労働の合計は、80時間で月100時間未満の予告をする。AC-F04 */
 const withHolidayWarningMinutes = 80 * hour;
 
@@ -190,13 +253,18 @@ export type OvertimeStatus = Readonly<{
  * 無い月は0時間とする
  * driver は自動車の運転の業務に就く人。特別条項の年の上限を960時間とし、休日労働を含む月100時間未満、
  * 2から6か月平均80時間以内、月45時間を超えるのは年6か月までは見ない。AC-F22、L-52
+ * isDisasterRecoveryMonth は、建設の事業の災害の復旧と復興の業務に就いた月か。その月は休日労働を含む月100時間未満を見ない。
+ * 2から6か月平均80時間以内は、平均に入る月がどれもその業務の月でない時だけ見る（業務の月の時間で、業務の外の月に知らせを出さない。AIの判断）。AC-F34、L-53
  */
 export function overtimeStatusOf(
   generalAgreement: OvertimeAgreement,
   month: string,
   history: readonly MonthlyOvertime[],
   driver = false,
+  isDisasterRecoveryMonth: (month: string) => boolean = () => false,
 ): OvertimeStatus {
+  // 休日労働を含む月100時間未満を見ない月。運転の業務の人と、建設の災害の復旧と復興の業務の月
+  const withoutHolidayCaps = driver || isDisasterRecoveryMonth(month);
   const agreement = driver
     ? driverAgreementOf(generalAgreement)
     : generalAgreement;
@@ -224,6 +292,8 @@ export function overtimeStatusOf(
       count,
       minutes: Math.floor(total / count),
       over: total > legalOvertimeCaps.averageWithHolidayMinutes * count,
+      // 平均に入る月に、災害の復旧と復興の業務の月があるか
+      hasDisasterMonth: months.some((m) => isDisasterRecoveryMonth(m.month)),
     };
   });
   const maxAverageMinutes = Math.max(...averages.map((a) => a.minutes));
@@ -247,7 +317,10 @@ export function overtimeStatusOf(
         ? `${month}の時間外が${hoursOf(monthlyMinutes)}で、月${hoursOf(agreement.monthlyLimitMinutes)}の上限を超えました。特別条項による延長で、対象期間の${monthsOverLimit}回目です。`
         : `${month}の時間外が${hoursOf(monthlyMinutes)}で、月${hoursOf(agreement.monthlyLimitMinutes)}の上限を超えました。`,
     );
-  } else if (monthlyMinutes >= agreement.monthlyLimitMinutes * warningRatio) {
+  } else if (
+    monthlyMinutes >=
+    agreement.monthlyLimitMinutes * warningRatioOf(agreement)
+  ) {
     add(
       OvertimeAlertKind.monthlyNear,
       "warning",
@@ -264,7 +337,10 @@ export function overtimeStatusOf(
         `対象期間の時間外が${hoursOf(yearlyMinutes)}で、年${hoursOf(agreement.yearlyLimitMinutes)}の上限を超えました。`,
       );
     }
-  } else if (yearlyMinutes >= agreement.yearlyLimitMinutes * warningRatio) {
+  } else if (
+    yearlyMinutes >=
+    agreement.yearlyLimitMinutes * warningRatioOf(agreement)
+  ) {
     add(
       OvertimeAlertKind.yearlyNear,
       "warning",
@@ -278,7 +354,10 @@ export function overtimeStatusOf(
         "exceeded",
         `対象期間の時間外が${hoursOf(yearlyMinutes)}で、特別条項の年${hoursOf(special.yearlyLimitMinutes)}の上限を超えました。`,
       );
-    } else if (yearlyMinutes >= special.yearlyLimitMinutes * warningRatio) {
+    } else if (
+      yearlyMinutes >=
+      special.yearlyLimitMinutes * warningRatioOf(agreement)
+    ) {
       add(
         OvertimeAlertKind.specialYearlyNear,
         "warning",
@@ -302,9 +381,9 @@ export function overtimeStatusOf(
     }
   }
 
-  // 休日労働を含む月の合計。特別条項の有無によらない。AC-F04。運転の業務には当てはめない
+  // 休日労働を含む月の合計。特別条項の有無によらない。AC-F04。運転の業務と、建設の災害の復旧と復興の業務には当てはめない
   const overWithHoliday =
-    !driver &&
+    !withoutHolidayCaps &&
     (withHolidayMinutes >= legalOvertimeCaps.monthlyWithHolidayMinutes ||
       (special !== undefined &&
         withHolidayMinutes >= special.monthlyWithHolidayCapMinutes));
@@ -314,7 +393,10 @@ export function overtimeStatusOf(
       "exceeded",
       `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}で、月100時間未満の上限を超えました。`,
     );
-  } else if (!driver && withHolidayMinutes >= withHolidayWarningMinutes) {
+  } else if (
+    !withoutHolidayCaps &&
+    withHolidayMinutes >= withHolidayWarningMinutes
+  ) {
     add(
       OvertimeAlertKind.withHolidayNear,
       "warning",
@@ -322,8 +404,10 @@ export function overtimeStatusOf(
     );
   }
 
-  // 2から6か月の平均。AC-F05。運転の業務には当てはめない
-  const overAverage = driver ? undefined : averages.find((a) => a.over);
+  // 2から6か月の平均。AC-F05。運転の業務と、建設の災害の復旧と復興の業務には当てはめない
+  const overAverage = driver
+    ? undefined
+    : averages.find((a) => a.over && !a.hasDisasterMonth);
   if (overAverage) {
     add(
       OvertimeAlertKind.averageOver,
@@ -378,8 +462,8 @@ export function monthEndForecastOf(input: ForecastInput) {
 }
 
 /**
- * 月末の見込みの予告。見込みが月の上限の8割に届く時に出す。AC-F15、AC-F16
- * 今の時間で上限を超えている時と、上限の8割に届いていて見込みが上限の内の時は、今の時間の知らせで足りるので出さない
+ * 月末の見込みの予告。見込みが月の上限の予告の割合（初めは8割）に届く時に出す。AC-F15、AC-F16、AC-F33
+ * 今の時間で上限を超えている時と、上限の予告の割合に届いていて見込みが上限の内の時は、今の時間の知らせで足りるので出さない
  */
 export function forecastAlertOf(
   agreement: OvertimeAgreement,
@@ -388,11 +472,17 @@ export function forecastAlertOf(
   forecastMinutes: number | undefined,
 ): OvertimeAlert | undefined {
   const limit = agreement.monthlyLimitMinutes;
-  if (forecastMinutes === undefined || forecastMinutes < limit * warningRatio) {
+  if (
+    forecastMinutes === undefined ||
+    forecastMinutes < limit * warningRatioOf(agreement)
+  ) {
     return undefined;
   }
   if (currentMinutes > limit) return undefined;
-  if (currentMinutes >= limit * warningRatio && forecastMinutes <= limit) {
+  if (
+    currentMinutes >= limit * warningRatioOf(agreement) &&
+    forecastMinutes <= limit
+  ) {
     return undefined;
   }
   return {
@@ -401,7 +491,7 @@ export function forecastAlertOf(
     message:
       forecastMinutes > limit
         ? `${month}の時間外は、今のペースだと月末に${hoursOf(forecastMinutes)}になる見込みで、月${hoursOf(limit)}の上限を超えそうです。`
-        : `${month}の時間外は、今のペースだと月末に${hoursOf(forecastMinutes)}になる見込みで、月${hoursOf(limit)}の上限の8割に届きます。`,
+        : `${month}の時間外は、今のペースだと月末に${hoursOf(forecastMinutes)}になる見込みで、月${hoursOf(limit)}の上限の${warningPercentLabel(agreement)}に届きます。`,
   };
 }
 

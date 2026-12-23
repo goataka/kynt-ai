@@ -106,6 +106,7 @@ describe("従業員の管理", () => {
     ["入社日の形", { hireDate: "2027/01/04" }, "入社日"],
     ["退職日が入社日より前", { retireDate: "2026-12-31" }, "退職日"],
     ["勤務形態が無い", { workStyleId: "W99" }, "勤務形態"],
+    ["18歳になる日の形", { adultDate: "2027/06/01" }, "18歳になる日"],
     ["上長がいない", { managerId: "E999" }, "上長"],
     ["代理承認者がいない", { delegateId: "E999" }, "代理承認者"],
   ])("AC-H01 H-01 %s時は登録しない", (_, change, word) => {
@@ -173,6 +174,29 @@ describe("従業員の管理", () => {
       dependencies.repositories.employees.list().find((e) => e.id === "E004")
         ?.driver,
     ).toBe(true);
+  });
+
+  it("AC-F34 L-53 災害の復旧と復興の業務の期間は、保存すると監査ログに残り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      disasterRecoveryPeriods: [{ from: "2026-12-01", until: "2027-03-31" }],
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("災害の復旧と復興の業務 なし");
+    expect(log?.after).toContain(
+      "災害の復旧と復興の業務 2026-12-01から2027-03-31",
+    );
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.disasterRecoveryPeriods,
+    ).toEqual([{ from: "2026-12-01", until: "2027-03-31" }]);
   });
 
   it("AC-H19 L-03 F-11 人ごとの休日の曜日は監査ログに残り、法定休日と所定休日の重なりと、締めた月がある人の変更は断り、CSVで取り込んでも今のまま残る", () => {
@@ -330,7 +354,12 @@ describe("従業員のCSV", () => {
     const csv = toEmployeeCsv(testEmployees);
 
     expect(parseEmployeeCsv(csv)).toEqual(
-      testEmployees.map((e) => ({ ...e, retireDate: undefined })),
+      // CSVに無い対象の子の人数は、読み込みの時に今の値を残す（importEmployees）
+      testEmployees.map((e) => ({
+        ...e,
+        retireDate: undefined,
+        childCareCount: undefined,
+      })),
     );
   });
 
@@ -354,6 +383,24 @@ describe("従業員のCSV", () => {
       "manager",
     ]);
     expect(list.find((e) => e.id === "E004")?.retireDate).toBe("2027-03-31");
+  });
+
+  it("AC-H20 F-08 CSVで読み込み直しても、CSVに無い18歳になる日は消さない", () => {
+    const { dependencies } = setup();
+    const e004 = byId("E004");
+    dependencies.repositories.employees.save({
+      ...e004,
+      adultDate: "2027-05-01",
+    });
+    const csv = [
+      "番号,氏名,所属,上長の番号,代理承認者の番号,権限,勤務形態,入社日,退職日",
+      "E004,試験 三郎,開発,E003,,従業員,W01,2024-04-01,",
+    ].join("\r\n");
+
+    importEmployees(dependencies, byId("E002"), csv);
+
+    const list = dependencies.repositories.employees.list();
+    expect(list.find((e) => e.id === "E004")?.adultDate).toBe("2027-05-01");
   });
 
   it("AC-H08 H-02 1行でも問題があれば1人も登録しない", () => {

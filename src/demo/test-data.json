@@ -8,14 +8,20 @@
         "name": "固定時間",
         "kind": "fixed",
         "scheduledMinutes": 480,
-        "deemedMinutes": 0
+        "deemedMinutes": 0,
+        "startTime": "09:00",
+        "endTime": "18:00",
+        "breakMinutes": 60
       },
       {
         "id": "W02",
         "name": "短時間",
         "kind": "fixed",
         "scheduledMinutes": 360,
-        "deemedMinutes": 0
+        "deemedMinutes": 0,
+        "startTime": "10:00",
+        "endTime": "17:00",
+        "breakMinutes": 60
       },
       {
         "id": "W03",
@@ -31,14 +37,20 @@
         "name": "裁量労働",
         "kind": "discretionary",
         "scheduledMinutes": 480,
-        "deemedMinutes": 540
+        "deemedMinutes": 540,
+        "startTime": "09:00",
+        "endTime": "18:00",
+        "breakMinutes": 60
       },
       {
         "id": "W05",
         "name": "管理監督者",
         "kind": "manager",
         "scheduledMinutes": 480,
-        "deemedMinutes": 0
+        "deemedMinutes": 0,
+        "startTime": "09:00",
+        "endTime": "18:00",
+        "breakMinutes": 60
       },
       {
         "id": "W06",
@@ -180,7 +192,8 @@
           "employee"
         ],
         "hireDate": "2026-04-01",
-        "workStyleId": "W02"
+        "workStyleId": "W02",
+        "childCareCount": 1
       },
       {
         "id": "E008",
@@ -12442,6 +12455,14 @@
         "legalOvertimeMinutes": 0,
         "legalHolidayMinutes": 0,
         "workingMinutes": 16028
+      },
+      {
+        "id": "E003-2026-11",
+        "employeeId": "E003",
+        "month": "2026-11",
+        "legalOvertimeMinutes": 0,
+        "legalHolidayMinutes": 0,
+        "workingMinutes": 15685
       },
       {
         "id": "E022-2026-04",

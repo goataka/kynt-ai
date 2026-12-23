@@ -1,6 +1,7 @@
 import { exportBackup } from "../data/backup";
 import { CollectionName, StorageFullError } from "../data/collection-store";
 import { loadTestData, testPassword } from "../demo/test-data";
+import { verifyAuditChain } from "../domain/audit-chain";
 import { createFirstAdmin, login } from "./auth";
 import {
   backupReminderFor,
@@ -29,7 +30,7 @@ const auditOf = (
 ) => dependencies.repositories.auditLogs.list();
 
 describe("データの読み込み", () => {
-  it("AC-I03 L-21 I-01 読み込んでも前の監査ログを残し、読み込んだことを監査ログに残す", async () => {
+  it("AC-I03 AC-I06 L-21 I-01 読み込んでも前の監査ログを残し、読み込んだことを監査ログに残す", async () => {
     const source = await setupWithTestData();
     source.dependencies.repositories.auditLogs.append({
       id: "from-json",
@@ -58,7 +59,46 @@ describe("データの読み込み", () => {
       actorId: "E001",
       actorRoles: ["employee", "admin", "executive"],
       detail: "書き出した日時 2026-12-14T00:00:00.000Z、足した監査ログ 1件",
+      importedAuditLogs: 1,
     });
+    // 読み込んだ記録は別のつながりから始まるが、読み込みの記録で説明がつく。要件 I-06
+    expect(verifyAuditChain(auditOf(dependencies)).problems).toEqual([]);
+  });
+
+  it("AC-I06 前の版（印の無い版）の書き出しを読み込んでも、読み込んだ記録を跡にせず、印を入れる前の記録として数える", async () => {
+    const source = await setupWithTestData();
+    const exported = exportBackup(
+      source.store,
+      new Date("2026-12-14T00:00:00Z"),
+    );
+    const oldLog = {
+      id: "old-version",
+      actorId: "E004",
+      action: "punch",
+      targetId: "E004",
+      occurredAt: "2026-12-10T00:00:00.000Z",
+      detail: "",
+    };
+    const json = JSON.stringify({
+      ...exported,
+      collections: {
+        ...exported.collections,
+        auditLogs: [oldLog, { ...oldLog, id: "old-2" }],
+      },
+    });
+    const { dependencies, store } = await setupWithTestData();
+    await login(dependencies, "E001", testPassword);
+
+    importData(dependencies, store, "E001", json);
+    recordPunch(dependencies, {
+      employeeId: "E001",
+      kind: "clockIn",
+      location: "office",
+    });
+
+    const report = verifyAuditChain(auditOf(dependencies));
+    expect(report.problems).toEqual([]);
+    expect(report.legacyCount).toBe(2);
   });
 
   it("AC-K02 空で始めた最初の管理者が読み込むと、書き出した時と同じ状態に戻り、監査ログは足される", async () => {

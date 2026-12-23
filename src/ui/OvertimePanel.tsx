@@ -3,7 +3,10 @@ import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
+  defaultWarningPercent,
   healthCheckThresholdMinutes,
+  warningPercentLabel,
+  warningPercentRange,
   type OvertimeAgreement,
 } from "../domain/overtime-agreement";
 import { currentMonthOf } from "../usecases/monthly-close";
@@ -13,7 +16,10 @@ import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { ChangeNoteFields } from "./ChangeNoteFields";
+import type { ChangeNote } from "../domain/rule-change";
 import { TableScroll } from "./TableScroll";
+import { HealthInterviewInbox } from "./HealthInterviewPanel";
 
 type Props = Readonly<{
   state: AppState;
@@ -149,7 +155,9 @@ export function OvertimePanel({ state, user, onError }: Props) {
         </table>
       </TableScroll>
       <p className="hint">
-        月末の見込みは、今日より前の出勤日の法定外を出勤日の数で割り、その月の出勤日の数を掛けた目安です。フレックスの人は総労働を同じように伸ばし、総枠を超える分を見込みにします。見込みが月の上限の8割に届く人は、本人、上長、人事・労務に予告します。
+        月末の見込みは、今日より前の出勤日の法定外を出勤日の数で割り、その月の出勤日の数を掛けた目安です。フレックスの人は総労働を同じように伸ばし、総枠を超える分を見込みにします。見込みが月の上限の
+        {warningPercentLabel(agreement)}
+        に届く人は、本人、上長、人事・労務に予告します。
       </p>
       <p className="hint">
         月の上限を超えた回数は、対象期間（{agreement.startMonth}
@@ -165,6 +173,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
         canEdit={canEdit}
         onError={onError}
       />
+      <HealthInterviewInbox state={state} user={user} onError={onError} />
       <OutOfScopeNote id="L-42" />
     </section>
   );
@@ -192,9 +201,13 @@ function AgreementForm({
       special?.monthlyWithHolidayCapMinutes ?? 100 * 60,
     ),
     specialMonths: String(special?.monthsPerYear ?? 6),
+    validFrom: current.validFrom ?? "",
+    validTo: current.validTo ?? "",
+    warningPercent: String(current.warningPercent ?? defaultWarningPercent),
   });
   const set = (key: keyof typeof form, value: string | boolean) =>
     setForm({ ...form, [key]: value });
+  const [note, setNote] = useState<ChangeNote>({});
   // 登録が済んだことを、読み上げにも知らせる。AC-K31
   const [status, setStatus] = useStatusMessage();
 
@@ -211,11 +224,16 @@ function AgreementForm({
             monthsPerYear: Number(form.specialMonths),
           }
         : undefined,
+      validFrom: form.validFrom === "" ? undefined : form.validFrom,
+      validTo: form.validTo === "" ? undefined : form.validTo,
+      warningPercent:
+        form.warningPercent === "" ? Number.NaN : Number(form.warningPercent),
     };
     const message = state.run(() =>
-      saveOvertimeAgreement(state.dependencies, user, agreement),
+      saveOvertimeAgreement(state.dependencies, user, agreement, note),
     );
     onError(message);
+    if (message === undefined) setNote({});
     setStatus(message === undefined ? "36協定を登録しました。" : undefined);
   };
 
@@ -234,6 +252,37 @@ function AgreementForm({
               onChange={(e) => set("startMonth", e.target.value)}
             />
           </label>
+          <label>
+            有効期間の始まり
+            <input
+              type="date"
+              value={form.validFrom}
+              onChange={(e) => set("validFrom", e.target.value)}
+            />
+          </label>
+          <label>
+            有効期間の終わり
+            <input
+              type="date"
+              value={form.validTo}
+              onChange={(e) => set("validTo", e.target.value)}
+            />
+          </label>
+          <label>
+            予告する割合（上限の%）
+            <input
+              type="number"
+              min={warningPercentRange.min}
+              max={warningPercentRange.max}
+              step={5}
+              value={form.warningPercent}
+              onChange={(e) => set("warningPercent", e.target.value)}
+              aria-describedby="warning-percent-hint"
+            />
+          </label>
+          <p id="warning-percent-hint" className="hint">
+            時間外がこの割合に達した時と、月末の見込みが届く時に予告します。50から95%で、初めは80%（8割）です。早めに知りたい会社は小さく、知らせを減らしたい会社は大きくします。
+          </p>
           <label>
             月の上限（時間）
             <input
@@ -285,6 +334,9 @@ function AgreementForm({
                 />
               </label>
             </>
+          )}
+          {canEdit && (
+            <ChangeNoteFields subject="36協定" note={note} onChange={setNote} />
           )}
           {canEdit && <button type="submit">36協定を登録する</button>}
         </fieldset>

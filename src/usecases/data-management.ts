@@ -41,6 +41,7 @@ function recordDataAudit(
   actor: Employee,
   action: string,
   detail: string,
+  importedAuditLogs?: number,
 ) {
   dependencies.repositories.auditLogs.append({
     id: dependencies.createId(),
@@ -50,6 +51,8 @@ function recordDataAudit(
     targetId: dataTargetId,
     occurredAt: dependencies.now().toISOString(),
     detail,
+    // 監査ログの印を確かめる時に、読み込んだ記録の範囲に使う。要件 I-06
+    ...(importedAuditLogs === undefined ? {} : { importedAuditLogs }),
   });
 }
 
@@ -140,6 +143,13 @@ export const unchangeableRecords: readonly Readonly<{
     label: "締めた月の記録",
     fixed: (item) => (item as { stage?: unknown }).stage === CloseStage.closed,
   },
+  {
+    name: CollectionName.healthInterviewRequests,
+    label: "受け付けた医師の面接指導の申出",
+    // 受け付けた後は、申出の日と受け付けた日を変えない（安衛則第52条の3）。受付待ちは、書き出した後に受け付けられることがある
+    fixed: (item) =>
+      (item as { acceptedOn?: unknown }).acceptedOn !== undefined,
+  },
 ];
 
 /**
@@ -156,6 +166,8 @@ export const changeableOnImport: Readonly<
   credentials: "パスワードは本人が決め直す",
   monthlyRecords: "前のシステムから移した月の合計は、移し直しで変わる",
   shiftAssignments: "シフトは月が始まる前に組み直す",
+  pcLogs:
+    "パソコンの使用時間の記録は、会社の仕組みから書き出し直して読み込み直す",
 };
 
 const byId = (items: readonly unknown[]) =>
@@ -196,6 +208,7 @@ export function importData(
     actor,
     "data.import",
     `書き出した日時 ${exportedAt || "不明"}、足した監査ログ ${addedAuditLogs}件`,
+    addedAuditLogs,
   );
 }
 

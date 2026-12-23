@@ -530,3 +530,114 @@ describe("L-57 夜勤の回数と続く夜勤の知らせ", () => {
     expect(nightMessages(dependencies, "E002")).toEqual([]);
   });
 });
+
+describe("L-54 F-08 18歳未満の人の知らせ", () => {
+  const setAdultDate = (
+    dependencies: Dependencies,
+    id: string,
+    adultDate: string,
+  ) =>
+    dependencies.repositories.employees.save({
+      ...find(dependencies, id),
+      adultDate,
+    });
+  const lateNight = (dependencies: Dependencies) => {
+    // 2026-12-21 の9時から22時30分まで。法定外の時間外と深夜がある
+    dependencies.repositories.punches.append({
+      id: "minor-clockIn",
+      employeeId: "E004",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-21T00:00:00.000Z",
+    });
+    dependencies.repositories.punches.append({
+      id: "minor-clockOut",
+      employeeId: "E004",
+      kind: "clockOut",
+      location: "office",
+      punchedAt: "2026-12-21T13:30:00.000Z",
+    });
+  };
+
+  it("L-54 AC-F26 18歳未満の人の時間外と深夜を、本人、承認者、人事、経営者に法令違反として知らせる", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E004", "2027-06-01");
+    lateNight(dependencies);
+    const minor = (viewerId: string) =>
+      noticesFor(dependencies, find(dependencies, viewerId)).filter(
+        (n) => n.employeeId === "E004" && n.message.includes("18歳未満"),
+      );
+
+    ["E004", "E003", "E002", "E001"].forEach((viewerId) => {
+      expect(minor(viewerId)).toContainEqual({
+        employeeId: "E004",
+        level: "violation",
+        message: expect.stringMatching(/2026-12-21に時間外、深夜の労働/),
+      });
+    });
+    expect(minor("E005")).toEqual([]);
+  });
+
+  it("L-54 AC-F25 18歳になった日から後の労働は知らせない", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E004", "2026-12-21");
+    lateNight(dependencies);
+
+    expect(
+      messagesAbout(dependencies, "E002", "E004").filter(
+        (m) => m.includes("18歳未満") && m.includes("2026-12-2"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("L-54 AC-F27 18歳未満の人の勤務形態がフレックスなら知らせる", async () => {
+    const { dependencies } = await setup();
+    setAdultDate(dependencies, "E005", "2027-06-01");
+
+    expect(messagesAbout(dependencies, "E003", "E005")).toContainEqual(
+      expect.stringContaining("勤務形態がフレックス"),
+    );
+  });
+});
+
+describe("36協定の有効期間の知らせ（F-12）", () => {
+  const withValidity = (
+    dependencies: Dependencies,
+    validFrom: string,
+    validTo: string,
+  ) => {
+    const settings = dependencies.repositories.settings.get();
+    dependencies.repositories.settings.save({
+      ...settings,
+      overtimeAgreement: { ...settings.overtimeAgreement, validFrom, validTo },
+    });
+  };
+  const employeeOf = (dependencies: Dependencies, id: string) =>
+    dependencies.repositories.employees.list().find((e) => e.id === id)!;
+  const agreementNotices = (dependencies: Dependencies, id: string) =>
+    noticesFor(dependencies, employeeOf(dependencies, id)).filter(
+      ({ employeeId }) => employeeId === "company",
+    );
+
+  it("AC-F29 有効期間が切れる30日前から、人事・労務、システム管理者、経営者に予告し、従業員には出さない", async () => {
+    const { dependencies } = await setup("2026-12-25T03:00:00Z");
+    withValidity(dependencies, "2026-04-01", "2027-01-20");
+
+    const [notice] = agreementNotices(dependencies, "E002");
+    expect(notice).toMatchObject({ level: "warning" });
+    expect(notice?.message).toContain("2027-01-20で切れます（あと26日）");
+    expect(agreementNotices(dependencies, "E001")).toHaveLength(1);
+    expect(agreementNotices(dependencies, "E004")).toEqual([]);
+  });
+
+  it("AC-F29 有効期間が切れた後は、上限超過と同じ重さで知らせる。31日より前と、期間の無い協定には出さない", async () => {
+    const { dependencies } = await setup("2026-12-25T03:00:00Z");
+    withValidity(dependencies, "2025-12-01", "2026-11-30");
+    const [expired] = agreementNotices(dependencies, "E002");
+    expect(expired).toMatchObject({ level: "violation" });
+    expect(expired?.message).toContain("2026-11-30で切れています");
+
+    withValidity(dependencies, "2026-04-01", "2027-03-31");
+    expect(agreementNotices(dependencies, "E002")).toEqual([]);
+  });
+});

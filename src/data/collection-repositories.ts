@@ -1,3 +1,4 @@
+import { chainAuditLog } from "../domain/audit-chain";
 import type { AuditLog } from "../domain/audit-log";
 import type { Employee } from "../domain/employee";
 import type { Punch } from "../domain/punch";
@@ -11,6 +12,9 @@ import type { Credential } from "../domain/credential";
 import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
+import type { HealthInterviewRequest } from "../domain/health-interview";
+import type { PcLog } from "../domain/pc-log";
+import { withFamilyLeaveTypes } from "../domain/family-leave";
 import { CollectionName, type CollectionStore } from "./collection-store";
 import type { Repositories } from "./repositories";
 
@@ -77,7 +81,18 @@ export function createCollectionRepositories(
         punchesOf(store.read<Punch>(CollectionName.punches), employeeId),
     },
     auditLogs: {
-      append: (log) => appendTo(store, CollectionName.auditLogs, log),
+      // 1つ前の記録の印をつなぐ。要件 I-06
+      append: (log) => {
+        const logs = store.read<AuditLog>(CollectionName.auditLogs);
+        // 印の無い記録（前の版の書き出しから読み込んだ記録など）は飛ばし、印のある最後の記録につなぐ
+        store.write(CollectionName.auditLogs, [
+          ...logs,
+          chainAuditLog(
+            logs.findLast(({ hash }) => hash !== undefined),
+            log,
+          ),
+        ]);
+      },
       list: () => store.read<AuditLog>(CollectionName.auditLogs),
     },
     requests: {
@@ -90,9 +105,16 @@ export function createCollectionRepositories(
     },
     settings: {
       save: (settings) => upsert(store, CollectionName.settings, settings),
-      get: () =>
-        store.read<CompanySettings>(CollectionName.settings)[0] ??
-        defaultCompanySettings,
+      // 子の看護等休暇と介護休暇は法律の休暇なので、会社の種類に無い時も足す。要件 E-10
+      get: () => {
+        const settings =
+          store.read<CompanySettings>(CollectionName.settings)[0] ??
+          defaultCompanySettings;
+        return {
+          ...settings,
+          leaveTypes: withFamilyLeaveTypes(settings.leaveTypes),
+        };
+      },
     },
     credentials: {
       save: (credential) =>
@@ -134,6 +156,21 @@ export function createCollectionRepositories(
           store.read<ShiftAssignment>(CollectionName.shiftAssignments),
           employeeId,
         ).toSorted((a, b) => a.date.localeCompare(b.date)),
+    },
+    healthInterviewRequests: {
+      save: (request) =>
+        upsert(store, CollectionName.healthInterviewRequests, request),
+      list: () =>
+        store.read<HealthInterviewRequest>(
+          CollectionName.healthInterviewRequests,
+        ),
+    },
+    pcLogs: {
+      save: (log) => upsert(store, CollectionName.pcLogs, log),
+      listByEmployee: (employeeId) =>
+        store
+          .read<PcLog>(CollectionName.pcLogs)
+          .filter((log) => log.employeeId === employeeId),
     },
   };
 }

@@ -213,12 +213,12 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: site
           path: ${{ runner.temp }}/site
       - if: needs.build-preview.outputs.version != ''
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: preview
           path: ${{ runner.temp }}/preview

@@ -1,14 +1,44 @@
+import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
-import { lastDayBefore, leaveLedgerOf, leaveUnitLabels } from "../domain/leave";
+import {
+  attendancePercentOf,
+  lastDayBefore,
+  leaveLedgerOf,
+  leaveUnitLabels,
+  leaveUnitText,
+  type AnnualLeaveGrant,
+} from "../domain/leave";
 import { toBusinessDate } from "../domain/business-date";
 import { leaveSummaryOf } from "../usecases/leave";
+import { familyLeaveSummaryOf } from "../usecases/family-leave";
+import {
+  familyLeaveAmountText,
+  type FamilyLeaveStatus,
+} from "../domain/family-leave";
+import {
+  grantDatesOf,
+  recordAttendanceRate,
+} from "../usecases/attendance-rate";
 import type { AppState } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
+import { LeaveDesignationForm } from "./LeaveDesignationForm";
 
-type Props = Readonly<{ state: AppState; user: Employee }>;
+type Props = Readonly<{
+  state: AppState;
+  user: Employee;
+  onError: (message: string | undefined) => void;
+}>;
 
-export function LeavePanel({ state, user }: Props) {
+/** 付与日数の表示。比例付与と、出勤率が8割未満で付与しなかったことを添える。AC-E10 */
+const grantDaysLabel = (grant: AnnualLeaveGrant) =>
+  `${grant.days}日${grant.proportional ? "（比例付与）" : ""}${
+    grant.belowAttendance
+      ? `（出勤率${attendancePercentOf(grant.belowAttendance)}%が8割未満のため付与なし）`
+      : ""
+  }`;
+
+export function LeavePanel({ state, user, onError }: Props) {
   const { dependencies } = state;
   const summary = leaveSummaryOf(dependencies, user);
   const { leaveTypes } = dependencies.repositories.settings.get();
@@ -34,9 +64,7 @@ export function LeavePanel({ state, user }: Props) {
           {summary.balance.grants.map((grant) => (
             <tr key={grant.grantDate}>
               <td>{grant.grantDate}</td>
-              <td>
-                {grant.days}日{grant.proportional ? "（比例付与）" : ""}
-              </td>
+              <td>{grantDaysLabel(grant)}</td>
               <td>{grant.remaining}日</td>
               <td>
                 {summary.planned.grants.find(
@@ -64,17 +92,55 @@ export function LeavePanel({ state, user }: Props) {
           </li>
         ))}
       </ul>
+      <FamilyLeaveSummary
+        statuses={familyLeaveSummaryOf(dependencies, user)}
+        nameOf={nameOf}
+      />
       <h3>取得した休暇</h3>
       <ul aria-label="取得した休暇">
         {summary.taken.map((leave) => (
-          <li key={`${leave.date}-${leave.unit}`}>
-            {leave.date} {nameOf(leave.typeId)}（{leaveUnitLabels[leave.unit]}）
+          <li key={`${leave.date}-${leave.typeId}-${leave.unit}`}>
+            {leave.date} {nameOf(leave.typeId)}（{leaveUnitText(leave)}）
+            {leave.designated ? "（使用者の時季指定）" : ""}
           </li>
         ))}
       </ul>
-      {user.roles.includes("hr") && <LeaveLedger state={state} />}
+      {user.roles.includes("hr") && (
+        <>
+          <LeaveLedger state={state} />
+          <AttendanceRateForm state={state} user={user} onError={onError} />
+          <LeaveDesignationForm state={state} user={user} onError={onError} />
+        </>
+      )}
       <OutOfScopeNote id="L-14" />
     </section>
+  );
+}
+
+/** 子の看護等休暇と介護休暇の、今の年度の日数と残り。対象が0人の種類は出さない。AC-E36、要件 E-10 */
+function FamilyLeaveSummary({
+  statuses,
+  nameOf,
+}: Readonly<{
+  statuses: readonly FamilyLeaveStatus[];
+  nameOf: (typeId: string) => string;
+}>) {
+  if (statuses.length === 0) return null;
+  return (
+    <>
+      <h3>子の看護等休暇と介護休暇</h3>
+      <ul aria-label="子の看護等休暇と介護休暇">
+        {statuses.map((status) => (
+          <li key={status.typeId}>
+            {nameOf(status.typeId)}：{status.first}から{status.last}の年度に
+            {status.days}日（対象{status.count}人、時間単位の1日は
+            {status.dayHours}時間）。残り
+            {familyLeaveAmountText(status.remainingHours, status.dayHours)}
+            （承認済みの予定を含む）
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -91,8 +157,11 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
     return leaveLedgerOf(summary.grants, summary.taken, today).map((row) => ({
       employee,
       ...row,
-      takenDates: row.taken.map((t) =>
-        t.unit === "full" ? t.date : `${t.date}（${leaveUnitLabels[t.unit]}）`,
+      takenDates: row.taken.map(
+        (t) =>
+          `${t.date}${t.unit === "full" ? "" : `（${leaveUnitLabels[t.unit]}）`}${
+            t.designated ? "（時季指定）" : ""
+          }`,
       ),
     }));
   });
@@ -117,9 +186,7 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
             <td>{employee.id}</td>
             <td>{employee.name}</td>
             <td>{grant.grantDate}</td>
-            <td>
-              {grant.days}日{grant.proportional ? "（比例付与）" : ""}
-            </td>
+            <td>{grantDaysLabel(grant)}</td>
             <td>{takenDates.join("、")}</td>
             <td>{`${takenDays}日`}</td>
             <td>{expiredDays === undefined ? "" : `${expiredDays}日`}</td>
@@ -127,5 +194,98 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/**
+ * 基準日の出勤率を入れる。人事・労務だけに出す。8割未満なら、その基準日には付与しない
+ * 要件 E-11、受け入れ基準 AC-E10、AC-E11。労働基準法第39条第1項、第10項
+ */
+function AttendanceRateForm({ state, user, onError }: Props) {
+  const { dependencies } = state;
+  const employees = dependencies.repositories.employees.list();
+  const [employeeId, setEmployeeId] = useState(employees[0]?.id ?? "");
+  const employee = employees.find(({ id }) => id === employeeId);
+  const grantDates = employee ? grantDatesOf(dependencies, employee) : [];
+  const [grantDate, setGrantDate] = useState("");
+  const [workDays, setWorkDays] = useState("");
+  const [attendedDays, setAttendedDays] = useState("");
+  const [status, setStatus] = useState<string | undefined>(undefined);
+  const selectedDate = grantDates.includes(grantDate)
+    ? grantDate
+    : (grantDates.at(-1) ?? "");
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const error = state.run(() =>
+      recordAttendanceRate(dependencies, user, employeeId, {
+        grantDate: selectedDate,
+        workDays: Number(workDays),
+        attendedDays: Number(attendedDays),
+      }),
+    );
+    onError(error);
+    setStatus(
+      error === undefined
+        ? `${employeeId}の${selectedDate}の出勤率を登録しました。`
+        : undefined,
+    );
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <fieldset>
+        <legend>基準日の出勤率</legend>
+        <p className="hint">
+          基準日の前の1年（最初は入社から6か月）の全労働日と出勤した日を入れます。8割未満なら、その基準日には付与しません。業務上の傷病の休業、育児休業、介護休業、産前産後の休業、年次有給休暇の日、遅刻や早退をした日、会社が正当な理由なく働かせなかった日は出勤に数えます。所定休日に働いた日、会社の都合で休ませた日、代替休暇を取った日は全労働日に入れません。私傷病の欠勤は出勤に数えません（労働基準法第39条第1項、第10項）。入れていない基準日は、8割を満たすものとして付与します。
+        </p>
+        <label>
+          従業員
+          <select
+            value={employeeId}
+            onChange={(e) => setEmployeeId(e.target.value)}
+          >
+            {employees.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.id} {e.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          基準日
+          <select
+            value={selectedDate}
+            onChange={(e) => setGrantDate(e.target.value)}
+          >
+            {grantDates.map((date) => (
+              <option key={date} value={date}>
+                {date}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          全労働日（日）
+          <input
+            type="number"
+            min={1}
+            value={workDays}
+            onChange={(e) => setWorkDays(e.target.value)}
+          />
+        </label>
+        <label>
+          出勤した日（日）
+          <input
+            type="number"
+            min={0}
+            value={attendedDays}
+            onChange={(e) => setAttendedDays(e.target.value)}
+          />
+        </label>
+        <button type="submit">出勤率を登録する</button>
+      </fieldset>
+      {status && <p role="status">{status}</p>}
+    </form>
   );
 }

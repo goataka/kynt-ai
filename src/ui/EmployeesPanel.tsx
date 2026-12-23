@@ -1,3 +1,9 @@
+import type { DatePeriod } from "../domain/date-period";
+import {
+  AbsenceKind,
+  absenceKindLabels,
+  type AbsencePeriod,
+} from "../domain/absence";
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
@@ -272,6 +278,8 @@ function EmployeeForm({
   const update = (change: Partial<Employee>) =>
     setEmployee((current) => ({ ...current, ...change }));
   const optional = (value: string) => (value === none ? undefined : value);
+  /** 人数の欄。空は0人。整数でない値はそのまま渡し、保存の時に理由を出す */
+  const countOf = (value: string) => (value === "" ? 0 : Number(value));
   const toggleRole = (role: Role, on: boolean) =>
     update({
       roles: on
@@ -427,6 +435,18 @@ function EmployeeForm({
         <p id="driver-hint" className="hint">
           トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を960時間で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。36協定の画面で決めた特別条項の年の時間ではなく、法令の上限の960時間で見ます。
         </p>
+        <DisasterRecoveryFields
+          periods={employee.disasterRecoveryPeriods ?? []}
+          onChange={(periods) =>
+            update({
+              disasterRecoveryPeriods:
+                periods.length === 0 ? undefined : periods,
+            })
+          }
+          fieldProps={fieldProps("disasterRecoveryPeriods", {
+            hint: "disaster-recovery-hint",
+          })}
+        />
         <HolidayWeekdaysFields
           own={employee.holidayWeekdays}
           companyWeekdays={companyWeekdays}
@@ -439,6 +459,55 @@ function EmployeeForm({
           job={employee.secondJob}
           onChange={(secondJob) => update({ secondJob })}
           fieldProps={fieldProps("secondJob", { hint: "second-job-hint" })}
+        />
+        <label>
+          18歳になる日（18歳未満の人だけ。18歳になったら空にする）
+          <input
+            type="date"
+            value={employee.adultDate ?? ""}
+            onChange={(event) =>
+              update({ adultDate: optional(event.target.value) })
+            }
+            {...fieldProps("adultDate")}
+          />
+        </label>
+        <label>
+          子の看護等休暇の対象の子の人数（小学校3年生の修了まで）
+          <input
+            type="number"
+            min={0}
+            step={1}
+            value={employee.childCareCount ?? 0}
+            onChange={(event) =>
+              update({ childCareCount: countOf(event.target.value) })
+            }
+            {...fieldProps("childCareCount", { hint: "family-leave-hint" })}
+          />
+        </label>
+        <label>
+          介護休暇の対象の家族の人数（要介護状態の家族）
+          <input
+            type="number"
+            min={0}
+            step={1}
+            value={employee.familyCareCount ?? 0}
+            onChange={(event) =>
+              update({ familyCareCount: countOf(event.target.value) })
+            }
+            {...fieldProps("familyCareCount", { hint: "family-leave-hint" })}
+          />
+        </label>
+        <p id="family-leave-hint" className="hint">
+          1人なら年5日、2人以上なら年10日を、4月から翌年3月の年度ごとに取れます（育児・介護休業法第16条の2、第16条の5）。子の年齢や家族の名前は入れず、人数だけを入れます。
+        </p>
+        <AbsencePeriodsFields
+          periods={employee.absencePeriods ?? []}
+          onChange={(periods) =>
+            update({
+              absencePeriods: periods.length === 0 ? undefined : periods,
+            })
+          }
+          fieldProps={fieldProps("absencePeriods", { hint: "absence-hint" })}
         />
         <div className="buttons">
           <button type="submit">保存する</button>
@@ -727,6 +796,161 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
       )}
       <p className="hint" id="second-job-hint">
         二つの上限の合計は80時間以内にし、自社の上限は自社の36協定の範囲にします。自社が先の時は法定外と休日労働の合計、後の時は働いた時間のすべてが、自社の上限を超えると知らせます。締めの期間が開始日から終了日と1日でも重なる月は、月の全体に当てはめます。締めた月の計算が変わる変更はできません。
+      </p>
+    </fieldset>
+  );
+}
+
+type AbsenceProps = Readonly<{
+  periods: readonly AbsencePeriod[];
+  onChange: (periods: readonly AbsencePeriod[]) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 育児休業、介護休業、休職などの期間（要件 E-09、AC-E24、AC-E25） */
+function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
+  const change = (index: number, period: AbsencePeriod) =>
+    onChange(periods.map((p, i) => (i === index ? period : p)));
+  return (
+    <fieldset>
+      <legend>休業と休職の期間</legend>
+      {periods.map((period, index) => (
+        <div key={index} className="buttons">
+          <label>
+            {`${index + 1}件目の種類`}
+            <select
+              value={period.kind}
+              onChange={(event) =>
+                change(index, {
+                  ...period,
+                  kind: event.target.value as AbsenceKind,
+                })
+              }
+              {...fieldProps}
+            >
+              {Object.values(AbsenceKind).map((kind) => (
+                <option key={kind} value={kind}>
+                  {absenceKindLabels[kind]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {`${index + 1}件目の始まりの日（必須）`}
+            <input
+              type="date"
+              aria-required="true"
+              value={period.from}
+              onChange={(event) =>
+                change(index, { ...period, from: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            {`${index + 1}件目の終わりの日（決まっていなければ空）`}
+            <input
+              type="date"
+              value={period.until ?? ""}
+              onChange={(event) =>
+                change(index, {
+                  ...period,
+                  until:
+                    event.target.value === "" ? undefined : event.target.value,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => onChange(periods.filter((_, i) => i !== index))}
+          >
+            {`${index + 1}件目を外す`}
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        onClick={() =>
+          onChange([...periods, { kind: AbsenceKind.childcare, from: "" }])
+        }
+      >
+        休業や休職の期間を足す
+      </button>
+      <p className="hint" id="absence-hint">
+        期間の出勤日は、勤務表と状況の一覧で記録なしにせず、勤務表の状態の欄に種類を出します。期間の日は本人が打刻できないので、早く終えて働く時は終わりの日を直します。育児休業と介護休業の期間は、年次有給休暇の出勤率で出勤したものとして数えます（労働基準法第39条第10項）。出勤率は休暇のタブで人事・労務が入れます。
+      </p>
+    </fieldset>
+  );
+}
+
+type DisasterRecoveryProps = Readonly<{
+  periods: readonly DatePeriod[];
+  onChange: (periods: readonly DatePeriod[]) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 建設の事業の、災害の復旧と復興の業務に就いた期間（要件 F-14、AC-F34、L-53） */
+function DisasterRecoveryFields({
+  periods,
+  onChange,
+  fieldProps,
+}: DisasterRecoveryProps) {
+  const change = (index: number, period: DatePeriod) =>
+    onChange(periods.map((p, i) => (i === index ? period : p)));
+  return (
+    <fieldset>
+      <legend>建設の事業の、災害の復旧と復興の業務</legend>
+      {periods.map((period, index) => (
+        <div key={index} className="buttons">
+          <label>
+            {`災害の復旧と復興の業務の${index + 1}件目の始まりの日（必須）`}
+            <input
+              type="date"
+              aria-required="true"
+              value={period.from}
+              onChange={(event) =>
+                change(index, { ...period, from: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            {`災害の復旧と復興の業務の${index + 1}件目の終わりの日（決まっていなければ空）`}
+            <input
+              type="date"
+              value={period.until ?? ""}
+              onChange={(event) =>
+                change(index, {
+                  ...period,
+                  until:
+                    event.target.value === "" ? undefined : event.target.value,
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => onChange(periods.filter((_, i) => i !== index))}
+          >
+            {`災害の復旧と復興の業務の${index + 1}件目を外す`}
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => onChange([...periods, { from: "" }])}
+      >
+        災害の復旧と復興の業務の期間を足す
+      </button>
+      <p id="disaster-recovery-hint" className="hint">
+        建設の事業で、災害の復旧と復興の業務に就いた期間を入れます。締めの期間がこの期間と1日でも重なる月は、休日労働を含む月100時間未満を当てはめず、2から6か月の平均80時間以内は、平均に入る月にこの業務の月が無い時だけ見ます（労働基準法第139条）。月と年の上限、特別条項の年720時間と年6か月は当てはめます。期間の外の月は、今までどおり知らせます。
       </p>
     </fieldset>
   );

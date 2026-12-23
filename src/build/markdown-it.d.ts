@@ -2,7 +2,11 @@
 declare module "markdown-it" {
   export interface Token {
     type: string;
+    tag: string;
+    nesting: number;
+    level: number;
     content: string;
+    attrs: [string, string][] | null;
     children: Token[] | null;
     attrGet(name: string): string | null;
     attrSet(name: string, value: string): void;

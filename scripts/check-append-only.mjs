@@ -3,6 +3,7 @@
 // 新しい行は、どこに足してもよい（main を取り込むと、自分の行が main の新しい行の前に並ぶため）
 // 決まりは Agent.md の「記録」の「追記のみ」と、docs/records/README.md
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -30,7 +31,7 @@ export function firstMissingLine(before, after) {
 }
 
 const git = (args) =>
-  execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  execFileSync("git", args, { encoding: "utf8", maxBuffer: execMaxBuffer });
 
 /** 元のコミットにある、確かめるファイルの一覧 */
 export function targetsAt(base) {

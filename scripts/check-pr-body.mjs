@@ -4,6 +4,7 @@
 // S10（作成とは別のセッションのレビュー）はPRを出した後に付くので、ここでは見ない。確かめの中身は check-pr-record.mjs と同じ
 // 出どころ：不具合の記録 D-011。本文を雛形から作らず、手順の記録の形が崩れたまま出した
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { problems } from "./check-pr-record.mjs";
@@ -20,7 +21,12 @@ export function bodyProblems({ body, prFiles, baseRef = "main" }) {
 }
 
 function ghJson(path) {
-  return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
+  return JSON.parse(
+    execFileSync("gh", ["api", path], {
+      encoding: "utf8",
+      maxBuffer: execMaxBuffer,
+    }),
+  );
 }
 
 function fromPullRequest(number) {
@@ -36,7 +42,7 @@ function fromFile(file, baseRef) {
   const prFiles = execFileSync(
     "git",
     ["diff", "--name-only", `origin/${baseRef}...HEAD`],
-    { encoding: "utf8" },
+    { encoding: "utf8", maxBuffer: execMaxBuffer },
   )
     .split("\n")
     .filter(Boolean);

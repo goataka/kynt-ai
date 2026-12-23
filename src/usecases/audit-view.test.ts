@@ -1,6 +1,13 @@
 import { loadTestData } from "../demo/test-data";
 import { CloseAction } from "../domain/monthly-close";
-import { AuditViewRuleError, searchAuditLogs, toAuditCsv } from "./audit-view";
+import type { AuditLog } from "../domain/audit-log";
+import {
+  auditRowOf,
+  AuditViewRuleError,
+  searchAuditLogs,
+  toAuditCsv,
+  verifyAuditLogs,
+} from "./audit-view";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage } from "./monthly-close";
 import { recordPunch } from "./punch";
@@ -12,6 +19,12 @@ async function setup(now = "2026-12-24T23:30:00Z") {
   const { dependencies, store, setNow } = createTestDependencies(now);
   await loadTestData(store, new Date(now));
   return { dependencies, setNow };
+}
+
+async function setupWithStore(now = "2026-12-24T23:30:00Z") {
+  const { dependencies, store } = createTestDependencies(now);
+  await loadTestData(store, new Date(now));
+  return { dependencies, store };
 }
 const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
@@ -70,6 +83,42 @@ describe("監査ログ 要件 I-01 から I-03", () => {
     expect(texts.join("\n")).toMatch(
       /起算月4月、月45時間、年360時間、特別条項なし/,
     );
+  });
+
+  it("AC-F33 予告の割合を変えると、36協定の変更の前と後に予告の割合が出る", async () => {
+    const { dependencies } = await setup();
+    const agreement = {
+      startMonth: 4,
+      monthlyLimitMinutes: 45 * 60,
+      yearlyLimitMinutes: 360 * 60,
+      specialClause: undefined,
+    };
+    saveOvertimeAgreement(dependencies, find(dependencies, "E002"), agreement);
+    saveOvertimeAgreement(dependencies, find(dependencies, "E002"), {
+      ...agreement,
+      warningPercent: 70,
+    });
+    const log = dependencies.repositories.auditLogs.list().at(-1)!;
+    expect(log.before).toContain("予告80%");
+    expect(log.after).toContain("予告70%");
+  });
+
+  it("AC-I04 対象の欄に、申請と打刻の番号（UUID）や英語の値を出さず、読める名前を出す（不具合 D-034）", async () => {
+    const { dependencies } = await setup();
+    operate(dependencies);
+    const { employees, requests, auditLogs } = dependencies.repositories;
+    const targets = auditLogs
+      .list()
+      .slice(-6)
+      .map(
+        (log) => auditRowOf(log, employees.list(), requests.list()).targetId,
+      );
+
+    expect(
+      targets.filter((target) => /[0-9a-f]{8}-|^[a-z]+$/.test(target)),
+    ).toEqual([]);
+    expect(targets).toEqual(expect.arrayContaining(["打刻", "会社の設定"]));
+    expect(targets.some((target) => /^申請（E004 /.test(target))).toBe(true);
   });
 
   it("AC-I01 日時、操作した人、権限、操作、対象、変更前、変更後、理由が残る", async () => {
@@ -139,9 +188,11 @@ describe("監査ログ 要件 I-01 から I-03", () => {
     );
     const [header, first] = csv.replace("﻿", "").split("\r\n");
     expect(header).toBe(
-      "日時,操作した人,氏名,権限,操作,対象,変更前,変更後,理由,詳細",
+      "日時,操作した人,氏名,権限,操作,対象,変更前,変更後,理由,詳細,対象の番号,印",
     );
     expect(first).toMatch(/^2026-12-25 08:30,E004,田中 翔太,従業員,申請,/);
+    // 最後の列は記録の印。要件 I-06
+    expect(first).toMatch(/,[0-9a-f]{64}$/);
   });
 
   it("AC-I02 I-03 期間は日本の日付で両端の日を含めて探す", async () => {
@@ -193,5 +244,47 @@ describe("監査ログ 要件 I-01 から I-03", () => {
       "append",
       "list",
     ]);
+  });
+});
+
+describe("監査ログの書き換えの確かめ（I-06）", () => {
+  it("AC-I06 監査が確かめると、跡が無いことと最後の印が分かり、確かめたことも残る", async () => {
+    const { dependencies } = await setup();
+    operate(dependencies);
+    const before = dependencies.repositories.auditLogs.list();
+    const report = verifyAuditLogs(dependencies, find(dependencies, "E010"));
+    expect(report.problems).toEqual([]);
+    expect(report.totalCount).toBe(before.length);
+    expect(report.lastHash).toBe(before.at(-1)?.hash);
+    const last = dependencies.repositories.auditLogs.list().at(-1);
+    expect(last).toMatchObject({
+      action: "auditLog.verify",
+      actorId: "E010",
+      after: report.lastHash,
+      previousHash: report.lastHash,
+    });
+  });
+
+  it("AC-I06 保存の中身を直接書き換えると、確かめた時に見つかる", async () => {
+    const { dependencies, store } = await setupWithStore();
+    operate(dependencies);
+    const logs = store.read<AuditLog>("auditLogs");
+    store.write(
+      "auditLogs",
+      logs.map((log, index) =>
+        index === 0 ? { ...log, detail: "書き換えた" } : log,
+      ),
+    );
+    const report = verifyAuditLogs(dependencies, find(dependencies, "E010"));
+    expect(
+      report.problems.map(({ position, kind }) => [position, kind]),
+    ).toEqual([[1, "edited"]]);
+  });
+
+  it("AC-I06 従業員は確かめられない", async () => {
+    const { dependencies } = await setup();
+    expect(() =>
+      verifyAuditLogs(dependencies, find(dependencies, "E004")),
+    ).toThrow(AuditViewRuleError);
   });
 });

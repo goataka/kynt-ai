@@ -25,7 +25,7 @@ import {
   type HolidaySwap,
 } from "../domain/substitute-holiday";
 import { variableDayTypeOf } from "../domain/shift";
-import { WorkStyleKind } from "../domain/work-style";
+import { isVariableKind } from "../domain/work-style";
 import type { Dependencies } from "./dependencies";
 
 /**
@@ -66,7 +66,7 @@ function scheduleDayTypeFor(
   const variableStyles = new Map(
     repositories.workStyles
       .list()
-      .filter(({ kind }) => kind === WorkStyleKind.variableMonthly)
+      .filter(({ kind }) => isVariableKind(kind))
       .map((style) => [style.id, style]),
   );
   const assignments = new Map(

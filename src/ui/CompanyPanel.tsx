@@ -1,10 +1,23 @@
-import { useState } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import type { CompanyCalendar, Weekday } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
-import { saveCalendar, saveLeaveTypes } from "../usecases/settings";
+import {
+  saveCalendar,
+  saveLeaveTypes,
+  saveRestInterval,
+} from "../usecases/settings";
+import { restIntervalOf } from "../domain/rest-interval";
+import {
+  importRuleSettings,
+  ruleSettingsFileOf,
+  ruleSettingsItems,
+} from "../usecases/rule-settings";
+import { downloadText } from "./download";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { ChangeNoteFields } from "./ChangeNoteFields";
+import type { ChangeNote } from "../domain/rule-change";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 
 type Props = Readonly<{
@@ -36,28 +49,114 @@ const labelOf = (day: number) =>
 export function CompanyPanel({ state, user, onError }: Props) {
   // 保存が済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
   const [status, setStatus] = useStatusMessage();
+  // 設定ファイルを読み込んだ後に、各欄を読み込んだ値で出し直す
+  const [loaded, setLoaded] = useState(0);
   return (
     <section aria-labelledby="company-heading">
       <h2 id="company-heading">休日と休暇の種類</h2>
-      <CalendarForm
+      <Fragment key={loaded}>
+        <CalendarForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+        <LeaveTypesForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+        <RestIntervalForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+      </Fragment>
+      <RuleSettingsFile
         state={state}
         user={user}
         onError={onError}
-        onDone={setStatus}
-      />
-      <LeaveTypesForm
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={setStatus}
+        onDone={(message) => {
+          setStatus(message);
+          if (message !== undefined) setLoaded((count) => count + 1);
+        }}
       />
       <StatusMessage shown={status} />
     </section>
   );
 }
 
+/**
+ * 会社のルールの設定ファイル。今のルールを書き出し、自社のルールから作った設定の案を読み込む
+ * 勤怠の記録は変えない。要件 K-28、受け入れ基準 AC-K62、AC-K63
+ */
+function RuleSettingsFile({ state, user, onError, onDone }: FormProps) {
+  const [note, setNote] = useState<ChangeNote>({});
+  const [file, setFile] = useState<File | undefined>();
+  const exportFile = () => {
+    downloadText(
+      "会社のルール.json",
+      ruleSettingsFileOf(state.dependencies),
+      "application/json",
+    );
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!file) {
+      onError("読み込む設定ファイルを選んでください。");
+      return;
+    }
+    const json = await file.text();
+    let changed: string[] = [];
+    const message = state.run(() => {
+      changed = importRuleSettings(state.dependencies, user, json, note);
+    });
+    onError(message);
+    if (message !== undefined) {
+      onDone(undefined);
+      return;
+    }
+    setNote({});
+    onDone(
+      changed.length === 0
+        ? "設定ファイルのルールは、今のルールと同じでした。何も変えていません。"
+        : `設定ファイルから、${changed.join("、")}を変えました。勤怠の記録は変えていません。`,
+    );
+  };
+  return (
+    <form onSubmit={(event) => void submit(event)}>
+      <h3>会社のルールの設定ファイル</h3>
+      <p className="hint">
+        {`会社のルール（${Object.values(ruleSettingsItems).join("、")}）だけを、JSONのファイルで書き出し、読み込みます。打刻や申請、締めた月などの勤怠の記録は変わりません。書き出したファイルを直したものや、自社の就業規則から作った設定の案を、試しに入れられます。ファイルに書いた項目だけが変わり、画面で登録する時と同じ確かめを通ります。1つでも入れられない項目があれば、何も変えません。`}
+      </p>
+      <button type="button" className="secondary" onClick={exportFile}>
+        今のルールを書き出す
+      </button>
+      <label>
+        読み込む設定ファイル
+        <input
+          type="file"
+          accept=".json,application/json"
+          onChange={(event) => setFile(event.target.files?.[0])}
+        />
+      </label>
+      <ChangeNoteFields
+        subject="設定ファイルでのルール"
+        note={note}
+        onChange={setNote}
+      />
+      <button type="submit" className="secondary">
+        設定ファイルを読み込む
+      </button>
+    </form>
+  );
+}
+
 function CalendarForm({ state, user, onError, onDone }: FormProps) {
   const { calendar } = state.dependencies.repositories.settings.get();
+  const [note, setNote] = useState<ChangeNote>({});
   const [newHoliday, setNewHoliday] = useState("");
   const [year, setYear] = useState(
     state.dependencies.now().getFullYear().toString(),
@@ -65,10 +164,11 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
   const { record, fieldProps } = useFieldErrors();
   const save = (next: CompanyCalendar, done: string) => {
     const message = state.run(
-      () => saveCalendar(state.dependencies, user, next),
+      () => saveCalendar(state.dependencies, user, next, note),
       record(),
     );
     onError(message);
+    if (message === undefined) setNote({});
     onDone(message === undefined ? done : undefined);
     return message === undefined;
   };
@@ -80,6 +180,7 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
   return (
     <>
       <h3>休日の決まり</h3>
+      <ChangeNoteFields subject="休日" note={note} onChange={setNote} />
       <label>
         法定休日の曜日
         <select
@@ -201,17 +302,77 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
   );
 }
 
+/**
+ * 勤務間インターバル（休息の時間）。前の勤務の退勤から次の出勤まで。足りない日に勤務表で「休息不足」の印を付ける
+ * 要件 C-07、受け入れ基準 AC-C21、AC-C22、対応表の L-50
+ */
+function RestIntervalForm({ state, user, onError, onDone }: FormProps) {
+  const current = restIntervalOf(
+    state.dependencies.repositories.settings.get(),
+  );
+  const [hours, setHours] = useState(String(current / 60));
+  const [note, setNote] = useState<ChangeNote>({});
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    let changed = false;
+    const minutes = hours === "" ? Number.NaN : Math.round(Number(hours) * 60);
+    const message = state.run(() => {
+      changed = saveRestInterval(state.dependencies, user, minutes, note);
+    });
+    onError(message);
+    if (message === undefined) setNote({});
+    onDone(
+      message !== undefined
+        ? undefined
+        : !changed
+          ? "勤務間インターバルは変わっていません。"
+          : minutes === 0
+            ? "勤務間インターバルを使わないようにしました。"
+            : `勤務間インターバルを${minutes / 60}時間にしました。`,
+    );
+  };
+  return (
+    <form onSubmit={submit}>
+      <h3>勤務間インターバル</h3>
+      <p className="hint">
+        前の勤務の退勤から次の出勤までの休息が、この時間に足りない日に、勤務表で「休息不足」の印を付けます。0にすると使いません。法律に時間数の決まりは無く、厚生労働省の手引きは9時間と11時間を例に挙げています（労働時間等設定改善法第2条の努力義務）。
+      </p>
+      <label>
+        休息の時間（時間）
+        <input
+          type="number"
+          min={0}
+          max={24}
+          step={0.5}
+          value={hours}
+          onChange={(event) => setHours(event.target.value)}
+        />
+      </label>
+      <ChangeNoteFields
+        subject="勤務間インターバル"
+        note={note}
+        onChange={setNote}
+      />
+      <button type="submit" className="secondary">
+        休息の時間を決める
+      </button>
+    </form>
+  );
+}
+
 function LeaveTypesForm({ state, user, onError, onDone }: FormProps) {
   const { leaveTypes } = state.dependencies.repositories.settings.get();
+  const [note, setNote] = useState<ChangeNote>({});
   const [name, setName] = useState("");
   const [paid, setPaid] = useState(true);
   const { record, fieldProps } = useFieldErrors();
   const save = (next: readonly LeaveType[], done: string) => {
     const message = state.run(
-      () => saveLeaveTypes(state.dependencies, user, next),
+      () => saveLeaveTypes(state.dependencies, user, next, note),
       record(),
     );
     onError(message);
+    if (message === undefined) setNote({});
     onDone(message === undefined ? done : undefined);
     return message === undefined;
   };
@@ -219,6 +380,7 @@ function LeaveTypesForm({ state, user, onError, onDone }: FormProps) {
   return (
     <>
       <h3>休暇の種類</h3>
+      <ChangeNoteFields subject="休暇の種類" note={note} onChange={setNote} />
       <ul aria-label="休暇の種類">
         {leaveTypes.map((type) => (
           <li key={type.id}>

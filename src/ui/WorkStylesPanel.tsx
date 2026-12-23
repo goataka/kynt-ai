@@ -1,14 +1,15 @@
+import { flexSettlementMonthsOf } from "../domain/flex-settlement";
 import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
   patternFieldOf,
+  patternMaxMinutesOf,
   patternScheduledMinutesOf,
   weeklyWorkDaysOf,
   WorkStyleKind,
   workStyleKindLabels,
   usesPatterns,
-  variablePatternMaxMinutes,
   type ShiftPattern,
   type WorkStyle,
 } from "../domain/work-style";
@@ -17,6 +18,8 @@ import { useFieldErrors } from "./field-error";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { ChangeNoteFields } from "./ChangeNoteFields";
+import type { ChangeNote } from "../domain/rule-change";
 import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
@@ -27,13 +30,24 @@ type Props = Readonly<{
 
 /** 一覧に出す始業と終業、勤務パターン、コアタイム */
 function timesOf(style: WorkStyle) {
+  const yearly =
+    style.kind === WorkStyleKind.variableYearly
+      ? `対象期間${style.variablePeriodMonths ?? 0}か月（${style.variablePeriodStartMonth ?? ""}から）`
+      : "";
   if (usesPatterns(style.kind) && style.patterns?.length) {
-    return `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
+    const patterns = `勤務パターン：${style.patterns.map(patternLabelOf).join("、")}`;
+    return yearly ? `${yearly}、${patterns}` : patterns;
   }
+  if (yearly) return yearly;
   if (style.kind === WorkStyleKind.flex) {
-    return style.coreStartTime && style.coreEndTime
-      ? `コアタイム ${style.coreStartTime}から${style.coreEndTime}`
-      : "コアタイムなし";
+    const core =
+      style.coreStartTime && style.coreEndTime
+        ? `コアタイム ${style.coreStartTime}から${style.coreEndTime}`
+        : "コアタイムなし";
+    const months = flexSettlementMonthsOf(style);
+    return months > 1
+      ? `${core}、清算期間${months}か月（${style.flexSettlementStartMonth ?? ""}から）`
+      : core;
   }
   return style.startTime && style.endTime
     ? `${style.startTime}から${style.endTime}、休憩${style.breakMinutes ?? 0}分`
@@ -86,9 +100,9 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
           initial={editing.style}
           isNew={editing.isNew}
           onCancel={() => setEditing(undefined)}
-          onSave={(style, onFailure) => {
+          onSave={(style, note, onFailure) => {
             const message = state.run(
-              () => saveWorkStyle(state.dependencies, user, style),
+              () => saveWorkStyle(state.dependencies, user, style, note),
               onFailure,
             );
             onError(message);
@@ -160,7 +174,7 @@ type FormProps = Readonly<{
   isNew: boolean;
   onCancel: () => void;
   /** onFailure で、誤りのある欄を受け取る */
-  onSave: (style: WorkStyle, onFailure: OnFailure) => void;
+  onSave: (style: WorkStyle, note: ChangeNote, onFailure: OnFailure) => void;
 }>;
 
 const toNumber = (value: string) => (value === "" ? 0 : Number(value));
@@ -176,12 +190,13 @@ function nextPatternId(patterns: readonly ShiftPattern[]) {
 
 function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
   const [style, setStyle] = useState(initial);
+  const [note, setNote] = useState<ChangeNote>({});
   const { record, fieldProps } = useFieldErrors();
   const update = (change: Partial<WorkStyle>) =>
     setStyle((current) => ({ ...current, ...change }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ ...style, id: style.id.trim() }, record());
+    onSave({ ...style, id: style.id.trim() }, note, record());
   };
 
   return (
@@ -275,13 +290,9 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
         {usesPatterns(style.kind) && (
           <PatternsEditor
             patterns={style.patterns ?? []}
+            maxHours={patternMaxMinutesOf(style.kind) / 60}
             onChange={(patterns) => update({ patterns })}
             fieldProps={fieldProps}
-            maxHours={
-              style.kind === WorkStyleKind.variableMonthly
-                ? variablePatternMaxMinutes / 60
-                : 8
-            }
           />
         )}
         {style.kind === WorkStyleKind.flex && (
@@ -309,6 +320,94 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
                 {...fieldProps("coreEndTime")}
               />
             </label>
+          </fieldset>
+        )}
+        {style.kind === WorkStyleKind.variableYearly && (
+          <fieldset>
+            <legend>対象期間</legend>
+            <label>
+              対象期間の月数
+              <select
+                value={String(style.variablePeriodMonths ?? "")}
+                onChange={(event) =>
+                  update({
+                    variablePeriodMonths:
+                      event.target.value === ""
+                        ? undefined
+                        : Number(event.target.value),
+                  })
+                }
+                {...fieldProps("variablePeriodMonths", {
+                  hint: "variable-period-hint",
+                })}
+              >
+                <option value="">選んでください</option>
+                {Array.from({ length: 11 }, (_, i) => i + 2).map((months) => (
+                  <option key={months} value={String(months)}>
+                    {`${months}か月`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              対象期間の起算の月
+              <input
+                type="month"
+                value={style.variablePeriodStartMonth ?? ""}
+                onChange={(event) =>
+                  update({
+                    variablePeriodStartMonth: optional(event.target.value),
+                  })
+                }
+                {...fieldProps("variablePeriodStartMonth", {
+                  hint: "variable-period-hint",
+                })}
+              />
+            </label>
+            <p id="variable-period-hint" className="hint">
+              労使協定を労働基準監督署に届け出ます（労働基準法第32条の4第4項）。勤務パターンは1日10時間まで、割り当ては1週52時間、連続6日までです。対象期間が3か月を超える時は、労働日は1年280日までで、36協定の上限は月42時間、年320時間になります。
+            </p>
+          </fieldset>
+        )}
+        {style.kind === WorkStyleKind.flex && (
+          <fieldset>
+            <legend>清算期間</legend>
+            <label>
+              清算期間の月数
+              <select
+                value={String(style.flexSettlementMonths ?? 1)}
+                onChange={(event) =>
+                  update({ flexSettlementMonths: Number(event.target.value) })
+                }
+                {...fieldProps("flexSettlementMonths", {
+                  hint: "flex-settlement-hint",
+                })}
+              >
+                <option value="1">1か月</option>
+                <option value="2">2か月</option>
+                <option value="3">3か月</option>
+              </select>
+            </label>
+            {(style.flexSettlementMonths ?? 1) > 1 && (
+              <label>
+                清算期間の起算の月
+                <input
+                  type="month"
+                  value={style.flexSettlementStartMonth ?? ""}
+                  onChange={(event) =>
+                    update({
+                      flexSettlementStartMonth: optional(event.target.value),
+                    })
+                  }
+                  {...fieldProps("flexSettlementStartMonth", {
+                    hint: "flex-settlement-hint",
+                  })}
+                />
+              </label>
+            )}
+            <p id="flex-settlement-hint" className="hint">
+              1か月を超える時は、労使協定を労働基準監督署に届け出ます（労働基準法第32条の3第4項）。各月は週平均50時間を超えた時間を法定外にし、最後の月に清算期間の総枠を超えた残りを足します。
+            </p>
           </fieldset>
         )}
         <label>
@@ -345,6 +444,7 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
             {...fieldProps("breakMinutes", { hint: "minutes-hint" })}
           />
         </label>
+        <ChangeNoteFields subject="勤務形態" note={note} onChange={setNote} />
         <div className="buttons">
           <button type="submit">勤務形態を保存する</button>
           <button type="button" onClick={onCancel}>
@@ -360,7 +460,7 @@ type PatternsProps = Readonly<{
   patterns: readonly ShiftPattern[];
   onChange: (patterns: readonly ShiftPattern[]) => void;
   fieldProps: ReturnType<typeof useFieldErrors>["fieldProps"];
-  /** 所定労働時間の上限（時間）。シフトは8時間、1か月単位の変形は16時間。要件 B-02、B-07 */
+  /** 所定労働時間の上限（時間）。シフトは8時間、1か月単位の変形は16時間、1年単位の変形は10時間。要件 B-02、B-07、B-08 */
   maxHours: number;
 }>;
 

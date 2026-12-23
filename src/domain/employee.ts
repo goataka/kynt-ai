@@ -1,4 +1,7 @@
+import type { AbsencePeriod } from "./absence";
+import type { DatePeriod } from "./date-period";
 import type { HolidayWeekdays } from "./calendar";
+import type { AttendanceRate } from "./leave";
 import type { Role } from "./role";
 
 export type EmployeeId = string;
@@ -14,6 +17,11 @@ export type Employee = Readonly<{
   hireDate: string;
   /** 退職日。この日の翌日からログインできない。要件 H-01 */
   retireDate?: string | undefined;
+  /**
+   * 18歳になる日（18歳の誕生日）。18歳未満の人の時間外、休日、深夜の制限に使う。要件 F-08
+   * 生年月日の代わりにこの日だけを持ち、18歳以上の人は空にする
+   */
+  adultDate?: string | undefined;
   /** 今の勤務形態。workStyleChanges が無い時や、最初の変更の前に使う */
   workStyleId: string;
   /**
@@ -25,8 +33,29 @@ export type Employee = Readonly<{
   secondJob?: SecondJob | undefined;
   /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
   driver?: boolean | undefined;
+  /**
+   * 建設の事業で、災害の復旧と復興の業務に就いた期間。締めの期間がこの期間と1日でも重なる月は、
+   * 休日労働を含む月100時間未満と、2から6か月の平均80時間以内を当てはめない。要件 F-14、AC-F34、L-53（労働基準法第139条）
+   */
+  disasterRecoveryPeriods?: readonly DatePeriod[] | undefined;
   /** 人ごとの休日の曜日。無い時は会社の暦の曜日。拠点や職種で休みの曜日が違う人のため。要件 F-11、AC-H19 */
   holidayWeekdays?: HolidayWeekdays | undefined;
+  /** 人事・労務が入れた、基準日ごとの出勤率。要件 E-11 */
+  attendanceRates?: readonly AttendanceRate[] | undefined;
+  /**
+   * 割増賃金の元になる1時間あたりの賃金（円）。人事・労務が入れる。要件 C-06
+   * 公開の実証版では架空の値だけを入れる。CSVには入れない
+   */
+  hourlyWage?: number | undefined;
+  /**
+   * 子の看護等休暇の対象になる子（小学校3年生の修了まで）の人数。人事・労務が入れる。要件 E-10
+   * 子の年齢や名前は持たず、人数だけを持つ。無い時は0人
+   */
+  childCareCount?: number | undefined;
+  /** 介護休暇の対象になる、要介護状態の家族の人数。人事・労務が入れる。要件 E-10 */
+  familyCareCount?: number | undefined;
+  /** 育児休業、介護休業、休職などの期間。この期間の出勤日は記録なしにせず、打刻もできない。要件 E-09、AC-E24、AC-E25 */
+  absencePeriods?: readonly AbsencePeriod[] | undefined;
 }>;
 
 /** 副業や兼業の相手との、契約の先後。管理モデルでは、先か後かで法定外の数え方が変わる */

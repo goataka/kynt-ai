@@ -11,6 +11,11 @@ import {
   type ShiftPattern,
 } from "../domain/work-style";
 import { periodFrameMinutesOf } from "../domain/time-calculation";
+import {
+  sectionFixDaysBefore,
+  variablePeriodMonthsFor,
+  yearlyScheduleProblemsOf,
+} from "../domain/variable-yearly";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
@@ -37,7 +42,7 @@ export function canAssignShiftsOf(
   );
 }
 
-/** シフトを割り当てられる人のうち、その月にシフトか1か月単位の変形の勤務形態の人 */
+/** シフトを割り当てられる人のうち、その月にシフトか変形労働時間制の勤務形態の人 */
 export function shiftEmployeesFor(
   dependencies: Dependencies,
   actor: Employee,
@@ -82,6 +87,10 @@ export function shiftMonthOf(
     patternId: assigned.get(date) ?? "",
   }));
   const patterns = style.patterns ?? [];
+  const yearly =
+    style.kind === WorkStyleKind.variableYearly
+      ? yearlyScheduleOf(dependencies, employee, month, patterns, assigned)
+      : undefined;
   return {
     period,
     style,
@@ -90,14 +99,72 @@ export function shiftMonthOf(
     variable:
       style.kind === WorkStyleKind.variableMonthly
         ? {
+            whole: period,
             frameMinutes: periodFrameMinutesOf(daysOf(period)),
+            /** この月の外の日の所定の合計。1か月単位は0 */
+            otherMinutes: 0,
             scheduledMinutes: scheduledTotalOf(
               days.map(({ patternId }) => patternId),
               patterns,
             ),
+            yearly: undefined,
           }
-        : undefined,
+        : yearly && {
+            whole: yearly.whole,
+            frameMinutes: periodFrameMinutesOf(daysOf(yearly.whole)),
+            otherMinutes: yearly.otherMinutes,
+            scheduledMinutes:
+              yearly.otherMinutes +
+              scheduledTotalOf(
+                days.map(({ patternId }) => patternId),
+                patterns,
+              ),
+            yearly,
+          },
   };
+}
+
+/**
+ * 1年単位の変形の、この月を含む対象期間と、ほかの月の割り当て。要件 B-08
+ * 最初の月は対象期間が始まる前の日まで、2か月目からはその月の初日の30日前まで割り当てを変えられる（第32条の4第2項）
+ */
+function yearlyScheduleOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+  patterns: readonly ShiftPattern[],
+  assigned: ReadonlyMap<string, string>,
+) {
+  const style = workStyleOf(
+    dependencies,
+    employee,
+    periodOf(dependencies, month).first,
+  );
+  const months = variablePeriodMonthsFor(style, month);
+  const periods = months.map((m) => periodOf(dependencies, m));
+  const index = months.indexOf(month);
+  const whole = {
+    first: periods[0]?.first ?? "",
+    last: periods.at(-1)?.last ?? "",
+  };
+  const current = periods[index] ?? whole;
+  const otherMinutes = scheduledTotalOf(
+    [...assigned]
+      .filter(
+        ([date]) =>
+          date >= whole.first &&
+          date <= whole.last &&
+          (date < current.first || date > current.last),
+      )
+      .map(([, patternId]) => patternId),
+    patterns,
+  );
+  // 割り当てを変えられる最後の日
+  const deadline = addDays(
+    current.first,
+    index <= 0 ? -1 : -sectionFixDaysBefore,
+  );
+  return { months, index, whole, deadline, otherMinutes };
 }
 
 /** 割り当てた勤務パターンの所定の合計。割り当ての無い日は0 */
@@ -142,6 +209,36 @@ function variableProblemOf(
   }
 }
 
+/**
+ * 1年単位の変形の割り当てを確かめる。要件 B-08、受け入れ基準 AC-B33、AC-B34
+ * 決める期限を過ぎた月は変えられない。対象期間の所定が法令の限度に収まらない割り当ては保存しない
+ */
+function yearlyProblemOf(
+  dependencies: Dependencies,
+  yearly: Readonly<{
+    months: readonly string[];
+    index: number;
+    whole: Period;
+    deadline: string;
+  }>,
+  scheduledDays: () => readonly { date: string; scheduledMinutes: number }[],
+) {
+  if (toBusinessDate(dependencies.now()) > yearly.deadline) {
+    throw new ShiftRuleError(
+      yearly.index <= 0
+        ? `対象期間（${yearly.whole.first}から${yearly.whole.last}）が始まったので、最初の月の割り当ては変えられません（労働基準法第32条の4）。`
+        : `この月の労働日と時間は、月の初日の30日前（${yearly.deadline}）までに決めます。決めた後は変えられません（労働基準法第32条の4第2項）。`,
+    );
+  }
+  const problems = yearlyScheduleProblemsOf(
+    yearly.whole,
+    yearly.months.length,
+    scheduledDays(),
+    periodFrameMinutesOf,
+  );
+  if (problems.length > 0) throw new ShiftRuleError(problems.join(""));
+}
+
 const hoursOf = (minutes: number) =>
   `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 
@@ -173,7 +270,7 @@ export function saveShiftMonth(
   const current = shiftMonthOf(dependencies, employee, input.month);
   if (!usesPatterns(current.style.kind)) {
     throw new ShiftRuleError(
-      `${employee.name}さんのこの月の勤務形態は、シフトでも1か月単位の変形でもありません。`,
+      `${employee.name}さんのこの月の勤務形態は、シフトでも変形労働時間制でもありません。`,
     );
   }
   const changes = current.days
@@ -205,7 +302,27 @@ export function saveShiftMonth(
       `${closed.date}は締めた月に入るので、シフトを変えられません。締めの解除は、人事・労務かシステム管理者が締めと出力のタブで行います。`,
     );
   }
-  if (current.variable && changes.length > 0) {
+  const yearly = current.variable?.yearly;
+  if (yearly && changes.length > 0) {
+    yearlyProblemOf(dependencies, yearly, () =>
+      [
+        ...dependencies.repositories.shiftAssignments
+          .listByEmployee(employee.id)
+          .filter(({ date }) => !current.days.some((d) => d.date === date))
+          .map(({ date, patternId }) => ({ date, patternId })),
+        ...current.days.map(({ date, patternId }) => ({
+          date,
+          patternId: input.patternIds[date] ?? patternId,
+        })),
+      ].map(({ date, patternId }) => {
+        const pattern = patternOf(patternId);
+        return {
+          date,
+          scheduledMinutes: pattern ? patternScheduledMinutesOf(pattern) : 0,
+        };
+      }),
+    );
+  } else if (current.variable && changes.length > 0) {
     variableProblemOf(dependencies, current.period, current.variable, () =>
       scheduledTotalOf(
         current.days.map(

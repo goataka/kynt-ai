@@ -1,7 +1,7 @@
 {
   "name": "kynt-ai",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "packageManager": "pnpm@12.27.0",
   "engines": {
@@ -15,7 +15,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "format": "prettier --write .",
-    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets && pnpm run lint:personal-info && pnpm run lint:release-info && pnpm run lint:doc-links && pnpm run lint:compliance && pnpm run lint:use-cases && pnpm run lint:style-tokens",
+    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets && pnpm run lint:personal-info && pnpm run lint:release-info && pnpm run lint:doc-links && pnpm run lint:compliance && pnpm run lint:use-cases && pnpm run lint:style-tokens && pnpm run lint:table-scroll && pnpm run lint:site-links && pnpm run lint:unique-ids",
     "lint:format": "prettier --check .",
     "lint:markdown": "markdownlint \"**/*.md\" --ignore node_modules --ignore dist",
     "lint:actionlint": "node-actionlint",
@@ -26,6 +26,9 @@
     "lint:compliance": "node scripts/check-compliance-tests.mjs",
     "lint:use-cases": "node scripts/check-use-cases.mjs",
     "lint:style-tokens": "node scripts/check-style-tokens.mjs",
+    "lint:table-scroll": "node scripts/check-table-scroll.mjs",
+    "lint:site-links": "node scripts/check-site-links.mjs",
+    "lint:unique-ids": "node scripts/check-unique-ids.mjs",
     "pr:body": "node scripts/check-pr-body.mjs",
     "prepare": "husky",
     "e2e": "playwright test"
@@ -45,23 +48,23 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@tktco/node-actionlint": "^1.6.0",
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "husky": "^9.1.7",
-    "jsdom": "^31.0.1",
-    "lint-staged": "^17.6.3",
+    "jsdom": "^31.2.0",
+    "lint-staged": "^17.7.0",
     "markdown-it": "15.0.3",
     "markdownlint-cli": "^0.50.1",
     "prettier": "^3.10.2",
     "secretlint": "^14.1.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }

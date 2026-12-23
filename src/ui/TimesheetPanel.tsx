@@ -1,3 +1,4 @@
+import { absenceKindLabels, absenceOn } from "../domain/absence";
 import { useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import { dayTypeLabels } from "../domain/calendar";
@@ -7,7 +8,7 @@ import {
   annualLeaveTypeId,
   isTakenBy,
   leaveDaysOf,
-  leaveUnitLabels,
+  leaveUnitText,
 } from "../domain/leave";
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
@@ -29,10 +30,16 @@ import {
 import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import { CalculationBasisList } from "./CalculationBasisList";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { PrintableTimesheet } from "./PrintableTimesheet";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
+import {
+  attentionGuidesOf,
+  type AttentionGuide,
+} from "../domain/attention-guide";
 
 type Props = Readonly<{
   state: AppState;
@@ -56,10 +63,20 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     today,
   );
   const [targetId, setTargetId] = useState(user.id);
+  const [printing, setPrinting] = useState(false);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
-  const { style, patternOn, period, result, punchesByDate, leaves, history } =
-    monthlyTimesheetOf(state.dependencies, target, month);
+  const {
+    style,
+    patternOn,
+    period,
+    result,
+    punchesByDate,
+    leaves,
+    history,
+    flexSettlement,
+    variablePeriod,
+  } = monthlyTimesheetOf(state.dependencies, target, month);
   const isShift = usesPatterns(style.kind);
   // 振替と代休の印は、別の月の日と入れ替えたものもあるので、その人の申請すべてから探す。要件 D-09
   const allRequests = state.dependencies.repositories.requests
@@ -102,13 +119,19 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   };
 
   const { leaveTypes } = state.dependencies.repositories.settings.get();
-  const leaveLabelsOf = (date: string) =>
-    leaves
-      .filter((leave) => leave.date === date)
-      .map(
-        (leave) =>
-          `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitLabels[leave.unit]}）`,
-      );
+  // 育児休業や休職などの期間の日は、その種類を休暇と同じ欄に出す。AC-E24
+  const leaveLabelsOf = (date: string) => {
+    const absence = absenceOn(target.absencePeriods, date);
+    return [
+      ...(absence === undefined ? [] : [absenceKindLabels[absence.kind]]),
+      ...leaves
+        .filter((leave) => leave.date === date)
+        .map(
+          (leave) =>
+            `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitText(leave)}）`,
+        ),
+    ];
+  };
   // 取得の日数は今日までの日だけを数え、先の予定は入れない。D-024
   const annualLeaveDays = leaves
     .filter(
@@ -120,6 +143,40 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     style.name === workStyleKindLabels[style.kind]
       ? style.name
       : `${style.name}（${workStyleKindLabels[style.kind]}）`;
+
+  if (printing) {
+    return (
+      <section aria-labelledby="timesheet-heading">
+        <h2 id="timesheet-heading">勤務表（印刷用）</h2>
+        <p className="no-print">
+          <button type="button" onClick={() => window.print()}>
+            印刷する
+          </button>
+          <button type="button" onClick={() => setPrinting(false)}>
+            勤務表に戻る
+          </button>
+        </p>
+        <PrintableTimesheet
+          target={target}
+          month={month}
+          period={period}
+          style={style}
+          result={result}
+          stageLabel={closeStageLabels[stage]}
+          printedOn={today}
+          timeOf={(date, kind) =>
+            timeOf(
+              date,
+              kind === "clockIn" ? PunchKind.clockIn : PunchKind.clockOut,
+              kind === "clockIn" ? "first" : "last",
+            )
+          }
+          noteOf={(date) => leaveLabelsOf(date).join("、")}
+          annualLeaveDays={annualLeaveDays}
+        />
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby="timesheet-heading">
@@ -154,6 +211,26 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             集計期間：{period.first}から{period.last}
           </span>
           <span>勤務形態：{workStyleLabel}</span>
+          {flexSettlement && (
+            <span>
+              清算期間：{flexSettlement.months[0]}から
+              {flexSettlement.months.at(-1)}の{flexSettlement.months.length}
+              か月のうち{flexSettlement.index + 1}か月目
+              {flexSettlement.settlement.isLast
+                ? "（清算する月）"
+                : "（週平均50時間を超えた分を法定外にする月）"}
+            </span>
+          )}
+          {variablePeriod && (
+            <span>
+              対象期間：{variablePeriod.months[0]}から
+              {variablePeriod.months.at(-1)}の{variablePeriod.months.length}
+              か月のうち{variablePeriod.index + 1}か月目
+              {variablePeriod.variablePeriod.isLast
+                ? "（総枠で清算する月）"
+                : ""}
+            </span>
+          )}
         </p>
         <details className="table-legend">
           <summary>表の見方</summary>
@@ -241,6 +318,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           </tbody>
         </table>
       </TableScroll>
+      <AttentionGuideList guides={attentionGuidesOf(attentionByDate)} />
       <h3>この月の合計と確定</h3>
       <dl className="totals">
         <dt>出勤日数</dt>
@@ -279,19 +357,23 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{leaveSummary.planned.remaining}日</dd>
       </dl>
       <p>締めの状態：{closeStageLabels[stage]}</p>
+      <button type="button" onClick={() => setPrinting(true)}>
+        印刷用に開く
+      </button>
       {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
         <button
           type="button"
           onClick={() => {
             // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
-            const warnings = closeWarningsOf(
-              state.dependencies,
-              user.id,
-              month,
-              CloseAction.confirm,
+            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
+            setCloseWarnings(
+              closeWarningsOf(
+                state.dependencies,
+                user.id,
+                month,
+                CloseAction.confirm,
+              ),
             );
-            if (warnings.length > 0) setCloseWarnings(warnings);
-            else confirmMonth(false);
           }}
         >
           この月の勤務表を確定する
@@ -300,12 +382,21 @@ export function TimesheetPanel({ state, user, onError }: Props) {
       {closeWarnings !== undefined && (
         <CloseWarningConfirm
           warnings={closeWarnings}
-          proceedLabel="このまま確定する"
-          onProceed={() => confirmMonth(true)}
+          notice={`${month}分の勤務表を確定し、上長に出します。確定した後に直す時は、上長に差し戻してもらいます。`}
+          proceedLabel={
+            closeWarnings.length > 0 ? "このまま確定する" : "確定する"
+          }
+          onProceed={() => confirmMonth(closeWarnings.length > 0)}
           onCancel={() => setCloseWarnings(undefined)}
         />
       )}
       <StatusMessage shown={status} />
+      <CalculationBasisList
+        state={state}
+        employee={target}
+        style={style}
+        period={period}
+      />
       <details>
         <summary>打刻の履歴</summary>
         <p>
@@ -345,6 +436,32 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           </table>
         </TableScroll>
       </details>
+    </section>
+  );
+}
+
+/**
+ * 要確認の印の種類ごとに、日数、何が起きたか、本人と上長・人事がすることを出す。要件 K-27、受け入れ基準 AC-K61
+ * 印の無い月は何も出さない
+ */
+function AttentionGuideList({
+  guides,
+}: Readonly<{ guides: readonly (AttentionGuide & { days: number })[] }>) {
+  if (guides.length === 0) return null;
+  return (
+    <section aria-labelledby="attention-guide-heading">
+      <h3 id="attention-guide-heading">要確認の日と、すること</h3>
+      <ul>
+        {guides.map((guide) => (
+          <li key={guide.label}>
+            <strong>{`${guide.label}（${guide.days}日）`}</strong>：{guide.what}
+            <br />
+            本人：{guide.self}
+            <br />
+            上長と人事・労務：{guide.manager}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

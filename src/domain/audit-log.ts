@@ -20,6 +20,12 @@ export type AuditLog = Readonly<{
   after?: string | undefined;
   /** 理由やコメント */
   reason?: string | undefined;
+  /** データの読み込みで足した監査ログの件数。データの読み込みの記録だけにある */
+  importedAuditLogs?: number | undefined;
+  /** 1つ前の記録の印。つながりの始まりは空。印を入れる前の記録には無い。要件 I-06 */
+  previousHash?: string | undefined;
+  /** この記録の印。中身と previousHash の SHA-256。要件 I-06 */
+  hash?: string | undefined;
 }>;
 
 /** 操作の名前。画面とCSVに出す */
@@ -36,6 +42,9 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "monthlyClose.reopen": "締めの解除",
   overtimeAgreementChanged: "36協定の変更",
   closingDayChanged: "締め日の変更",
+  payrollExportRuleChanged: "給与向けのCSVの書き出しの決まりの変更",
+  restIntervalChanged: "勤務間インターバルの変更",
+  "pcLog.import": "パソコンの記録の読み込み",
   "payroll.exportUnconfirmed": "未確定の給与向けのCSVの書き出し",
   login: "ログイン",
   loginFailed: "ログインの失敗",
@@ -49,11 +58,18 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "workStyle.create": "勤務形態の登録",
   "workStyle.update": "勤務形態の変更",
   "shift.assign": "シフトの割り当て",
+  "healthInterview.request": "医師の面接指導の申出",
+  "healthInterview.accept": "医師の面接指導の申出の受付",
   leaveTypesChanged: "休暇の種類の変更",
+  "leave.attendanceRate": "出勤率の登録",
+  "leave.designate": "年次有給休暇の時季指定",
+  "leave.withdrawDesignation": "時季指定の取り消し",
+  "employee.hourlyWage": "1時間あたりの賃金の変更",
   "data.import": "データの読み込み",
   "data.reset": "試しのデータへの置き換え",
   "data.cleared": "自社で始めるためのデータの消去",
   "data.export": "データの書き出し",
+  "auditLog.verify": "監査ログの確かめ",
 };
 
 export const auditActionLabelOf = (action: string) =>

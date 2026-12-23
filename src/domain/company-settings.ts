@@ -1,5 +1,6 @@
 import type { CompanyCalendar } from "./calendar";
 import { annualLeaveTypeId, type LeaveType } from "./leave";
+import { familyLeaveTypes } from "./family-leave";
 import {
   defaultOvertimeAgreement,
   type OvertimeAgreement,
@@ -31,6 +32,13 @@ export type CompanySettings = Readonly<{
   demoDataVersion?: number | undefined;
   /** 締め日。1日から28日。無い時は月末締め。要件 G-04 */
   closingDay?: number | undefined;
+  /**
+   * true の時は、全員を締めた月だけ給与向けのCSVを書き出せる。未確定のままの書き出しを止める。要件 G-09、AC-G14
+   * 無い時は、未確定であることを確かめたうえで書き出せる（AC-G08）
+   */
+  closedPayrollExportOnly?: true | undefined;
+  /** 勤務間インターバル（休息の時間）。分。無い時は11時間、0は使わない。要件 C-07、AC-C20 から AC-C22 */
+  restIntervalMinutes?: number | undefined;
 }>;
 
 export const companySettingsId = "company";
@@ -43,12 +51,13 @@ export const companySettingsId = "company";
 export const defaultCompanySettings: CompanySettings = {
   id: companySettingsId,
   overtimeAgreement: defaultOvertimeAgreement,
-  /** 年次有給休暇のほかは、よくある特別休暇を置く */
+  /** 年次有給休暇のほかは、よくある特別休暇と、子の看護等休暇と介護休暇を置く */
   leaveTypes: [
     { id: annualLeaveTypeId, name: "年次有給休暇", paid: true },
     { id: "bereavement", name: "慶弔休暇", paid: true },
     { id: "special", name: "特別休暇", paid: true },
     { id: "unpaid", name: "無給休暇", paid: false },
+    ...familyLeaveTypes,
   ],
   calendar: {
     legalHolidayWeekday: 0,

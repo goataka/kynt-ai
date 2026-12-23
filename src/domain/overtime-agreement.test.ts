@@ -1,6 +1,7 @@
 import {
   agreementMonthsUntil,
   agreementProblemsOf,
+  agreementValidityOf,
   defaultOvertimeAgreement,
   excessForHealthOf,
   forecastAlertOf,
@@ -92,6 +93,42 @@ describe("agreementMonthsUntil", () => {
 });
 
 describe("L-04 月45時間と年360時間", () => {
+  it("L-04 AC-F33 予告の割合を70%にすると、月の時間外が31時間30分で予告し、月末の見込みの文も70%で出す", () => {
+    const early = { ...withoutSpecial, warningPercent: 70 };
+    expect(kindsOf(early, "2026-12", [month("2026-12", 31)])).toEqual([]);
+    expect(
+      kindsOf(early, "2026-12", [
+        { ...month("2026-12", 31), legalOvertimeMinutes: 31 * h + 30 },
+      ]),
+    ).toEqual([OvertimeAlertKind.monthlyNear]);
+    expect(
+      forecastAlertOf(early, "2026-12", 10 * h, 32 * h)?.message,
+    ).toContain("上限の7割に届きます");
+    expect(
+      forecastAlertOf(
+        { ...withoutSpecial, warningPercent: 85 },
+        "2026-12",
+        10 * h,
+        39 * h,
+      )?.message,
+    ).toContain("上限の85%に届きます");
+  });
+
+  it("AC-F33 予告の割合は50から95%の整数で、無い時は8割", () => {
+    expect(
+      agreementProblemsOf({ ...withoutSpecial, warningPercent: 50 }),
+    ).toEqual([]);
+    [49, 96, 82.5, Number.NaN].forEach((warningPercent) =>
+      expect(
+        agreementProblemsOf({ ...withoutSpecial, warningPercent }),
+        String(warningPercent),
+      ).toEqual(["予告の割合は50から95%の整数です。"]),
+    );
+    expect(kindsOf(withoutSpecial, "2026-12", [month("2026-12", 35)])).toEqual(
+      [],
+    );
+  });
+
   it("AC-F01 月の時間外が36時間に達すると予告する", () => {
     expect(kindsOf(withoutSpecial, "2026-12", [month("2026-12", 35)])).toEqual(
       [],
@@ -547,5 +584,121 @@ describe("overtimeStatusOf 自動車の運転の業務", () => {
     expect(status.alerts.map((a) => a.kind)).toContain(
       OvertimeAlertKind.monthlyOver,
     );
+  });
+});
+
+describe("36協定の有効期間（F-12）", () => {
+  it("AC-F28 有効期間は始まりと終わりの両方を入れ、終わりは始まりより後にする。入れない協定も登録できる", () => {
+    const base = defaultOvertimeAgreement;
+    expect(agreementProblemsOf(base)).toEqual([]);
+    expect(
+      agreementProblemsOf({
+        ...base,
+        validFrom: "2026-04-01",
+        validTo: "2027-03-31",
+      }),
+    ).toEqual([]);
+    expect(agreementProblemsOf({ ...base, validFrom: "2026-04-01" })).toEqual([
+      "有効期間は、始まりと終わりの両方を入れてください。",
+    ]);
+    expect(
+      agreementProblemsOf({
+        ...base,
+        validFrom: "2027-04-01",
+        validTo: "2026-03-31",
+      }),
+    ).toEqual(["有効期間の終わりは、始まりより後にしてください。"]);
+  });
+
+  it("AC-F29 切れる日の30日前から予告し、切れた次の日から切れたと出す", () => {
+    const agreement = {
+      ...defaultOvertimeAgreement,
+      validFrom: "2026-04-01",
+      validTo: "2027-03-31",
+    };
+    expect(agreementValidityOf(agreement, "2027-02-28")).toBeUndefined();
+    expect(agreementValidityOf(agreement, "2027-03-01")).toEqual({
+      kind: "expiring",
+      validTo: "2027-03-31",
+      daysLeft: 30,
+    });
+    expect(agreementValidityOf(agreement, "2027-03-31")).toMatchObject({
+      kind: "expiring",
+      daysLeft: 0,
+    });
+    expect(agreementValidityOf(agreement, "2027-04-01")).toEqual({
+      kind: "expired",
+      validTo: "2027-03-31",
+    });
+    expect(
+      agreementValidityOf(defaultOvertimeAgreement, "2027-04-01"),
+    ).toBeUndefined();
+  });
+});
+
+describe("overtimeStatusOf 建設の災害の復旧と復興の業務", () => {
+  // 4月から12月まで、毎月90時間の時間外と20時間の休日労働。合計810時間
+  const heavy = agreementMonthsUntil("2026-12", 4).map((m) => month(m, 90, 20));
+  const kindsWith = (
+    target: string,
+    history: readonly MonthlyOvertime[],
+    isDisasterMonth: (m: string) => boolean,
+  ) =>
+    overtimeStatusOf(
+      defaultOvertimeAgreement,
+      target,
+      history,
+      false,
+      isDisasterMonth,
+    ).alerts.map((a) => a.kind);
+
+  it("AC-F34 L-53 災害の復旧と復興の業務の月は、休日を含む月100時間と平均80時間を見ず、特別条項の年720時間と年6か月は見る", () => {
+    const kinds = kindsWith("2026-12", heavy, () => true);
+
+    expect(kinds).not.toContain(OvertimeAlertKind.withHolidayOver);
+    expect(kinds).not.toContain(OvertimeAlertKind.withHolidayNear);
+    expect(kinds).not.toContain(OvertimeAlertKind.averageOver);
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        OvertimeAlertKind.specialYearlyOver,
+        OvertimeAlertKind.specialMonthsOver,
+      ]),
+    );
+  });
+
+  it("AC-F34 L-53 業務の期間の前の月は、今までどおり休日を含む月100時間と平均80時間を知らせる", () => {
+    // 業務は12月から。11月の判定は期間の前
+    const kinds = kindsWith("2026-11", heavy, (m) => m >= "2026-12");
+
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        OvertimeAlertKind.withHolidayOver,
+        OvertimeAlertKind.averageOver,
+      ]),
+    );
+  });
+
+  it("AC-F34 L-53 業務の期間の後の月は、休日を含む月100時間を見る。平均80時間は、平均に入る月に業務の月がある時は見ない", () => {
+    // 業務は11月だけ。12月の判定は期間の後
+    const isDisasterMonth = (m: string) => m === "2026-11";
+    const after = kindsWith("2026-12", heavy, isDisasterMonth);
+    expect(after).toContain(OvertimeAlertKind.withHolidayOver);
+    expect(after).not.toContain(OvertimeAlertKind.averageOver);
+
+    // 平均に業務の月が入らない月は、平均80時間を見る
+    const later = [
+      ...heavy,
+      month("2027-01", 90, 20),
+      month("2027-02", 90, 20),
+    ];
+    const kinds = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2027-02",
+      later,
+      false,
+      (m) => m === "2026-12",
+    ).alerts.map((a) => a.kind);
+    // 2か月の平均（2027-01と02）は業務の月を含まないので見る
+    expect(kinds).toContain(OvertimeAlertKind.averageOver);
   });
 });

@@ -1,4 +1,7 @@
 import { isDateText } from "../domain/business-date";
+import { defaultWarningPercent } from "../domain/overtime-agreement";
+import { restIntervalOf, restIntervalProblemOf } from "../domain/rest-interval";
+import { familyLeaveTypes } from "../domain/family-leave";
 import {
   describeWeekdays,
   weekdayProblemOf,
@@ -14,6 +17,7 @@ import {
 } from "../domain/overtime-agreement";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
+import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { withField } from "./input-field";
 import { isClosedOn } from "./monthly-close";
@@ -29,6 +33,8 @@ export function saveOvertimeAgreement(
   dependencies: Dependencies,
   given: Employee,
   agreement: OvertimeAgreement,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "36協定を登録");
   if (!canEditCompany(actor)) {
@@ -44,6 +50,7 @@ export function saveOvertimeAgreement(
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "overtimeAgreementChanged",
+    reason: changeNoteText(note),
     targetId: "company",
     detail: "",
     before: describeAgreement(before),
@@ -63,7 +70,13 @@ function describeAgreement(agreement: OvertimeAgreement | undefined) {
     special === undefined
       ? "特別条項なし"
       : `特別条項：年${hours(special.yearlyLimitMinutes)}、休日労働を含め月${hours(special.monthlyWithHolidayCapMinutes)}で上限超過、年${special.monthsPerYear}回まで`,
-  ].join("、");
+    agreement.validFrom === undefined
+      ? undefined
+      : `有効期間${agreement.validFrom}から${agreement.validTo ?? ""}まで`,
+    `予告${agreement.warningPercent ?? defaultWarningPercent}%`,
+  ]
+    .filter((part) => part !== undefined)
+    .join("、");
 }
 
 /**
@@ -74,6 +87,8 @@ export function saveClosingDay(
   dependencies: Dependencies,
   given: Employee,
   closingDay: number | undefined,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "締め日を変更");
   if (!canEditCompany(actor)) {
@@ -99,11 +114,94 @@ export function saveClosingDay(
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "closingDayChanged",
+    reason: changeNoteText(note),
     targetId: "company",
     detail: labelOf(closingDay),
     before: labelOf(before),
     after: labelOf(closingDay),
   });
+}
+
+const payrollExportRuleLabel = (only: boolean) =>
+  only ? "全員を締めた月だけ書き出す" : "未確定でも確かめて書き出せる";
+
+/**
+ * 給与向けのCSVを、全員を締めた月だけ書き出せるようにするか。人事・労務とシステム管理者だけが決める。要件 G-09、AC-G14
+ * 締めていない人の数が給与に使われないよう、統制の強い会社が選べるようにする。監査ログに会社のルールの変更として残す
+ * 変えた時は true。今と同じ値の時は何も変えず、監査ログも残さず false を返す
+ */
+export function saveClosedPayrollExportOnly(
+  dependencies: Dependencies,
+  given: Employee,
+  only: boolean,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "給与向けのCSVの書き出しの決まりを変更",
+  );
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "給与向けのCSVの書き出しの決まりを変えられるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().closedPayrollExportOnly === true;
+  if (before === only) return false;
+  settings.save({
+    ...settings.get(),
+    closedPayrollExportOnly: only ? true : undefined,
+  });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "payrollExportRuleChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: payrollExportRuleLabel(only),
+    before: payrollExportRuleLabel(before),
+    after: payrollExportRuleLabel(only),
+  });
+  return true;
+}
+
+/**
+ * 勤務間インターバル（休息の時間）を決める。分。0にすると使わない。人事・労務とシステム管理者だけができる
+ * 勤務表の印だけに使い、計算した時間は変えないので、締めた月があっても変えられる
+ * 要件 C-07、受け入れ基準 AC-C21、AC-C22、対応表の L-50
+ */
+export function saveRestInterval(
+  dependencies: Dependencies,
+  given: Employee,
+  minutes: number,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(dependencies, given.id, "勤務間インターバルを変更");
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "勤務間インターバルを決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const problem = restIntervalProblemOf(minutes);
+  if (problem) throw new SettingsRuleError(problem);
+  const { settings } = dependencies.repositories;
+  const before = restIntervalOf(settings.get());
+  if (before === minutes) return false;
+  settings.save({ ...settings.get(), restIntervalMinutes: minutes });
+  const labelOf = (value: number) =>
+    value === 0 ? "使わない" : `${value / 60}時間`;
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "restIntervalChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: labelOf(minutes),
+    before: labelOf(before),
+    after: labelOf(minutes),
+  });
+  return true;
 }
 
 function describeCalendar(calendar: CompanyCalendar) {
@@ -135,6 +233,8 @@ export function saveCalendar(
   dependencies: Dependencies,
   given: Employee,
   calendar: CompanyCalendar,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "休日を登録");
   if (!canEditCompany(actor)) {
@@ -183,6 +283,7 @@ export function saveCalendar(
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "calendarChanged",
+    reason: changeNoteText(note),
     targetId: "company",
     detail: changed.join("、"),
     before: describeCalendar(before),
@@ -199,6 +300,8 @@ export function saveLeaveTypes(
   dependencies: Dependencies,
   given: Employee,
   leaveTypes: readonly LeaveType[],
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "休暇の種類を登録");
   if (!canEditCompany(actor)) {
@@ -213,6 +316,15 @@ export function saveLeaveTypes(
   const annual = trimmed.find(({ id }) => id === annualLeaveTypeId);
   if (!annual?.paid) {
     throw new SettingsRuleError("年次有給休暇は外せず、有給のままです。");
+  }
+  // 子の看護等休暇と介護休暇は法律の休暇なので外せない。名前と有給かどうかは会社が決める。要件 E-10
+  const missingFamily = familyLeaveTypes.find(
+    ({ id }) => !trimmed.some((type) => type.id === id),
+  );
+  if (missingFamily) {
+    throw new SettingsRuleError(
+      `${missingFamily.name}は法律で決まった休暇なので外せません。`,
+    );
   }
   if (trimmed.some(({ name }) => name === "")) {
     throw withField(
@@ -246,6 +358,7 @@ export function saveLeaveTypes(
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "leaveTypesChanged",
+    reason: changeNoteText(note),
     targetId: "company",
     detail: "",
     before: describe(before),

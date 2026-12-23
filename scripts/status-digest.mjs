@@ -3,8 +3,10 @@
 // 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、受け入れ基準のテストの数
 // 根拠：作業記録 2026-12-15（オーナーの指示「チェックなどもGHAに移譲できる部分はそちらをうまく利用してください。」）
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { previousJapanDay, rowsByRole, usagePath } from "./daily-report.mjs";
 
 export const planPath = "docs/plan/release-plan.md";
 export const rolesPath = "docs/team-roles.md";
@@ -45,7 +47,7 @@ export function planRows(markdown, today) {
 }
 
 /** 役割の表から、今日点検する役割を選ぶ */
-export function rolesDueToday(markdown, today) {
+export function rolesDueToday(markdown, today, { includeDaily = true } = {}) {
   const section = markdown.split("## 役割と点検")[1]?.split("\n## ")[0] ?? "";
   const due = [];
   for (const line of section.split("\n")) {
@@ -56,7 +58,7 @@ export function rolesDueToday(markdown, today) {
     const what = cells[2];
     const schedule = cells[cells.length - 2];
     const isDue =
-      schedule === "毎日" ||
+      (includeDaily && schedule === "毎日") ||
       schedule === `毎週${weekdays[today.weekday]}曜` ||
       (schedule === "毎月1日" && today.day === 1);
     if (isDue) due.push(`${role}：${what.slice(0, 60)}`);
@@ -64,37 +66,111 @@ export function rolesDueToday(markdown, today) {
   return due;
 }
 
-function gh(path) {
-  return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
+/**
+ * 定期の確認でAIが動く理由の一覧。どれも無ければ、AIは要約の1行目を読むだけで終える
+ * 異常（着手漏れ、監視、main と release の確かめの失敗、新しい不具合の報告や要望、要約の失敗）と、
+ * 決めた時機のやること（今日の計画、今日点検する役割）を数える
+ * オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
+ */
+export function reasonsOf({
+  overdue = [],
+  monitorOpen = [],
+  failedRuns = [],
+  newDiscussions = [],
+  errors = [],
+  todayPlan = [],
+  rolesDue = [],
+  dailyReportDay,
+}) {
+  return [
+    ...overdue.map((r) => `計画の着手漏れ：${r}`),
+    ...monitorOpen.map((n) => `監視の Issue が開いている：#${n}`),
+    ...failedRuns.map((r) => `確かめが落ちている：${r}`),
+    ...newDiscussions.map((d) => `新しい不具合の報告や要望：${d}`),
+    ...errors.map((e) => `要約の確かめが落ちた：${e}`),
+    ...todayPlan.map((r) => `今日の計画：${r}`),
+    ...rolesDue.map((r) => `今日の点検：${r}`),
+    ...(dailyReportDay
+      ? [
+          `日次レポート：${dailyReportDay} の分がある。マネージャーが「日次レポート（自動）」を読み、要点を添えてオーナーに報告する`,
+        ]
+      : []),
+  ];
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** 要約の先頭の行。1行目だけで、AIが動くかが分かるようにする */
+export function reasonLines(reasons, label) {
+  return reasons.length === 0
+    ? [`**動く理由：なし**（${label}）`, ""]
+    : [
+        `**動く理由：あり（${reasons.length}件）**（${label}）`,
+        "",
+        ...reasons.map((r) => `- ${r}`),
+        "",
+      ];
+}
+
+/** 見張る実行。公開の Deploy は release でも動くので、release も見る */
+const watchedRuns = [
+  ["ci.yml", "main"],
+  ["e2e.yml", "main"],
+  ["deploy.yml", "main"],
+  ["deploy.yml", "release"],
+  ["leaks.yml", "main"],
+  ["monitor.yml", "main"],
+];
+
+function gh(path) {
+  return JSON.parse(
+    execFileSync("gh", ["api", path], {
+      encoding: "utf8",
+      maxBuffer: execMaxBuffer,
+    }),
+  );
+}
+
+/** 失敗を errors に積み、代わりの値を返す。要約が途中で止まって、古い本文が残らないようにする */
+function attempt(errors, what, fallback, run) {
+  try {
+    return run();
+  } catch (error) {
+    errors.push(`${what}（${String(error.message).split("\n")[0]}）`);
+    return fallback;
+  }
+}
+
+function main() {
   const repo = process.env.GH_REPO;
   const today = japanDate();
+  const label = `${today.month}/${today.day} ${weekdays[today.weekday]}曜の要約`;
+  const errors = [];
   const out = [
     `# 状況の要約（${today.month}/${today.day} ${weekdays[today.weekday]}曜）`,
     "",
-  ];
-  out.push(
-    "AIの定期の確認で読むための要約です。作り方は docs/team-roles.md の「自動の確認」。",
+    "AIの定期の確認で読むための要約です。作り方は docs/team-roles.md の「自動の確認」。1行目が「動く理由：なし」の時、AIは動かない。",
     "",
-  );
+  ];
 
-  const plan = planRows(readFileSync(planPath, "utf8"), today);
+  const plan = attempt(
+    errors,
+    "計画を読めない",
+    { today: [], overdue: [] },
+    () => planRows(readFileSync(planPath, "utf8"), today),
+  );
   out.push(
     "## 今日の計画",
     "",
     ...(plan.today.length ? plan.today.map((r) => `- ${r}`) : ["- なし"]),
     "",
-  );
-  out.push(
     "## 計画の着手漏れ",
     "",
     ...(plan.overdue.length ? plan.overdue.map((r) => `- ${r}`) : ["- なし"]),
     "",
   );
 
-  const pulls = gh(`repos/${repo}/pulls?state=open&per_page=100`);
+  const pulls = attempt(errors, "開いているPRを読めない", [], () =>
+    gh(`repos/${repo}/pulls?state=open&per_page=100`),
+  );
   out.push("## 開いているPR", "");
   if (pulls.length === 0) out.push("- なし");
   for (const pr of pulls) {
@@ -107,7 +183,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   out.push("");
 
-  const roles = rolesDueToday(readFileSync(rolesPath, "utf8"), today);
+  const roles = attempt(errors, "役割の表を読めない", [], () =>
+    rolesDueToday(readFileSync(rolesPath, "utf8"), today),
+  );
   out.push(
     "## 今日点検する役割",
     "",
@@ -115,8 +193,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     "",
   );
 
-  const monitor = gh(`repos/${repo}/issues?state=open&per_page=100`).filter(
-    (i) => !i.pull_request && i.title.startsWith("監視:"),
+  const monitor = attempt(errors, "監視の Issue を読めない", [], () =>
+    gh(`repos/${repo}/issues?state=open&per_page=100`).filter(
+      (i) => !i.pull_request && i.title.startsWith("監視:"),
+    ),
   );
   out.push(
     "## 監視",
@@ -127,16 +207,82 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     "",
   );
 
+  const failedRuns = [];
+  for (const [workflow, branch] of watchedRuns) {
+    const run = attempt(
+      errors,
+      `${workflow}（${branch}）の実行を読めない`,
+      undefined,
+      () =>
+        gh(
+          `repos/${repo}/actions/workflows/${workflow}/runs?branch=${branch}&status=completed&per_page=1`,
+        ).workflow_runs?.[0],
+    );
+    if (run && run.conclusion === "failure")
+      failedRuns.push(`${workflow}（${branch}、${run.html_url}）`);
+  }
+
+  const since = Date.now() - 24 * 3600 * 1000;
+  const [owner, name] = String(repo).split("/");
+  const discussions = attempt(
+    errors,
+    "Discussions を読めない",
+    [],
+    () =>
+      JSON.parse(
+        execFileSync(
+          "gh",
+          [
+            "api",
+            "graphql",
+            "-f",
+            `query=query { repository(owner: "${owner}", name: "${name}") { discussions(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number createdAt category { name } } } } }`,
+          ],
+          { encoding: "utf8", maxBuffer: execMaxBuffer },
+        ),
+      ).data.repository.discussions.nodes,
+  );
+  const newDiscussions = discussions
+    .filter((d) => Date.parse(d.createdAt) >= since)
+    .map((d) => `Discussions #${d.number}（${d.category.name}）`);
+
   let summary;
   try {
     summary = execFileSync(
       "node",
       ["scripts/check-compliance-tests.mjs", "--summary"],
-      { encoding: "utf8" },
+      { encoding: "utf8", maxBuffer: execMaxBuffer },
     );
   } catch (error) {
+    errors.push("受け入れ基準のテストの確かめが落ちた");
     summary = `${error.stdout ?? ""}- **確かめ**：落ちた。${String(error.stderr ?? "").split("\n")[0]}`;
   }
   out.push("## 受け入れ基準のテスト", "", summary.trim(), "");
-  console.log(out.join("\n"));
+
+  // 朝（日本時間の正午より前）の要約だけで、前の日に活動があれば日次レポートの報告を理由に足す。夕方に二度動かないため
+  const morning = (new Date().getUTCHours() + 9) % 24 < 12;
+  const yesterday = previousJapanDay();
+  const hadActivity = attempt(errors, "使用量の記録を読めない", false, () =>
+    morning
+      ? rowsByRole(readFileSync(usagePath, "utf8"), yesterday).size > 0
+      : false,
+  );
+  const reasons = reasonsOf({
+    overdue: plan.overdue,
+    monitorOpen: monitor.map((i) => i.number),
+    failedRuns,
+    newDiscussions,
+    errors,
+    // 済んだと書いた計画の行と、毎日の点検は数えない。毎日の点検は、この要約と自動の確認が代わりに見る
+    todayPlan: plan.today.filter((r) => !donePattern.test(r)),
+    rolesDue: attempt(errors, "役割の表を読めない", [], () =>
+      rolesDueToday(readFileSync(rolesPath, "utf8"), today, {
+        includeDaily: false,
+      }),
+    ),
+    dailyReportDay: hadActivity ? yesterday : undefined,
+  });
+  console.log([...reasonLines(reasons, label), ...out].join("\n"));
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

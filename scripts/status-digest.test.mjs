@@ -1,4 +1,10 @@
-import { japanDate, planRows, rolesDueToday } from "./status-digest.mjs";
+import {
+  reasonLines,
+  reasonsOf,
+  japanDate,
+  planRows,
+  rolesDueToday,
+} from "./status-digest.mjs";
 
 const plan = [
   "| 日 | 作業 | 終わりの条件 |",
@@ -56,5 +62,62 @@ describe("japanDate", () => {
       day: 15,
       weekday: 2,
     });
+  });
+});
+
+describe("動く理由", () => {
+  it("理由が無い時は1行目でなしと分かり、どの日の要約かも分かる", () => {
+    expect(reasonLines(reasonsOf({}), "12/23 火曜の要約")[0]).toBe(
+      "**動く理由：なし**（12/23 火曜の要約）",
+    );
+  });
+
+  it("異常と、今日の計画と今日の点検を数えて並べる", () => {
+    const lines = reasonLines(
+      reasonsOf({
+        overdue: ["12/20：版の検証"],
+        monitorOpen: [12],
+        failedRuns: ["deploy.yml（release、https://example.com/run）"],
+        newDiscussions: ["Discussions #5（不具合の報告）"],
+        errors: ["Discussions を読めない"],
+        todayPlan: ["12/23：L-42"],
+        rolesDue: ["利用者目線：画面を通す"],
+      }),
+      "12/23 火曜の要約",
+    );
+    expect(lines[0]).toBe("**動く理由：あり（7件）**（12/23 火曜の要約）");
+    expect(lines).toContain("- 計画の着手漏れ：12/20：版の検証");
+    expect(lines).toContain("- 監視の Issue が開いている：#12");
+    expect(lines).toContain(
+      "- 確かめが落ちている：deploy.yml（release、https://example.com/run）",
+    );
+    expect(lines).toContain("- 今日の点検：利用者目線：画面を通す");
+  });
+});
+
+describe("動く理由に数える点検", () => {
+  it("毎日の点検は除き、曜日と月の点検だけを返せる", () => {
+    const roles = [
+      "## 役割と点検",
+      "",
+      "| 役割 | 受け持つこと | 見ること | 時機 | 結果を残す場所 | 定期 |",
+      "| --- | --- | --- | --- | --- | --- |",
+      "| 運用 | 画面を保つ | 監視 | 毎日 | 作業記録 | 毎日 |",
+      "| 利用者目線 | 画面を通す | 画面 | 毎週 | 作業記録 | 毎週火曜 |",
+    ].join("\n");
+    const tuesday = { year: 2026, month: 12, day: 22, weekday: 2 };
+    expect(rolesDueToday(roles, tuesday)).toHaveLength(2);
+    expect(rolesDueToday(roles, tuesday, { includeDaily: false })).toEqual([
+      "利用者目線：画面を通す",
+    ]);
+  });
+});
+
+describe("日次レポートの報告", () => {
+  it("前の日に活動があった朝は、マネージャーの報告を動く理由に足す", () => {
+    expect(reasonsOf({ dailyReportDay: "2026-12-22" })).toEqual([
+      "日次レポート：2026-12-22 の分がある。マネージャーが「日次レポート（自動）」を読み、要点を添えてオーナーに報告する",
+    ]);
+    expect(reasonsOf({})).toEqual([]);
   });
 });

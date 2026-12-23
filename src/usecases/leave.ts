@@ -38,6 +38,10 @@ export function takenLeaveOf(request: AttendanceRequest): TakenLeave[] {
       date: request.targetDate,
       typeId: request.leave?.typeId ?? "annual",
       unit: request.leave?.unit ?? LeaveUnit.full,
+      ...(request.leave?.hours === undefined
+        ? {}
+        : { hours: request.leave.hours }),
+      ...(request.designation ? { designated: true } : {}),
     },
   ];
 }
@@ -66,16 +70,22 @@ export function annualLeaveGrantsOf(
   until: string,
 ) {
   const styles = dependencies.repositories.workStyles.list();
-  return annualLeaveGrants(employee.hireDate, until, (date) => {
-    const id = workStyleIdOn(employee, date);
-    const style = styles.find((s) => s.id === id);
-    return style
-      ? {
-          days: weeklyWorkDaysOf(style),
-          minutes: weeklyScheduledMinutesOf(style),
-        }
-      : undefined;
-  });
+  return annualLeaveGrants(
+    employee.hireDate,
+    until,
+    (date) => {
+      const id = workStyleIdOn(employee, date);
+      const style = styles.find((s) => s.id === id);
+      return style
+        ? {
+            days: weeklyWorkDaysOf(style),
+            minutes: weeklyScheduledMinutesOf(style),
+          }
+        : undefined;
+    },
+    (grantDate) =>
+      employee.attendanceRates?.find((r) => r.grantDate === grantDate),
+  );
 }
 
 /** 承認待ちの年次有給休暇の日数。半日は0.5日 */

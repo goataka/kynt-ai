@@ -1,6 +1,13 @@
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, daysOf, monthOfDate } from "../domain/closing";
 import { workStyleIdOn, type Employee } from "../domain/employee";
+import { flexSettlementMonthsOf } from "../domain/flex-settlement";
+import { addDays } from "../domain/calendar";
+import {
+  sectionFixDaysBefore,
+  variablePeriodMonthsFor,
+  yearlyScheduleProblemsOf,
+} from "../domain/variable-yearly";
 import { periodFrameMinutesOf } from "../domain/time-calculation";
 import {
   WorkStyleKind,
@@ -13,6 +20,7 @@ import {
 } from "../domain/work-style";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
+import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { problemsError, withField } from "./input-field";
 
@@ -43,6 +51,12 @@ function describe(style: WorkStyle | undefined) {
       : "",
     style.coreStartTime && style.coreEndTime
       ? `コアタイム ${style.coreStartTime}から${style.coreEndTime}`
+      : "",
+    flexSettlementMonthsOf(style) > 1
+      ? `清算期間 ${flexSettlementMonthsOf(style)}か月（${style.flexSettlementStartMonth ?? ""}から）`
+      : "",
+    style.kind === WorkStyleKind.variableYearly
+      ? `対象期間 ${style.variablePeriodMonths ?? 0}か月（${style.variablePeriodStartMonth ?? ""}から）`
       : "",
     (style.patterns ?? []).length > 0
       ? `勤務パターン ${(style.patterns ?? [])
@@ -100,6 +114,10 @@ function assertVariableSchedulesKept(
   next: WorkStyle,
   users: readonly Employee[],
 ) {
+  if (before?.kind === WorkStyleKind.variableYearly) {
+    assertYearlySchedulesKept(dependencies, before, next, users);
+    return;
+  }
   if (before?.kind !== WorkStyleKind.variableMonthly) return;
   const keptIds = new Set((next.patterns ?? []).map(({ id }) => id));
   const changed = changedPatternsOf(before, next).filter(({ id }) =>
@@ -148,11 +166,85 @@ function assertVariableSchedulesKept(
   });
 }
 
+/**
+ * 1年単位の変形の勤務パターンの時間を変える時。割り当てを決めた月（期限を過ぎた月）に割り当てたパターンは変えられない
+ * 期限の前の月だけなら、変えた後の所定で対象期間の限度を確かめる。要件 B-08、受け入れ基準 AC-B34
+ */
+function assertYearlySchedulesKept(
+  dependencies: Dependencies,
+  before: WorkStyle,
+  next: WorkStyle,
+  users: readonly Employee[],
+) {
+  const keptIds = new Set((next.patterns ?? []).map(({ id }) => id));
+  const changed = changedPatternsOf(before, next).filter(({ id }) =>
+    keptIds.has(id),
+  );
+  if (changed.length === 0) return;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const today = toBusinessDate(dependencies.now());
+  users.forEach((employee) => {
+    const assignments =
+      dependencies.repositories.shiftAssignments.listByEmployee(employee.id);
+    const months = new Set(
+      assignments
+        .filter(({ patternId }) => changed.some(({ id }) => id === patternId))
+        .map(({ date }) => monthOfDate(date, closingDay)),
+    );
+    months.forEach((month) => {
+      const period = closingPeriodOf(month, closingDay);
+      if (workStyleIdOn(employee, period.first) !== next.id) return;
+      const periodMonths = variablePeriodMonthsFor(next, month);
+      const index = periodMonths.indexOf(month);
+      const deadline = addDays(
+        period.first,
+        index <= 0 ? -1 : -sectionFixDaysBefore,
+      );
+      const pattern = changed.find(({ id }) =>
+        assignments.some(
+          ({ date, patternId }) =>
+            patternId === id && period.first <= date && date <= period.last,
+        ),
+      );
+      if (today > deadline) {
+        throw new WorkStyleRuleError(
+          `勤務パターン「${pattern?.name ?? ""}」は、割り当てを決めた月（${period.first}から${period.last}）に割り当てているので、時間を変えられません（労働基準法第32条の4）。新しい勤務パターンを足して、まだ決めていない月から割り当ててください。`,
+        );
+      }
+      const whole = {
+        first: closingPeriodOf(periodMonths[0] ?? month, closingDay).first,
+        last: closingPeriodOf(periodMonths.at(-1) ?? month, closingDay).last,
+      };
+      const problems = yearlyScheduleProblemsOf(
+        whole,
+        periodMonths.length,
+        assignments.map(({ date, patternId }) => {
+          const found = next.patterns?.find(({ id }) => id === patternId);
+          return {
+            date,
+            scheduledMinutes: found ? patternScheduledMinutesOf(found) : 0,
+          };
+        }),
+        periodFrameMinutesOf,
+      );
+      if (problems.length > 0) {
+        throw new WorkStyleRuleError(
+          `勤務パターン「${pattern?.name ?? ""}」の時間を変えると、${employee.name}さんの割り当てが限度を超えます。${problems.join("")}`,
+        );
+      }
+    });
+  });
+}
+
 const affectsCalculation = (before: WorkStyle, after: WorkStyle) =>
   before.kind !== after.kind ||
   before.scheduledMinutes !== after.scheduledMinutes ||
   before.deemedMinutes !== after.deemedMinutes ||
   weeklyWorkDaysOf(before) !== weeklyWorkDaysOf(after) ||
+  flexSettlementMonthsOf(before) !== flexSettlementMonthsOf(after) ||
+  before.flexSettlementStartMonth !== after.flexSettlementStartMonth ||
+  before.variablePeriodMonths !== after.variablePeriodMonths ||
+  before.variablePeriodStartMonth !== after.variablePeriodStartMonth ||
   changesAssignedPattern(before, after);
 
 /**
@@ -167,6 +259,8 @@ export function saveWorkStyle(
   dependencies: Dependencies,
   given: Employee,
   style: WorkStyle,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
 ) {
   const actor = actorOf(dependencies, given.id, "勤務形態を登録");
   if (!canManageWorkStyles(actor)) {
@@ -190,6 +284,22 @@ export function saveWorkStyle(
     patterns: usesPatterns(style.kind) ? style.patterns : undefined,
     coreStartTime: style.kind === "flex" ? style.coreStartTime : undefined,
     coreEndTime: style.kind === "flex" ? style.coreEndTime : undefined,
+    flexSettlementMonths:
+      style.kind === "flex" && (style.flexSettlementMonths ?? 1) !== 1
+        ? style.flexSettlementMonths
+        : undefined,
+    flexSettlementStartMonth:
+      style.kind === "flex" && (style.flexSettlementMonths ?? 1) !== 1
+        ? style.flexSettlementStartMonth
+        : undefined,
+    variablePeriodMonths:
+      style.kind === WorkStyleKind.variableYearly
+        ? style.variablePeriodMonths
+        : undefined,
+    variablePeriodStartMonth:
+      style.kind === WorkStyleKind.variableYearly
+        ? style.variablePeriodStartMonth
+        : undefined,
   };
   const problems = workStyleProblemsOf(next);
   if (problems.length > 0) {
@@ -241,5 +351,6 @@ export function saveWorkStyle(
     detail: next.name,
     before: describe(before),
     after: describe(next),
+    reason: changeNoteText(note),
   });
 }
