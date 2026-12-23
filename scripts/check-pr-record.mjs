@@ -115,15 +115,34 @@ export function kindMismatches({ chosen, prFiles, baseRef }) {
   return found;
 }
 
+/** パッチの足した行と消した行を、並べて返す。文脈の行と位置の行は見ない */
+export function changedLinesOf(patch) {
+  return patch
+    .split("\n")
+    .filter((line) => /^[+-]/.test(line))
+    .sort();
+}
+
+/** 2つのパッチの、足した行と消した行が同じか。どちらかが無い時（大きなファイルなど）は同じとみなさない */
+export function sameChangedLines(before, after) {
+  if (before === undefined || after === undefined) return false;
+  const a = changedLinesOf(before);
+  const b = changedLinesOf(after);
+  return a.length === b.length && a.every((line, i) => line === b[i]);
+}
+
 /**
  * 欠けているものを返す。空なら通る
  * filesSince(commit)：見たコミットから今までに変わったファイル
+ * sameOwnChange(commit, file)：そのファイルの、このPRの変更（足した行と消した行）が、見たコミットの時と今とで同じか。
+ * main を取り込んだだけで、PRの変更そのものが変わらないファイルは、もう一度のレビューを求めない（docs/process.md の機械の確かめ）
  */
 export function problems({
   body,
   reviews,
   prFiles,
   filesSince,
+  sameOwnChange = () => false,
   baseRef = "main",
 }) {
   const found = [];
@@ -204,7 +223,10 @@ export function problems({
     } else {
       const own = new Set(prFiles);
       const after = changed.filter(
-        (f) => own.has(f) && !recordOnlyFiles.includes(f),
+        (f) =>
+          own.has(f) &&
+          !recordOnlyFiles.includes(f) &&
+          !sameOwnChange(latest.commit, f),
       );
       if (after.length > 0) {
         found.push(
@@ -247,11 +269,35 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       return undefined;
     }
   };
+  // このPRの、そのコミットでの変更（main との分かれ目からの差）のパッチ。ファイルごと
+  const patchCache = new Map();
+  const patchesAt = (commit) => {
+    if (!patchCache.has(commit)) {
+      try {
+        const [compare] = ghJson(
+          `repos/${repo}/compare/${pr.base.ref}...${commit}`,
+        );
+        patchCache.set(
+          commit,
+          new Map((compare.files ?? []).map((f) => [f.filename, f.patch])),
+        );
+      } catch {
+        patchCache.set(commit, new Map());
+      }
+    }
+    return patchCache.get(commit);
+  };
+  const sameOwnChange = (commit, file) =>
+    sameChangedLines(
+      patchesAt(commit).get(file),
+      patchesAt(pr.head.sha).get(file),
+    );
   const found = problems({
     body: pr.body ?? "",
     reviews,
     prFiles,
     filesSince,
+    sameOwnChange,
     baseRef: pr.base.ref,
   });
   if (found.length > 0) {

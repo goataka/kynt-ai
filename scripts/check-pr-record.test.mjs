@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  sameChangedLines,
   chosenKinds,
   parseReview,
   problems,
@@ -145,6 +146,35 @@ describe("PRの記録の欠け", () => {
         filesSince: () => changed,
       }),
     ).toEqual([]);
+  });
+
+  it("main を取り込んだだけで、このPRの足した行と消した行が変わらないファイルは、もう一度のレビューを求めない", () => {
+    const changed = ["docs/a.md", "docs/b.md"];
+    expect(
+      problems({
+        body: body("文書", docSteps),
+        ...ok,
+        prFiles: [
+          "docs/a.md",
+          "docs/b.md",
+          "docs/records/work-log.md",
+          "docs/records/usage-log.md",
+        ],
+        filesSince: () => changed,
+        sameOwnChange: (_commit, file) => file === "docs/a.md",
+      }),
+    ).toEqual([
+      "S10：レビューの後に変わったファイルがあります（docs/b.md）。もう一度のレビューが要ります",
+    ]);
+  });
+
+  it("パッチの足した行と消した行だけを比べ、位置と文脈の行は見ない。パッチが無い時は同じとみなさない", () => {
+    const before = "@@ -1,2 +1,3 @@\n 前\n+足した行\n 後";
+    const moved = "@@ -10,2 +10,3 @@\n 別の前\n+足した行\n 別の後";
+    const edited = "@@ -1,2 +1,3 @@\n 前\n+足した行を変えた\n 後";
+    expect(sameChangedLines(before, moved)).toBe(true);
+    expect(sameChangedLines(before, edited)).toBe(false);
+    expect(sameChangedLines(before, undefined)).toBe(false);
   });
 
   it("確かめの仕組みのファイルを変えたPRは、レビューの記録に確かめの変更を求める", () => {
