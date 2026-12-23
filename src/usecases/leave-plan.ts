@@ -16,7 +16,7 @@ import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 import { annualLeaveGrantsOf, takenLeavesOf } from "./leave";
-import { assertNotClosed } from "./monthly-close";
+import { assertNotClosed, reopenChangedMonths } from "./monthly-close";
 import { leaveWorkdayOf } from "./timesheet";
 
 /** 計画的付与の誤り。要件 E-15 */
@@ -182,6 +182,7 @@ export function planLeave(
       decisionComment: "",
     };
     dependencies.repositories.requests.save(request);
+    reopenChangedMonths(dependencies, actor.id, id, [date]);
     recordAudit(dependencies, {
       actorId: actor.id,
       action: "leave.plan",
