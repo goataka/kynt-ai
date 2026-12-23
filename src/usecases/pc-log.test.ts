@@ -19,6 +19,28 @@ const csv = (...rows: string[]) =>
   ["番号,日付,ログオン,ログオフ", ...rows].join("\r\n");
 
 describe("L-32 A-08 パソコンの記録の読み込み", () => {
+  it("L-32 AC-A15 同じ人と日を置き換えると、前と後の時刻を1件ずつ監査ログに残す", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    importPcLogs(dependencies, e002, csv("E011,2026-12-01,07:30,21:10"));
+    importPcLogs(
+      dependencies,
+      e002,
+      csv("E011,2026-12-01,08:50,18:05", "E011,2026-12-03,09:00,18:00"),
+    );
+
+    const replaced = dependencies.repositories.auditLogs
+      .list()
+      .filter((log) => log.action === "pcLog.replace");
+    expect(replaced).toHaveLength(1);
+    expect(replaced[0]).toMatchObject({
+      actorId: "E002",
+      detail: "E011 2026-12-01",
+      before: "ログオン 2026-12-01 07:30、ログオフ 2026-12-01 21:10",
+      after: "ログオン 2026-12-01 08:50、ログオフ 2026-12-01 18:05",
+    });
+  });
+
   it("L-32 AC-A09 人事が読み込むと、同じ人と日は置き換え、件数と期間を監査ログに残す", async () => {
     const dependencies = await setup();
     const e002 = find(dependencies, "E002");
