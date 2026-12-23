@@ -44,6 +44,31 @@ export function deciderIdsFor(
     .map(({ id }) => id);
 }
 
+/**
+ * その申請を承認できる人。代わりに申請した人（proxyId）は、自分で出した申請を承認できない（要件 D-11、AC-D26）
+ * 上長が1人で、本人の知らないうちに部下の打刻や時間を変えられないようにする（労働時間の適正な把握のガイドライン 4(3)、対応表の L-32）
+ * 代わりの人を除くと承認できる人がいない時は、本人と代わりの人のほかの、人事・労務かシステム管理者が承認する
+ */
+export function requestDeciderIdsFor(
+  request: AttendanceRequest,
+  employees: readonly Employee[],
+  today: string,
+): readonly EmployeeId[] {
+  const deciders = deciderIdsFor(request.applicantId, employees, today).filter(
+    (id) => id !== request.proxyId,
+  );
+  if (deciders.length > 0 || request.proxyId === undefined) return deciders;
+  return employees
+    .filter(
+      (e) =>
+        e.id !== request.applicantId &&
+        e.id !== request.proxyId &&
+        isHrOrAdmin(e) &&
+        !hasRetiredBy(e, today),
+    )
+    .map(({ id }) => id);
+}
+
 export function canDecide(
   request: AttendanceRequest,
   deciderId: EmployeeId,
@@ -52,6 +77,6 @@ export function canDecide(
 ) {
   return (
     request.applicantId !== deciderId &&
-    deciderIdsFor(request.applicantId, employees, today).includes(deciderId)
+    requestDeciderIdsFor(request, employees, today).includes(deciderId)
   );
 }

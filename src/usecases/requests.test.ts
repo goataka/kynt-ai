@@ -1,6 +1,7 @@
 import { testEmployees, testMonthlyCloses } from "../demo/test-data";
 import {
   decideRequest,
+  proxyTargetsOf,
   RequestRuleError,
   submitRequest,
   withdrawRequest,
@@ -521,5 +522,83 @@ describe("残業と休日出勤の申請の事前と事後（D-12）", () => {
       submitRequest(dependencies, { ...overtime, targetDate: "2026-12-11" })
         .timing,
     ).toBe("after");
+  });
+});
+
+describe("AC-D26 上長と人事による代理申請（D-11）", () => {
+  it.each(["E008", "E002"])(
+    "AC-D26 承認者と人事・労務 %s は本人に代わって申請でき、申請と監査ログに代わりの人が残る",
+    (proxyId) => {
+      const dependencies = setup();
+      const request = submitRequest(dependencies, { ...overtime, proxyId });
+
+      expect(request).toMatchObject({
+        applicantId: "E009",
+        proxyId,
+        status: "pending",
+      });
+      const [log] = dependencies.repositories.auditLogs.list();
+      expect(log).toMatchObject({ action: "request.submit", actorId: proxyId });
+      expect(log?.detail).toContain("E009の代わりに申請");
+      expect(log?.after).toContain(`代わりに申請${proxyId}`);
+    },
+  );
+
+  it("AC-D26 代わりに申請した上長は承認できず、代理承認者が承認できる", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, {
+      ...overtime,
+      proxyId: "E008",
+    });
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E008", "approved")),
+    ).toThrow(RequestRuleError);
+    decideRequest(dependencies, decide(id, "E003", "approved"));
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "approved", deciderId: "E003" },
+    ]);
+  });
+
+  it("AC-D26 代わりの人のほかに承認者がいない時は、人事・労務が承認する", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, {
+      ...overtime,
+      applicantId: "E010",
+      proxyId: "E001",
+    });
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E001", "approved")),
+    ).toThrow(RequestRuleError);
+    decideRequest(dependencies, decide(id, "E002", "approved"));
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "approved", deciderId: "E002" },
+    ]);
+  });
+
+  it("AC-D26 承認者でも人事・労務でもない人は、代わりに申請できない", () => {
+    const dependencies = setup();
+    expect(() =>
+      submitRequest(dependencies, { ...overtime, proxyId: "E001" }),
+    ).toThrow("その人の承認者と人事・労務だけ");
+    expect(dependencies.repositories.requests.list()).toEqual([]);
+  });
+
+  it("AC-D26 本人が自分の番号を代わりの人に入れても、本人の申請として扱う", () => {
+    const dependencies = setup();
+    const request = submitRequest(dependencies, {
+      ...overtime,
+      proxyId: "E009",
+    });
+    expect(request.proxyId).toBeUndefined();
+  });
+
+  it("AC-D26 代わりの人の一覧は、人事・労務は全員、上長は部下だけで、本人を入れない", () => {
+    const dependencies = setup();
+    const ids = (id: string) =>
+      proxyTargetsOf(dependencies, id).map((e) => e.id);
+    expect(ids("E008")).toContain("E009");
+    expect(ids("E008")).not.toContain("E008");
+    expect(ids("E002")).toContain("E009");
+    expect(ids("E009")).toEqual([]);
   });
 });
