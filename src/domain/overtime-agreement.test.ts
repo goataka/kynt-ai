@@ -753,3 +753,40 @@ describe("overtimeStatusOf 建設の災害の復旧と復興の業務", () => {
     expect(kinds).toContain(OvertimeAlertKind.averageOver);
   });
 });
+
+describe("副業や兼業の相手の会社の時間の申告（C-11）", () => {
+  it("AC-C37 L-56: 自社で時間外と休日労働が70時間でも、相手の会社の申告30時間を足して月100時間未満の上限を超える", () => {
+    const history = [
+      { ...month("2026-12", 60, 10), otherEmployerMinutes: 30 * h },
+    ];
+    const status = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2026-12",
+      history,
+    );
+    expect(status.withHolidayMinutes).toBe(100 * h);
+    expect(status.alerts.map((a) => a.message)).toContain(
+      "2026-12の時間外と休日労働の合計が100時間（ほかの会社の申告30時間を含む）で、月100時間未満の上限を超えました。",
+    );
+    expect(status.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.withHolidayOver,
+    );
+  });
+
+  it("AC-C37 L-56: 2か月の平均80時間も、相手の会社の申告を足して見る。月の上限と年の上限には足さない", () => {
+    const history = [
+      { ...month("2026-11", 40), otherEmployerMinutes: 45 * h },
+      { ...month("2026-12", 40), otherEmployerMinutes: 45 * h },
+    ];
+    const status = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2026-12",
+      history,
+    );
+    expect(status.maxAverageMinutes).toBe(85 * h);
+    expect(status.monthlyMinutes).toBe(40 * h);
+    const kinds = status.alerts.map((a) => a.kind);
+    expect(kinds).toContain(OvertimeAlertKind.averageOver);
+    expect(kinds).not.toContain(OvertimeAlertKind.monthlyOver);
+  });
+});
