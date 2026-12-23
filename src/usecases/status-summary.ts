@@ -214,10 +214,6 @@ export function todayStatusOf(
   const today = toBusinessDate(now);
   const employees = dependencies.repositories.employees.list();
   const wide = wideRoles.some((role) => user.roles.includes(role));
-  /**
-   * 今日がその人の出勤日か。シフトは割り当てで、変形労働時間制は割り当てと振替で、ほかは人ごとの休日の曜日と振替で見る
-   * 週の所定労働日数が会社の勤務日より少ない人は、どの曜日に働くかを持たないので、出勤日と決めない。勤務表の記録なしと同じ。D-025 の水平展開
-   */
   const { closingDay } = dependencies.repositories.settings.get();
   const month = monthOfDate(today, closingDay);
   // 今日がその人の出勤日か。勤務表の記録なし、遅刻と欠勤と同じ見方を使う。D-041、RT-10
