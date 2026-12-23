@@ -1,3 +1,4 @@
+import type { FixedTermContract } from "./fixed-term-contract";
 import type { OtherEmployerHours } from "./other-employer-hours";
 import type { AbsencePeriod } from "./absence";
 import type { DatePeriod } from "./date-period";
@@ -42,6 +43,8 @@ export type Employee = Readonly<{
    * 休日労働を含む月100時間未満と、2から6か月の平均80時間以内に足す。要件 C-11、AC-C37、L-56
    */
   otherEmployerHours?: readonly OtherEmployerHours[] | undefined;
+  /** 有期の労働契約。無い時は期間の定めのない契約。要件 E-14、AC-E39、L-62 */
+  fixedTermContract?: FixedTermContract | undefined;
   /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
   driver?: boolean | undefined;
   /**

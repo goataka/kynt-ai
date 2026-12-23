@@ -1,5 +1,6 @@
 import type { DatePeriod } from "../domain/date-period";
 import type { OtherEmployerHours } from "../domain/other-employer-hours";
+import type { FixedTermContract } from "../domain/fixed-term-contract";
 import {
   AbsenceKind,
   absenceKindLabels,
@@ -436,6 +437,13 @@ function EmployeeForm({
         <p id="short-time-uninsured-hint" className="hint">
           パートやアルバイトで、健康保険と厚生年金保険に入っていない人に付けます。実際の労働時間が2か月続けて週20時間以上（1か月の時間を12分の52で割る）になると、本人と人事・労務に、3か月目の初日から加入の対象になる見込みを知らせます。雇用の期間、学生か、会社の規模の要件は、会社で確かめてください。
         </p>
+        <FixedTermContractFields
+          contract={employee.fixedTermContract}
+          onChange={(fixedTermContract) => update({ fixedTermContract })}
+          fieldProps={fieldProps("fixedTermContract", {
+            hint: "fixed-term-contract-hint",
+          })}
+        />
         <label>
           <input
             type="checkbox"
@@ -986,6 +994,97 @@ type DisasterRecoveryProps = Readonly<{
   onChange: (periods: readonly DatePeriod[]) => void;
   fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
 }>;
+
+type FixedTermContractProps = Readonly<{
+  contract: FixedTermContract | undefined;
+  onChange: (contract: FixedTermContract | undefined) => void;
+  fieldProps: DisasterRecoveryProps["fieldProps"];
+}>;
+
+/** 有期の契約の、通算の始まりの日と満了日と更新の回数。要件 E-14、AC-E39、L-62 */
+function FixedTermContractFields({
+  contract,
+  onChange,
+  fieldProps,
+}: FixedTermContractProps) {
+  return (
+    <fieldset>
+      <legend>有期の契約</legend>
+      <label>
+        <input
+          type="checkbox"
+          checked={contract !== undefined}
+          onChange={(event) =>
+            onChange(
+              event.target.checked
+                ? { since: "", until: "", renewals: 0 }
+                : undefined,
+            )
+          }
+          aria-describedby="fixed-term-contract-hint"
+        />
+        期間を定めた契約で働く
+      </label>
+      {contract !== undefined && (
+        <div className="buttons">
+          <label>
+            通算の始まりの日（必須）
+            <input
+              type="date"
+              aria-required="true"
+              value={contract.since}
+              onChange={(event) =>
+                onChange({ ...contract, since: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            今の契約の満了日（必須）
+            <input
+              type="date"
+              aria-required="true"
+              value={contract.until}
+              onChange={(event) =>
+                onChange({ ...contract, until: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            更新した回数
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={contract.renewals}
+              onChange={(event) =>
+                onChange({ ...contract, renewals: Number(event.target.value) })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={contract.noRenewalStated === true}
+              onChange={(event) =>
+                onChange({
+                  ...contract,
+                  noRenewalStated: event.target.checked || undefined,
+                })
+              }
+            />
+            更新しないことを契約の時に示した
+          </label>
+        </div>
+      )}
+      <p id="fixed-term-contract-hint" className="hint">
+        パートや契約社員など、期間を定めて働く人に付けます。満了の60日前から、3回以上更新したか1年を超えて働いている人は、更新しない時の予告の期限（満了の30日前）を人事・労務に知らせます。通算5年を超える人は、無期の契約への転換を申し込めることを本人と人事・労務に知らせます。契約のない期間で通算が途切れた時（6か月以上など）は、その後の最初の契約の始まりの日を入れます。
+      </p>
+    </fieldset>
+  );
+}
 
 /** 建設の事業の、災害の復旧と復興の業務に就いた期間（要件 F-14、AC-F34、L-53） */
 function DisasterRecoveryFields({
