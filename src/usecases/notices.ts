@@ -30,7 +30,9 @@ import {
   healthCheckThresholdMinutes,
   OvertimeAlertKind,
 } from "../domain/overtime-agreement";
-import { toBusinessDate } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import { punchKindLabels } from "../domain/punch";
+import { RequestStatus } from "../domain/request";
 import { addDays } from "../domain/calendar";
 import { closingPeriodOf } from "../domain/closing";
 import type { Dependencies } from "./dependencies";
@@ -118,6 +120,43 @@ function missingClockOutNotices(
       date: day.date,
       message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。本人が、申請のタブの打刻修正で退勤を足します。`,
     }));
+}
+
+/**
+ * 上長や人事・労務が本人に代わって出した打刻修正の知らせ。本人と人事・労務に。要件 D-13、AC-D27
+ * 本人の申告と違う時刻に直されても、本人が気づいて異を唱えられるようにする（労働時間の適正な把握のガイドライン 4(3)、L-32）
+ * 打刻漏れと同じく、対象の日が今日の入る月とその前の月の分を見る。承認待ちと承認済みだけで、差し戻しと取り下げは出さない
+ */
+function proxyCorrectionNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const current = currentMonthOf(dependencies);
+  const months = [addMonthsTo(current, -1), current];
+  const employees = dependencies.repositories.employees.list();
+  const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
+  return dependencies.repositories.requests
+    .list()
+    .filter(
+      (r) =>
+        r.applicantId === employee.id &&
+        r.proxyId !== undefined &&
+        r.correctedPunch !== undefined &&
+        (r.status === RequestStatus.pending ||
+          r.status === RequestStatus.approved) &&
+        months.includes(r.targetDate.slice(0, "YYYY-MM".length)),
+    )
+    .map((r) => {
+      const punch = r.correctedPunch!;
+      const state =
+        r.status === RequestStatus.approved ? "承認されました" : "承認待ちです";
+      return {
+        employeeId: employee.id,
+        level: "warning",
+        audience: { manager: false, executive: false },
+        message: `${employee.name}（${employee.id}）：${nameOf(r.proxyId ?? "")}さんが、${r.targetDate}の打刻修正（${punchKindLabels[punch.kind]} ${toBusinessTime(punch.punchedAt)}）を代わりに申請し、${state}。覚えている時刻と違う時は、上長か人事・労務に伝えてください。`,
+      };
+    });
 }
 
 /**
@@ -587,6 +626,11 @@ function employeeNoticesFor(
         ].map((notice) => ({
           ...notice,
           legal: true,
+          correctionDate: undefined,
+        })),
+        ...proxyCorrectionNotices(dependencies, employee).map((notice) => ({
+          ...notice,
+          legal: false,
           correctionDate: undefined,
         })),
         ...nightStreakNotices(dependencies, employee).map((notice) => ({
