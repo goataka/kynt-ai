@@ -46,7 +46,11 @@ import { recordAudit } from "./audit";
 import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
-import { assertNotClosed, isClosedOn } from "./monthly-close";
+import {
+  assertNotClosed,
+  isClosedOn,
+  reopenChangedMonths,
+} from "./monthly-close";
 import {
   compensatoryLeaveProblemOf,
   holidaySwapApprovalProblemOf,
@@ -405,6 +409,7 @@ function assertWorkDatesNotClosed(
       `この打刻修正は${closed}の勤務を変えます。${closed}は締めた月に入るので、直せません。人事・労務に締めの解除を頼んでください。`,
     );
   }
+  return changed;
 }
 
 /** まだ来ていない時刻への打刻修正を断る。受け入れ基準 AC-D16 */
@@ -664,11 +669,15 @@ export function decideRequest(
       "comment",
     );
   }
+  // 承認で勤務が変わる日。確定や承認をした月なら、未確定に戻す。D-047
+  const changedDates: string[] = [];
   if (input.decision === RequestStatus.approved) {
     assertNotClosed(dependencies, request.applicantId, request.targetDate);
+    changedDates.push(request.targetDate);
+    if (request.swapDate !== undefined) changedDates.push(request.swapDate);
     if (request.correctedPunch) {
       assertNotFuture(dependencies, request.correctedPunch);
-      assertWorkDatesNotClosed(dependencies, request);
+      changedDates.push(...assertWorkDatesNotClosed(dependencies, request));
     }
     assertApprovable(dependencies, request);
     // 2段の承認にする種類で、1段目の承認なら、承認待ちのまま2段目に回す。要件 D-07、AC-D29
@@ -707,6 +716,12 @@ export function decideRequest(
     decidedAt: dependencies.now().toISOString(),
     decisionComment: input.comment,
   });
+  reopenChangedMonths(
+    dependencies,
+    input.deciderId,
+    request.applicantId,
+    changedDates,
+  );
   recordAudit(dependencies, {
     actorId: input.deciderId,
     action: `request.${input.decision}`,
