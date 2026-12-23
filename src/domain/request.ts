@@ -113,6 +113,8 @@ export type AttendanceRequest = Readonly<{
   sourceRequestId?: string | undefined;
   /** 残業と休日出勤の申請の、事前か事後か。申請の時に決める。前の版の申請には無い。要件 D-12、AC-D25 */
   timing?: RequestTiming | undefined;
+  /** 本人に代わって申請した人（承認者か人事・労務）。本人の申請には無い。要件 D-11、AC-D26 */
+  proxyId?: EmployeeId | undefined;
   /** 使用者の時季指定でできた休暇。本人の申請には無い。要件 E-12 */
   designation?: LeaveDesignation | undefined;
   status: RequestStatus;

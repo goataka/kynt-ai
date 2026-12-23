@@ -695,6 +695,30 @@ describe("App", () => {
 });
 
 describe("申請と承認の画面", () => {
+  it("AC-D26 上長が部下の代わりに残業を申請でき、承認のタブに代わりの申請と出て、従業員には選ぶ欄が出ない", async () => {
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("誰の申請か"), {
+      target: { value: "E010" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "打刻を忘れた分" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    await screen.findByText(/さんの代わりに申請しました。/);
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    expect(screen.getByText(/が代わりに申請/)).toBeTruthy();
+
+    await switchUser("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    expect(screen.queryByLabelText("誰の申請か")).toBeNull();
+    expect(
+      within(screen.getByRole("list", { name: "自分の申請" })).getByText(
+        /さんが代わりに申請/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));

@@ -28,7 +28,11 @@ import { isFamilyLeaveType } from "../domain/family-leave";
 import { compensatorySourcesOf } from "../domain/substitute-holiday";
 import { pastSwapDayNoteOf } from "../usecases/substitute-holiday";
 import { leaveSummaryOf } from "../usecases/leave";
-import { submitRequest, withdrawRequest } from "../usecases/requests";
+import {
+  proxyTargetsOf,
+  submitRequest,
+  withdrawRequest,
+} from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { useFieldErrors } from "./field-error";
@@ -98,17 +102,27 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const isSwap = kind === RequestKind.holidaySwap;
   const isCompensatory = kind === RequestKind.compensatoryLeave;
   const { leaveTypes } = dependencies.repositories.settings.get();
-  const leaveSummary = leaveSummaryOf(dependencies, user);
+  // 承認者と人事・労務は、本人に代わって申請できる。要件 D-11、AC-D26
+  const proxyTargets = proxyTargetsOf(dependencies, user.id);
+  const [applicantId, setApplicantId] = useState(user.id);
+  const applicant = proxyTargets.find(({ id }) => id === applicantId) ?? user;
+  const isProxy = applicant.id !== user.id;
+  const leaveSummary = leaveSummaryOf(dependencies, applicant);
   const originals = dependencies.repositories.punches
-    .listByEmployee(user.id)
+    .listByEmployee(applicant.id)
     .filter((p) => toBusinessDate(p.punchedAt) === targetDate);
   const mine = dependencies.repositories.requests
     .list()
     .filter((r) => r.applicantId === user.id);
-  const sources = compensatorySourcesOf(mine);
+  const applicantRequests = isProxy
+    ? dependencies.repositories.requests
+        .list()
+        .filter((r) => r.applicantId === applicant.id)
+    : mine;
+  const sources = compensatorySourcesOf(applicantRequests);
   const pastSwapDayNote = isSwap
     ? pastSwapDayNoteOf(dependencies, {
-        applicantId: user.id,
+        applicantId: applicant.id,
         targetDate,
         swapDate,
       })
@@ -122,7 +136,8 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
     const error = state.run(
       () =>
         submitRequest(dependencies, {
-          applicantId: user.id,
+          applicantId: applicant.id,
+          proxyId: isProxy ? user.id : undefined,
           kind,
           targetDate,
           reason,
@@ -139,7 +154,13 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
       record(),
     );
     onError(error);
-    setStatus(error === undefined ? "申請しました。" : undefined);
+    setStatus(
+      error === undefined
+        ? isProxy
+          ? `${applicant.name}さんの代わりに申請しました。`
+          : "申請しました。"
+        : undefined,
+    );
     if (!error) setReason("");
   };
 
@@ -147,6 +168,28 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
     <section aria-labelledby="request-heading">
       <h2 id="request-heading">申請</h2>
       <form onSubmit={submit}>
+        {proxyTargets.length > 0 && (
+          <>
+            <label>
+              誰の申請か
+              <select
+                value={applicant.id}
+                onChange={(e) => setApplicantId(e.target.value)}
+                aria-describedby="proxy-hint"
+              >
+                <option value={user.id}>自分</option>
+                {proxyTargets.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {`${e.name}（${e.id}）の代わりに`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p id="proxy-hint" className="hint">
+              部下や従業員が打刻や申請を忘れた時に、本人に代わって申請できます。代わりに申請したことは、申請と監査ログに残り、承認する人にも出ます。
+            </p>
+          </>
+        )}
         <label>
           申請の種類
           <select
@@ -418,6 +461,15 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
             {requestStatusLabels[r.status]}
             {r.decisionComment && `（${r.decisionComment}）`}
             <span className="hint"> {reasonText(r)}</span>
+            {r.proxyId !== undefined && (
+              <span className="hint">
+                {` ${
+                  dependencies.repositories.employees
+                    .list()
+                    .find(({ id }) => id === r.proxyId)?.name ?? r.proxyId
+                }さんが代わりに申請`}
+              </span>
+            )}
             {r.status === "pending" && (
               <button
                 type="button"
