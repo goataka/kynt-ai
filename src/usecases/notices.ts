@@ -358,7 +358,7 @@ function fixedTermContractNotices(
       employeeId: employee.id,
       level: "warning",
       audience: { manager: false, executive: false, self: false },
-      message: `${who}：有期の契約が${contract.until}に満了します。更新しない時は、${deadline}までに本人に予告します${today > deadline ? "（期限を過ぎています）" : ""}。3回以上更新したか、1年を超えて働いている人のためです（有期労働契約の締結、更新及び雇止めに関する基準第2条）。更新する時は、満了日と更新の回数を直してください。`,
+      message: `${who}：有期の契約が${contract.until}に満了します。更新しない時は、${deadline}までに本人に予告します${today > deadline ? "（期限を過ぎています）" : ""}。3回以上更新したか、1年を超えて働いている人のためです（有期労働契約の締結、更新、雇止め等に関する基準第2条）。更新する時は、満了日と更新の回数を直してください。`,
     });
   }
   if (canApplyForConversion(contract)) {
