@@ -58,8 +58,10 @@ export function delegatedManagerIdOf(
 }
 
 /** 代理の承認を、監査ログの理由に添える文 */
-export const onBehalfText = (managerId: EmployeeId | undefined) =>
-  managerId === undefined ? "" : `上長 ${managerId} の代理として承認`;
+export const onBehalfText = (
+  managerId: EmployeeId | undefined,
+  act = "承認",
+) => (managerId === undefined ? "" : `上長 ${managerId} の代理として${act}`);
 
 const isHrOrAdmin = (employee: Employee) =>
   employee.roles.includes("hr") || employee.roles.includes("admin");

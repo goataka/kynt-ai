@@ -381,7 +381,8 @@ export function changeCloseStage(
     reason:
       [
         reason,
-        input.action === CloseAction.approve
+        input.action === CloseAction.approve ||
+        input.action === CloseAction.sendBack
           ? onBehalfText(
               delegatedManagerIdOf(
                 input.employeeId,
@@ -389,6 +390,7 @@ export function changeCloseStage(
                 employees,
                 today,
               ),
+              input.action === CloseAction.sendBack ? "差し戻し" : "承認",
             )
           : "",
       ]

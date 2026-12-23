@@ -667,17 +667,25 @@ export function decideRequest(
   const managerId = employeesNow.find(
     ({ id }) => id === request.applicantId,
   )?.managerId;
+  // 2段目の決定では、上長の上長の代理だけを見る。同じ人が上長と上長の上長の両方の代理の時に、上長の代理と誤らないため
   const onBehalfOf =
-    delegatedManagerIdOf(
-      request.applicantId,
-      input.deciderId,
-      employeesNow,
-      today,
-    ) ??
-    (request.firstDeciderId !== undefined && managerId !== undefined
-      ? delegatedManagerIdOf(managerId, input.deciderId, employeesNow, today)
-      : undefined);
-  const decisionReason = [input.comment.trim(), onBehalfText(onBehalfOf)]
+    request.firstDeciderId !== undefined
+      ? managerId === undefined
+        ? undefined
+        : delegatedManagerIdOf(managerId, input.deciderId, employeesNow, today)
+      : delegatedManagerIdOf(
+          request.applicantId,
+          input.deciderId,
+          employeesNow,
+          today,
+        );
+  const decisionReason = [
+    input.comment.trim(),
+    onBehalfText(
+      onBehalfOf,
+      input.decision === RequestStatus.returned ? "差し戻し" : "承認",
+    ),
+  ]
     .filter((text) => text !== "")
     .join("。");
   if (

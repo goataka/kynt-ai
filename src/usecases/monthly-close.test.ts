@@ -471,3 +471,17 @@ describe("確定や承認の後の変更 要件 G-01（D-047）", () => {
     expect(warning).not.toContain("締めを解除するまで");
   });
 });
+
+describe("代理承認者による月の確定の承認 要件 D-14（D-053）", () => {
+  it("AC-D31 代理承認者が月の確定を承認すると、監査ログの理由に代理と残る", async () => {
+    const { dependencies } = await setup();
+    step(dependencies, "E009", CloseAction.confirm, "E009");
+    step(dependencies, "E003", CloseAction.approve, "E009");
+
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .find((log) => log.action === "monthlyClose.approve")?.reason,
+    ).toBe("上長 E008 の代理として承認");
+  });
+});

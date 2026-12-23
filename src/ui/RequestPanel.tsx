@@ -480,7 +480,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
             {r.decisionComment && `（${r.decisionComment}）`}
             {r.deciderOnBehalfOf !== undefined && r.deciderId !== undefined && (
               <span className="hint">
-                {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で承認`}
+                {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で${r.status === "returned" ? "差し戻し" : "承認"}`}
               </span>
             )}
             <span className="hint"> {reasonText(r)}</span>

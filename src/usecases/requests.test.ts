@@ -743,6 +743,29 @@ describe("2段の承認 要件 D-07", () => {
     ).toEqual(["request.submit", "request.firstApproved", "request.approved"]);
   });
 
+  it("AC-D31 2段目を上長の上長の代理承認者が決めると、上長の上長の代理と残る。同じ人が上長の代理でも誤らない", () => {
+    const dependencies = twoStepSetup();
+    const { employees } = dependencies.repositories;
+    // E003 は、上長 E008 の代理承認者で、上長の上長 E001 の代理承認者にもする
+    const e001 = employees.list().find((e) => e.id === "E001")!;
+    employees.save({ ...e001, delegateId: "E003" });
+    const { id } = submitRequest(dependencies, overtime);
+    decideRequest(dependencies, decide(id, "E008", "approved"));
+
+    decideRequest(dependencies, decide(id, "E003", "approved"));
+
+    expect(statusOf(dependencies, id)).toMatchObject({
+      status: "approved",
+      deciderId: "E003",
+      deciderOnBehalfOf: "E001",
+    });
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .find((log) => log.action === "request.approved")?.reason,
+    ).toBe("上長 E001 の代理として承認");
+  });
+
   it("AC-D29 2段目の人は差し戻せる", () => {
     const dependencies = twoStepSetup();
     const { id } = submitRequest(dependencies, overtime);
