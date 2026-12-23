@@ -45,6 +45,11 @@ export type CompanySettings = Readonly<{
    * key は列の中身、label は見出し。入れない列は並べない。要件 G-05、AC-G16
    */
   payrollLayout?: readonly PayrollLayoutColumn[] | undefined;
+  /**
+   * 操作が無いまま、この分がたつと自動でログアウトする。共用の端末で、前の人のまま打刻されるのを防ぐ。無い時は使わない
+   * 要件 K-31、AC-K66
+   */
+  autoLogoutMinutes?: number | undefined;
   /** 勤務間インターバル（休息の時間）。分。無い時は11時間、0は使わない。要件 C-07、AC-C20 から AC-C22 */
   restIntervalMinutes?: number | undefined;
 }>;
@@ -101,3 +106,18 @@ export const defaultCompanySettings: CompanySettings = {
     ],
   },
 };
+
+/** 自動でログアウトするまでの分の上限。1日の勤務より長くはしない */
+export const maxAutoLogoutMinutes = 480;
+
+/** 自動でログアウトするまでの分の問題。無い時は undefined */
+export function autoLogoutProblemOf(minutes: number): string | undefined {
+  if (
+    !Number.isInteger(minutes) ||
+    minutes < 1 ||
+    minutes > maxAutoLogoutMinutes
+  ) {
+    return `自動でログアウトするまでの時間は、1分から${maxAutoLogoutMinutes}分までの整数で入れてください。使わない時は空にします。`;
+  }
+  return undefined;
+}

@@ -5,6 +5,7 @@ import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { hasRetiredBy, type Employee } from "../domain/employee";
 import {
+  autoLogoutMessage,
   logout,
   logoutUnrecordedMessage,
   mustChangePassword,
@@ -190,18 +191,57 @@ export function App({
     setUserId(employeeId);
     setTab(startTab);
   };
-  const signOut = (employee: Employee) => {
+  const signOut = (employee: Employee, idleMinutes?: number) => {
     let recorded = true;
     const failure = state.run(() => {
-      recorded = logout(state.dependencies, employee.id);
+      recorded = logout(state.dependencies, employee.id, idleMinutes);
     });
     // 保存の容量がいっぱいでも、ログアウトは通し、記録を残せなかったことを出す。AC-K14
-    setError(failure ?? (recorded ? undefined : logoutUnrecordedMessage));
+    // 自動でログアウトした時は、次に使う人に理由を出す。AC-K66
+    setError(
+      failure ??
+        (!recorded
+          ? logoutUnrecordedMessage
+          : idleMinutes !== undefined
+            ? autoLogoutMessage(idleMinutes)
+            : undefined),
+    );
     session.clear();
     clearCorrection();
     setUserId(undefined);
     setLoginFocus((count) => count + 1);
   };
+  // 共用の端末で、操作が無いまま決めた分がたつと自動でログアウトする。要件 K-31、AC-K66
+  const autoLogoutMinutes =
+    state.dependencies.repositories.settings.get().autoLogoutMinutes;
+  // 時計などで画面を描き直しても数え直さないよう、人の番号が変わった時だけ時計を置き直す
+  const signedInId = user?.id;
+  const expireRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    expireRef.current = () => {
+      if (user !== undefined && autoLogoutMinutes !== undefined) {
+        signOut(user, autoLogoutMinutes);
+      }
+    };
+  });
+  useEffect(() => {
+    if (signedInId === undefined || autoLogoutMinutes === undefined) return;
+    const delay = autoLogoutMinutes * 60_000;
+    const expire = () => expireRef.current();
+    let timer = window.setTimeout(expire, delay);
+    const restart = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(expire, delay);
+    };
+    const events = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
+    events.forEach((name) =>
+      window.addEventListener(name, restart, { passive: true }),
+    );
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, restart));
+    };
+  }, [signedInId, autoLogoutMinutes]);
   const demoLoaded = () => {
     showStart(
       `試しのデータを読み込みました。下の「役割を選んで試す」で役割を選ぶと、その人で入れます。番号で入る時は、従業員番号（E001 から E011 と、E021 から E040）とパスワード「${testPassword}」を入れます。`,
