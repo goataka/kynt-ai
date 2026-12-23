@@ -1,4 +1,4 @@
-import { toBusinessDate } from "../domain/business-date";
+import { isDateText, toBusinessDate } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
   annualLeaveBalance,
@@ -16,7 +16,7 @@ import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 import { annualLeaveGrantsOf, takenLeavesOf } from "./leave";
-import { assertNotClosed } from "./monthly-close";
+import { assertNotClosed, reopenChangedMonths } from "./monthly-close";
 import { leaveWorkdayOf } from "./timesheet";
 
 /** 計画的付与の誤り。要件 E-15 */
@@ -138,6 +138,8 @@ export function planLeave(
   }
   const today = toBusinessDate(dependencies.now());
   const { date } = input;
+  // 無い日付を受け付けない。不具合 D-052
+  if (!isDateText(date)) fail("日付は、年-月-日の正しい日付で入れてください。");
   if (!isDate(date)) fail("年休を取らせる日を入れてください。");
   if (date <= today) fail("年休を取らせる日は、明日より後の日にしてください。");
   const agreement = input.agreement.trim();
@@ -182,6 +184,7 @@ export function planLeave(
       decisionComment: "",
     };
     dependencies.repositories.requests.save(request);
+    reopenChangedMonths(dependencies, actor.id, id, [date]);
     recordAudit(dependencies, {
       actorId: actor.id,
       action: "leave.plan",

@@ -1,7 +1,7 @@
 import { onCallIdOf } from "../domain/on-call";
 import { approverIdsFor } from "../domain/approval";
 import { daysOf, closingPeriodOf, type Period } from "../domain/closing";
-import { toBusinessDate } from "../domain/business-date";
+import { isMonthText, toBusinessDate } from "../domain/business-date";
 import { addDays } from "../domain/calendar";
 import type { Employee, EmployeeId } from "../domain/employee";
 import { shiftAssignmentIdOf, patternLabelOf } from "../domain/shift";
@@ -20,7 +20,7 @@ import {
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
-import { isClosedOn } from "./monthly-close";
+import { isClosedOn, reopenChangedMonths } from "./monthly-close";
 import { workStyleOf } from "./timesheet";
 
 /**
@@ -265,6 +265,10 @@ export function saveShiftMonth(
   const { employees, shiftAssignments } = dependencies.repositories;
   const employee = employees.list().find(({ id }) => id === input.employeeId);
   if (!employee) throw new ShiftRuleError("その従業員はいません。");
+  // 無い月を受け付けない。不具合 D-052
+  if (!isMonthText(input.month)) {
+    throw new ShiftRuleError("月は、年-月の正しい月で入れてください。");
+  }
   if (
     !canAssignShiftsOf(
       actor,
@@ -390,5 +394,9 @@ export function saveShiftMonth(
       after: after ? "オンコールの待機" : "なし",
     });
   });
-  return new Set([...changes, ...onCallChanges].map(({ date }) => date)).size;
+  const dates = [
+    ...new Set([...changes, ...onCallChanges].map(({ date }) => date)),
+  ];
+  reopenChangedMonths(dependencies, actor.id, employee.id, dates);
+  return dates.length;
 }

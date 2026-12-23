@@ -41,6 +41,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "monthlyClose.sendBack": "月の確定の差し戻し",
   "monthlyClose.close": "月の締め",
   "monthlyClose.reopen": "締めの解除",
+  "monthlyClose.changedAfterConfirm": "確定の後の変更で未確定に戻した",
   overtimeAgreementChanged: "36協定の変更",
   closingDayChanged: "締め日の変更",
   payrollExportRuleChanged: "給与向けのCSVの書き出しの決まりの変更",
