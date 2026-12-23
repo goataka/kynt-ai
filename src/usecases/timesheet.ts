@@ -21,10 +21,12 @@ import {
   flexSettlementMonthsFor,
   flexSettlementMonthsOf,
   type FlexSettlement,
+  flexFrameOf,
 } from "../domain/flex-settlement";
 import {
   calculateMonth,
   flexWorkedMinutesOf,
+  periodFrameMinutesOf,
   variableCountedMinutesOf,
   type VariablePeriod,
 } from "../domain/time-calculation";
@@ -328,6 +330,16 @@ export function monthlyTimesheetOf(
       (r) => r.applicantId === employee.id && isWithin(r.targetDate, period),
     );
   const history = punchHistoryOf(dependencies, employee.id, period);
+  // フレックスの人の、清算期間の総枠までの残り。前の月の総労働も足す。要件 C-08、AC-C38
+  const flexFrame =
+    style.kind === WorkStyleKind.flex
+      ? flexFrameOf(
+          flex?.settlement.periodDays ?? daysOf(period),
+          (flex?.settlement.priorWorkedMinutes ?? 0) +
+            flexWorkedMinutesOf(result.days),
+          periodFrameMinutesOf,
+        )
+      : undefined;
   return {
     style,
     styleOn,
@@ -339,6 +351,7 @@ export function monthlyTimesheetOf(
     requests,
     history,
     flexSettlement: flex,
+    flexFrame,
     variablePeriod: variable,
   };
 }
