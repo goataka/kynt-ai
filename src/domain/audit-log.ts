@@ -52,6 +52,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   workSitesChanged: "勤務先の一覧の変更",
   hourlyAnnualLeaveChanged: "時間単位の年次有給休暇の労使協定の変更",
   "pcLog.import": "パソコンの記録の読み込み",
+  "pcLog.replace": "パソコンの記録の置き換え",
   "payroll.exportUnconfirmed": "未確定の給与向けのCSVの書き出し",
   login: "ログイン",
   loginFailed: "ログインの失敗",
