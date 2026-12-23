@@ -112,6 +112,15 @@ export function tardinessOf(input: TardinessInput): DayTardiness {
   };
 }
 
+/** 回数と時間が無い時の月の合計 */
+export const noTardinessTotals: TardinessTotals = {
+  lateCount: 0,
+  lateMinutes: 0,
+  earlyCount: 0,
+  earlyMinutes: 0,
+  absentDays: 0,
+};
+
 /** 月の回数と時間 */
 export function totalTardiness(days: readonly DayTardiness[]): TardinessTotals {
   return {

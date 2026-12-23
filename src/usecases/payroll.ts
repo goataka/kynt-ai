@@ -6,11 +6,12 @@ import { storageFullNextStep } from "../data/collection-store";
 import { actorOf } from "./actor";
 import { recordAuditIfRoom } from "./audit";
 import { CloseStage } from "../domain/monthly-close";
-import { workStyleKindLabels } from "../domain/work-style";
+import { WorkStyleKind, workStyleKindLabels } from "../domain/work-style";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 import { closeStageOf } from "./monthly-close";
 import { monthlyTardinessOf } from "./tardiness";
+import { noTardinessTotals } from "../domain/tardiness";
 import { monthlyTimesheetOf } from "./timesheet";
 
 export class PayrollRuleError extends Error {}
@@ -110,7 +111,8 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
     "その月の締めの期間の初日の勤務形態の名前。パートや契約などを勤務形態の名前で分けていれば、雇用区分として使える",
   workStyleKind:
     "その月の勤務形態の種類（固定時間、シフト、フレックス、裁量労働など）",
-  lateCount: "始業の時刻より後に出勤した日の数",
+  lateCount:
+    "始業の時刻より後に出勤した日の数。フレックスの人は清算期間の総労働時間で精算するので、遅刻、早退、欠勤の5列はどれも0",
   lateMinutes:
     "遅刻した時間の合計。控除の元なので、時間の小数は切り捨てる（働かなかった時間より多く控除しない）",
   earlyCount: "終業の時刻より前に退勤した日の数",
@@ -224,6 +226,10 @@ export function payrollRowsOf(
         month,
         timesheet,
       );
+      // フレックスの人は清算期間の総労働時間で精算し、1日の標準に達しない時間も欠勤にならないので、
+      // 控除の元の列に入れない（勤務表のコアタイムの印は出す）。AC-A07、L-61
+      const deduction =
+        style.kind === WorkStyleKind.flex ? noTardinessTotals : totals;
       return {
         employeeId: employee.id,
         name: employee.name,
@@ -247,7 +253,7 @@ export function payrollRowsOf(
         department: employee.department,
         workStyleName: style.name,
         workStyleKind: workStyleKindLabels[style.kind],
-        ...totals,
+        ...deduction,
       };
     });
 }

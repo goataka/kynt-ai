@@ -18,7 +18,7 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
     const csv = toPayrollCsv(
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
     );
-    for (const id of ["E004", "E005", "E009", "E011"]) {
+    for (const id of ["E004", "E009", "E011"]) {
       const line = csv.split("\r\n").find((l) => l.startsWith(`${id},`))!;
       const { totals } = monthlyTardinessOf(
         dependencies,
@@ -35,6 +35,19 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
         ].map(String),
       );
     }
+  });
+
+  it("AC-A07 L-61 フレックスの人（E005）は、勤務表で欠勤を数えても、給与向けのCSVの控除の元の5列は0にする", async () => {
+    const dependencies = await setup();
+    const employee = find(dependencies, "E005");
+    expect(
+      monthlyTardinessOf(dependencies, employee, "2026-12").totals.absentDays,
+    ).toBeGreaterThan(0);
+    const csv = toPayrollCsv(
+      payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
+    );
+    const line = csv.split("\r\n").find((l) => l.startsWith("E005,"))!;
+    expect(line.split(",").slice(-5)).toEqual(["0", "0", "0", "0", "0"]);
   });
 
   it("AC-A03 使い始めた日より前の日は、打刻が無くても欠勤にしない", async () => {

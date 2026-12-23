@@ -530,7 +530,7 @@ describe("締め日 要件 G-04", () => {
 });
 
 describe("AC-A07 遅刻と早退の時間の小数", () => {
-  it("AC-A07: 控除の元になる遅刻と早退の時間は、時間の小数で切り捨てる。働いた時間の列は切り上げのまま", () => {
+  it("AC-A07 L-61: 控除の元になる遅刻と早退の時間は、時間の小数で切り捨てる。働いた時間の列は切り上げのまま", () => {
     expect(formatPayrollMinutes(55, PayrollTimeFormat.decimalHours, true)).toBe(
       "0.91",
     );
