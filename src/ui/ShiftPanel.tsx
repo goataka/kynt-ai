@@ -3,6 +3,10 @@ import { DayType, dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
+  plannedRestShortagesOf,
+  restIntervalOf,
+} from "../domain/rest-interval";
+import {
   patternScheduledMinutesOf,
   type ShiftPattern,
 } from "../domain/work-style";
@@ -173,6 +177,16 @@ function ShiftMonthForm({
     assignedOf: (date) => (patternIds[date] ?? "") !== "",
   });
 
+  // 前の日の勤務の終わりから、その日の勤務の始まりまでの休息が、会社の休息の時間より短い日。保存は止めない。要件 C-12、AC-C39
+  const restInterval = restIntervalOf(
+    state.dependencies.repositories.settings.get(),
+  );
+  const restShortages = plannedRestShortagesOf(
+    days.map(({ date }) => date),
+    (date) => patterns.find(({ id }) => id === patternIds[date]),
+    restInterval,
+  );
+
   return (
     <form
       onSubmit={(event) => {
@@ -248,6 +262,15 @@ function ShiftMonthForm({
                         {legalHolidayAssignmentNote}
                       </p>
                     )}
+                  {restShortages.has(date) && (
+                    <p
+                      className="hint"
+                      role="note"
+                      aria-label={`${date}の休息の注意`}
+                    >
+                      {`前の日の勤務の終わりから${hoursOf(restShortages.get(date) ?? 0)}しか空いていません。会社の休息の時間（${hoursOf(restInterval)}）より短いので、夜勤明けの早番などを組み直せないか確かめてください。`}
+                    </p>
+                  )}
                 </td>
               </tr>
             ))}

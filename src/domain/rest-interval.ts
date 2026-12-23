@@ -59,3 +59,42 @@ export function restShortagesOf(
   }
   return shortages;
 }
+
+const minutesOfTime = (time: string) => {
+  const [hours = 0, minutes = 0] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
+/** 勤務パターンの始まりと終わり。日の0時からの分。終わりが始まり以前なら、次の日に終わる */
+type PlannedWork = Readonly<{ startTime: string; endTime: string }>;
+
+/**
+ * 組んだシフトで、前の日の勤務の終わりから、その日の勤務の始まりまでの休息が足りない日と、その休息の時間（分）
+ * 夜勤明けの直後の早番のように、働く前に気づけるようにする。休息の時間が0の時は使わないので、空を返す
+ * dates は古い順の続いた日、patternOf はその日の勤務パターン（無い日は undefined）。要件 C-12、受け入れ基準 AC-C39、対応表の L-50
+ */
+export function plannedRestShortagesOf(
+  dates: readonly string[],
+  patternOf: (date: string) => PlannedWork | undefined,
+  restIntervalMinutes: number,
+): Map<string, number> {
+  const shortages = new Map<string, number>();
+  if (restIntervalMinutes <= 0) return shortages;
+  dates.forEach((date, index) => {
+    const previousDate = dates[index - 1];
+    const previous =
+      previousDate === undefined ? undefined : patternOf(previousDate);
+    const current = patternOf(date);
+    if (previous === undefined || current === undefined) return;
+    const previousStart = minutesOfTime(previous.startTime);
+    const previousEndRaw = minutesOfTime(previous.endTime);
+    // 前の日の0時から数えた、前の勤務の終わり。日をまたぐ勤務は次の日に終わる
+    const previousEnd =
+      previousEndRaw <= previousStart
+        ? previousEndRaw + 24 * 60
+        : previousEndRaw;
+    const rest = 24 * 60 + minutesOfTime(current.startTime) - previousEnd;
+    if (rest >= 0 && rest < restIntervalMinutes) shortages.set(date, rest);
+  });
+  return shortages;
+}
