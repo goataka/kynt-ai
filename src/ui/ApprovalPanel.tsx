@@ -159,6 +159,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             )}
             <p className="hint">
               {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
+              {r.proxyId !== undefined &&
+                `。${nameOf(r.proxyId)}が代わりに申請`}
             </p>
             <label>
               コメント（差し戻す時は必須）
