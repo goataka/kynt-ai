@@ -2,11 +2,14 @@ import { loadTestData, testDataMonthEnd } from "../demo/test-data";
 import { approverIdsFor } from "../domain/approval";
 import { CloseAction } from "../domain/monthly-close";
 import type { Employee } from "../domain/employee";
+import { PunchKind, WorkLocation } from "../domain/punch";
+import { RequestKind } from "../domain/request";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage, currentMonthOf } from "./monthly-close";
 import { noticesFor, rankedNoticesFor } from "./notices";
 import { overtimeReportOf } from "./overtime";
 import { recordPunch } from "./punch";
+import { submitRequest } from "./requests";
 import { saveClosingDay } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
@@ -732,5 +735,42 @@ describe("L-62 AC-E39 有期の契約の満了と無期への転換", () => {
       renewals: 1,
     });
     expect(contractMessages(short.dependencies, "E002")).toEqual([]);
+  });
+});
+
+describe("L-32 AC-D27 代わりに出した打刻修正の、本人への知らせ（D-13）", () => {
+  const correctionMessages = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E009").filter((m) =>
+      m.includes("代わりに申請"),
+    );
+  const correction = (proxyId: string | undefined) => ({
+    applicantId: "E009",
+    kind: RequestKind.punchCorrection,
+    targetDate: "2026-12-10",
+    reason: "退勤の押し忘れ",
+    correctedPunch: {
+      kind: PunchKind.clockOut,
+      location: WorkLocation.office,
+      punchedAt: "2026-12-10T09:00:00Z",
+      replacesPunchId: undefined,
+    },
+    proxyId,
+  });
+
+  it("L-32 AC-D27 上長が代わりに出した打刻修正を、本人と人事・労務に知らせ、上長には出さない", async () => {
+    const { dependencies } = await setup();
+    submitRequest(dependencies, correction("E008"));
+    const [message] = correctionMessages(dependencies, "E009");
+    expect(message).toMatch(
+      /（E009）：.+さんが、2026-12-10の打刻修正（退勤 18:00）を代わりに申請し、承認待ちです。/,
+    );
+    expect(correctionMessages(dependencies, "E002")).toEqual([message]);
+    expect(correctionMessages(dependencies, "E008")).toEqual([]);
+  });
+
+  it("AC-D27 本人が出した打刻修正は知らせない", async () => {
+    const { dependencies } = await setup();
+    submitRequest(dependencies, correction(undefined));
+    expect(correctionMessages(dependencies, "E009")).toEqual([]);
   });
 });
