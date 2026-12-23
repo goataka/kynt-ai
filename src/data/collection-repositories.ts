@@ -14,6 +14,7 @@ import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
 import type { HealthInterviewRequest } from "../domain/health-interview";
 import type { HealthMeasureRecord } from "../domain/health-measure";
+import type { OnCallDuty } from "../domain/on-call";
 import type { PcLog } from "../domain/pc-log";
 import { withFamilyLeaveTypes } from "../domain/family-leave";
 import { CollectionName, type CollectionStore } from "./collection-store";
@@ -165,6 +166,21 @@ export function createCollectionRepositories(
         store.read<HealthInterviewRequest>(
           CollectionName.healthInterviewRequests,
         ),
+    },
+    onCallDuties: {
+      save: (duty) => upsert(store, CollectionName.onCallDuties, duty),
+      remove: (id) =>
+        store.write(
+          CollectionName.onCallDuties,
+          store
+            .read<OnCallDuty>(CollectionName.onCallDuties)
+            .filter((duty) => duty.id !== id),
+        ),
+      listByEmployee: (employeeId) =>
+        store
+          .read<OnCallDuty>(CollectionName.onCallDuties)
+          .filter((duty) => duty.employeeId === employeeId)
+          .toSorted((a, b) => a.date.localeCompare(b.date)),
     },
     healthMeasures: {
       save: (record) => upsert(store, CollectionName.healthMeasures, record),

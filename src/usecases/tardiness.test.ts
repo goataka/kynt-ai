@@ -28,7 +28,7 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
         find(dependencies, id),
         "2026-12",
       );
-      expect(line.split(",").slice(-5)).toEqual(
+      expect(line.split(",").slice(-6, -1)).toEqual(
         [
           totals.lateCount,
           totals.lateMinutes,
@@ -50,7 +50,7 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
     );
     const line = csv.split("\r\n").find((l) => l.startsWith("E005,"))!;
-    expect(line.split(",").slice(-5)).toEqual(["0", "0", "0", "0", "0"]);
+    expect(line.split(",").slice(-6, -1)).toEqual(["0", "0", "0", "0", "0"]);
   });
 
   it("AC-A03 使い始めた日より前の日は、打刻が無くても欠勤にしない", async () => {
