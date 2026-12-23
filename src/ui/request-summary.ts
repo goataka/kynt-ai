@@ -1,11 +1,16 @@
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import { leaveUnitText, type LeaveType } from "../domain/leave";
 import { punchKindLabels } from "../domain/punch";
-import { requestKindLabels, type AttendanceRequest } from "../domain/request";
+import {
+  requestKindLabels,
+  requestTimingLabels,
+  requestTimingOf,
+  type AttendanceRequest,
+} from "../domain/request";
 import { formatMinutes } from "./format";
 
 /**
- * 申請の中身を1行で表す。対象の日、種類、休暇の種類と単位、直す打刻の時刻、予定の時間、入れ替える日、代休の元の日
+ * 申請の中身を1行で表す。対象の日、種類（残業と休日出勤は事前か事後か）、休暇の種類と単位、直す打刻の時刻、予定の時間、入れ替える日、代休の元の日
  * 利用者：承認する上長と、申請した本人。種類と日付だけでは、同じ種類の申請を見分けられず、判断の材料が足りない
  * 出どころ：外部の利用者 Muse のフィードバック（2026-12-16、承認の画面で申請の中身と理由が見えない）
  */
@@ -14,7 +19,14 @@ export function requestSummary(
   leaveTypes: readonly LeaveType[],
   allRequests: readonly AttendanceRequest[],
 ) {
-  const parts = [request.targetDate, requestKindLabels[request.kind]];
+  const timing = requestTimingOf(request, toBusinessDate(request.requestedAt));
+  // 残業と休日出勤は、事前の申請か事後の申請かを添える。要件 D-12、AC-D25
+  const parts = [
+    request.targetDate,
+    timing === undefined
+      ? requestKindLabels[request.kind]
+      : `${requestKindLabels[request.kind]}（${requestTimingLabels[timing]}）`,
+  ];
   if (request.leave) {
     const name =
       leaveTypes.find(({ id }) => id === request.leave?.typeId)?.name ??

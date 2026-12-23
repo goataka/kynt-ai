@@ -476,3 +476,50 @@ describe("退職した上長 要件 D-04、H-01", () => {
     ]);
   });
 });
+
+describe("残業と休日出勤の申請の事前と事後（D-12）", () => {
+  const clockOut = (dependencies: ReturnType<typeof setup>, at: string) =>
+    (
+      [
+        ["clockIn", "2026-12-14T00:00:00Z"],
+        ["clockOut", at],
+      ] as const
+    ).forEach(([kind, punchedAt]) =>
+      dependencies.repositories.punches.append({
+        id: `E009-${kind}`,
+        employeeId: "E009",
+        kind,
+        location: "office",
+        punchedAt,
+      }),
+    );
+
+  it("AC-D25: 対象の日の退勤の前に出した残業の申請は事前、ほかの種類の申請には付けない", () => {
+    const dependencies = setup();
+    expect(submitRequest(dependencies, overtime).timing).toBe("before");
+    expect(
+      submitRequest(dependencies, {
+        ...overtime,
+        kind: "remote",
+        plannedMinutes: undefined,
+      }).timing,
+    ).toBeUndefined();
+  });
+
+  it("AC-D25: 対象の日の退勤の打刻の後に出した申請と、対象の日より後の日の申請は事後になり、監査ログに残る", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2026-12-14T10:00:00Z",
+    );
+    testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+    clockOut(dependencies, "2026-12-14T09:30:00Z");
+    expect(submitRequest(dependencies, overtime).timing).toBe("after");
+    expect(dependencies.repositories.auditLogs.list()[0]?.after).toContain(
+      "事後",
+    );
+    setNow("2026-12-15T01:00:00Z");
+    expect(
+      submitRequest(dependencies, { ...overtime, targetDate: "2026-12-11" })
+        .timing,
+    ).toBe("after");
+  });
+});

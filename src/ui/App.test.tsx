@@ -712,7 +712,7 @@ describe("申請と承認の画面", () => {
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     // 予定の時間は、時間と分で入れた合計が、承認する人に出る
-    expect(screen.getByText(/残業 予定 2:30/)).toBeTruthy();
+    expect(screen.getByText(/残業（事前） 予定 2:30/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
     fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
 
@@ -720,7 +720,9 @@ describe("申請と承認の画面", () => {
     await switchUser("E010");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     const mine = screen.getByRole("list", { name: "自分の申請" });
-    expect(within(mine).getByText(/残業 予定 2:30：承認済み/)).toBeTruthy();
+    expect(
+      within(mine).getByText(/残業（事前） 予定 2:30：承認済み/),
+    ).toBeTruthy();
   });
 
   it("AC-D24 上長は申請の理由と申請の日時を見て、確かめてから承認し、判断した申請を理由とともに後から見られる", async () => {
@@ -759,14 +761,16 @@ describe("申請と承認の画面", () => {
     expect(
       within(pending).getByRole("button", { name: "承認する" }),
     ).toBeTruthy();
-    expect(screen.queryByText(/残業 予定 1:00：承認済み/)).toBeNull();
+    expect(screen.queryByText(/残業（事前） 予定 1:00：承認済み/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
     fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
 
     const history = screen.getByRole("list", { name: "判断した申請" });
     expect(
-      within(history).getByText(/残業 予定 1:00：承認済み.*理由：棚卸し/),
+      within(history).getByText(
+        /残業（事前） 予定 1:00：承認済み.*理由：棚卸し/,
+      ),
     ).toBeTruthy();
   });
 
@@ -2915,7 +2919,7 @@ describe("代理承認者の承認待ち", () => {
       fireEvent.click(screen.getByRole("button", { name: /^承認（\d+件）$/ }));
       const pending = screen.getByRole("list", { name: "承認待ちの申請" });
       expect(
-        within(pending).getByText(/吉田 美咲：.*残業 予定 1:00/),
+        within(pending).getByText(/吉田 美咲：.*残業（事前） 予定 1:00/),
       ).toBeTruthy();
     }
 
