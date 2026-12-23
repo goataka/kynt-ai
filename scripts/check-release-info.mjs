@@ -2,6 +2,7 @@
 // 使い方：node scripts/check-release-info.mjs
 // リリースノートの機能（- **名前**：）ごとに、ページに data-feature="名前" の項目が要る。逆も同じ
 // 更新の履歴の、2026-12-23 以後の項目には、試すときの番号（「試すなら、E002 でログインし…」）が要る。版を公開した知らせの項目は除く（D-039）
+// 更新の履歴の2つの項目が1つにつながっていないかも確かめる（D-043）
 // package.json の版が、リリースノートの最初の版（- **版**：）と、ページの data-version と合うことも確かめる（NF-02）
 // 根拠：Agent.md の「利用者向けの文書」
 import { readFileSync } from "node:fs";
@@ -65,6 +66,32 @@ export function entriesWithoutTrySteps(entries) {
   );
 }
 
+/**
+ * 2つの項目が1つにつながった更新の履歴を返す。取り込みの衝突を手で直した時に、間の閉じと開きが抜けた（D-043）
+ * 1つの項目に「次の版に向けて」か「試すなら、」が2回以上ある項目と、<dt> が1つでない <div> を見る
+ */
+export function mergedHistoryProblems(html) {
+  const start = html.indexOf("history-heading");
+  const section =
+    start === -1 ? "" : html.slice(start, html.indexOf("</dl>", start));
+  const entries = historyEntriesInPage(section)
+    .filter(
+      ({ text }) =>
+        (text.match(/次の版に向けて/g) ?? []).length > 1 ||
+        (text.match(/試すなら、/g) ?? []).length > 1,
+    )
+    .map(({ date, text }) => `${date} の「${text.slice(0, 30)}…」`);
+  // <div> ごとに <dt> が1つだけあるか
+  const blocks = [...section.matchAll(/<div>([\s\S]*?)<\/div>/g)]
+    .map(([, block]) => block)
+    .filter((block) => (block.match(/<dt>/g) ?? []).length !== 1)
+    .map(
+      (block) =>
+        `<dt> が ${(block.match(/<dt>/g) ?? []).length} 個ある項目「${block.replace(/<[^>]+>|\s+/g, "").slice(0, 30)}…」`,
+    );
+  return [...entries, ...blocks];
+}
+
 /** 食い違いを返す。両方に同じ名前があれば空 */
 export function compareFeatures(notes, page) {
   const pageSet = new Set(page);
@@ -109,9 +136,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       `${releasesPagePath}: 更新の履歴の ${date} の「${text.slice(0, 30)}…」に、試すときの番号がありません。「試すなら、E002 でログインし、（タブ）で…」の形で書き足してください`,
     );
   }
+  const merged = mergedHistoryProblems(pageText);
+  for (const problem of merged) {
+    console.error(
+      `${releasesPagePath}: 更新の履歴の項目がつながっています。${problem}。項目ごとに <div><dt>日付</dt><dd>…</dd></div> に分けてください`,
+    );
+  }
   if (
     notes.length === 0 ||
-    missingInPage.length +
+    merged.length +
+      missingInPage.length +
       missingInNotes.length +
       versionProblems.length +
       withoutTrySteps.length >
