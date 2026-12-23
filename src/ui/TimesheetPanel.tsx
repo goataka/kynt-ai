@@ -69,6 +69,13 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
   const timesheet = monthlyTimesheetOf(state.dependencies, target, month);
+  // オンコールの待機の日。待機は労働時間に数えない。要件 B-11、AC-B38
+  const onCallDates = state.dependencies.repositories.onCallDuties
+    .listByEmployee(target.id)
+    .map(({ date }) => date)
+    .filter(
+      (date) => timesheet.period.first <= date && date <= timesheet.period.last,
+    );
   const {
     style,
     patternOn,
@@ -384,6 +391,15 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{leaveSummary.balance.remaining}日</dd>
         <dt>年休の承認済みの予定を引いた残り</dt>
         <dd>{leaveSummary.planned.remaining}日</dd>
+        {onCallDates.length > 0 && (
+          <>
+            <dt>オンコールの待機</dt>
+            <dd>
+              {onCallDates.length}日（
+              {onCallDates.map((d) => d.slice(5)).join("、")}）
+            </dd>
+          </>
+        )}
       </dl>
       {flexFrame && (
         <>

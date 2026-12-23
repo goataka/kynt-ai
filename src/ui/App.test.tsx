@@ -2256,6 +2256,27 @@ describe("休業と休職の期間の画面", () => {
 });
 
 describe("シフトとフレックスと管理監督者の画面", () => {
+  it("L-64 AC-B38 上長がシフトの画面でオンコールの待機の日に印を付けて保存すると、勤務表に待機の日数が出る", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    fireEvent.click(screen.getByLabelText("2026-12-05のオンコールの待機"));
+    fireEvent.click(screen.getByLabelText("2026-12-06のオンコールの待機"));
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+    await screen.findByText(/12のシフトを保存しました（2日を変えました）。/);
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E009" },
+    });
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    expect(screen.getByText("2日（12-05、12-06）")).toBeTruthy();
+  });
+
   it("AC-B05 上長がシフトの部下に日ごとの勤務パターンを割り当て、勤務表に出る", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "シフト" }));

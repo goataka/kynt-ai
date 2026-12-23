@@ -1,3 +1,4 @@
+import { onCallIdOf } from "../domain/on-call";
 import { approverIdsFor } from "../domain/approval";
 import { daysOf, closingPeriodOf, type Period } from "../domain/closing";
 import { toBusinessDate } from "../domain/business-date";
@@ -82,9 +83,16 @@ export function shiftMonthOf(
       .listByEmployee(employee.id)
       .map((a) => [a.date, a.patternId]),
   );
+  const onCall = new Set(
+    dependencies.repositories.onCallDuties
+      .listByEmployee(employee.id)
+      .map(({ date }) => date),
+  );
+  // onCall：オンコールの待機の日か。要件 B-11、AC-B38
   const days = datesOf(period).map((date) => ({
     date,
     patternId: assigned.get(date) ?? "",
+    onCall: onCall.has(date),
   }));
   const patterns = style.patterns ?? [];
   const yearly =
@@ -183,6 +191,8 @@ export type ShiftMonthInput = Readonly<{
   month: string;
   /** 日付と勤務パターンの番号。空の文字は割り当てを外す */
   patternIds: Readonly<Record<string, string>>;
+  /** 日付と、オンコールの待機の日か。無い日は今のまま。要件 B-11、AC-B38 */
+  onCall?: Readonly<Record<string, boolean>>;
 }>;
 
 /**
@@ -280,6 +290,13 @@ export function saveShiftMonth(
       after: input.patternIds[date] ?? patternId,
     }))
     .filter(({ before, after }) => before !== after);
+  const onCallChanges = current.days
+    .map(({ date, onCall }) => ({
+      date,
+      after: input.onCall?.[date] ?? onCall,
+      before: onCall,
+    }))
+    .filter(({ before, after }) => before !== after);
   const patternOf = (patternId: string) =>
     current.patterns.find(({ id }) => id === patternId);
   const labelOf = (patternId: string) => {
@@ -294,7 +311,7 @@ export function saveShiftMonth(
   if (unknown) {
     throw new ShiftRuleError(`勤務パターン ${unknown.after} はありません。`);
   }
-  const closed = changes.find(({ date }) =>
+  const closed = [...changes, ...onCallChanges].find(({ date }) =>
     isClosedOn(dependencies, employee.id, date),
   );
   if (closed) {
@@ -353,5 +370,25 @@ export function saveShiftMonth(
       after: labelOf(after),
     });
   });
-  return changes.length;
+  onCallChanges.forEach(({ date, after }) => {
+    const id = onCallIdOf(employee.id, date);
+    if (after) {
+      dependencies.repositories.onCallDuties.save({
+        id,
+        employeeId: employee.id,
+        date,
+      });
+    } else {
+      dependencies.repositories.onCallDuties.remove(id);
+    }
+    recordAudit(dependencies, {
+      actorId: actor.id,
+      action: "onCall.set",
+      targetId: employee.id,
+      detail: date,
+      before: after ? "なし" : "オンコールの待機",
+      after: after ? "オンコールの待機" : "なし",
+    });
+  });
+  return new Set([...changes, ...onCallChanges].map(({ date }) => date)).size;
 }
