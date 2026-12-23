@@ -6,6 +6,9 @@ import {
   type OvertimeAgreement,
 } from "./overtime-agreement";
 
+/** 給与向けのCSVの1列。key は列の中身、label は見出し。要件 G-05、AC-G16 */
+export type PayrollLayoutColumn = Readonly<{ key: string; label: string }>;
+
 export type CompanySettings = Readonly<{
   id: typeof companySettingsId;
   calendar: CompanyCalendar;
@@ -37,6 +40,11 @@ export type CompanySettings = Readonly<{
    * 無い時は、未確定であることを確かめたうえで書き出せる（AC-G08）
    */
   closedPayrollExportOnly?: true | undefined;
+  /**
+   * 給与向けのCSVの列の並びと見出し。給与ソフトの取り込みの形に合わせる。無い時は初めの形（すべての列を決まった順で）
+   * key は列の中身、label は見出し。入れない列は並べない。要件 G-05、AC-G16
+   */
+  payrollLayout?: readonly PayrollLayoutColumn[] | undefined;
   /** 勤務間インターバル（休息の時間）。分。無い時は11時間、0は使わない。要件 C-07、AC-C20 から AC-C22 */
   restIntervalMinutes?: number | undefined;
 }>;

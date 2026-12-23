@@ -1,3 +1,5 @@
+import type { PayrollLayoutColumn } from "../domain/company-settings";
+import { describePayrollLayout, payrollLayoutProblemOf } from "./payroll";
 import { isDateText } from "../domain/business-date";
 import { defaultWarningPercent } from "../domain/overtime-agreement";
 import { restIntervalOf, restIntervalProblemOf } from "../domain/rest-interval";
@@ -162,6 +164,56 @@ export function saveClosedPayrollExportOnly(
     detail: payrollExportRuleLabel(only),
     before: payrollExportRuleLabel(before),
     after: payrollExportRuleLabel(only),
+  });
+  return true;
+}
+
+/**
+ * 給与向けのCSVの列の並びと見出しを決める。人事・労務とシステム管理者だけができる。要件 G-05、AC-G16
+ * undefined は初めの形に戻す。書き出す中身の数は変えないので、締めた月があっても変えられる
+ * 変えた時だけ監査ログに残し、変えたかを返す
+ */
+export function savePayrollLayout(
+  dependencies: Dependencies,
+  given: Employee,
+  layout: readonly PayrollLayoutColumn[] | undefined,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "給与向けのCSVの列の並びと見出しを変更",
+  );
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "給与向けのCSVの列の並びと見出しを変えられるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const cleaned = layout?.map(({ key, label }) => ({
+    key,
+    label: label.trim(),
+  }));
+  if (cleaned !== undefined) {
+    const problem = payrollLayoutProblemOf(cleaned);
+    if (problem !== undefined) {
+      throw withField(new SettingsRuleError(problem), "payrollLayout");
+    }
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().payrollLayout;
+  const beforeText = describePayrollLayout(before);
+  const afterText = describePayrollLayout(cleaned);
+  if (beforeText === afterText) return false;
+  settings.save({ ...settings.get(), payrollLayout: cleaned });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "payrollLayoutChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: afterText,
+    before: beforeText,
+    after: afterText,
   });
   return true;
 }

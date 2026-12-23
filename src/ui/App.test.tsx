@@ -1217,6 +1217,44 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("alert", { name: /未確定/ })).toBeNull();
   });
 
+  it("AC-G16 人事は締めと出力の画面で、給与向けのCSVの列を外し、見出しを変え、並びを変えて決められる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+
+    // jsdom は summary を押しても details を開かないので、開いた時と同じく open と toggle を起こす
+    const details = screen
+      .getByText("給与向けのCSVの列の並びと見出し")
+      .closest("details")!;
+    expect(
+      screen.queryByRole("textbox", { name: "列「対象月」の見出し" }),
+    ).toBeNull();
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "列「氏名」を入れる" }),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "列「従業員番号」の見出し" }),
+      { target: { value: "社員コード" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "列「対象月」を上へ" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "列の並びと見出しを決める" }),
+    );
+    expect(
+      await screen.findByText(/列の並びと見出しを決めました/),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: "列「氏名」を入れる" }),
+    ).toHaveProperty("checked", false);
+    // 外した列は後ろに回る
+    const labels = screen
+      .getAllByRole("textbox", { name: /^列「.*」の見出し$/ })
+      .map((input) => (input as HTMLInputElement).value);
+    expect(labels.slice(0, 3)).toEqual(["社員コード", "対象月", "出勤日数"]);
+    expect(labels.at(-1)).toBe("氏名");
+  });
+
   it("L-20 AC-G10 締めと出力の画面に、締めの流れと、CSVのすべての列の意味が出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));

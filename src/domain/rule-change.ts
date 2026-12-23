@@ -8,6 +8,7 @@ export const ruleChangeActions: ReadonlySet<string> = new Set([
   "overtimeAgreementChanged",
   "closingDayChanged",
   "payrollExportRuleChanged",
+  "payrollLayoutChanged",
   "restIntervalChanged",
   "calendarChanged",
   "leaveTypesChanged",

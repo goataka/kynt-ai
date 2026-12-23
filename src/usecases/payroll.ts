@@ -1,3 +1,4 @@
+import type { PayrollLayoutColumn } from "../domain/company-settings";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
 import { isEmployedDuring, type Employee } from "../domain/employee";
@@ -329,7 +330,11 @@ export function payrollCsvFileOf(
   const unconfirmed = isUnconfirmed ? "-未確定" : "";
   return {
     fileName: `kynt-ai-payroll-${month}${unconfirmed}${timeFormatFileSuffix[timeFormat]}.csv`,
-    content: toPayrollCsv(rows, timeFormat),
+    content: toPayrollCsv(
+      rows,
+      timeFormat,
+      dependencies.repositories.settings.get().payrollLayout,
+    ),
     openEmployeeIds: state.openEmployeeIds,
   };
 }
@@ -364,15 +369,77 @@ export function exportPayrollCsv(
   return { ...file, recorded };
 }
 
-/** 給与向けのCSV。汎用の形式で出す。給与計算ソフトごとの形式（要件 G-05）は年末の範囲の外 */
+/** 初めの列の並びと見出し。会社で決めていない時の形 */
+export const defaultPayrollLayout: readonly PayrollLayoutColumn[] =
+  payrollColumns.map(([label, key]) => ({ key, label }));
+
+const isPayrollKey = (key: string): key is keyof PayrollRow =>
+  payrollColumns.some(([, k]) => k === key);
+
+/** 見出しの長さの上限。給与ソフトの項目名に収まる長さにする */
+export const maxPayrollLabelLength = 30;
+
+/**
+ * 列の並びと見出しの問題。無い時は undefined。要件 G-05、AC-G16
+ * 1列以上、知っている列だけ、同じ列と同じ見出しは1回だけ、見出しは空でなく30文字まで、CSVを崩す改行と引用符を入れない
+ */
+export function payrollLayoutProblemOf(
+  layout: readonly PayrollLayoutColumn[],
+): string | undefined {
+  if (layout.length === 0)
+    return "給与向けのCSVには、1列以上を入れてください。";
+  if (layout.some(({ key }) => !isPayrollKey(key))) {
+    return "給与向けのCSVに、知らない列があります。";
+  }
+  if (new Set(layout.map(({ key }) => key)).size !== layout.length) {
+    return "給与向けのCSVに、同じ列を2回入れられません。";
+  }
+  const labels = layout.map(({ label }) => label.trim());
+  if (labels.some((label) => label === "")) {
+    return "給与向けのCSVの見出しを入れてください。";
+  }
+  if (labels.some((label) => label.length > maxPayrollLabelLength)) {
+    return `給与向けのCSVの見出しは、${maxPayrollLabelLength}文字までにしてください。`;
+  }
+  if (labels.some((label) => /[\r\n"]/.test(label))) {
+    return '給与向けのCSVの見出しに、改行と「"」は使えません。';
+  }
+  if (new Set(labels).size !== labels.length) {
+    return "給与向けのCSVに、同じ見出しを2回使えません。";
+  }
+  return undefined;
+}
+
+/** 監査ログの説明。見出しを並べる */
+export const describePayrollLayout = (
+  layout: readonly PayrollLayoutColumn[] | undefined,
+) =>
+  layout === undefined
+    ? "初めの形"
+    : layout
+        .map(({ key, label }) => `${label}（${payrollColumnName(key)}）`)
+        .join("、");
+
+const payrollColumnName = (key: string) =>
+  payrollColumns.find(([, k]) => k === key)?.[0] ?? key;
+
+/**
+ * 給与向けのCSV。会社で決めた列の並びと見出しで出す。決めていない時は初めの形。要件 G-05、AC-G16
+ * 給与ソフトごとの決まった形は持たず、会社が取り込みの形に合わせて決める
+ */
 export function toPayrollCsv(
   rows: readonly PayrollRow[],
   timeFormat: PayrollTimeFormat = PayrollTimeFormat.minutes,
+  layout: readonly PayrollLayoutColumn[] = defaultPayrollLayout,
 ) {
+  const columns = layout.filter(
+    (column): column is { key: keyof PayrollRow; label: string } =>
+      isPayrollKey(column.key),
+  );
   return toCsv([
-    payrollColumns.map(([label]) => label),
+    columns.map(({ label }) => label),
     ...rows.map((row) =>
-      payrollColumns.map(([, key]) => payrollValueOf(row, key, timeFormat)),
+      columns.map(({ key }) => payrollValueOf(row, key, timeFormat)),
     ),
   ]);
 }

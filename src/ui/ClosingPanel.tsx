@@ -4,7 +4,9 @@ import { closingPeriodOf, latestClosingDay } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   canExportPayroll,
+  defaultPayrollLayout,
   exportPayrollCsv,
+  maxPayrollLabelLength,
   payrollColumnNotes,
   payrollColumns,
   payrollMonthStateOf,
@@ -29,6 +31,7 @@ import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import {
   saveClosedPayrollExportOnly,
   saveClosingDay,
+  savePayrollLayout,
 } from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
@@ -127,6 +130,12 @@ export function ClosingPanel({ state, user, onError }: Props) {
         onDone={setStatus}
       />
       <PayrollExportRuleForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
+      <PayrollLayoutForm
         state={state}
         user={user}
         onError={onError}
@@ -374,6 +383,161 @@ function PayrollExportRuleForm({ state, user, onError, onDone }: FormProps) {
         書き出しの決まりを決める
       </button>
     </form>
+  );
+}
+
+type LayoutRow = Readonly<{ key: string; label: string; on: boolean }>;
+
+/** 今の列の並びに、入れていない列を後ろに足した行 */
+function layoutRowsOf(state: AppState): LayoutRow[] {
+  const current =
+    state.dependencies.repositories.settings.get().payrollLayout ??
+    defaultPayrollLayout;
+  const unused = defaultPayrollLayout.filter(
+    ({ key }) => !current.some((column) => column.key === key),
+  );
+  return [
+    ...current.map((column) => ({ ...column, on: true })),
+    ...unused.map((column) => ({ ...column, on: false })),
+  ];
+}
+
+/**
+ * 給与向けのCSVの列の並びと見出しを、給与ソフトの取り込みの形に合わせて決める。要件 G-05、AC-G16
+ * 利用者：給与向けのCSVを、給与ソフトに合わせて表計算で並べ替えている人事・労務
+ */
+function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
+  const [rows, setRows] = useState(() => layoutRowsOf(state));
+  const [note, setNote] = useState<ChangeNote>({});
+  const [open, setOpen] = useState(false);
+  const nameOf = (key: string) =>
+    defaultPayrollLayout.find((column) => column.key === key)?.label ?? key;
+  const update = (index: number, change: Partial<LayoutRow>) =>
+    setRows(rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
+  const move = (index: number, by: -1 | 1) => {
+    const to = index + by;
+    if (to < 0 || to >= rows.length) return;
+    const next = [...rows];
+    [next[index], next[to]] = [next[to]!, next[index]!];
+    setRows(next);
+  };
+  const save = (layout: LayoutRow[] | undefined) => {
+    let changed = false;
+    const message = state.run(() => {
+      changed = savePayrollLayout(
+        state.dependencies,
+        user,
+        layout
+          ?.filter(({ on }) => on)
+          .map(({ key, label }) => ({ key, label })),
+        note,
+      );
+    });
+    onError(message);
+    if (message !== undefined) return onDone(undefined);
+    setNote({});
+    setRows(layoutRowsOf(state));
+    onDone(
+      !changed
+        ? "列の並びと見出しは変わっていません。"
+        : layout === undefined
+          ? "給与向けのCSVの列を、初めの形に戻しました。"
+          : "給与向けのCSVの列の並びと見出しを決めました。次の書き出しからこの形になります。",
+    );
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save(rows);
+  };
+  // 閉じている時は中身を置かない。列の名前の欄が、ほかの欄（対象月など）と取り違えられないようにする
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>給与向けのCSVの列の並びと見出し</summary>
+      {open && (
+        <form onSubmit={submit}>
+          <p className="hint">
+            使っている給与ソフトの取り込みの形に合わせて、入れる列、並び、見出しの名前を決めます。書き出すたびに表計算で並べ替える手間が無くなります。中身の数は変わりません。
+          </p>
+          <TableScroll label="給与向けのCSVの列">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">入れる</th>
+                  <th scope="col">中身</th>
+                  <th scope="col">見出し</th>
+                  <th scope="col">並び</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, index) => (
+                  <tr key={row.key}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={row.on}
+                        aria-label={`列「${nameOf(row.key)}」を入れる`}
+                        onChange={(e) =>
+                          update(index, { on: e.target.checked })
+                        }
+                      />
+                    </td>
+                    <td>{nameOf(row.key)}</td>
+                    <td>
+                      <input
+                        value={row.label}
+                        maxLength={maxPayrollLabelLength}
+                        aria-label={`列「${nameOf(row.key)}」の見出し`}
+                        onChange={(e) =>
+                          update(index, { label: e.target.value })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        aria-label={`列「${nameOf(row.key)}」を上へ`}
+                        disabled={index === 0}
+                        onClick={() => move(index, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        aria-label={`列「${nameOf(row.key)}」を下へ`}
+                        disabled={index === rows.length - 1}
+                        onClick={() => move(index, 1)}
+                      >
+                        ↓
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+          <ChangeNoteFields
+            subject="給与向けのCSVの列の並びと見出し"
+            note={note}
+            onChange={setNote}
+          />
+          <button type="submit" className="secondary">
+            列の並びと見出しを決める
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => save(undefined)}
+          >
+            初めの形に戻す
+          </button>
+        </form>
+      )}
+    </details>
   );
 }
 
