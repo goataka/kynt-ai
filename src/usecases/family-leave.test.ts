@@ -197,12 +197,12 @@ describe("新-43 子の看護等休暇と介護休暇の時間単位", () => {
     expect(() => applyHours(dependencies, "2027-01-12", 1)).not.toThrow();
   });
 
-  it("AC-E38 年次有給休暇は時間単位で申請できず、時間数は1以上で1日分に満たない整数にする", async () => {
+  it("AC-E38 AC-E41 労使協定の無い会社では年次有給休暇は時間単位で申請できず、時間数は1以上で1日分に満たない整数にする", async () => {
     const dependencies = await setup();
     setCounts(dependencies, 1);
 
     expect(() => applyHours(dependencies, "2027-01-04", 2, "annual")).toThrow(
-      "時間単位で申請できるのは、子の看護等休暇と介護休暇です。",
+      "会社の労使協定が要ります",
     );
     expect(() => applyHours(dependencies, "2027-01-04", 0)).toThrow(
       "時間単位の時間数は、1以上の整数で入れてください。",

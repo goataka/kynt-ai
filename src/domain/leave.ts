@@ -26,7 +26,7 @@ export const LeaveUnit = {
   full: "full",
   morning: "morning",
   afternoon: "afternoon",
-  /** 時間単位。子の看護等休暇と介護休暇だけで使う。要件 E-13、AC-E38 */
+  /** 時間単位。子の看護等休暇と介護休暇（E-13、AC-E38）と、労使協定のある会社の年次有給休暇（E-06、AC-E41）で使う */
   hours: "hours",
 } as const;
 
@@ -48,6 +48,8 @@ export type LeaveDetail = Readonly<{
   unit: LeaveUnit;
   /** 時間単位の時の時間数。1以上の整数 */
   hours?: number | undefined;
+  /** 時間単位の年次有給休暇の、1日分の時間数。申請の日の所定労働時間を時間に切り上げたもの。E-06 */
+  dayHours?: number | undefined;
 }>;
 
 /** 画面で読む単位。時間単位は「2時間」のように時間数を出す */
@@ -60,6 +62,24 @@ export const leaveUnitText = (
 
 export type LeaveType = Readonly<{ id: string; name: string; paid: boolean }>;
 
+/**
+ * 年次有給休暇の残りから引く日数。時間単位は、時間数を1日分の時間数で割る。AC-E41
+ * 年5日の取得には、時間単位を数えない（leaveDaysOf のまま。平30.12.28 基発1228第15号）
+ */
+export const annualDaysOf = (
+  leave: Readonly<{
+    unit: LeaveUnit;
+    hours?: number | undefined;
+    dayHours?: number | undefined;
+  }>,
+) =>
+  leave.unit === "hours"
+    ? (leave.hours ?? 0) / (leave.dayHours ?? 8)
+    : leaveDaysOf(leave.unit);
+
+/** 時間単位の年次有給休暇を取れる日数。1年に5日まで（第39条第4項） */
+export const hourlyAnnualLeaveMaxDays = 5;
+
 /** 取得した休暇。承認された休暇の申請から作る */
 export type TakenLeave = Readonly<{
   date: string;
@@ -67,6 +87,8 @@ export type TakenLeave = Readonly<{
   unit: LeaveUnit;
   /** 時間単位の時の時間数 */
   hours?: number | undefined;
+  /** 時間単位の年次有給休暇の、1日分の時間数。E-06 */
+  dayHours?: number | undefined;
   /** 使用者の時季指定で決まった日。要件 E-12 */
   designated?: boolean | undefined;
   /** 計画的付与で決まった日。要件 E-15 */
@@ -219,7 +241,7 @@ function consumeAnnualLeave(
     .filter((t) => t.typeId === annualLeaveTypeId && t.date <= until)
     .sort((a, b) => a.date.localeCompare(b.date))
     .forEach((leave) => {
-      let need = leaveDaysOf(leave.unit);
+      let need = annualDaysOf(leave);
       balances.filter(usableOn(leave.date)).forEach((b) => {
         const used = Math.min(b.remaining, need);
         b.remaining -= used;
@@ -275,7 +297,7 @@ export function plannedAnnualLeaveBalance(
   const usable = balances.filter(usableOn(today));
   const plannedDays = taken
     .filter((t) => t.typeId === annualLeaveTypeId && t.date > today)
-    .reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
+    .reduce((sum, t) => sum + annualDaysOf(t), 0);
   const fromFutureGrants = balances
     .filter((b) => b.grantDate > today)
     .reduce((sum, b) => sum + b.days - b.remaining, 0);
@@ -431,3 +453,52 @@ export function leaveLedgerOf(
 
 /** 期限の前日。画面に出す時に使う */
 export const lastDayBefore = (date: string) => addDays(date, -1);
+
+/**
+ * その日を含む1年（その日までの最後の付与の日から1年）に取った、時間単位の年次有給休暇の時間数
+ * 1年に5日分まで。繰り越した分も含めて5日まで（平21.5.29 基発0529001号）。付与が無ければ0。AC-E41
+ */
+export function hourlyAnnualLeaveHoursIn(
+  grants: readonly AnnualLeaveGrant[],
+  taken: readonly TakenLeave[],
+  date: string,
+) {
+  const grant = grants
+    .filter((g) => g.grantDate <= date)
+    .reduce<AnnualLeaveGrant | undefined>(
+      (last, g) =>
+        last === undefined || g.grantDate > last.grantDate ? g : last,
+      undefined,
+    );
+  if (grant === undefined) return 0;
+  const end = addMonths(grant.grantDate, monthsPerYear);
+  return taken
+    .filter(
+      (t) =>
+        t.typeId === annualLeaveTypeId &&
+        t.unit === LeaveUnit.hours &&
+        grant.grantDate <= t.date &&
+        t.date < end,
+    )
+    .reduce((sum, t) => sum + (t.hours ?? 0), 0);
+}
+
+/**
+ * 年次有給休暇の残りや予定の日数を読む。全日と半日だけなら「9.5日」、時間単位で端が出たら「9日と6時間」
+ * 時間は、その人の1日分の時間数で出す。AC-E41
+ */
+export function annualLeaveAmountText(days: number, dayHours?: number) {
+  const rounded = Math.round(days * 1_000_000) / 1_000_000;
+  if (dayHours === undefined || Number.isInteger(rounded * 2)) {
+    return `${rounded}日`;
+  }
+  const sign = rounded < 0 ? "-" : "";
+  const absolute = Math.abs(rounded);
+  let whole = Math.floor(absolute);
+  let hours = Math.round((absolute - whole) * dayHours);
+  if (hours >= dayHours) {
+    whole += 1;
+    hours = 0;
+  }
+  return hours === 0 ? `${sign}${whole}日` : `${sign}${whole}日と${hours}時間`;
+}

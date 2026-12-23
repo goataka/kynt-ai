@@ -5,6 +5,7 @@ import { dayTypeLabels } from "../domain/calendar";
 import { dayNoteLabels, dayNoteOf } from "../domain/substitute-holiday";
 import type { Employee } from "../domain/employee";
 import {
+  annualLeaveAmountText,
   annualLeaveTypeId,
   isTakenBy,
   leaveDaysOf,
@@ -16,6 +17,7 @@ import { unrecordedLabel } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
 import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
+import { familyLeaveDayHoursOn } from "../usecases/family-leave";
 import {
   CloseAction,
   closeStageLabels,
@@ -398,9 +400,19 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dt>有休取得日数</dt>
         <dd>{annualLeaveDays}日</dd>
         <dt>年休の今日の時点の残り</dt>
-        <dd>{leaveSummary.balance.remaining}日</dd>
+        <dd>
+          {annualLeaveAmountText(
+            leaveSummary.balance.remaining,
+            familyLeaveDayHoursOn(state.dependencies, target, today),
+          )}
+        </dd>
         <dt>年休の承認済みの予定を引いた残り</dt>
-        <dd>{leaveSummary.planned.remaining}日</dd>
+        <dd>
+          {annualLeaveAmountText(
+            leaveSummary.planned.remaining,
+            familyLeaveDayHoursOn(state.dependencies, target, today),
+          )}
+        </dd>
         {awayDays.length > 0 && (
           <>
             <dt>中抜け</dt>

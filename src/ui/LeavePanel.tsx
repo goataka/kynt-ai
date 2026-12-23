@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import {
+  annualLeaveAmountText,
   attendancePercentOf,
   lastDayBefore,
   leaveLedgerOf,
@@ -10,7 +11,10 @@ import {
 } from "../domain/leave";
 import { toBusinessDate } from "../domain/business-date";
 import { leaveSummaryOf } from "../usecases/leave";
-import { familyLeaveSummaryOf } from "../usecases/family-leave";
+import {
+  familyLeaveDayHoursOn,
+  familyLeaveSummaryOf,
+} from "../usecases/family-leave";
 import {
   familyLeaveAmountText,
   type FamilyLeaveStatus,
@@ -20,7 +24,6 @@ import {
   recordAttendanceRate,
 } from "../usecases/attendance-rate";
 import type { AppState } from "./useAppState";
-import { OutOfScopeNote } from "./OutOfScope";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { LeaveDesignationForm } from "./LeaveDesignationForm";
 import { LeavePlanForm } from "./LeavePlanForm";
@@ -42,6 +45,13 @@ const grantDaysLabel = (grant: AnnualLeaveGrant) =>
 export function LeavePanel({ state, user, onError }: Props) {
   const { dependencies } = state;
   const summary = leaveSummaryOf(dependencies, user);
+  // 時間単位の年休で端が出た時に「9日と6時間」と読むための、今日の1日分の時間数。AC-E41
+  const dayHours = familyLeaveDayHoursOn(
+    dependencies,
+    user,
+    toBusinessDate(dependencies.now()),
+  );
+  const text = (days: number) => annualLeaveAmountText(days, dayHours);
   const { leaveTypes } = dependencies.repositories.settings.get();
   const nameOf = (typeId: string) =>
     leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId;
@@ -49,7 +59,7 @@ export function LeavePanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="leave-heading">
       <h2 id="leave-heading">休暇</h2>
-      <AnnualLeaveRemaining summary={summary} />
+      <AnnualLeaveRemaining summary={summary} dayHours={dayHours} />
       <table>
         <caption>年次有給休暇の付与</caption>
         <thead>
@@ -66,12 +76,13 @@ export function LeavePanel({ state, user, onError }: Props) {
             <tr key={grant.grantDate}>
               <td>{grant.grantDate}</td>
               <td>{grantDaysLabel(grant)}</td>
-              <td>{grant.remaining}日</td>
+              <td>{text(grant.remaining)}</td>
               <td>
-                {summary.planned.grants.find(
-                  (g) => g.grantDate === grant.grantDate,
-                )?.remaining ?? grant.remaining}
-                日
+                {text(
+                  summary.planned.grants.find(
+                    (g) => g.grantDate === grant.grantDate,
+                  )?.remaining ?? grant.remaining,
+                )}
               </td>
               <td>{lastDayBefore(grant.expiresOn)}</td>
             </tr>
@@ -115,7 +126,6 @@ export function LeavePanel({ state, user, onError }: Props) {
           <LeavePlanForm state={state} user={user} onError={onError} />
         </>
       )}
-      <OutOfScopeNote id="L-14" />
     </section>
   );
 }
