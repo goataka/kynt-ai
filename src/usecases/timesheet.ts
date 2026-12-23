@@ -48,6 +48,7 @@ import {
   closingPeriodOf,
   daysOf,
   isWithin,
+  monthOfDate,
   type Period,
 } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
@@ -461,4 +462,30 @@ export function attentionByDateOf(
     if (attention.length > 0) byDate.set(day.date, attention);
   }
   return byDate;
+}
+
+/**
+ * 年次有給休暇を取らせてよい日か。年休は労働の義務のある日に取るもの
+ * シフトと変形労働時間制の人は、割り当てのある出勤日（scheduledWorkdayOf と同じ見方）。会社の休日でも割り当てがあれば取らせてよい
+ * ほかの人は、その人の暦の勤務日。週の所定労働日数が会社より少ない人は、どの曜日に働くかを持たないので、勤務日なら取らせてよいとする
+ * 計画的付与（E-15）と時季指定（E-12）で同じ見方を使う。不具合 D-044
+ */
+export function leaveWorkdayOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  date: string,
+): boolean {
+  const { closingDay } = dependencies.repositories.settings.get();
+  const timesheet = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    monthOfDate(date, closingDay),
+  );
+  const kind = timesheet.styleOn(date).kind;
+  if (kind === WorkStyleKind.shift || usesPatterns(kind)) {
+    return scheduledWorkdayOf(dependencies, employee, timesheet)(date);
+  }
+  return (
+    personalDayTypeFor(dependencies, employee.id)(date) === DayType.workday
+  );
 }

@@ -45,6 +45,7 @@ export function takenLeaveOf(request: AttendanceRequest): TakenLeave[] {
         ? {}
         : { dayHours: request.leave.dayHours }),
       ...(request.designation ? { designated: true } : {}),
+      ...(request.plan ? { planned: true } : {}),
     },
   ];
 }

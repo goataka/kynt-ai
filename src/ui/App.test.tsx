@@ -3855,6 +3855,43 @@ describe("年次有給休暇の時季指定の画面", () => {
     vi.useRealTimers();
   });
 
+  it("L-66 AC-E40 人事が休暇のタブで計画的付与を入れると、これからの計画的付与と本人の休暇に出る", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    fireEvent.change(screen.getByLabelText("計画的付与の日"), {
+      target: { value: "2026-12-22" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("元になった労使協定（名前か締結日）"),
+      { target: { value: "2026年度 計画年休の協定" } },
+    );
+    fireEvent.click(screen.getByLabelText("E009 小林 亮に入れる"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "選んだ人に計画的付与を入れる" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "1人の2026-12-22を、計画的付与の年次有給休暇にしました。",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("list", { name: "これからの計画的付与" }),
+      ).getByText(/E009の2026-12-22.*2026年度 計画年休の協定/),
+    ).toBeTruthy();
+
+    await switchUser("E009");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    expect(
+      within(screen.getByRole("list", { name: "取得した休暇" })).getByText(
+        /2026-12-22.*計画的付与/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("L-12 AC-E30 人事が休暇のタブで時季を指定すると、これからの時季指定と本人の休暇に出る", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
