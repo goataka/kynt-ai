@@ -10,6 +10,7 @@ import { workStyleKindLabels } from "../domain/work-style";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 import { closeStageOf } from "./monthly-close";
+import { monthlyTardinessOf } from "./tardiness";
 import { monthlyTimesheetOf } from "./timesheet";
 
 export class PayrollRuleError extends Error {}
@@ -45,6 +46,12 @@ export type PayrollRow = Readonly<{
   workStyleName: string;
   /** その月の勤務形態の種類（固定時間、シフト、フレックスなど） */
   workStyleKind: string;
+  /** 遅刻、早退、欠勤。給与の控除の元にする。要件 A-10、受け入れ基準 AC-A07 */
+  lateCount: number;
+  lateMinutes: number;
+  earlyCount: number;
+  earlyMinutes: number;
+  absentDays: number;
 }>;
 
 /** CSVの列。見出しと値の取り出し方 */
@@ -67,6 +74,11 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["所属", "department"],
     ["勤務形態", "workStyleName"],
     ["勤務形態の種類", "workStyleKind"],
+    ["遅刻回数", "lateCount"],
+    ["遅刻の時間", "lateMinutes"],
+    ["早退回数", "earlyCount"],
+    ["早退の時間", "earlyMinutes"],
+    ["欠勤日数", "absentDays"],
   ];
 
 /**
@@ -98,6 +110,13 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
     "その月の締めの期間の初日の勤務形態の名前。パートや契約などを勤務形態の名前で分けていれば、雇用区分として使える",
   workStyleKind:
     "その月の勤務形態の種類（固定時間、シフト、フレックス、裁量労働など）",
+  lateCount: "始業の時刻より後に出勤した日の数",
+  lateMinutes:
+    "遅刻した時間の合計。控除の元なので、時間の小数は切り捨てる（働かなかった時間より多く控除しない）",
+  earlyCount: "終業の時刻より前に退勤した日の数",
+  earlyMinutes:
+    "早退した時間の合計。控除の元なので、時間の小数は切り捨てる（働かなかった時間より多く控除しない）",
+  absentDays: "過ぎた出勤日に、打刻も休暇も無い日の数",
 };
 
 /**
@@ -130,6 +149,12 @@ const timeFormatFileSuffix: Readonly<Record<PayrollTimeFormat, string>> = {
 
 const isTimeColumn = (key: keyof PayrollRow) => key.endsWith("Minutes");
 
+/** 控除の元になる時間の列。時間の小数は切り捨てる */
+const deductionColumns: readonly (keyof PayrollRow)[] = [
+  "lateMinutes",
+  "earlyMinutes",
+];
+
 /**
  * 分の時間を、選んだ形の文字にする
  * 時間の小数は小数第2位までにし、端数は切り上げる。働いた時間より少なく出さず、賃金の不払いにつながらないようにするため
@@ -138,10 +163,12 @@ const isTimeColumn = (key: keyof PayrollRow) => key.endsWith("Minutes");
 export function formatPayrollMinutes(
   minutes: number,
   format: PayrollTimeFormat,
+  roundDown = false,
 ): string | number {
   if (format === PayrollTimeFormat.decimalHours) {
     // 1分は100分の5/3時間。整数で計算して、小数の誤差を出さない
-    const hundredths = Math.ceil((minutes * 5) / 3);
+    // 遅刻と早退は控除の元なので切り捨て、働かなかった時間より多く控除しない。AC-A07
+    const hundredths = (roundDown ? Math.floor : Math.ceil)((minutes * 5) / 3);
     return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
   }
   if (format === PayrollTimeFormat.hoursMinutes) {
@@ -158,7 +185,7 @@ export function payrollValueOf(
 ): string | number {
   const value = row[key];
   return isTimeColumn(key) && typeof value === "number"
-    ? formatPayrollMinutes(value, format)
+    ? formatPayrollMinutes(value, format, deductionColumns.includes(key))
     : value;
 }
 
@@ -189,10 +216,13 @@ export function payrollRowsOf(
     .filter((employee) => isEmployedDuring(employee, period))
     .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((employee) => {
-      const { result, leaves, style } = monthlyTimesheetOf(
+      const timesheet = monthlyTimesheetOf(dependencies, employee, month);
+      const { result, leaves, style } = timesheet;
+      const { totals } = monthlyTardinessOf(
         dependencies,
         employee,
         month,
+        timesheet,
       );
       return {
         employeeId: employee.id,
@@ -217,6 +247,7 @@ export function payrollRowsOf(
         department: employee.department,
         workStyleName: style.name,
         workStyleKind: workStyleKindLabels[style.kind],
+        ...totals,
       };
     });
 }
