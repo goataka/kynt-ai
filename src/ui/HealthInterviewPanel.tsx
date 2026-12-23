@@ -28,7 +28,7 @@ type Props = Readonly<{
 }>;
 
 /**
- * 本人の、医師の面接指導の申出。月80時間を超えた月がある時か、申し出たことがある時だけ出す
+ * 本人の、医師の面接指導の申出。月80時間を超えた月がある時か、申し出たことがある時に申し出のボタンと状況を出す。無い時も入口の案内を出す
  * 要件 F-13、受け入れ基準 AC-F30。労働安全衛生法第66条の8
  */
 export function HealthInterviewRequestSection({ state, user, onError }: Props) {
@@ -38,7 +38,17 @@ export function HealthInterviewRequestSection({ state, user, onError }: Props) {
   const mine = healthInterviewRequestsFor(dependencies, user).filter(
     (r) => r.employeeId === user.id,
   );
-  if (months.length === 0 && mine.length === 0) return null;
+  // 申し出られる月が無い時も、どこから申し出られるかを出す。入口が見つからないと言われたため。D-049、AC-F37
+  if (months.length === 0 && mine.length === 0) {
+    return (
+      <section aria-labelledby="health-interview-heading">
+        <h3 id="health-interview-heading">医師の面接指導の申出</h3>
+        <p className="hint">
+          週40時間を超えて働いた時間が、月80時間を超えた月があると、ここから医師の面接指導を申し出られます（労働安全衛生法第66条の8）。今は申し出られる月はありません。
+        </p>
+      </section>
+    );
+  }
 
   const request = (month: string) => {
     const error = state.run(() =>
