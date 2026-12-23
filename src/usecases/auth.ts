@@ -164,6 +164,93 @@ export async function login(
   return { employee, recorded };
 }
 
+/**
+ * データを丸ごと置き換える前の、2人目のシステム管理者の確かめ。要件 K-30、AC-K65
+ * 確かめる人は、操作する人と違う、退職していないシステム管理者。パスワードが合わない時はログインの失敗と同じく残し、続いた時は一時的に止める
+ */
+export type SecondAdminConfirmation = Readonly<{
+  actorId: EmployeeId;
+  confirmerId: EmployeeId;
+}>;
+
+const issuedConfirmations = new WeakSet<SecondAdminConfirmation>();
+
+/** 確かめを済ませた印か。この関数で作った印だけを通し、1回使うと消す（使い回しを止める） */
+export function consumeConfirmation(
+  confirmation: SecondAdminConfirmation | undefined,
+  actorId: EmployeeId,
+) {
+  if (
+    confirmation === undefined ||
+    !issuedConfirmations.has(confirmation) ||
+    confirmation.actorId !== actorId
+  ) {
+    return false;
+  }
+  issuedConfirmations.delete(confirmation);
+  return true;
+}
+
+/** 操作する人のほかに、確かめられるシステム管理者がいるか */
+export function otherAdminsOf(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+): readonly Employee[] {
+  const today = toBusinessDate(dependencies.now());
+  return dependencies.repositories.employees
+    .list()
+    .filter(
+      (e) =>
+        e.id !== actorId &&
+        e.roles.includes("admin") &&
+        !hasRetiredBy(e, today),
+    );
+}
+
+/** 2人目の確かめの失敗。失敗は監査ログに残すので、書き込みを戻さない失敗にする */
+export class SecondAdminError extends RecordedFailure {}
+
+export async function confirmBySecondAdmin(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+  confirmerId: EmployeeId,
+  password: string,
+): Promise<SecondAdminConfirmation> {
+  const confirmer = otherAdminsOf(dependencies, actorId).find(
+    ({ id }) => id === confirmerId,
+  );
+  const credential =
+    confirmer === undefined
+      ? undefined
+      : dependencies.repositories.credentials.find(confirmerId);
+  const loggedId = confirmer ? confirmer.id : loggableLoginId(confirmerId);
+  const lockedUntil = loginLockedUntil(
+    dependencies.repositories.auditLogs.list(),
+    loggedId,
+    dependencies.now(),
+    credential?.changedAt,
+  );
+  if (lockedUntil !== undefined) {
+    throw new LoginLockedError(lockedUntil);
+  }
+  const ok = (await matches(credential, password)) && confirmer !== undefined;
+  // 失敗は確かめる人の番号に残し、ログインの失敗と合わせて数えて止める。AC-K64
+  recordAudit(dependencies, {
+    actorId,
+    action: ok ? "secondAdminConfirmed" : "loginFailed",
+    targetId: loggedId,
+    detail: ok ? "データの置き換えの確かめ" : "データの置き換えの確かめの失敗",
+  });
+  if (!ok) {
+    throw new SecondAdminError(
+      "ほかのシステム管理者の番号かパスワードが違います。操作するあなたとは別の、システム管理者の番号を入れてください。",
+    );
+  }
+  const confirmation = { actorId, confirmerId: loggedId };
+  issuedConfirmations.add(confirmation);
+  return confirmation;
+}
+
 /** ログアウトを監査ログに残す。保存の容量がいっぱいで残せない時は false を返す。AC-K14 */
 export function logout(dependencies: Dependencies, employeeId: EmployeeId) {
   return recordAuditIfRoom(dependencies, {
