@@ -20,7 +20,7 @@ import {
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
-import { isClosedOn } from "./monthly-close";
+import { isClosedOn, reopenChangedMonths } from "./monthly-close";
 import { workStyleOf } from "./timesheet";
 
 /**
@@ -394,5 +394,9 @@ export function saveShiftMonth(
       after: after ? "オンコールの待機" : "なし",
     });
   });
-  return new Set([...changes, ...onCallChanges].map(({ date }) => date)).size;
+  const dates = [
+    ...new Set([...changes, ...onCallChanges].map(({ date }) => date)),
+  ];
+  reopenChangedMonths(dependencies, actor.id, employee.id, dates);
+  return dates.length;
 }

@@ -23,7 +23,7 @@ import {
   takenLeaveOf,
   takenLeavesOf,
 } from "./leave";
-import { assertNotClosed } from "./monthly-close";
+import { assertNotClosed, reopenChangedMonths } from "./monthly-close";
 import { leaveWorkdayOf } from "./timesheet";
 
 /**
@@ -213,6 +213,7 @@ export function designateLeave(
     decisionComment: "",
   };
   dependencies.repositories.requests.save(request);
+  reopenChangedMonths(dependencies, actor.id, employee.id, [input.date]);
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "leave.designate",
@@ -257,6 +258,9 @@ export function withdrawDesignation(
     decisionComment: reason.trim(),
   };
   dependencies.repositories.requests.save(withdrawn);
+  reopenChangedMonths(dependencies, actor.id, request.applicantId, [
+    request.targetDate,
+  ]);
   recordAudit(dependencies, {
     actorId: actor.id,
     action: request.plan ? "leave.withdrawPlan" : "leave.withdrawDesignation",

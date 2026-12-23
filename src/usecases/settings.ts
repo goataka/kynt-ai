@@ -15,7 +15,7 @@ import {
   weekdayProblemOf,
   type CompanyCalendar,
 } from "../domain/calendar";
-import { closingDayProblemOf } from "../domain/closing";
+import { closingDayProblemOf, closingPeriodOf } from "../domain/closing";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import { CloseStage } from "../domain/monthly-close";
 import type { Employee } from "../domain/employee";
@@ -33,7 +33,7 @@ import { recordAudit } from "./audit";
 import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { withField } from "./input-field";
-import { isClosedOn } from "./monthly-close";
+import { isClosedOn, reopenChangedMonths } from "./monthly-close";
 
 export class SettingsRuleError extends Error {}
 
@@ -391,6 +391,29 @@ export function saveCalendar(
     );
   }
   settings.save({ ...settings.get(), calendar: next });
+  // 休日が変わると、その日の区分と時間数が変わる。確定や承認をした月は未確定に戻す。曜日の決まりが変わると、締めていない全部の月が変わる。D-047、AC-G17
+  const weekdaysChanged = !sameWeekdays(before, next);
+  const { closingDay } = settings.get();
+  employees.list().forEach(({ id }) => {
+    const dates = weekdaysChanged
+      ? dependencies.repositories.monthlyCloses
+          .list()
+          .filter(
+            (close) =>
+              close.employeeId === id &&
+              (close.stage === CloseStage.confirmed ||
+                close.stage === CloseStage.approved),
+          )
+          .map(({ month }) => closingPeriodOf(month, closingDay).first)
+      : changed;
+    reopenChangedMonths(
+      dependencies,
+      actor.id,
+      id,
+      dates,
+      weekdaysChanged ? "休日の曜日の決まりが変わった" : undefined,
+    );
+  });
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "calendarChanged",
