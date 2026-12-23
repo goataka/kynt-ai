@@ -44,7 +44,7 @@ export function HealthInterviewRequestSection({ state, user, onError }: Props) {
       <section aria-labelledby="health-interview-heading">
         <h3 id="health-interview-heading">医師の面接指導の申出</h3>
         <p className="hint">
-          週40時間を超えて働いた時間が、月80時間を超えた月があると、ここから医師の面接指導を申し出られます（労働安全衛生法第66条の8）。今は申し出られる月はありません。
+          週40時間を超えて働いた時間が、月80時間を超えた月があり、疲労がたまっていれば、ここから医師の面接指導を申し出られます（労働安全衛生法第66条の8）。今は申し出られる月はありません。
         </p>
       </section>
     );

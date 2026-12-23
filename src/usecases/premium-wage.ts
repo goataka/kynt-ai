@@ -61,7 +61,7 @@ export function recordHourlyWage(
     action: "employee.hourlyWage",
     targetId: employee.id,
     detail: `${employee.id} 1時間あたりの賃金`,
-    // 賃金の額は、監査ログを見る役（監査、システム管理者）に見せないため残さない。入れたか消したかだけを残す。D-050、AC-C33
+    // 賃金の額は、監査ログを見る監査の役に見せないため残さない（システム管理者は賃金を入れる役で、額も見られる）。入れたか消したかだけを残す。D-050、AC-C33
     before: wageState(employee.hourlyWage),
     after: wageState(hourlyWage),
   });
