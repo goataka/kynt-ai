@@ -1,5 +1,6 @@
 import { testEmployees, testMonthlyCloses } from "../demo/test-data";
 import {
+  approveRequests,
   decideRequest,
   proxyTargetsOf,
   RequestRuleError,
@@ -600,5 +601,67 @@ describe("AC-D26 上長と人事による代理申請（D-11）", () => {
     expect(ids("E008")).not.toContain("E008");
     expect(ids("E002")).toContain("E009");
     expect(ids("E009")).toEqual([]);
+  });
+});
+
+describe("まとめて承認 要件 D-10", () => {
+  const overtimeOn = (targetDate: string, applicantId = "E009") => ({
+    ...overtime,
+    applicantId,
+    targetDate,
+  });
+
+  it("AC-D13 上長が選んだ3件をまとめて承認すると、3件とも承認になり、監査ログに1件ずつ残る", () => {
+    const dependencies = setup();
+    const ids = ["2026-12-10", "2026-12-11", "2026-12-14"].map(
+      (date) => submitRequest(dependencies, overtimeOn(date)).id,
+    );
+
+    expect(
+      approveRequests(dependencies, "E008", [...ids, ...ids.slice(0, 1)]),
+    ).toBe(3);
+
+    expect(
+      dependencies.repositories.requests.list().map((r) => r.status),
+    ).toEqual(["approved", "approved", "approved"]);
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .filter((log) => log.action === "request.approved")
+        .map((log) => log.targetId),
+    ).toEqual(ids);
+  });
+
+  it("AC-D13 承認できない申請が1件でも混ざると、どれも承認せず、どの申請かを伝える", () => {
+    const { dependencies, store } = createTestDependencies(
+      "2026-12-14T00:00:00Z",
+    );
+    testEmployees.forEach((e) => dependencies.repositories.employees.save(e));
+    const mine = submitRequest(dependencies, overtimeOn("2026-12-10")).id;
+    const other = submitRequest(
+      dependencies,
+      overtimeOn("2026-12-11", "E001"),
+    ).id;
+
+    expect(() =>
+      store.transaction(() =>
+        approveRequests(dependencies, "E008", [mine, other]),
+      ),
+    ).toThrow(/さんの.*は承認できないので、どれも承認していません。理由：/);
+
+    expect(
+      dependencies.repositories.requests.list().map((r) => r.status),
+    ).toEqual(["pending", "pending"]);
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .some((log) => log.action === "request.approved"),
+    ).toBe(false);
+  });
+
+  it("AC-D13 1件も選ばないとまとめて承認できない", () => {
+    expect(() => approveRequests(setup(), "E008", [])).toThrow(
+      "まとめて承認する申請を選んでください。",
+    );
   });
 });

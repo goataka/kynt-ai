@@ -606,3 +606,44 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     reason: input.comment,
   });
 }
+
+/**
+ * 選んだ申請をまとめて承認する。要件 D-10、受け入れ基準 AC-D13
+ * 1件ずつ承認と同じ確かめをして承認し、監査ログも1件ずつ残す。前の承認が後の申請の確かめに効くので、順に確かめる
+ * 1件でも承認できなければ誤りを投げ、呼ぶ側の書き込みのまとめ（transaction）で、どれも承認しない
+ * 差し戻しは理由が要るので、まとめてはできない（D-05）
+ */
+export function approveRequests(
+  dependencies: Dependencies,
+  deciderId: EmployeeId,
+  requestIds: readonly string[],
+) {
+  const ids = [...new Set(requestIds)];
+  if (ids.length === 0) {
+    throw new RequestRuleError("まとめて承認する申請を選んでください。");
+  }
+  for (const requestId of ids) {
+    const { repositories } = dependencies;
+    const request = repositories.requests
+      .list()
+      .find(({ id }) => id === requestId);
+    try {
+      decideRequest(dependencies, {
+        requestId,
+        deciderId,
+        decision: RequestStatus.approved,
+        comment: "",
+      });
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      const what =
+        request === undefined
+          ? "選んだ申請"
+          : `${repositories.employees.list().find(({ id }) => id === request.applicantId)?.name ?? request.applicantId}さんの${describeRequest(request)}`;
+      throw new RequestRuleError(
+        `${what}は承認できないので、どれも承認していません。理由：${error.message}`,
+      );
+    }
+  }
+  return ids.length;
+}
