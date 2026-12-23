@@ -158,6 +158,56 @@ describe("従業員の管理", () => {
     });
   });
 
+  it("AC-D28 代理承認者の期間は、保存すると監査ログに残り、CSVで代理承認者を変えずに取り込むと今のまま残り、変えると外れる", () => {
+    const { dependencies } = setup();
+    const period = { from: "2026-12-24", until: "2027-01-05" };
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E008"),
+      delegatePeriod: period,
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.after).toContain("代理 E003（2026-12-24から2027-01-05）");
+
+    const e008 = () =>
+      dependencies.repositories.employees.list().find((e) => e.id === "E008")!;
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(e008().delegatePeriod).toEqual(period);
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(
+        dependencies.repositories.employees
+          .list()
+          .map((e) => (e.id === "E008" ? { ...e, delegateId: "E002" } : e)),
+      ),
+    );
+    expect(e008().delegateId).toBe("E002");
+    expect(e008().delegatePeriod).toBeUndefined();
+  });
+
+  it.each([
+    [{ from: "2027-01-05", until: "2026-12-24" }, "E003", "始まりの日"],
+    [{ from: "" }, "E003", "始まりの日を年-月-日"],
+    [{ from: "2026-12-24" }, undefined, "代理承認者も選んで"],
+  ])(
+    "AC-D28 代理承認者の期間 %o（代理 %s）は保存しない",
+    (period, delegateId, message) => {
+      const { dependencies } = setup();
+      expect(() =>
+        saveEmployee(dependencies, byId("E002"), {
+          ...byId("E008"),
+          delegateId,
+          delegatePeriod: period,
+        }),
+      ).toThrow(message);
+    },
+  );
+
   it("AC-H18 L-52 F-09 運転の業務の印は、保存すると監査ログに残り、CSVで取り込んでも今のまま残る", () => {
     const { dependencies } = setup();
     saveEmployee(dependencies, byId("E002"), { ...byId("E004"), driver: true });
