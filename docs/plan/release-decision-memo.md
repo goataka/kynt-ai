@@ -34,7 +34,7 @@
 - **店舗や現場の打刻と集計**：中抜け（PR [#426](https://github.com/goataka/kynt-ai/pull/426)）、勤務先の一覧（PR [#429](https://github.com/goataka/kynt-ai/pull/429)）、今日の出勤の状況（PR [#416](https://github.com/goataka/kynt-ai/pull/416)）、遅刻と早退と欠勤（PR [#406](https://github.com/goataka/kynt-ai/pull/406)）、オンコールの待機（PR [#422](https://github.com/goataka/kynt-ai/pull/422)）、シフトを組む時の休息の注意（PR [#410](https://github.com/goataka/kynt-ai/pull/410)）
 - **法令と雇用の管理**：年休の計画的付与（PR [#428](https://github.com/goataka/kynt-ai/pull/428)）、副業・兼業の申告（PR [#399](https://github.com/goataka/kynt-ai/pull/399)）、有期契約の満了（PR [#408](https://github.com/goataka/kynt-ai/pull/408)）、社会保険の加入の見込み（PR [#402](https://github.com/goataka/kynt-ai/pull/402)）、裁量労働の健康・福祉確保措置（PR [#417](https://github.com/goataka/kynt-ai/pull/417)）、運転の業務の年の上限（PR [#398](https://github.com/goataka/kynt-ai/pull/398)）、フレックスの総枠までの残り（PR [#409](https://github.com/goataka/kynt-ai/pull/409)）、残業の事前と事後（PR [#403](https://github.com/goataka/kynt-ai/pull/403)）
 - **守り**：ログインの一時停止（PR [#405](https://github.com/goataka/kynt-ai/pull/405)）、共用の端末の自動のログアウト（PR [#420](https://github.com/goataka/kynt-ai/pull/420)）、データの置き換えの2人目の確かめ（PR [#411](https://github.com/goataka/kynt-ai/pull/411)）、給与向けのCSVの列の並び（PR [#415](https://github.com/goataka/kynt-ai/pull/415)）
-- **不具合の直し**：出勤日の見方の食い違い（PR [#418](https://github.com/goataka/kynt-ai/pull/418)、D-041）、打刻修正で訪問先の名前が消えた（#426、D-042）、シフトの人の休みの日に年休を時季指定できた（#428、D-044）、リリース情報のページの項目のつながり（#427、D-043）、対応表の L-52 の文（#430、D-045）
+- **不具合の直し**：公開した版にあったものは、打刻修正で訪問先の名前が消えた（#426、D-042）、シフトの人の休みの日に年休を時季指定できた（#428、D-044）、リリース情報のページの項目のつながり（#427、D-043）、対応表の L-52 の文（#430、D-045）。開発の中で入って直したものは、出勤日の見方の食い違い（PR [#418](https://github.com/goataka/kynt-ai/pull/418)、D-041）
 - **開発の仕組み**：リリースの振り返りの手順と観点リスト（#401）、レビュー待ちの間の並行の着手（#400）、日次レポートを reports ブランチに置く（#395）、main を取り込んだだけのPRのレビューの扱い（#407）、リリース情報の更新の履歴の lint（#404）、対応表の欄の形の lint（#412）、リリースPRの自動マージ（#431）、ほかの記録とテスト（#393、#394、#396、#397、#419）
 
 ## テスト結果
@@ -69,7 +69,7 @@
 
 ## 戻し方
 
-- **戻す先**：版 0.5.0 の `dbdb9b6`（中身は `bec4f26`）。Actions の画面で Deploy を `release` の上で手動で動かし、SHAの欄に入れる。手順は[切り戻し](../manual/release-procedure.md#切り戻し)
+- **戻す先**：版 0.5.0 の `009b5f9`（中身は `bec4f26`）。Actions の画面で Deploy を `release` の上で手動で動かし、SHAの欄に入れる。手順は[切り戻し](../manual/release-procedure.md#切り戻し)
 - **データ**：戻すとデータは読めるが、0.5.0 は2段の承認、給与の担当の権限、異動、中抜けの印、計画的付与の印、勤務先の一覧、代理承認者の期間を知らない。1段目だけ済んだ申請は承認待ちのまま、給与の担当の権限の人は給与向けのCSVを出せず、中抜けは休憩として数えられる。このため、公開の後にこれらが使われた後は、戻さずに 0.6.0 の上で直す
 - **承認**：戻す先は前にオーナーが Approve した版なので要らない。戻した後にオーナーに知らせる
 
