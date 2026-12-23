@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import { isCountedByCase, type PersonRef } from "../domain/status-summary";
-import { statusSummaryOf } from "../usecases/status-summary";
+import { statusSummaryOf, todayStatusOf } from "../usecases/status-summary";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
@@ -30,10 +30,38 @@ export function StatusPanel({ state, user }: Props) {
   // 見る人の役割で、数える範囲が変わる。範囲と人数を表の見出しに出す。不具合 D-009
   const headcount = summary.stages.reduce((n, s) => n + s.people.length, 0);
   const scope = `${who}（${headcount}人）`;
+  const today = toBusinessDate(dependencies.now());
+  const todayGroups = todayStatusOf(dependencies, user);
 
   return (
     <section aria-labelledby="status-heading">
       <h2 id="status-heading">状況の一覧</h2>
+      <TableScroll label={`今日（${today}）の、${who}の出勤の状況`}>
+        <table>
+          <caption>
+            今日（{today}）の、{who}の出勤の状況
+          </caption>
+          <thead>
+            <tr>
+              <th>状況</th>
+              <th>人数</th>
+              <th>人</th>
+            </tr>
+          </thead>
+          <tbody>
+            {todayGroups.map((group) => (
+              <tr key={group.state}>
+                <td>{group.label}</td>
+                <td>{group.people.length}人</td>
+                <td>{peopleText(group.people)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
+      <p className="hint">
+        今日の打刻と、承認された休暇、育児休業や休職などの期間で分けます。未出勤には、始業の時刻の前の人も入ります。開いた時の状況なので、タブを開き直すと新しくなります。休日、シフトの割り当てが無い日、出勤する曜日の決まっていない短い日数の人は、打刻が無ければ未出勤に入れず休日に出します。
+      </p>
       <label>
         月
         <input
