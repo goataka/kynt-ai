@@ -19,6 +19,11 @@ import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import { CloseStage } from "../domain/monthly-close";
 import type { Employee } from "../domain/employee";
 import {
+  RequestKind,
+  requestKindLabels,
+  type RequestKind as RequestKindType,
+} from "../domain/request";
+import {
   agreementProblemsOf,
   type OvertimeAgreement,
 } from "../domain/overtime-agreement";
@@ -469,4 +474,60 @@ export function saveLeaveTypes(
     before: describe(before),
     after: describe(trimmed),
   });
+}
+
+/**
+ * 2段の承認にする申請の種類を決める。人事・労務とシステム管理者だけができる。会社のルールの変更として監査ログに残す
+ * 決めた後に1段目を承認した申請から2段になる。すでに承認待ちの申請も、まだ1段目の承認が済んでいなければ2段になる
+ * 要件 D-07、受け入れ基準 AC-D29
+ */
+export function saveTwoStepApprovalKinds(
+  dependencies: Dependencies,
+  given: Employee,
+  kinds: readonly RequestKindType[],
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "2段の承認にする申請の種類を変更",
+  );
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "2段の承認にする申請の種類を決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const known = Object.values(RequestKind);
+  if (kinds.some((kind) => !known.includes(kind))) {
+    throw new SettingsRuleError("知らない申請の種類があります。");
+  }
+  // 並びは申請の種類の並びにそろえ、重なりを除く
+  const next = known.filter((kind) => kinds.includes(kind));
+  const { settings } = dependencies.repositories;
+  const before = settings.get().twoStepApprovalKinds ?? [];
+  if (
+    before.length === next.length &&
+    before.every((kind, index) => kind === next[index])
+  ) {
+    return false;
+  }
+  settings.save({
+    ...settings.get(),
+    twoStepApprovalKinds: next.length === 0 ? undefined : next,
+  });
+  const labelOf = (list: readonly RequestKindType[]) =>
+    list.length === 0
+      ? "なし（すべて1段）"
+      : list.map((kind) => requestKindLabels[kind]).join("、");
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "twoStepApprovalChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: labelOf(next),
+    before: labelOf(before),
+    after: labelOf(next),
+  });
+  return true;
 }

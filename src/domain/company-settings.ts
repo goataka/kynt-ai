@@ -1,4 +1,5 @@
 import type { CompanyCalendar } from "./calendar";
+import type { RequestKind } from "./request";
 import { annualLeaveTypeId, type LeaveType } from "./leave";
 import { familyLeaveTypes } from "./family-leave";
 import {
@@ -50,6 +51,11 @@ export type CompanySettings = Readonly<{
    * 要件 K-31、AC-K66
    */
   autoLogoutMinutes?: number | undefined;
+  /**
+   * 2段の承認にする申請の種類。1段目は直属の上長（と代理承認者）、2段目はその上長の上長（と代理承認者）。無い時はどれも1段
+   * 1段が既定（業務要件の回答、0045）。要件 D-07、AC-D29
+   */
+  twoStepApprovalKinds?: readonly RequestKind[] | undefined;
   /** 勤務間インターバル（休息の時間）。分。無い時は11時間、0は使わない。要件 C-07、AC-C20 から AC-C22 */
   restIntervalMinutes?: number | undefined;
 }>;

@@ -14,6 +14,7 @@ import {
 import { effectivePunchesOf } from "../usecases/attendance";
 import {
   approveRequests,
+  DecideResult,
   decideRequest,
   type Decision,
 } from "../usecases/requests";
@@ -127,21 +128,25 @@ export function ApprovalPanel({ state, user, onError }: Props) {
 
   const decide = (requestId: string, decision: Decision) => {
     setConfirming(undefined);
-    const error = state.run(
-      () =>
-        decideRequest(state.dependencies, {
-          requestId,
-          deciderId: user.id,
-          decision,
-          comment: comments[requestId] ?? "",
-        }),
-      record(requestId),
-    );
+    // 1段目の承認で2段目に回ったかを、書き込みの中で受け取る。要件 D-07
+    const outcome: { result: DecideResult } = {
+      result: DecideResult.decided,
+    };
+    const error = state.run(() => {
+      outcome.result = decideRequest(state.dependencies, {
+        requestId,
+        deciderId: user.id,
+        decision,
+        comment: comments[requestId] ?? "",
+      });
+    }, record(requestId));
     onError(error);
     setStatus(
       error === undefined
         ? decision === "approved"
-          ? "承認しました。"
+          ? outcome.result === DecideResult.firstApproved
+            ? "1段目を承認しました。2段目の承認者が承認すると決まります。"
+            : "承認しました。"
           : "差し戻しました。"
         : undefined,
     );
@@ -161,14 +166,20 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   };
   const approveChosen = () => {
     setBulkConfirming(false);
-    let count = 0;
+    let result = { count: 0, firstApproved: 0 };
     const error = state.run(() => {
-      count = approveRequests(state.dependencies, user.id, chosen);
+      result = approveRequests(state.dependencies, user.id, chosen);
     });
     onError(error);
     if (error === undefined) setSelected([]);
     setStatus(
-      error === undefined ? `${count}件の申請を承認しました。` : undefined,
+      error === undefined
+        ? `${result.count}件の申請を承認しました。${
+            result.firstApproved > 0
+              ? `うち${result.firstApproved}件は1段目の承認で、2段目の承認を待ちます。`
+              : ""
+          }`
+        : undefined,
     );
   };
 
@@ -190,6 +201,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
               {r.proxyId !== undefined &&
                 `。${nameOf(r.proxyId)}が代わりに申請`}
+              {r.firstDeciderId !== undefined &&
+                `。1段目は${nameOf(r.firstDeciderId)}が承認済みで、2段目の承認を待っています`}
             </p>
             {pending.length > 1 && (
               <label>
