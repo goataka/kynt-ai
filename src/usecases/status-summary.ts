@@ -1,7 +1,6 @@
 import { approverIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
-import { closingPeriodOf } from "../domain/closing";
-import { DayType } from "../domain/calendar";
+import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
   hasRetiredBy,
   isEmployedDuring,
@@ -28,13 +27,6 @@ import {
   type TodayState,
 } from "../domain/today-status";
 import { absenceOn } from "../domain/absence";
-import {
-  usesPatterns,
-  weeklyWorkDaysOf,
-  type WorkStyle,
-} from "../domain/work-style";
-import { calendarFor } from "../domain/calendar";
-import { personalDayTypeFor } from "./substitute-holiday";
 import { effectivePunchesOf } from "./attendance";
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf, takenLeavesOf } from "./leave";
@@ -47,8 +39,7 @@ import {
 import {
   attentionByDateOf,
   monthlyTimesheetOf,
-  shiftPatternOn,
-  workStyleOf,
+  scheduledWorkdayOf,
 } from "./timesheet";
 import { unrecordedLabel } from "../domain/attendance-flags";
 
@@ -221,40 +212,28 @@ export function todayStatusOf(
 ): readonly TodayGroup[] {
   const now = dependencies.now();
   const today = toBusinessDate(now);
-  const { calendar } = dependencies.repositories.settings.get();
   const employees = dependencies.repositories.employees.list();
   const wide = wideRoles.some((role) => user.roles.includes(role));
   /**
    * 今日がその人の出勤日か。シフトは割り当てで、変形労働時間制は割り当てと振替で、ほかは人ごとの休日の曜日と振替で見る
    * 週の所定労働日数が会社の勤務日より少ない人は、どの曜日に働くかを持たないので、出勤日と決めない。勤務表の記録なしと同じ。D-025 の水平展開
    */
-  /**
-   * 今日がその人の出勤日か。勤務表の記録なし（attentionByDateOf）と同じ見方にする
-   * シフトと変形労働時間制は、割り当てのある日だけ。ほかは人ごとの休日の曜日と振替で見る
-   * 週の所定労働日数が会社の勤務日より少ない人は、どの曜日に働くかを持たないので、出勤日と決めない。D-025 の水平展開
-   */
-  const isWorkdayOf = (employee: Employee, style: WorkStyle) => {
-    if (usesPatterns(style.kind)) {
-      return shiftPatternOn(dependencies, employee, style, today) !== undefined;
-    }
-    const dayType = personalDayTypeFor(dependencies, employee.id, [], {
+  const { closingDay } = dependencies.repositories.settings.get();
+  const month = monthOfDate(today, closingDay);
+  // 今日がその人の出勤日か。勤務表の記録なし、遅刻と欠勤と同じ見方を使う。D-041、RT-10
+  const isWorkdayOf = (employee: Employee) =>
+    scheduledWorkdayOf(
+      dependencies,
       employee,
-    })(today);
-    if (dayType !== DayType.workday) return false;
-    const own = calendarFor(calendar, employee.holidayWeekdays);
-    const companyWeeklyDays =
-      7 -
-      new Set([own.legalHolidayWeekday, ...own.scheduledHolidayWeekdays]).size;
-    return weeklyWorkDaysOf(style) >= companyWeeklyDays;
-  };
+      monthlyTimesheetOf(dependencies, employee, month),
+    )(today);
   const people = employees
     .filter(
       (e) =>
         isEmployedOn(e, today) && (wide || approves(user, e, employees, today)),
     )
     .map((employee) => {
-      const style = workStyleOf(dependencies, employee, today);
-      const isWorkday = isWorkdayOf(employee, style);
+      const isWorkday = isWorkdayOf(employee);
       const state = todayStateOf({
         punches: effectivePunchesOf(dependencies, employee.id),
         now: now.toISOString(),
