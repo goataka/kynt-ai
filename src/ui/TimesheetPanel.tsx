@@ -32,6 +32,8 @@ import { monthlyTardinessOf } from "../usecases/tardiness";
 import { noTardiness, tardinessLabelsOf } from "../domain/tardiness";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import { awayDaysOf } from "../domain/away-time";
+import { effectivePunchesOf } from "../usecases/attendance";
 import { CalculationBasisList } from "./CalculationBasisList";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
@@ -76,6 +78,14 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     .filter(
       (date) => timesheet.period.first <= date && date <= timesheet.period.last,
     );
+  // 中抜けの時間。休憩と同じく労働時間に数えない。要件 A-12、AC-A12
+  const awayDays = awayDaysOf(
+    effectivePunchesOf(state.dependencies, target.id),
+  ).filter(
+    ({ date }) =>
+      timesheet.period.first <= date && date <= timesheet.period.last,
+  );
+  const awayMinutes = awayDays.reduce((sum, day) => sum + day.minutes, 0);
   const {
     style,
     patternOn,
@@ -391,6 +401,18 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{leaveSummary.balance.remaining}日</dd>
         <dt>年休の承認済みの予定を引いた残り</dt>
         <dd>{leaveSummary.planned.remaining}日</dd>
+        {awayDays.length > 0 && (
+          <>
+            <dt>中抜け</dt>
+            <dd>
+              {formatMinutes(awayMinutes)}（
+              {awayDays
+                .map((d) => `${d.date.slice(5)} ${formatMinutes(d.minutes)}`)
+                .join("、")}
+              ）
+            </dd>
+          </>
+        )}
         {onCallDates.length > 0 && (
           <>
             <dt>オンコールの待機</dt>

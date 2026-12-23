@@ -22,6 +22,8 @@ export type PunchInput = Readonly<{
   location: WorkLocation;
   /** 場所の名前（店舗、現場、訪問先）。訪問の開始では必須。要件 A-11、AC-A08 */
   place?: string | undefined;
+  /** 休憩の開始を中抜けにする。休憩の開始の時だけ付く。要件 A-12、AC-A12 */
+  away?: boolean | undefined;
 }>;
 
 /** 場所の名前の誤り。訪問の開始に無い時と、長すぎる時。AC-A08 */
@@ -120,10 +122,13 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
     kind: input.kind,
     location: input.location,
     ...(place === undefined ? {} : { place }),
+    ...(input.away === true && input.kind === PunchKind.breakStart
+      ? { away: true as const }
+      : {}),
     id: dependencies.createId(),
     punchedAt: now.toISOString(),
   };
-  const described = `${punchKindLabels[input.kind]} ${workLocationLabels[input.location]}${place === undefined ? "" : ` ${place}`}`;
+  const described = `${punchKindLabels[input.kind]}${punch.away === true ? "（中抜け）" : ""} ${workLocationLabels[input.location]}${place === undefined ? "" : ` ${place}`}`;
   dependencies.repositories.punches.append(punch);
   recordAudit(dependencies, {
     actorId: input.employeeId,

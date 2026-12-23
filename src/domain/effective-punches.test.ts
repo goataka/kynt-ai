@@ -57,3 +57,44 @@ describe("effectivePunches", () => {
     ).toHaveLength(2);
   });
 });
+
+describe("打刻修正で引き継ぐもの D-042", () => {
+  const withKind = (
+    kind: Punch["kind"],
+    replacesPunchId: string,
+  ): AttendanceRequest => {
+    const base = correction("approved", replacesPunchId);
+    return {
+      ...base,
+      correctedPunch: { ...base.correctedPunch!, kind },
+    };
+  };
+
+  it("AC-A12 L-65 中抜けの開始の時刻を直しても、中抜けの印が残る。ほかの種類に直すと付かない", () => {
+    const away: Punch = {
+      ...clockIn,
+      id: "p2",
+      kind: "breakStart",
+      location: "remote",
+      away: true,
+    };
+    expect(
+      effectivePunches("e1", [away], [withKind("breakStart", "p2")])[0],
+    ).toMatchObject({ id: "r1", kind: "breakStart", away: true });
+    expect(
+      effectivePunches("e1", [away], [withKind("breakEnd", "p2")])[0]?.away,
+    ).toBeUndefined();
+  });
+
+  it("AC-A08 訪問の開始の時刻を直しても、訪問先の名前が残る", () => {
+    const visit: Punch = {
+      ...clockIn,
+      id: "p3",
+      kind: "visitStart",
+      place: "A社",
+    };
+    expect(
+      effectivePunches("e1", [visit], [withKind("visitStart", "p3")])[0],
+    ).toMatchObject({ id: "r1", place: "A社" });
+  });
+});
