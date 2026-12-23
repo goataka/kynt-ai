@@ -293,3 +293,60 @@ describe("AC-K33 会社と最初の管理者の登録", () => {
     expect(dependencies.repositories.employees.list()).toEqual([]);
   });
 });
+
+describe("ログインの失敗が続いた時の一時的な停止（K-29）", () => {
+  async function setupWithClock() {
+    const { dependencies, store, setNow } = createTestDependencies(
+      "2026-12-14T00:00:00Z",
+    );
+    await loadTestData(store, dependencies.now());
+    // 試しのデータのパスワードを決めた時より後に試す
+    setNow("2026-12-14T00:00:10Z");
+    return { dependencies, setNow };
+  }
+  const failFiveTimes = async (dependencies: Dependencies) => {
+    for (let i = 0; i < 5; i += 1) {
+      await expect(login(dependencies, "E009", "wrong-pass")).rejects.toThrow(
+        LoginFailedError,
+      );
+    }
+  };
+
+  it("AC-K64: 同じ番号で失敗が5回続くと、正しいパスワードでも15分止め、止めた試みを監査ログに残す", async () => {
+    const { dependencies, setNow } = await setupWithClock();
+    await failFiveTimes(dependencies);
+    await expect(login(dependencies, "E009", testPassword)).rejects.toThrow(
+      "ログインの失敗が続いたため、この番号のログインを15分止めています。09:15より後にもう一度試すか",
+    );
+    expect(actions(dependencies).at(-1)).toBe("loginLocked");
+    setNow("2026-12-14T00:16:00Z");
+    const { employee } = await login(dependencies, "E009", testPassword);
+    expect(employee.id).toBe("E009");
+  });
+
+  it("AC-K64: 4回までの失敗と、ほかの番号の失敗では止めない。成功すると数え直す", async () => {
+    const { dependencies } = await setupWithClock();
+    for (let i = 0; i < 4; i += 1) {
+      await expect(login(dependencies, "E009", "wrong-pass")).rejects.toThrow(
+        LoginFailedError,
+      );
+    }
+    await expect(login(dependencies, "E008", "wrong-pass")).rejects.toThrow(
+      LoginFailedError,
+    );
+    await login(dependencies, "E009", testPassword);
+    await expect(login(dependencies, "E009", "wrong-pass")).rejects.toThrow(
+      LoginFailedError,
+    );
+    await login(dependencies, "E009", testPassword);
+  });
+
+  it("AC-K64: システム管理者が仮のパスワードを発行すると、止めていても入れる", async () => {
+    const { dependencies, setNow } = await setupWithClock();
+    await failFiveTimes(dependencies);
+    setNow("2026-12-14T00:01:00Z");
+    await resetPassword(dependencies, "E001", "E009", "reset-2026");
+    const { employee } = await login(dependencies, "E009", "reset-2026");
+    expect(employee.id).toBe("E009");
+  });
+});
