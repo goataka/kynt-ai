@@ -19,6 +19,7 @@ import {
 } from "../usecases/auth";
 import { downloadText } from "./download";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { AutoLogoutForm } from "./AutoLogoutForm";
 import { percentOf } from "./storage-notice";
 import type { AppState } from "./useAppState";
 
@@ -175,6 +176,12 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
       ) : (
         <p className="hint">{ownRecordsKeptMessage}</p>
       )}
+      <AutoLogoutForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
       {pending && (
         <div role="alert">
           <p>{pendingMessage(pending)}</p>

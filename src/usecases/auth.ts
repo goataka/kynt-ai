@@ -251,15 +251,29 @@ export async function confirmBySecondAdmin(
   return confirmation;
 }
 
-/** ログアウトを監査ログに残す。保存の容量がいっぱいで残せない時は false を返す。AC-K14 */
-export function logout(dependencies: Dependencies, employeeId: EmployeeId) {
+/**
+ * ログアウトを監査ログに残す。保存の容量がいっぱいで残せない時は false を返す。AC-K14
+ * idleMinutes は、操作が無いまま自動でログアウトした時の分。監査ログの説明に残す。AC-K66
+ */
+export function logout(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  idleMinutes?: number,
+) {
   return recordAuditIfRoom(dependencies, {
     actorId: employeeId,
     action: "logout",
     targetId: employeeId,
-    detail: "",
+    detail:
+      idleMinutes === undefined
+        ? ""
+        : `操作が無いまま${idleMinutes}分たったので、自動でログアウトした`,
   });
 }
+
+/** 自動でログアウトした時に、次にログインの画面を開いた人に出す知らせ。AC-K66 */
+export const autoLogoutMessage = (minutes: number) =>
+  `操作が無いまま${minutes}分たったので、自動でログアウトしました。使う人はログインしてください。`;
 
 /** パスワードの長さを確かめる。field は、誤りを付ける入力の項目 */
 function checkLength(password: string, field: string) {
