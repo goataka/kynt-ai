@@ -82,13 +82,14 @@ export function mergedHistoryProblems(html) {
     )
     .map(({ date, text }) => `${date} の「${text.slice(0, 30)}…」`);
   // <div> ごとに <dt> が1つだけあるか
+  // 文は見出しに出さず、何番目の項目かと <dt> の数だけを出す（HTML を文に直さない）
   const blocks = [...section.matchAll(/<div>([\s\S]*?)<\/div>/g)]
-    .map(([, block]) => block)
-    .filter((block) => (block.match(/<dt>/g) ?? []).length !== 1)
-    .map(
-      (block) =>
-        `<dt> が ${(block.match(/<dt>/g) ?? []).length} 個ある項目「${block.replace(/<[^>]+>|\s+/g, "").slice(0, 30)}…」`,
-    );
+    .map(([, block], index) => ({
+      index,
+      count: (block.match(/<dt>/g) ?? []).length,
+    }))
+    .filter(({ count }) => count !== 1)
+    .map(({ index, count }) => `${index + 1}番目の項目に <dt> が ${count} 個`);
   return [...entries, ...blocks];
 }
 
