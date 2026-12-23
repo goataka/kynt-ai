@@ -706,6 +706,9 @@ describe("申請と承認の画面", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "申請する" }));
     await screen.findByText(/さんの代わりに申請しました。/);
+    // 代わりに申請した上長は承認できず、E010 にはほかの承認者がいないので、人事・労務が承認する
+    expect(screen.queryByRole("button", { name: "承認（1件）" })).toBeNull();
+    await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     expect(screen.getByText(/が代わりに申請/)).toBeTruthy();
 

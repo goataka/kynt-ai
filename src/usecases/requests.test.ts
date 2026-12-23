@@ -544,6 +544,37 @@ describe("AC-D26 上長と人事による代理申請（D-11）", () => {
     },
   );
 
+  it("AC-D26 代わりに申請した上長は承認できず、代理承認者が承認できる", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, {
+      ...overtime,
+      proxyId: "E008",
+    });
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E008", "approved")),
+    ).toThrow(RequestRuleError);
+    decideRequest(dependencies, decide(id, "E003", "approved"));
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "approved", deciderId: "E003" },
+    ]);
+  });
+
+  it("AC-D26 代わりの人のほかに承認者がいない時は、人事・労務が承認する", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, {
+      ...overtime,
+      applicantId: "E010",
+      proxyId: "E001",
+    });
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E001", "approved")),
+    ).toThrow(RequestRuleError);
+    decideRequest(dependencies, decide(id, "E002", "approved"));
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id, status: "approved", deciderId: "E002" },
+    ]);
+  });
+
   it("AC-D26 承認者でも人事・労務でもない人は、代わりに申請できない", () => {
     const dependencies = setup();
     expect(() =>
