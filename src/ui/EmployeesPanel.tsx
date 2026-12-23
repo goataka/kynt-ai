@@ -424,6 +424,20 @@ function EmployeeForm({
         <label>
           <input
             type="checkbox"
+            checked={employee.shortTimeUninsured === true}
+            onChange={(event) =>
+              update({ shortTimeUninsured: event.target.checked || undefined })
+            }
+            aria-describedby="short-time-uninsured-hint"
+          />
+          社会保険に入っていない短時間の人
+        </label>
+        <p id="short-time-uninsured-hint" className="hint">
+          パートやアルバイトで、健康保険と厚生年金保険に入っていない人に付けます。実際の労働時間が2か月続けて週20時間以上（1か月の時間を12分の52で割る）になると、本人と人事・労務に、3か月目の初日から加入の対象になる見込みを知らせます。雇用の期間、学生か、会社の規模の要件は、会社で確かめてください。
+        </p>
+        <label>
+          <input
+            type="checkbox"
             checked={employee.driver === true}
             onChange={(event) =>
               update({ driver: event.target.checked || undefined })

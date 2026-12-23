@@ -31,6 +31,11 @@ export type Employee = Readonly<{
   workStyleChanges?: readonly WorkStyleChange[] | undefined;
   /** 副業や兼業。管理モデルで通算する。無い時は副業なし。要件 C-09 */
   secondJob?: SecondJob | undefined;
+  /**
+   * 社会保険（健康保険と厚生年金保険）に入っていない短時間の人。実際の労働時間が2か月続けて週20時間以上になると、
+   * 人事・労務と本人に加入の見込みを知らせる。要件 F-16、AC-F36、L-60
+   */
+  shortTimeUninsured?: boolean | undefined;
   /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
   driver?: boolean | undefined;
   /**

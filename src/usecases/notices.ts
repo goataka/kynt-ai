@@ -2,6 +2,10 @@ import { approverIdsFor } from "../domain/approval";
 import { hasRetiredBy, secondJobIn, type Employee } from "../domain/employee";
 import { lastDayBefore } from "../domain/leave";
 import {
+  isSocialInsuranceProspect,
+  weeklyMinutesOfMonth,
+} from "../domain/social-insurance";
+import {
   longestNightStreakOf,
   nightStreakDaysToWarn,
   nightWorkDaysForHealthCheck,
@@ -292,6 +296,36 @@ function secondJobNotices(
 }
 
 /**
+ * 社会保険に入っていない短時間の人の、加入の見込みの知らせ。本人と人事・労務に。AC-F36、L-60
+ * 今日が入る月の前の2か月の実労働が、どちらも週20時間以上（1か月の時間を12分の52で割る）の時に出す。退職した人には出さない
+ */
+function socialInsuranceNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  if (employee.shortTimeUninsured !== true) return [];
+  if (hasRetiredBy(employee, toBusinessDate(dependencies.now()))) return [];
+  const current = currentMonthOf(dependencies);
+  const months = [-2, -1].map((count) => {
+    const month = addMonthsTo(current, count);
+    const time = monthlyOvertimeOf(dependencies, employee, month);
+    return { month, minutes: time.actualMinutes ?? time.workingMinutes };
+  });
+  if (!isSocialInsuranceProspect(months.map((m) => m.minutes))) return [];
+  const weekly = months
+    .map((m) => `${m.month}は週${hoursOf(weeklyMinutesOfMonth(m.minutes))}`)
+    .join("、");
+  return [
+    {
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false },
+      message: `${employee.name}（${employee.id}）：実際の労働時間が2か月続けて週20時間以上です（${weekly}）。この状態が続くか、続く見込みの時は、3か月目の初日から社会保険の加入の対象です。雇用の期間、学生か、会社の規模の要件を確かめてください。`,
+    },
+  ];
+}
+
+/**
  * 深夜業の回数の知らせ。今日が入る月に、深夜を含む勤務が4日以上ある人を、本人と人事・労務に知らせる
  * 6か月以内ごとに1回の健康診断（特定業務従事者の健康診断）の対象になる。AC-F23、L-57
  */
@@ -499,6 +533,7 @@ function employeeNoticesFor(
           ...overtimeNotices(dependencies, employee),
           ...secondJobNotices(dependencies, employee),
           ...nightWorkHealthNotices(dependencies, employee),
+          ...socialInsuranceNotices(dependencies, employee),
           ...minorNotices(dependencies, employee),
           ...healthInterviewNotices(dependencies, employee),
         ].map((notice) => ({
