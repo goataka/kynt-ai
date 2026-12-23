@@ -28,8 +28,12 @@ import {
   currentMonthOf,
 } from "../usecases/monthly-close";
 import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
+import { monthlyTardinessOf } from "../usecases/tardiness";
+import { noTardiness, tardinessLabelsOf } from "../domain/tardiness";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import { awayDaysOf } from "../domain/away-time";
+import { effectivePunchesOf } from "../usecases/attendance";
 import { CalculationBasisList } from "./CalculationBasisList";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
@@ -66,6 +70,22 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const [printing, setPrinting] = useState(false);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
+  const timesheet = monthlyTimesheetOf(state.dependencies, target, month);
+  // オンコールの待機の日。待機は労働時間に数えない。要件 B-11、AC-B38
+  const onCallDates = state.dependencies.repositories.onCallDuties
+    .listByEmployee(target.id)
+    .map(({ date }) => date)
+    .filter(
+      (date) => timesheet.period.first <= date && date <= timesheet.period.last,
+    );
+  // 中抜けの時間。休憩と同じく労働時間に数えない。要件 A-12、AC-A12
+  const awayDays = awayDaysOf(
+    effectivePunchesOf(state.dependencies, target.id),
+  ).filter(
+    ({ date }) =>
+      timesheet.period.first <= date && date <= timesheet.period.last,
+  );
+  const awayMinutes = awayDays.reduce((sum, day) => sum + day.minutes, 0);
   const {
     style,
     patternOn,
@@ -75,8 +95,16 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     leaves,
     history,
     flexSettlement,
+    flexFrame,
     variablePeriod,
-  } = monthlyTimesheetOf(state.dependencies, target, month);
+  } = timesheet;
+  // 遅刻、早退、欠勤。要件 A-10
+  const tardiness = monthlyTardinessOf(
+    state.dependencies,
+    target,
+    month,
+    timesheet,
+  );
   const isShift = usesPatterns(style.kind);
   // 振替と代休の印は、別の月の日と入れ替えたものもあるので、その人の申請すべてから探す。要件 D-09
   const allRequests = state.dependencies.repositories.requests
@@ -310,7 +338,13 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                   <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
                   <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
                   <td>
-                    {[...leaveLabelsOf(day.date), ...attention].join("、")}
+                    {[
+                      ...leaveLabelsOf(day.date),
+                      ...tardinessLabelsOf(
+                        tardiness.days.get(day.date) ?? noTardiness,
+                      ),
+                      ...attention,
+                    ].join("、")}
                   </td>
                 </tr>
               );
@@ -349,13 +383,66 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
         <dt>所定休日</dt>
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
+        <dt>遅刻</dt>
+        <dd>
+          {tardiness.totals.lateCount}回（
+          {formatMinutes(tardiness.totals.lateMinutes)}）
+        </dd>
+        <dt>早退</dt>
+        <dd>
+          {tardiness.totals.earlyCount}回（
+          {formatMinutes(tardiness.totals.earlyMinutes)}）
+        </dd>
+        <dt>欠勤</dt>
+        <dd>{tardiness.totals.absentDays}日</dd>
         <dt>有休取得日数</dt>
         <dd>{annualLeaveDays}日</dd>
         <dt>年休の今日の時点の残り</dt>
         <dd>{leaveSummary.balance.remaining}日</dd>
         <dt>年休の承認済みの予定を引いた残り</dt>
         <dd>{leaveSummary.planned.remaining}日</dd>
+        {awayDays.length > 0 && (
+          <>
+            <dt>中抜け</dt>
+            <dd>
+              {formatMinutes(awayMinutes)}（
+              {awayDays
+                .map((d) => `${d.date.slice(5)} ${formatMinutes(d.minutes)}`)
+                .join("、")}
+              ）
+            </dd>
+          </>
+        )}
+        {onCallDates.length > 0 && (
+          <>
+            <dt>オンコールの待機</dt>
+            <dd>
+              {onCallDates.length}日（
+              {onCallDates.map((d) => d.slice(5)).join("、")}）
+            </dd>
+          </>
+        )}
       </dl>
+      {flexFrame && (
+        <>
+          <h3>フレックスの総枠までの残り</h3>
+          <p className="hint">
+            清算期間の法定の総枠（40時間×期間の日数÷7）と、清算期間の初めから今までの総労働（法定休日の分を除く）です。総枠までの残りは、法定外にならずに働ける時間です。会社と決めた所定の総労働時間（働く義務のある時間）は、これより短いことがあります。
+            {flexSettlement &&
+              "清算期間が1か月を超えるので、各月は週平均50時間を超えた分を先に法定外にし、総枠を超えた残りは期間の最後の月にまとめて清算します。"}
+          </p>
+          <dl className="totals" aria-label="フレックスの総枠までの残り">
+            <dt>清算期間の総枠</dt>
+            <dd>{formatMinutes(flexFrame.frameMinutes)}</dd>
+            <dt>今までの総労働</dt>
+            <dd>{formatMinutes(flexFrame.workedMinutes)}</dd>
+            <dt>総枠までの残り</dt>
+            <dd>{formatMinutes(flexFrame.remainingMinutes)}</dd>
+            <dt>総枠を超えた時間</dt>
+            <dd>{formatMinutes(flexFrame.excessMinutes)}</dd>
+          </dl>
+        </>
+      )}
       <p>締めの状態：{closeStageLabels[stage]}</p>
       <button type="button" onClick={() => setPrinting(true)}>
         印刷用に開く

@@ -1,10 +1,14 @@
 import type { CompanyCalendar } from "./calendar";
+import type { RequestKind } from "./request";
 import { annualLeaveTypeId, type LeaveType } from "./leave";
 import { familyLeaveTypes } from "./family-leave";
 import {
   defaultOvertimeAgreement,
   type OvertimeAgreement,
 } from "./overtime-agreement";
+
+/** 給与向けのCSVの1列。key は列の中身、label は見出し。要件 G-05、AC-G16 */
+export type PayrollLayoutColumn = Readonly<{ key: string; label: string }>;
 
 export type CompanySettings = Readonly<{
   id: typeof companySettingsId;
@@ -37,6 +41,26 @@ export type CompanySettings = Readonly<{
    * 無い時は、未確定であることを確かめたうえで書き出せる（AC-G08）
    */
   closedPayrollExportOnly?: true | undefined;
+  /**
+   * 給与向けのCSVの列の並びと見出し。給与ソフトの取り込みの形に合わせる。無い時は初めの形（すべての列を決まった順で）
+   * key は列の中身、label は見出し。入れない列は並べない。要件 G-05、AC-G16
+   */
+  payrollLayout?: readonly PayrollLayoutColumn[] | undefined;
+  /**
+   * 操作が無いまま、この分がたつと自動でログアウトする。共用の端末で、前の人のまま打刻されるのを防ぐ。無い時は使わない
+   * 要件 K-31、AC-K66
+   */
+  autoLogoutMinutes?: number | undefined;
+  /**
+   * 2段の承認にする申請の種類。1段目は直属の上長（と代理承認者）、2段目はその上長の上長（と代理承認者）。無い時はどれも1段
+   * 1段が既定（業務要件の回答、0045）。要件 D-07、AC-D29
+   */
+  twoStepApprovalKinds?: readonly RequestKind[] | undefined;
+  /**
+   * 勤務先（店舗、現場）の一覧。打刻の場所の名前で選べる。書き方が人ごとにずれて、勤務先ごとの集計がばらけるのを防ぐ
+   * 無い時は手で書くだけ。一覧に無い場所（訪問先など）も手で書ける。要件 A-13、AC-A13
+   */
+  workSites?: readonly string[] | undefined;
   /** 勤務間インターバル（休息の時間）。分。無い時は11時間、0は使わない。要件 C-07、AC-C20 から AC-C22 */
   restIntervalMinutes?: number | undefined;
 }>;
@@ -93,3 +117,18 @@ export const defaultCompanySettings: CompanySettings = {
     ],
   },
 };
+
+/** 自動でログアウトするまでの分の上限。1日の勤務より長くはしない */
+export const maxAutoLogoutMinutes = 480;
+
+/** 自動でログアウトするまでの分の問題。無い時は undefined */
+export function autoLogoutProblemOf(minutes: number): string | undefined {
+  if (
+    !Number.isInteger(minutes) ||
+    minutes < 1 ||
+    minutes > maxAutoLogoutMinutes
+  ) {
+    return `自動でログアウトするまでの時間は、1分から${maxAutoLogoutMinutes}分までの整数で入れてください。使わない時は空にします。`;
+  }
+  return undefined;
+}

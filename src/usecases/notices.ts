@@ -1,6 +1,16 @@
 import { approverIdsFor } from "../domain/approval";
 import { hasRetiredBy, secondJobIn, type Employee } from "../domain/employee";
+import {
+  canApplyForConversion,
+  isContractNoticeDue,
+  needsNonRenewalNotice,
+  nonRenewalNoticeDeadline,
+} from "../domain/fixed-term-contract";
 import { lastDayBefore } from "../domain/leave";
+import {
+  isSocialInsuranceProspect,
+  weeklyMinutesOfMonth,
+} from "../domain/social-insurance";
 import {
   longestNightStreakOf,
   nightStreakDaysToWarn,
@@ -20,7 +30,9 @@ import {
   healthCheckThresholdMinutes,
   OvertimeAlertKind,
 } from "../domain/overtime-agreement";
-import { toBusinessDate } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import { punchKindLabels } from "../domain/punch";
+import { RequestStatus } from "../domain/request";
 import { addDays } from "../domain/calendar";
 import { closingPeriodOf } from "../domain/closing";
 import type { Dependencies } from "./dependencies";
@@ -40,7 +52,12 @@ export type Notice = Readonly<{
  * 本人のほかに知らせる相手。人事・労務には、いつも知らせる
  * manager は、その人の申請を承認できる人（直属の上長と代理承認者）。承認の相手とそろえる
  */
-type Audience = Readonly<{ manager: boolean; executive: boolean }>;
+type Audience = Readonly<{
+  manager: boolean;
+  executive: boolean;
+  /** 本人に見せない時は false。無い時は見せる（雇い止めの予告の知らせ。AC-E39） */
+  self?: false;
+}>;
 type AddressedNotice = Notice & Readonly<{ audience: Audience }>;
 
 const toManagerAndHr: Audience = { manager: true, executive: false };
@@ -103,6 +120,43 @@ function missingClockOutNotices(
       date: day.date,
       message: `${who}は、${day.date}の出勤の打刻があり、退勤の打刻がありません（打刻漏れ）。本人が、申請のタブの打刻修正で退勤を足します。`,
     }));
+}
+
+/**
+ * 上長や人事・労務が本人に代わって出した打刻修正の知らせ。本人と人事・労務に。要件 D-13、AC-D27
+ * 本人の申告と違う時刻に直されても、本人が気づいて異を唱えられるようにする（労働時間の適正な把握のガイドライン 4(3)、L-32）
+ * 打刻漏れと同じく、対象の日が今日の入る月とその前の月の分を見る。承認待ちと承認済みだけで、差し戻しと取り下げは出さない
+ */
+function proxyCorrectionNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const current = currentMonthOf(dependencies);
+  const months = [addMonthsTo(current, -1), current];
+  const employees = dependencies.repositories.employees.list();
+  const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
+  return dependencies.repositories.requests
+    .list()
+    .filter(
+      (r) =>
+        r.applicantId === employee.id &&
+        r.proxyId !== undefined &&
+        r.correctedPunch !== undefined &&
+        (r.status === RequestStatus.pending ||
+          r.status === RequestStatus.approved) &&
+        months.includes(r.targetDate.slice(0, "YYYY-MM".length)),
+    )
+    .map((r) => {
+      const punch = r.correctedPunch!;
+      const state =
+        r.status === RequestStatus.approved ? "承認されました" : "承認待ちです";
+      return {
+        employeeId: employee.id,
+        level: "warning",
+        audience: { manager: false, executive: false },
+        message: `${employee.name}（${employee.id}）：${nameOf(r.proxyId ?? "")}さんが、${r.targetDate}の打刻修正（${punchKindLabels[punch.kind]} ${toBusinessTime(punch.punchedAt)}）を代わりに申請し、${state}。覚えている時刻と違う時は、上長か人事・労務に伝えてください。`,
+      };
+    });
 }
 
 /**
@@ -292,6 +346,72 @@ function secondJobNotices(
 }
 
 /**
+ * 社会保険に入っていない短時間の人の、加入の見込みの知らせ。本人と人事・労務に。AC-F36、L-60
+ * 今日が入る月の前の2か月の実労働が、どちらも週20時間以上（1か月の時間を12分の52で割る）の時に出す。退職した人には出さない
+ */
+function socialInsuranceNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  if (employee.shortTimeUninsured !== true) return [];
+  if (hasRetiredBy(employee, toBusinessDate(dependencies.now()))) return [];
+  const current = currentMonthOf(dependencies);
+  const months = [-2, -1].map((count) => {
+    const month = addMonthsTo(current, count);
+    const time = monthlyOvertimeOf(dependencies, employee, month);
+    return { month, minutes: time.actualMinutes ?? time.workingMinutes };
+  });
+  if (!isSocialInsuranceProspect(months.map((m) => m.minutes))) return [];
+  const weekly = months
+    .map((m) => `${m.month}は週${hoursOf(weeklyMinutesOfMonth(m.minutes))}`)
+    .join("、");
+  return [
+    {
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false },
+      message: `${employee.name}（${employee.id}）：実際の労働時間が2か月続けて週20時間以上です（${weekly}）。この状態が続くか、続く見込みの時は、3か月目の初日から社会保険の加入の対象です。雇用の期間、学生か、会社の規模の要件を確かめてください。`,
+    },
+  ];
+}
+
+/**
+ * 有期の契約の知らせ。満了の60日前から満了日まで出す。AC-E39、L-62
+ * 雇い止めの予告が要る人（3回以上の更新か、満了の時に1年を超えて働いている人）は、人事・労務だけに予告の期限を知らせる。
+ * 無期への転換を申し込める人は、本人と人事・労務に知らせる。退職した人には出さない
+ */
+function fixedTermContractNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const contract = employee.fixedTermContract;
+  if (contract === undefined) return [];
+  const today = toBusinessDate(dependencies.now());
+  if (hasRetiredBy(employee, today)) return [];
+  if (!isContractNoticeDue(contract, today)) return [];
+  const who = `${employee.name}（${employee.id}）`;
+  const notices: AddressedNotice[] = [];
+  if (needsNonRenewalNotice(contract)) {
+    const deadline = nonRenewalNoticeDeadline(contract);
+    notices.push({
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false, self: false },
+      message: `${who}：有期の契約が${contract.until}に満了します。更新しない時は、${deadline}までに本人に予告します${today > deadline ? "（期限を過ぎています）" : ""}。3回以上更新したか、1年を超えて働いている人のためです（有期労働契約の締結、更新、雇止め等に関する基準第2条）。更新する時は、満了日と更新の回数を直してください。`,
+    });
+  }
+  if (canApplyForConversion(contract)) {
+    notices.push({
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false },
+      message: `${who}：有期の契約を通算した期間が5年を超えます。${contract.until}までに申し込むと、次の日から期間の定めのない契約に変わります（労働契約法第18条）。更新する時は、申し込めることと、変わった後の労働条件を書面で示します（労働基準法施行規則第5条）。`,
+    });
+  }
+  return notices;
+}
+
+/**
  * 深夜業の回数の知らせ。今日が入る月に、深夜を含む勤務が4日以上ある人を、本人と人事・労務に知らせる
  * 6か月以内ごとに1回の健康診断（特定業務従事者の健康診断）の対象になる。AC-F23、L-57
  */
@@ -381,8 +501,8 @@ function canSee(
   employees: readonly Employee[],
   today: string,
 ): boolean {
-  if (viewer.id === about.id) return true;
   if (viewer.roles.includes("hr")) return true;
+  if (viewer.id === about.id) return audience.self !== false;
   if (audience.executive && viewer.roles.includes("executive")) return true;
   return (
     audience.manager &&
@@ -499,11 +619,18 @@ function employeeNoticesFor(
           ...overtimeNotices(dependencies, employee),
           ...secondJobNotices(dependencies, employee),
           ...nightWorkHealthNotices(dependencies, employee),
+          ...socialInsuranceNotices(dependencies, employee),
+          ...fixedTermContractNotices(dependencies, employee),
           ...minorNotices(dependencies, employee),
           ...healthInterviewNotices(dependencies, employee),
         ].map((notice) => ({
           ...notice,
           legal: true,
+          correctionDate: undefined,
+        })),
+        ...proxyCorrectionNotices(dependencies, employee).map((notice) => ({
+          ...notice,
+          legal: false,
           correctionDate: undefined,
         })),
         ...nightStreakNotices(dependencies, employee).map((notice) => ({

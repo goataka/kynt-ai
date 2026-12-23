@@ -1,4 +1,5 @@
-import type { Employee } from "../domain/employee";
+import { approverIdsFor } from "../domain/approval";
+import { employeeOn, type Employee } from "../domain/employee";
 import { testEmployees, testWorkStyles } from "../demo/test-data";
 import { login } from "./auth";
 import { parseCsv } from "./csv";
@@ -158,6 +159,56 @@ describe("従業員の管理", () => {
     });
   });
 
+  it("AC-D28 代理承認者の期間は、保存すると監査ログに残り、CSVで代理承認者を変えずに取り込むと今のまま残り、変えると外れる", () => {
+    const { dependencies } = setup();
+    const period = { from: "2026-12-24", until: "2027-01-05" };
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E008"),
+      delegatePeriod: period,
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.after).toContain("代理 E003（2026-12-24から2027-01-05）");
+
+    const e008 = () =>
+      dependencies.repositories.employees.list().find((e) => e.id === "E008")!;
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(e008().delegatePeriod).toEqual(period);
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(
+        dependencies.repositories.employees
+          .list()
+          .map((e) => (e.id === "E008" ? { ...e, delegateId: "E002" } : e)),
+      ),
+    );
+    expect(e008().delegateId).toBe("E002");
+    expect(e008().delegatePeriod).toBeUndefined();
+  });
+
+  it.each([
+    [{ from: "2027-01-05", until: "2026-12-24" }, "E003", "始まりの日"],
+    [{ from: "" }, "E003", "始まりの日を年-月-日"],
+    [{ from: "2026-12-24" }, undefined, "代理承認者も選んで"],
+  ])(
+    "AC-D28 代理承認者の期間 %o（代理 %s）は保存しない",
+    (period, delegateId, message) => {
+      const { dependencies } = setup();
+      expect(() =>
+        saveEmployee(dependencies, byId("E002"), {
+          ...byId("E008"),
+          delegateId,
+          delegatePeriod: period,
+        }),
+      ).toThrow(message);
+    },
+  );
+
   it("AC-H18 L-52 F-09 運転の業務の印は、保存すると監査ログに残り、CSVで取り込んでも今のまま残る", () => {
     const { dependencies } = setup();
     saveEmployee(dependencies, byId("E002"), { ...byId("E004"), driver: true });
@@ -197,6 +248,91 @@ describe("従業員の管理", () => {
       dependencies.repositories.employees.list().find((e) => e.id === "E004")
         ?.disasterRecoveryPeriods,
     ).toEqual([{ from: "2026-12-01", until: "2027-03-31" }]);
+  });
+
+  it("AC-F36 L-60 社会保険に入っていない短時間の人の印は、保存すると監査ログに残り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      shortTimeUninsured: true,
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("社会保険に入っていない短時間の人 いいえ");
+    expect(log?.after).toContain("社会保険に入っていない短時間の人 はい");
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.shortTimeUninsured,
+    ).toBe(true);
+  });
+
+  it("AC-E39 L-62 有期の契約は、保存すると監査ログに残り、正しくない入力は断り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        fixedTermContract: {
+          since: "2026-04-01",
+          until: "2026-03-31",
+          renewals: 0,
+        },
+      }),
+    ).toThrow("満了日は");
+    const fixedTermContract = {
+      since: "2024-04-01",
+      until: "2027-03-31",
+      renewals: 2,
+    };
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      fixedTermContract,
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("有期の契約 なし");
+    expect(log?.after).toContain(
+      "有期の契約 2024-04-01から通算、2027-03-31に満了、更新2回",
+    );
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.fixedTermContract,
+    ).toEqual(fixedTermContract);
+  });
+
+  it("AC-C37 L-56 ほかの会社の時間の申告は、保存すると監査ログに残り、正しくない申告は断り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        otherEmployerHours: [{ month: "2026-12", minutes: -60 }],
+      }),
+    ).toThrow("0以上");
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      otherEmployerHours: [{ month: "2026-12", minutes: 90 }],
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("ほかの会社の時間の申告 なし");
+    expect(log?.after).toContain("ほかの会社の時間の申告 2026-12は1.5時間");
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.otherEmployerHours,
+    ).toEqual([{ month: "2026-12", minutes: 90 }]);
   });
 
   it("AC-H19 L-03 F-11 人ごとの休日の曜日は監査ログに残り、法定休日と所定休日の重なりと、締めた月がある人の変更は断り、CSVで取り込んでも今のまま残る", () => {
@@ -551,5 +687,84 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
         }),
       ),
     ).toEqual({ message, fields: ["retireDate"] });
+  });
+});
+
+describe("前もって入れる異動 要件 H-06", () => {
+  const transfer = {
+    effectiveDate: "2026-12-20",
+    department: "開発",
+    managerId: "E003",
+  };
+  const find = (dependencies: ReturnType<typeof setup>["dependencies"]) =>
+    dependencies.repositories.employees.list().find((e) => e.id === "E009")!;
+
+  it("AC-H21 異動を保存すると監査ログに残り、適用日の前は今の上長が、適用日からは新しい上長が承認する", () => {
+    const { dependencies } = setup();
+    saveEmployee(dependencies, byId("E002"), { ...byId("E009"), transfer });
+
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.after).toContain("異動 2026-12-20から 開発 上長 E003");
+    const employees = dependencies.repositories.employees.list();
+    expect(approverIdsFor("E009", employees, "2026-12-19")).toEqual([
+      "E008",
+      "E003",
+    ]);
+    expect(approverIdsFor("E009", employees, "2026-12-20")).toEqual(["E003"]);
+    expect(employeeOn(find(dependencies), "2026-12-20").department).toBe(
+      "開発",
+    );
+    expect(employeeOn(find(dependencies), "2026-12-19").department).toBe(
+      "店舗",
+    );
+  });
+
+  it("AC-H21 CSVで取り込んでも異動は今のまま残り、適用日を過ぎて保存すると今の所属と上長に移る", () => {
+    const { dependencies, setNow } = setup();
+    saveEmployee(dependencies, byId("E002"), { ...byId("E009"), transfer });
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(find(dependencies).transfer).toEqual(transfer);
+
+    setNow("2026-12-21T00:00:00Z");
+    saveEmployee(dependencies, byId("E002"), find(dependencies));
+    expect(find(dependencies)).toMatchObject({
+      department: "開発",
+      managerId: "E003",
+      transfer: undefined,
+    });
+  });
+
+  it.each([
+    [{ ...transfer, effectiveDate: "" }, "異動の適用日を入れて"],
+    [{ ...transfer, department: " " }, "異動の後の所属を入れて"],
+    [
+      { ...transfer, effectiveDate: "2026-12-01", department: "" },
+      "異動の後の所属を入れて",
+    ],
+    [{ ...transfer, managerId: "E999" }, "E999 の人がいません"],
+    [{ ...transfer, managerId: "E009" }, "E009 の人がいません"],
+  ])("AC-H21 異動 %o は保存しない", (bad, message) => {
+    const { dependencies } = setup();
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E009"),
+        transfer: bad,
+      }),
+    ).toThrow(message);
+  });
+
+  it("AC-H21 異動の後の上長をたどって本人に戻る時は保存しない", () => {
+    const { dependencies } = setup();
+    // E008 を、適用日から E009 の部下にする
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E008"),
+        transfer: { ...transfer, managerId: "E009" },
+      }),
+    ).toThrow("本人に戻ります");
   });
 });

@@ -37,6 +37,45 @@ export function designedCriteria(markdown) {
   return rows;
 }
 
+/** 欄ごとの形。要件、受け入れ基準、出典は番号を「、」で並べ、「から」で範囲を、最後の「ほか」で残りを書ける。無い時は - */
+const listOf = (item) =>
+  new RegExp(
+    `^(-|${item}( から ${item})?(、${item}( から ${item})?)*( ほか.+)?)$`,
+  );
+export const cellPatterns = {
+  要件: listOf("[A-Z]-\\d{2}"),
+  受け入れ基準: listOf("AC-[A-Z]\\d{2}"),
+  確認日: /^\d{4}-\d{2}-\d{2}$/,
+  出典: listOf("S-\\d{2}"),
+};
+
+/**
+ * 対応表の行で、欄の形が合わないもの。列をずらして書いた時に気づけるようにする（不具合 D-040）
+ * 表ごとの見出しの行から欄の名前を読み、要件、受け入れ基準、確認日、出典の欄を確かめる
+ */
+export function malformedCells(markdown) {
+  const problems = [];
+  let header = [];
+  for (const line of markdown.split("\n")) {
+    const cells = line.split("|").map((c) => c.trim());
+    if (line.startsWith("| ID |")) header = cells;
+    if (!/^\| L-\d+ /.test(line)) continue;
+    if (cells.length !== header.length) {
+      problems.push(`${cells[1]}：欄の数が見出しと違います`);
+      continue;
+    }
+    for (const [name, pattern] of Object.entries(cellPatterns)) {
+      const index = header.indexOf(name);
+      if (index >= 0 && !pattern.test(cells[index])) {
+        problems.push(
+          `${cells[1]}：${name}の欄の形が違います（${cells[index].slice(0, 30)}）`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 /** 受け入れ基準の一覧から、基準の番号を取り出す */
 export function allCriteria(markdown) {
   return [...markdown.matchAll(/^\| (AC-[A-Z]\d{2}) \|/gm)].map((m) => m[1]);
@@ -77,6 +116,12 @@ export function missingTests(rows, tested, exemptions = exempt) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const malformed = malformedCells(readFileSync(matrixPath, "utf8"));
+  if (malformed.length > 0) {
+    console.error("法令と機能の対応表に、欄の形が違う行があります");
+    for (const m of malformed) console.error(`- ${m}`);
+    process.exit(1);
+  }
   const rows = designedCriteria(readFileSync(matrixPath, "utf8"));
   const tested = testedCriteria();
   const missing = missingTests(rows, tested);

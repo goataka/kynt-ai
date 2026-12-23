@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { DayType, dayTypeLabels } from "../domain/calendar";
+import { addDays, DayType, dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
+import {
+  plannedRestShortagesOf,
+  restIntervalOf,
+} from "../domain/rest-interval";
 import {
   patternScheduledMinutesOf,
   type ShiftPattern,
@@ -66,6 +70,9 @@ export function ShiftPanel({ state, user, onError }: Props) {
             勤務形態がシフトの人に、日ごとに勤務パターンを割り当てます。割り当てた日は、そのパターンの始業、終業、休憩で所定労働時間を決めます。割り当ての無い日は、勤務形態の所定で計算します。休日は会社の休日で決めます。
           </p>
           <p className="hint">
+            オンコールの待機の日は、「オンコールの待機」に印を付けて保存します。待機した日数は、勤務表と給与向けのCSVに出て、手当の元にできます。待機そのものは労働時間に数えず、呼び出されて働いた時間は打刻で数えます。待機の間に労働から離れることが保障されていない（呼び出しが多い、すぐに着くことを求める、行動を強く制限する）時は、待機も労働時間になりうるので、会社で判断してください。
+          </p>
+          <p className="hint">
             1か月単位の変形の人は、締めの期間を変形期間として、期間が始まる前に割り当てます。割り当ての無い日は所定0です。所定の合計は総枠（40時間×暦日数÷7）までです。週44時間の特例、妊産婦が請求した時の扱い、期間の途中の入社と退職の清算は扱いません。
           </p>
           <p className="hint">
@@ -100,13 +107,14 @@ export function ShiftPanel({ state, user, onError }: Props) {
             employee={target}
             month={month}
             canEditPatterns={canSeeWorkStyles(user)}
-            onSave={(patternIds) => {
+            onSave={(patternIds, onCall) => {
               let count = 0;
               const message = state.run(() => {
                 count = saveShiftMonth(state.dependencies, user, {
                   employeeId: target.id,
                   month,
                   patternIds,
+                  onCall,
                 });
               });
               onError(message);
@@ -130,6 +138,12 @@ export function ShiftPanel({ state, user, onError }: Props) {
 export const legalHolidayAssignmentNote =
   "この日は法定休日です。この日に働いた時間は、法定休日の労働として数えます（労働基準法第35条）。";
 
+/** 休息の注意の文。前の勤務と重なる時は、重なった時間を出す。要件 C-12、AC-C39 */
+const restNoteOf = (rest: number, interval: number) =>
+  rest < 0
+    ? `前の日の勤務と${hoursOf(-rest)}重なっています。会社の休息の時間（${hoursOf(interval)}）も取れないので、組み直してください。`
+    : `前の日の勤務の終わりから${hoursOf(rest)}しか空いていません。会社の休息の時間（${hoursOf(interval)}）より短いので、夜勤明けの早番などを組み直せないか確かめてください。`;
+
 const hoursOf = (minutes: number) =>
   `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 
@@ -149,7 +163,10 @@ type FormProps = Readonly<{
   month: string;
   /** 勤務パターンを足せる人か。足せない人には、頼む相手を示す */
   canEditPatterns: boolean;
-  onSave: (patternIds: Readonly<Record<string, string>>) => void;
+  onSave: (
+    patternIds: Readonly<Record<string, string>>,
+    onCall: Readonly<Record<string, boolean>>,
+  ) => void;
 }>;
 
 function ShiftMonthForm({
@@ -164,6 +181,9 @@ function ShiftMonthForm({
     employee,
     month,
   );
+  const [onCall, setOnCall] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(days.map(({ date, onCall }) => [date, onCall])),
+  );
   const [patternIds, setPatternIds] = useState<Record<string, string>>(() =>
     Object.fromEntries(days.map(({ date, patternId }) => [date, patternId])),
   );
@@ -173,11 +193,30 @@ function ShiftMonthForm({
     assignedOf: (date) => (patternIds[date] ?? "") !== "",
   });
 
+  // 前の日の勤務の終わりから、その日の勤務の始まりまでの休息が、会社の休息の時間より短い日。保存は止めない。要件 C-12、AC-C39
+  const restInterval = restIntervalOf(
+    state.dependencies.repositories.settings.get(),
+  );
+  // 月の初日は、前の月の最後の日に保存した割り当てからも測る
+  const dayBefore = addDays(period.first, -1);
+  const savedBefore = state.dependencies.repositories.shiftAssignments
+    .listByEmployee(employee.id)
+    .find(({ date }) => date === dayBefore)?.patternId;
+  const restShortages = plannedRestShortagesOf(
+    [dayBefore, ...days.map(({ date }) => date)],
+    (date) =>
+      patterns.find(
+        ({ id }) =>
+          id === (date === dayBefore ? savedBefore : patternIds[date]),
+      ),
+    restInterval,
+  );
+
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(patternIds);
+        onSave(patternIds, onCall);
       }}
     >
       <p>
@@ -213,6 +252,7 @@ function ShiftMonthForm({
               <th>日付</th>
               <th>区分</th>
               <th>勤務パターン</th>
+              <th>オンコールの待機</th>
             </tr>
           </thead>
           <tbody>
@@ -248,6 +288,28 @@ function ShiftMonthForm({
                         {legalHolidayAssignmentNote}
                       </p>
                     )}
+                  {restShortages.has(date) && (
+                    <p
+                      className="hint"
+                      role="note"
+                      aria-label={`${date}の休息の注意`}
+                    >
+                      {restNoteOf(restShortages.get(date) ?? 0, restInterval)}
+                    </p>
+                  )}
+                </td>
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label={`${date}のオンコールの待機`}
+                    checked={onCall[date] ?? false}
+                    onChange={(event) =>
+                      setOnCall((current) => ({
+                        ...current,
+                        [date]: event.target.checked,
+                      }))
+                    }
+                  />
                 </td>
               </tr>
             ))}

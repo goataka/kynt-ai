@@ -18,8 +18,14 @@ import {
 import {
   saveClosedPayrollExportOnly,
   saveClosingDay,
+  savePayrollLayout,
   SettingsRuleError,
 } from "./settings";
+import {
+  PremiumWageRuleError,
+  premiumWageRowsOf,
+  recordHourlyWage,
+} from "./premium-wage";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 
@@ -36,7 +42,7 @@ const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
 describe("L-20 給与向けのCSV 要件 G-03", () => {
-  it("L-20 AC-G04 AC-G13 列は決めた16列で、時間は分の整数", async () => {
+  it("L-20 AC-G04 AC-G13 列は決めた22列で、時間は分の整数", async () => {
     const dependencies = await setup();
     const csv = toPayrollCsv(
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
@@ -45,7 +51,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     expect(header).toBe(
-      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間,所属,勤務形態,勤務形態の種類",
+      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間,所属,勤務形態,勤務形態の種類,遅刻回数,遅刻の時間,早退回数,早退の時間,欠勤日数,オンコールの待機日数",
     );
     const e004 = lines.find((line) => line.startsWith("E004,"))!;
     const { result } = monthlyTimesheetOf(
@@ -118,7 +124,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
       workStyleKindLabels.fixed,
     ]);
     const line = toPayrollCsv([row]).replace("\uFEFF", "").split("\r\n")[1]!;
-    expect(line.split(",").slice(13)).toEqual([
+    expect(line.split(",").slice(13, 16)).toEqual([
       "開発",
       "固定時間",
       workStyleKindLabels.fixed,
@@ -161,6 +167,12 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
         department: "",
         workStyleName: "",
         workStyleKind: "",
+        lateCount: 0,
+        lateMinutes: 0,
+        earlyCount: 0,
+        earlyMinutes: 0,
+        absentDays: 0,
+        onCallDays: 0,
       },
     ]);
     expect(csv).toContain('X1,"試し, ""太郎""",2026-12');
@@ -230,7 +242,13 @@ describe("L-20 AC-G11 給与向けのCSVの時間の形", () => {
         payrollColumns.forEach(([, key], column) => {
           const minuteCell = minuteCells[column] ?? "";
           const expected = key.endsWith("Minutes")
-            ? String(formatPayrollMinutes(Number(minuteCell), format))
+            ? String(
+                formatPayrollMinutes(
+                  Number(minuteCell),
+                  format,
+                  key === "lateMinutes" || key === "earlyMinutes",
+                ),
+              )
             : minuteCell;
           expect(cells[column]).toBe(expected);
         });
@@ -515,5 +533,198 @@ describe("締め日 要件 G-04", () => {
     expect(() =>
       saveClosingDay(dependencies, find(dependencies, "E002"), 29),
     ).toThrow(SettingsRuleError);
+  });
+});
+
+describe("AC-A07 遅刻と早退の時間の小数", () => {
+  it("AC-A07 L-61: 控除の元になる遅刻と早退の時間は、時間の小数で切り捨てる。働いた時間の列は切り上げのまま", () => {
+    expect(formatPayrollMinutes(55, PayrollTimeFormat.decimalHours, true)).toBe(
+      "0.91",
+    );
+    expect(formatPayrollMinutes(55, PayrollTimeFormat.decimalHours)).toBe(
+      "0.92",
+    );
+  });
+});
+
+describe("給与向けのCSVの列の並びと見出し 要件 G-05", () => {
+  it("AC-G16 会社で決めた列の並びと見出しで書き出し、決めていない時と初めの形に戻した時は初めの形で書き出す", async () => {
+    const dependencies = await setup("2027-01-05T03:00:00Z");
+    const e002 = find(dependencies, "E002");
+    const accepted = { unconfirmedAccepted: true };
+    const header = () =>
+      payrollCsvFileOf(dependencies, e002, "2026-12", accepted)
+        .content.split("\r\n")[0]!
+        .replace(/^\uFEFF/, "");
+    expect(header()).toBe(payrollColumns.map(([label]) => label).join(","));
+
+    savePayrollLayout(
+      dependencies,
+      e002,
+      [
+        { key: "employeeId", label: " 社員コード " },
+        { key: "legalOvertimeMinutes", label: "普通残業" },
+        { key: "nightMinutes", label: "深夜残業" },
+      ],
+      { reason: "給与ソフトの取り込みに合わせる" },
+    );
+    expect(header()).toBe("社員コード,普通残業,深夜残業");
+    const rows = payrollRowsOf(dependencies, e002, "2026-12");
+    const firstLine = payrollCsvFileOf(
+      dependencies,
+      e002,
+      "2026-12",
+      accepted,
+    ).content.split("\r\n")[1];
+    expect(firstLine).toBe(
+      [
+        rows[0]!.employeeId,
+        rows[0]!.legalOvertimeMinutes,
+        rows[0]!.nightMinutes,
+      ].join(","),
+    );
+
+    savePayrollLayout(dependencies, e002, undefined);
+    expect(header()).toBe(payrollColumns.map(([label]) => label).join(","));
+  });
+
+  it("AC-G16 I-07 列の並びと見出しは人事・労務、給与の担当、システム管理者だけが決められ、正しくない形は保存せず、変えた時だけ監査ログに残る", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    const layout = [{ key: "employeeId", label: "社員コード" }];
+    expect(() =>
+      savePayrollLayout(dependencies, find(dependencies, "E004"), layout),
+    ).toThrow(SettingsRuleError);
+    for (const [bad, message] of [
+      [[], "1列以上"],
+      [[{ key: "salary", label: "給与" }], "知らない列"],
+      [
+        [
+          { key: "employeeId", label: "A" },
+          { key: "employeeId", label: "B" },
+        ],
+        "同じ列を2回",
+      ],
+      [[{ key: "employeeId", label: "  " }], "見出しを入れて"],
+      [[{ key: "employeeId", label: "あ".repeat(31) }], "30文字まで"],
+      [[{ key: "employeeId", label: 'a"b' }], "改行と"],
+      [
+        [
+          { key: "employeeId", label: "番号" },
+          { key: "name", label: "番号" },
+        ],
+        "同じ見出しを2回",
+      ],
+    ] as const) {
+      expect(() => savePayrollLayout(dependencies, e002, bad)).toThrow(message);
+    }
+    expect(
+      dependencies.repositories.settings.get().payrollLayout,
+    ).toBeUndefined();
+
+    expect(
+      savePayrollLayout(dependencies, e002, layout, {
+        reason: "給与ソフトの取り込みに合わせる",
+      }),
+    ).toBe(true);
+    const log = dependencies.repositories.auditLogs.list().at(-1)!;
+    expect([log.action, log.before, log.after]).toEqual([
+      "payrollLayoutChanged",
+      "初めの形",
+      "社員コード（従業員番号）",
+    ]);
+    expect(log.reason).toContain("給与ソフトの取り込みに合わせる");
+    const count = dependencies.repositories.auditLogs.list().length;
+    expect(savePayrollLayout(dependencies, e002, layout)).toBe(false);
+    expect(dependencies.repositories.auditLogs.list()).toHaveLength(count);
+  });
+});
+
+describe("給与の担当 要件 K-32", () => {
+  it("AC-K67 給与の担当は、給与向けの集計を見て書き出し、列の並びを決められる", async () => {
+    const dependencies = await setup();
+    const e030 = find(dependencies, "E030");
+
+    expect(payrollRowsOf(dependencies, e030, "2026-12").length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      exportPayrollCsv(dependencies, e030, "2026-12", {
+        unconfirmedAccepted: true,
+      }).fileName,
+    ).toContain("2026-12");
+    expect(
+      savePayrollLayout(dependencies, e030, [
+        { key: "employeeId", label: "社員コード" },
+      ]),
+    ).toBe(true);
+  });
+
+  it("AC-K67 給与の担当は、月を締めることも、締め日と書き出しの決まりと賃金を変えることもできず、割増の分は見られる", async () => {
+    const dependencies = await setup();
+    const e030 = find(dependencies, "E030");
+
+    expect(() =>
+      changeCloseStage(dependencies, e030, {
+        warningsAccepted: true,
+        action: CloseAction.close,
+        employeeId: "E004",
+        month: "2026-12",
+      }),
+    ).toThrow();
+    expect(() => saveClosingDay(dependencies, e030, 20)).toThrow(
+      SettingsRuleError,
+    );
+    expect(() => saveClosedPayrollExportOnly(dependencies, e030, true)).toThrow(
+      SettingsRuleError,
+    );
+    expect(() => recordHourlyWage(dependencies, e030, "E004", 2000)).toThrow(
+      PremiumWageRuleError,
+    );
+    expect(
+      premiumWageRowsOf(dependencies, e030, "2026-12").length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe("オンコールの待機日数（B-11）", () => {
+  it("L-64 AC-B38 給与向けのCSVの最後の列に、その月の分の待機の日数を出す", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    dependencies.repositories.onCallDuties.save({
+      id: "E009:2026-12-05",
+      employeeId: "E009",
+      date: "2026-12-05",
+    });
+    dependencies.repositories.onCallDuties.save({
+      id: "E009:2026-11-30",
+      employeeId: "E009",
+      date: "2026-11-30",
+    });
+    const rows = payrollRowsOf(dependencies, e002, "2026-12");
+    expect(rows.find((r) => r.employeeId === "E009")!.onCallDays).toBe(1);
+    expect(rows.find((r) => r.employeeId === "E004")!.onCallDays).toBe(0);
+  });
+});
+
+describe("異動の所属 要件 H-06", () => {
+  it("AC-H21 給与向けの集計の所属は、その月の分の最後の日の所属で、異動の適用日を過ぎた月から新しい所属になる", async () => {
+    const dependencies = await setup();
+    const { employees } = dependencies.repositories;
+    employees.save({
+      ...find(dependencies, "E009"),
+      transfer: {
+        effectiveDate: "2026-12-10",
+        department: "開発",
+        managerId: "E003",
+      },
+    });
+    const departmentIn = (month: string) =>
+      payrollRowsOf(dependencies, find(dependencies, "E002"), month).find(
+        (r) => r.employeeId === "E009",
+      )?.department;
+
+    expect(departmentIn("2026-11")).toBe("店舗");
+    expect(departmentIn("2026-12")).toBe("開発");
   });
 });

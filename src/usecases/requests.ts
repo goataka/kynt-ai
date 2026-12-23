@@ -1,5 +1,9 @@
 import { AbsenceKind, absenceOn, describeAbsence } from "../domain/absence";
-import { canDecide } from "../domain/approval";
+import {
+  approverIdsFor,
+  canDecide,
+  secondApproverIdsFor,
+} from "../domain/approval";
 import {
   familyLeaveStatusOf,
   isFamilyLeaveType,
@@ -8,12 +12,19 @@ import {
 import { familyLeaveCountOf, familyLeaveDayHoursOn } from "./family-leave";
 import { toBusinessDate } from "../domain/business-date";
 import { effectivePunches } from "../domain/effective-punches";
-import type { EmployeeId } from "../domain/employee";
+import {
+  hasRetiredBy,
+  type Employee,
+  type EmployeeId,
+} from "../domain/employee";
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import {
   RequestKind,
   requestKindLabels,
   RequestStatus,
+  RequestTiming,
+  requestTimingLabels,
+  timedRequestKinds,
   requestStatusLabels,
   type AttendanceRequest,
   type CorrectedPunch,
@@ -57,7 +68,44 @@ export type SubmitInput = Readonly<{
   plannedMinutes?: number | undefined;
   swapDate?: string | undefined;
   sourceRequestId?: string | undefined;
+  /** 本人に代わって申請する人。承認者か人事・労務だけ。要件 D-11、AC-D26 */
+  proxyId?: EmployeeId | undefined;
 }>;
+
+/**
+ * 本人に代わって申請できる人か。その人の申請を承認できる人（直属の上長と代理承認者）と、人事・労務。要件 D-11、AC-D26
+ * 現場で打刻や申請を忘れた人の分を、上長や人事が埋められるようにする。代わりに申請した人は申請と監査ログに残す
+ */
+export function canSubmitFor(
+  dependencies: Dependencies,
+  proxyId: EmployeeId,
+  applicantId: EmployeeId,
+) {
+  if (proxyId === applicantId) return true;
+  const employees = dependencies.repositories.employees.list();
+  const proxy = employees.find(({ id }) => id === proxyId);
+  if (proxy === undefined) return false;
+  const today = toBusinessDate(dependencies.now());
+  if (hasRetiredBy(proxy, today)) return false;
+  if (proxy.roles.includes("hr")) return true;
+  return approverIdsFor(applicantId, employees, today).includes(proxyId);
+}
+
+/** 代わりに申請できる相手。本人は入れない。人事・労務は全員、承認者はその部下。退職した人は入れない */
+export function proxyTargetsOf(
+  dependencies: Dependencies,
+  proxyId: EmployeeId,
+): readonly Employee[] {
+  const today = toBusinessDate(dependencies.now());
+  return dependencies.repositories.employees
+    .list()
+    .filter(
+      (e) =>
+        e.id !== proxyId &&
+        !hasRetiredBy(e, today) &&
+        canSubmitFor(dependencies, proxyId, e.id),
+    );
+}
 
 /** 子の看護等休暇と介護休暇の申請の決まり。対象の人数が無いか、年度の日数を超える時は出せない。AC-E35 */
 function familyLeaveProblemOf(status: FamilyLeaveStatus) {
@@ -340,6 +388,9 @@ function assertNotFuture(
 /** 監査ログに残す、申請の中身 */
 function describeRequest(request: AttendanceRequest) {
   const parts = [requestKindLabels[request.kind], request.targetDate];
+  if (request.timing !== undefined) {
+    parts.push(requestTimingLabels[request.timing]);
+  }
   if (request.correctedPunch) {
     parts.push(
       punchKindLabels[request.correctedPunch.kind],
@@ -355,6 +406,7 @@ function describeRequest(request: AttendanceRequest) {
   if (request.sourceRequestId) {
     parts.push(`元の休日出勤${request.sourceRequestId}`);
   }
+  if (request.proxyId) parts.push(`代わりに申請${request.proxyId}`);
   return parts.join(" ");
 }
 
@@ -376,7 +428,48 @@ function assertBeforeRetirement(
   }
 }
 
+/**
+ * 残業と休日出勤の申請が事前か事後か。申請の時に、対象の日の退勤の打刻がもうあれば事後、対象の日より後の日の申請も事後、それ以外は事前
+ * 夜勤のように日をまたぐ勤務は、出勤の打刻の日を対象の日とみなす。打刻修正が承認された後の打刻で見る。要件 D-12、AC-D25（AIの判断）
+ */
+function timingAtSubmit(
+  dependencies: Dependencies,
+  input: SubmitInput,
+): RequestTiming | undefined {
+  if (!timedRequestKinds.includes(input.kind)) return undefined;
+  const now = dependencies.now();
+  if (toBusinessDate(now.toISOString()) > input.targetDate) {
+    return RequestTiming.after;
+  }
+  const { punches, requests } = dependencies.repositories;
+  const worked = groupByWorkDate(
+    effectivePunches(
+      input.applicantId,
+      punches.listByEmployee(input.applicantId),
+      requests.list(),
+    ),
+  ).get(input.targetDate);
+  return worked?.some(
+    (punch) =>
+      punch.kind === PunchKind.clockOut && new Date(punch.punchedAt) <= now,
+  )
+    ? RequestTiming.after
+    : RequestTiming.before;
+}
+
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
+  const proxyId =
+    input.proxyId === undefined || input.proxyId === input.applicantId
+      ? undefined
+      : input.proxyId;
+  if (
+    proxyId !== undefined &&
+    !canSubmitFor(dependencies, proxyId, input.applicantId)
+  ) {
+    throw new RequestRuleError(
+      "代わりに申請できるのは、その人の承認者と人事・労務だけです。",
+    );
+  }
   assertNotRetired(dependencies, input.applicantId, "申請");
   assertBeforeRetirement(dependencies, input);
   validateSubmit(dependencies, input);
@@ -385,8 +478,12 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
     // まだ番号の無い申請なので、ほかの申請と重ならない仮の番号で確かめる
     assertWorkDatesNotClosed(dependencies, { ...input, id: "" });
   }
+  const timing = timingAtSubmit(dependencies, input);
+  const { proxyId: _given, ...rest } = input;
   const request: AttendanceRequest = {
-    ...input,
+    ...rest,
+    ...(proxyId === undefined ? {} : { proxyId }),
+    ...(timing === undefined ? {} : { timing }),
     id: dependencies.createId(),
     status: RequestStatus.pending,
     requestedAt: dependencies.now().toISOString(),
@@ -396,10 +493,10 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   };
   dependencies.repositories.requests.save(request);
   recordAudit(dependencies, {
-    actorId: input.applicantId,
+    actorId: proxyId ?? input.applicantId,
     action: "request.submit",
     targetId: request.id,
-    detail: `${requestKindLabels[input.kind]} ${input.targetDate} ${input.reason}`,
+    detail: `${requestKindLabels[input.kind]} ${input.targetDate} ${input.reason}${proxyId === undefined ? "" : `（${input.applicantId}の代わりに申請）`}`,
     after: describeRequest(request),
     reason: input.reason,
   });
@@ -466,7 +563,17 @@ export type DecideInput = Readonly<{
   comment: string;
 }>;
 
-export function decideRequest(dependencies: Dependencies, input: DecideInput) {
+/** 決めた結果。1段目の承認なら、承認待ちのまま2段目に回った。要件 D-07 */
+export const DecideResult = {
+  decided: "decided",
+  firstApproved: "firstApproved",
+} as const;
+export type DecideResult = (typeof DecideResult)[keyof typeof DecideResult];
+
+export function decideRequest(
+  dependencies: Dependencies,
+  input: DecideInput,
+): DecideResult {
   const { repositories } = dependencies;
   // 退職した上長や、見つからない人は承認も差し戻しもできない。要件 J-01、H-01
   actorOf(dependencies, input.deciderId, "承認や差し戻しを");
@@ -495,6 +602,34 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
       assertWorkDatesNotClosed(dependencies, request);
     }
     assertApprovable(dependencies, request);
+    // 2段の承認にする種類で、1段目の承認なら、承認待ちのまま2段目に回す。要件 D-07、AC-D29
+    const twoStep = repositories.settings.get().twoStepApprovalKinds ?? [];
+    if (
+      request.firstDeciderId === undefined &&
+      twoStep.includes(request.kind) &&
+      secondApproverIdsFor(
+        request,
+        input.deciderId,
+        repositories.employees.list(),
+        today,
+      ).length > 0
+    ) {
+      repositories.requests.save({
+        ...request,
+        firstDeciderId: input.deciderId,
+        firstDecidedAt: dependencies.now().toISOString(),
+      });
+      recordAudit(dependencies, {
+        actorId: input.deciderId,
+        action: "request.firstApproved",
+        targetId: request.id,
+        detail: input.comment,
+        before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
+        after: "1段目の承認（2段目の承認待ち）",
+        reason: input.comment,
+      });
+      return DecideResult.firstApproved;
+    }
   }
   repositories.requests.save({
     ...request,
@@ -512,4 +647,49 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     after: requestStatusLabels[input.decision],
     reason: input.comment,
   });
+  return DecideResult.decided;
+}
+
+/**
+ * 選んだ申請をまとめて承認する。要件 D-10、受け入れ基準 AC-D13
+ * 1件ずつ承認と同じ確かめをして承認し、監査ログも1件ずつ残す。前の承認が後の申請の確かめに効くので、順に確かめる
+ * 1件でも承認できなければ誤りを投げ、呼ぶ側の書き込みのまとめ（transaction）で、どれも承認しない
+ * 差し戻しは理由が要るので、まとめてはできない（D-05）
+ */
+export function approveRequests(
+  dependencies: Dependencies,
+  deciderId: EmployeeId,
+  requestIds: readonly string[],
+) {
+  const ids = [...new Set(requestIds)];
+  if (ids.length === 0) {
+    throw new RequestRuleError("まとめて承認する申請を選んでください。");
+  }
+  // 2段の承認の1段目だけが済んだ数。要件 D-07
+  let firstApproved = 0;
+  for (const requestId of ids) {
+    const { repositories } = dependencies;
+    const request = repositories.requests
+      .list()
+      .find(({ id }) => id === requestId);
+    try {
+      const result = decideRequest(dependencies, {
+        requestId,
+        deciderId,
+        decision: RequestStatus.approved,
+        comment: "",
+      });
+      if (result === DecideResult.firstApproved) firstApproved += 1;
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      const what =
+        request === undefined
+          ? "選んだ申請"
+          : `${repositories.employees.list().find(({ id }) => id === request.applicantId)?.name ?? request.applicantId}さんの${describeRequest(request)}`;
+      throw new RequestRuleError(
+        `${what}は承認できないので、どれも承認していません。理由：${error.message}`,
+      );
+    }
+  }
+  return { count: ids.length, firstApproved };
 }

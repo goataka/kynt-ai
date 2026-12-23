@@ -69,6 +69,8 @@ export type TakenLeave = Readonly<{
   hours?: number | undefined;
   /** 使用者の時季指定で決まった日。要件 E-12 */
   designated?: boolean | undefined;
+  /** 計画的付与で決まった日。要件 E-15 */
+  planned?: boolean | undefined;
 }>;
 
 /**

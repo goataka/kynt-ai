@@ -1,11 +1,15 @@
 import { loadTestData, testDataMonthEnd } from "../demo/test-data";
 import { approverIdsFor } from "../domain/approval";
 import { CloseAction } from "../domain/monthly-close";
+import type { Employee } from "../domain/employee";
+import { PunchKind, WorkLocation } from "../domain/punch";
+import { RequestKind } from "../domain/request";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage, currentMonthOf } from "./monthly-close";
 import { noticesFor, rankedNoticesFor } from "./notices";
 import { overtimeReportOf } from "./overtime";
 import { recordPunch } from "./punch";
+import { submitRequest } from "./requests";
 import { saveClosingDay } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
@@ -639,5 +643,134 @@ describe("36協定の有効期間の知らせ（F-12）", () => {
 
     withValidity(dependencies, "2026-04-01", "2027-03-31");
     expect(agreementNotices(dependencies, "E002")).toEqual([]);
+  });
+});
+
+describe("L-60 AC-F36 短時間の人の社会保険の適用の見込み", () => {
+  const insuranceMessages = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E011").filter((m) =>
+      m.includes("社会保険"),
+    );
+
+  it("L-60 AC-F36 社会保険に入っていない印の人の、前の2か月の実労働が週20時間以上なら、本人と人事・労務に知らせ、上長には出さない", async () => {
+    const { dependencies } = await setup();
+    const employee = find(dependencies, "E011");
+    dependencies.repositories.employees.save({
+      ...employee,
+      shortTimeUninsured: true,
+    });
+    const [message] = insuranceMessages(dependencies, "E011");
+    expect(message).toMatch(
+      /^.+（E011）：実際の労働時間が2か月続けて週20時間以上です（2026-10は週.+、2026-11は週.+）。この状態が続くか、続く見込みの時は、3か月目の初日から社会保険の加入の対象です。/,
+    );
+    expect(insuranceMessages(dependencies, "E002")).toEqual([message]);
+    expect(
+      insuranceMessages(dependencies, employee.managerId ?? "E003"),
+    ).toEqual([]);
+  });
+
+  it("L-60 AC-F36 印の無い人には、社会保険の見込みを知らせない", async () => {
+    const { dependencies } = await setup();
+    expect(insuranceMessages(dependencies, "E002")).toEqual([]);
+  });
+});
+
+describe("L-62 AC-E39 有期の契約の満了と無期への転換", () => {
+  const contractMessages = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E011").filter((m) =>
+      m.includes("有期の契約"),
+    );
+  const withContract = async (
+    fixedTermContract: Employee["fixedTermContract"],
+  ) => {
+    const { dependencies } = await setup();
+    const employee = find(dependencies, "E011");
+    dependencies.repositories.employees.save({
+      ...employee,
+      fixedTermContract,
+    });
+    return { dependencies, managerId: employee.managerId ?? "E003" };
+  };
+
+  it("L-62 AC-E39 3回以上更新した人の満了の60日前からは、人事・労務だけに雇い止めの予告の期限を知らせる", async () => {
+    const { dependencies, managerId } = await withContract({
+      since: "2023-02-01",
+      until: "2027-01-31",
+      renewals: 3,
+    });
+    const [message] = contractMessages(dependencies, "E002");
+    expect(message).toMatch(
+      /^.+（E011）：有期の契約が2027-01-31に満了します。更新しない時は、2027-01-01までに本人に予告します。/,
+    );
+    expect(contractMessages(dependencies, "E011")).toEqual([]);
+    expect(contractMessages(dependencies, managerId)).toEqual([]);
+  });
+
+  it("L-62 AC-E39 通算5年を超える人には、本人と人事・労務に無期への転換を申し込めることを知らせる", async () => {
+    const { dependencies } = await withContract({
+      since: "2021-04-01",
+      until: "2027-01-31",
+      renewals: 5,
+      noRenewalStated: true,
+    });
+    const messages = contractMessages(dependencies, "E011");
+    expect(messages).toEqual([
+      expect.stringMatching(
+        /有期の契約を通算した期間が5年を超えます。2027-01-31までに申し込むと、次の日から期間の定めのない契約に変わります/,
+      ),
+    ]);
+    expect(contractMessages(dependencies, "E002")).toEqual(messages);
+  });
+
+  it("L-62 AC-E39 満了の60日より前と、予告の要らない契約には知らせない", async () => {
+    const later = await withContract({
+      since: "2023-04-01",
+      until: "2027-03-31",
+      renewals: 3,
+    });
+    expect(contractMessages(later.dependencies, "E002")).toEqual([]);
+    const short = await withContract({
+      since: "2026-08-01",
+      until: "2027-01-31",
+      renewals: 1,
+    });
+    expect(contractMessages(short.dependencies, "E002")).toEqual([]);
+  });
+});
+
+describe("L-32 AC-D27 代わりに出した打刻修正の、本人への知らせ（D-13）", () => {
+  const correctionMessages = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E009").filter((m) =>
+      m.includes("代わりに申請"),
+    );
+  const correction = (proxyId: string | undefined) => ({
+    applicantId: "E009",
+    kind: RequestKind.punchCorrection,
+    targetDate: "2026-12-10",
+    reason: "退勤の押し忘れ",
+    correctedPunch: {
+      kind: PunchKind.clockOut,
+      location: WorkLocation.office,
+      punchedAt: "2026-12-10T09:00:00Z",
+      replacesPunchId: undefined,
+    },
+    proxyId,
+  });
+
+  it("L-32 AC-D27 上長が代わりに出した打刻修正を、本人と人事・労務に知らせ、上長には出さない", async () => {
+    const { dependencies } = await setup();
+    submitRequest(dependencies, correction("E008"));
+    const [message] = correctionMessages(dependencies, "E009");
+    expect(message).toMatch(
+      /（E009）：.+さんが、2026-12-10の打刻修正（退勤 18:00）を代わりに申請し、承認待ちです。/,
+    );
+    expect(correctionMessages(dependencies, "E002")).toEqual([message]);
+    expect(correctionMessages(dependencies, "E008")).toEqual([]);
+  });
+
+  it("AC-D27 本人が出した打刻修正は知らせない", async () => {
+    const { dependencies } = await setup();
+    submitRequest(dependencies, correction(undefined));
+    expect(correctionMessages(dependencies, "E009")).toEqual([]);
   });
 });

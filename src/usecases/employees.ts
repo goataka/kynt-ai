@@ -1,6 +1,14 @@
+import {
+  describeFixedTermContract,
+  fixedTermContractProblemOf,
+} from "../domain/fixed-term-contract";
+import {
+  describeOtherEmployerHours,
+  otherEmployerHoursProblemOf,
+} from "../domain/other-employer-hours";
 import { describePeriod, periodProblemOf } from "../domain/date-period";
 import { absenceProblemOf, describeAbsence } from "../domain/absence";
-import { isDateText } from "../domain/business-date";
+import { isDateText, toBusinessDate } from "../domain/business-date";
 import {
   addDays,
   describeWeekdays,
@@ -15,6 +23,8 @@ import {
   type Employee,
   type EmployeeId,
   type WorkStyleChange,
+  employeeOn,
+  employeesOn,
 } from "../domain/employee";
 import { inputProblem, type InputProblem } from "../domain/input-problem";
 import { CloseStage } from "../domain/monthly-close";
@@ -130,6 +140,18 @@ export function employeeProblemsOf(
   if (disasterProblem !== undefined) {
     problems.push(inputProblem(disasterProblem, "disasterRecoveryPeriods"));
   }
+  // 副業や兼業の相手の会社の時間の申告。AC-C37
+  const otherProblem = otherEmployerHoursProblemOf(employee.otherEmployerHours);
+  if (otherProblem !== undefined) {
+    problems.push(inputProblem(otherProblem, "otherEmployerHours"));
+  }
+  // 有期の契約。AC-E39
+  const contractProblem = fixedTermContractProblemOf(
+    employee.fixedTermContract,
+  );
+  if (contractProblem !== undefined) {
+    problems.push(inputProblem(contractProblem, "fixedTermContract"));
+  }
   // 休業や休職の期間。AC-E24
   const absenceProblem = absenceProblemOf(employee.absencePeriods);
   if (absenceProblem !== undefined) {
@@ -194,6 +216,23 @@ export function employeeProblemsOf(
       );
     }
   }
+  const delegatePeriodProblem = periodProblemOf(
+    employee.delegatePeriod && [employee.delegatePeriod],
+    "代理承認者の期間",
+  );
+  if (delegatePeriodProblem !== undefined) {
+    problems.push(inputProblem(delegatePeriodProblem, "delegatePeriod"));
+  } else if (
+    employee.delegatePeriod !== undefined &&
+    employee.delegateId === undefined
+  ) {
+    problems.push(
+      inputProblem(
+        "代理承認者の期間を入れる時は、代理承認者も選んでください。",
+        "delegatePeriod",
+      ),
+    );
+  }
   if (employee.delegateId !== undefined && !exists(employee.delegateId)) {
     problems.push(
       inputProblem(
@@ -204,9 +243,82 @@ export function employeeProblemsOf(
   }
   return [
     ...problems,
+    ...transferProblemsOf(employee, employees),
     ...workStyleChangeProblemsOf(employee, workStyles, closingDay),
   ];
 }
+
+/**
+ * 前もって入れた異動を確かめる。要件 H-06、受け入れ基準 AC-H21
+ * 適用日は日付で、所属は空にしない。新しい上長は、いる人で、本人でなく、適用日にたどって本人に戻らない人
+ */
+function transferProblemsOf(
+  employee: Employee,
+  employees: readonly Employee[],
+): InputProblem[] {
+  const { transfer } = employee;
+  if (transfer === undefined) return [];
+  const problems: InputProblem[] = [];
+  if (!isDateText(transfer.effectiveDate)) {
+    problems.push(
+      inputProblem("異動の適用日を入れてください。", "transfer.effectiveDate"),
+    );
+  }
+  if (transfer.department.trim() === "") {
+    problems.push(
+      inputProblem("異動の後の所属を入れてください。", "transfer.department"),
+    );
+  }
+  const managerId = transfer.managerId;
+  if (managerId !== undefined) {
+    const others = employees.filter(({ id }) => id !== employee.id);
+    if (!others.some(({ id }) => id === managerId)) {
+      problems.push(
+        inputProblem(
+          `異動の後の上長の番号 ${managerId} の人がいません。`,
+          "transfer.managerId",
+        ),
+      );
+    } else if (
+      isDateText(transfer.effectiveDate) &&
+      makesCycle(
+        employee.id,
+        managerId,
+        employeesOn(employees, transfer.effectiveDate),
+      )
+    ) {
+      problems.push(
+        inputProblem(
+          "異動の後の上長をたどると本人に戻ります。上長を見直してください。",
+          "transfer.managerId",
+        ),
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * 適用日を過ぎた異動を、今の所属と上長に移す。次の異動を入れられるようにするため。要件 H-06
+ */
+function settleTransfer(employee: Employee, today: string): Employee {
+  const { transfer } = employee;
+  // 日付でない適用日や空の所属は移さず、確かめで断る
+  if (
+    transfer === undefined ||
+    !isDateText(transfer.effectiveDate) ||
+    transfer.department.trim() === ""
+  ) {
+    return employee;
+  }
+  if (today < transfer.effectiveDate) return employee;
+  return { ...employeeOn(employee, today), transfer: undefined };
+}
+
+const describeTransfer = ({ transfer }: Employee) =>
+  transfer === undefined
+    ? "なし"
+    : `${transfer.effectiveDate}から ${transfer.department} 上長 ${transfer.managerId ?? "なし"}`;
 
 /**
  * 勤務形態の変更を確かめる。要件 B-09
@@ -286,13 +398,17 @@ function describe(employee: Employee | undefined) {
     employee.name,
     employee.department,
     `上長 ${employee.managerId ?? "なし"}`,
-    `代理 ${employee.delegateId ?? "なし"}`,
+    `異動 ${describeTransfer(employee)}`,
+    `代理 ${employee.delegateId ?? "なし"}${employee.delegatePeriod ? `（${describePeriod(employee.delegatePeriod)}）` : ""}`,
     employee.roles.map((role) => roleLabels[role]).join("・"),
     `勤務形態 ${employee.workStyleId}`,
     `勤務形態の変更 ${describeChanges(employee) || "なし"}`,
     `入社 ${employee.hireDate}`,
     `退職 ${employee.retireDate ?? "なし"}`,
     `副業 ${describeSecondJob(employee)}`,
+    `社会保険に入っていない短時間の人 ${employee.shortTimeUninsured === true ? "はい" : "いいえ"}`,
+    `ほかの会社の時間の申告 ${describeOtherEmployerHours(employee.otherEmployerHours)}`,
+    `有期の契約 ${describeFixedTermContract(employee.fixedTermContract)}`,
     `運転の業務 ${employee.driver === true ? "あり" : "なし"}`,
     `災害の復旧と復興の業務 ${employee.disasterRecoveryPeriods?.map(describePeriod).join("・") || "なし"}`,
     `休日の曜日 ${employee.holidayWeekdays === undefined ? "会社と同じ" : describeWeekdays(employee.holidayWeekdays)}`,
@@ -503,8 +619,9 @@ export function saveEmployee(
 function saveEmployees(
   dependencies: Dependencies,
   given: Employee,
-  incoming: readonly Employee[],
+  received: readonly Employee[],
 ) {
+  let incoming = received;
   const actor = actorOf(dependencies, given.id, "従業員を登録");
   if (!canManageEmployees(actor)) {
     throw new EmployeeRuleError(
@@ -519,6 +636,9 @@ function saveEmployees(
   if (duplicated !== undefined) {
     throw new EmployeeRuleError(`番号 ${duplicated} が2回出てきます。`);
   }
+  // 適用日を過ぎた異動は、今の所属と上長に移してから確かめて残す（要件 H-06）
+  const today = toBusinessDate(dependencies.now());
+  incoming = incoming.map((employee) => settleTransfer(employee, today));
   const merged = [
     ...current.filter(({ id }) => !ids.includes(id)),
     ...incoming,
@@ -671,14 +791,24 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴と、副業・兼業と運転の業務と災害の復旧と復興の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
+  // CSVに無い代理承認者の期間（AC-D28）と、勤務形態の変更の履歴と、副業・兼業とほかの会社の時間の申告と社会保険に入っていない短時間の人の印と有期の契約と運転の業務と災害の復旧と復興の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
   const incoming = parseEmployeeCsv(csv).map((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     return {
       ...employee,
       workStyleChanges: before?.workStyleChanges,
+      // 前もって入れた異動はCSVに無いので、今のまま残す（要件 H-06）
+      transfer: before?.transfer,
+      // 代理承認者を変えない時だけ、期間を残す。CSVで代理承認者を変えた時は、前の人の期間を引き継がない
+      delegatePeriod:
+        before?.delegateId === employee.delegateId
+          ? before?.delegatePeriod
+          : undefined,
       secondJob: before?.secondJob,
       driver: before?.driver,
+      shortTimeUninsured: before?.shortTimeUninsured,
+      fixedTermContract: before?.fixedTermContract,
+      otherEmployerHours: before?.otherEmployerHours,
       disasterRecoveryPeriods: before?.disasterRecoveryPeriods,
       holidayWeekdays: before?.holidayWeekdays,
       adultDate: before?.adultDate,

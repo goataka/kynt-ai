@@ -9,6 +9,11 @@ import type { Employee, EmployeeId } from "../domain/employee";
 import { CloseStage } from "../domain/monthly-close";
 import { RequestStatus } from "../domain/request";
 import { actorOf } from "./actor";
+import {
+  consumeConfirmation,
+  otherAdminsOf,
+  type SecondAdminConfirmation,
+} from "./auth";
 import { recordAuditIfRoom } from "./audit";
 import type { Dependencies } from "./dependencies";
 
@@ -150,6 +155,12 @@ export const unchangeableRecords: readonly Readonly<{
     fixed: (item) =>
       (item as { acceptedOn?: unknown }).acceptedOn !== undefined,
   },
+  {
+    name: CollectionName.healthMeasures,
+    label: "健康・福祉確保措置の記録",
+    // 措置を行った記録は、協定や決議の有効期間中とその後も保存する。記録した後は変えない。L-63
+    fixed: () => true,
+  },
 ];
 
 /**
@@ -166,6 +177,7 @@ export const changeableOnImport: Readonly<
   credentials: "パスワードは本人が決め直す",
   monthlyRecords: "前のシステムから移した月の合計は、移し直しで変わる",
   shiftAssignments: "シフトは月が始まる前に組み直す",
+  onCallDuties: "オンコールの待機の日は、シフトと一緒に組み直す",
   pcLogs:
     "パソコンの使用時間の記録は、会社の仕組みから書き出し直して読み込み直す",
 };
@@ -198,8 +210,18 @@ export function importData(
   store: CollectionStore,
   actorId: EmployeeId,
   json: string,
+  confirmation?: SecondAdminConfirmation,
 ) {
   const actor = adminOf(dependencies, actorId);
+  // 自社のデータで、ほかのシステム管理者がいる時は、その人の確かめが要る。試しのデータは1人で試せるよう求めない。AC-K65
+  if (
+    needsSecondAdmin(dependencies, actorId) &&
+    !consumeConfirmation(confirmation, actorId)
+  ) {
+    throw new DataManagementError(
+      "自社のデータを置き換えるには、ほかのシステム管理者の確かめが要ります。",
+    );
+  }
   const { exportedAt, addedAuditLogs } = importBackup(store, json, (incoming) =>
     keepOwnRecords(store, incoming),
   );
@@ -207,10 +229,17 @@ export function importData(
     dependencies,
     actor,
     "data.import",
-    `書き出した日時 ${exportedAt || "不明"}、足した監査ログ ${addedAuditLogs}件`,
+    `書き出した日時 ${exportedAt || "不明"}、足した監査ログ ${addedAuditLogs}件${confirmation ? `、確かめた人 ${confirmation.confirmerId}` : ""}`,
     addedAuditLogs,
   );
 }
+
+/** 置き換えの前に、2人目のシステム管理者の確かめが要るか。自社のデータで、ほかの管理者がいる時。要件 K-30、AC-K65 */
+export const needsSecondAdmin = (
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+) =>
+  !isDemoData(dependencies) && otherAdminsOf(dependencies, actorId).length > 0;
 
 /** 試しのデータで動いているか。自社の記録を消す操作は、この時だけできる。L-21、AC-K35 */
 export function isDemoData(dependencies: Dependencies): boolean {

@@ -12,7 +12,12 @@ import {
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
 import { effectivePunchesOf } from "../usecases/attendance";
-import { decideRequest, type Decision } from "../usecases/requests";
+import {
+  approveRequests,
+  DecideResult,
+  decideRequest,
+  type Decision,
+} from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
@@ -123,22 +128,57 @@ export function ApprovalPanel({ state, user, onError }: Props) {
 
   const decide = (requestId: string, decision: Decision) => {
     setConfirming(undefined);
-    const error = state.run(
-      () =>
-        decideRequest(state.dependencies, {
-          requestId,
-          deciderId: user.id,
-          decision,
-          comment: comments[requestId] ?? "",
-        }),
-      record(requestId),
-    );
+    // 1段目の承認で2段目に回ったかを、書き込みの中で受け取る。要件 D-07
+    const outcome: { result: DecideResult } = {
+      result: DecideResult.decided,
+    };
+    const error = state.run(() => {
+      outcome.result = decideRequest(state.dependencies, {
+        requestId,
+        deciderId: user.id,
+        decision,
+        comment: comments[requestId] ?? "",
+      });
+    }, record(requestId));
     onError(error);
     setStatus(
       error === undefined
         ? decision === "approved"
-          ? "承認しました。"
+          ? outcome.result === DecideResult.firstApproved
+            ? "1段目を承認しました。2段目の承認者が承認すると決まります。"
+            : "承認しました。"
           : "差し戻しました。"
+        : undefined,
+    );
+  };
+
+  // まとめて承認に選んだ申請。承認待ちに残っているものだけを数える。要件 D-10、受け入れ基準 AC-D13
+  const [selected, setSelected] = useState<readonly string[]>([]);
+  const [bulkConfirming, setBulkConfirming] = useState(false);
+  const chosen = selected.filter((id) => pending.some((r) => r.id === id));
+  const toggle = (requestId: string, checked: boolean) => {
+    setBulkConfirming(false);
+    setSelected(
+      checked
+        ? [...chosen, requestId]
+        : chosen.filter((id) => id !== requestId),
+    );
+  };
+  const approveChosen = () => {
+    setBulkConfirming(false);
+    let result = { count: 0, firstApproved: 0 };
+    const error = state.run(() => {
+      result = approveRequests(state.dependencies, user.id, chosen);
+    });
+    onError(error);
+    if (error === undefined) setSelected([]);
+    setStatus(
+      error === undefined
+        ? `${result.count}件の申請を承認しました。${
+            result.firstApproved > 0
+              ? `うち${result.firstApproved}件は1段目の承認で、2段目の承認を待ちます。`
+              : ""
+          }`
         : undefined,
     );
   };
@@ -159,7 +199,22 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             )}
             <p className="hint">
               {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
+              {r.proxyId !== undefined &&
+                `。${nameOf(r.proxyId)}が代わりに申請`}
+              {r.firstDeciderId !== undefined &&
+                `。1段目は${nameOf(r.firstDeciderId)}が承認済みで、2段目の承認を待っています`}
             </p>
+            {pending.length > 1 && (
+              <label>
+                <input
+                  type="checkbox"
+                  aria-describedby={`request-${r.id}`}
+                  checked={chosen.includes(r.id)}
+                  onChange={(e) => toggle(r.id, e.target.checked)}
+                />
+                まとめて承認に選ぶ
+              </label>
+            )}
             <label>
               コメント（差し戻す時は必須）
               <input
@@ -209,6 +264,33 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
+      {pending.length > 1 && (
+        <div className="bulk-approval">
+          <p className="hint">
+            「まとめて承認に選ぶ」で選んだ申請を、一度に承認できます。1件でも承認できない申請があれば、どれも承認しません。差し戻しは理由が要るので、1件ずつ行います。
+          </p>
+          {bulkConfirming ? (
+            <p>
+              選んだ{chosen.length}
+              件を承認します。承認すると、それぞれの本人の勤務表に反映されます。
+              <button type="button" className="primary" onClick={approveChosen}>
+                まとめての承認を確定
+              </button>
+              <button type="button" onClick={() => setBulkConfirming(false)}>
+                やめる
+              </button>
+            </p>
+          ) : (
+            <button
+              type="button"
+              disabled={chosen.length === 0}
+              onClick={() => setBulkConfirming(true)}
+            >
+              選んだ{chosen.length}件をまとめて承認
+            </button>
+          )}
+        </div>
+      )}
       <h3>月の確定</h3>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
       <ul aria-label="承認待ちの月の確定" className="request-cards">

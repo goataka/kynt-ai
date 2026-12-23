@@ -394,6 +394,8 @@ export function createVolumeData(
     monthlyCloses,
     shiftAssignments: [],
     healthInterviewRequests: [],
+    healthMeasures: [],
+    onCallDuties: [],
     pcLogs: [],
   };
 }

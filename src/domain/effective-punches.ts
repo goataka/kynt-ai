@@ -2,16 +2,30 @@ import type { EmployeeId } from "./employee";
 import type { Punch } from "./punch";
 import type { AttendanceRequest } from "./request";
 
-function toPunch(request: AttendanceRequest): Punch | undefined {
+/**
+ * 承認された打刻修正を打刻にする
+ * 同じ種類の打刻を置き換える時は、元の打刻の場所の名前（A-11）と中抜けの印（A-12）を引き継ぐ。時刻を直しても訪問先や中抜けが消えないようにする（D-042）
+ */
+function toPunch(
+  request: AttendanceRequest,
+  originals: ReadonlyMap<string, Punch>,
+): Punch | undefined {
   const corrected = request.correctedPunch;
   if (!corrected) return undefined;
-  const { kind, location, punchedAt } = corrected;
+  const { kind, location, punchedAt, replacesPunchId } = corrected;
+  const original =
+    replacesPunchId === undefined ? undefined : originals.get(replacesPunchId);
+  const sameKind = original?.kind === kind;
   return {
     id: request.id,
     employeeId: request.applicantId,
     kind,
     location,
     punchedAt,
+    ...(sameKind && original?.place !== undefined
+      ? { place: original.place }
+      : {}),
+    ...(sameKind && original?.away === true ? { away: true as const } : {}),
   };
 }
 
@@ -41,7 +55,10 @@ export function effectivePunches(
   const replaced = new Set(
     corrections.map((r) => r.correctedPunch?.replacesPunchId),
   );
-  const added = corrections.map(toPunch).filter((p) => p !== undefined);
+  const originals = new Map(punches.map((p) => [p.id, p]));
+  const added = corrections
+    .map((r) => toPunch(r, originals))
+    .filter((p) => p !== undefined);
   return [...punches.filter((p) => !replaced.has(p.id)), ...added].sort(
     (a, b) => a.punchedAt.localeCompare(b.punchedAt),
   );

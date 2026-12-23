@@ -1,4 +1,16 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { isDateText, toBusinessDate } from "../domain/business-date";
+import {
+  HealthMeasureKind,
+  healthMeasureKindLabels,
+  maxHealthMeasureDetailLength,
+} from "../domain/health-measure";
+import {
+  canRecordHealthMeasures,
+  discretionaryEmployeesOn,
+  healthMeasuresFor,
+  recordHealthMeasure,
+} from "../usecases/health-measure";
 import type { Employee } from "../domain/employee";
 import {
   acceptHealthInterview,
@@ -132,6 +144,139 @@ export function HealthInterviewInbox({ state, user, onError }: Props) {
       <p className="hint">
         受け付けたら、遅滞なく（おおむね1か月以内に）医師の面接指導を手配します。面接の結果と医師の意見は、会社で別に記録し5年保存します（労働安全衛生規則第52条の3、第52条の6）。
       </p>
+    </section>
+  );
+}
+
+/**
+ * 人事・労務が、裁量労働の人に行った健康・福祉確保措置を記録し、一覧で見る。人事・労務の権限がある人だけに出す
+ * 要件 C-13、受け入れ基準 AC-C40、対応表 L-63
+ * 利用者：措置をいつ誰に行ったかを表計算で残している人事・労務
+ */
+export function HealthMeasureSection({ state, user, onError }: Props) {
+  const { dependencies } = state;
+  const today = toBusinessDate(dependencies.now());
+  const [date, setDate] = useState(today);
+  const [employeeId, setEmployeeId] = useState("");
+  const [kind, setKind] = useState<string>(HealthMeasureKind.restInterval);
+  const [detail, setDetail] = useState("");
+  const [status, setStatus] = useState<string | undefined>(undefined);
+  if (!canRecordHealthMeasures(user)) return null;
+  const targets = isDateText(date)
+    ? discretionaryEmployeesOn(dependencies, date)
+    : [];
+  const employees = dependencies.repositories.employees.list();
+  const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
+  const records = healthMeasuresFor(dependencies, user);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const error = state.run(() =>
+      recordHealthMeasure(dependencies, user, {
+        employeeId: employeeId || (targets[0]?.id ?? ""),
+        date,
+        kind,
+        detail,
+      }),
+    );
+    onError(error);
+    if (error === undefined) {
+      setDetail("");
+      setStatus(
+        `${date}の${healthMeasureKindLabels[kind as HealthMeasureKind]}を記録しました。`,
+      );
+    } else {
+      setStatus(undefined);
+    }
+  };
+
+  return (
+    <section aria-labelledby="health-measure-heading">
+      <h3 id="health-measure-heading">
+        裁量労働の人の健康・福祉確保措置の記録
+      </h3>
+      <p className="hint">
+        協定や決議で決めた措置を、いつ誰に行ったかを残します。記録は協定や決議の有効期間中とその後も保存するので、消せません。補足には休暇の日など措置の中身だけを書き、病名などの心身の状態は書かないでください。人事・労務だけが見られます。
+      </p>
+      <form onSubmit={submit}>
+        <label>
+          措置を行った日
+          <input
+            type="date"
+            value={date}
+            max={today}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </label>
+        <label>
+          裁量労働の人
+          <select
+            value={employeeId || (targets[0]?.id ?? "")}
+            onChange={(e) => setEmployeeId(e.target.value)}
+          >
+            {targets.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.id} {e.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          措置の種類
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            {Object.entries(healthMeasureKindLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          補足（任意、{maxHealthMeasureDetailLength}文字まで）
+          <input
+            value={detail}
+            maxLength={maxHealthMeasureDetailLength}
+            onChange={(e) => setDetail(e.target.value)}
+          />
+        </label>
+        <button type="submit" className="secondary">
+          措置を記録する
+        </button>
+      </form>
+      {status && <p role="status">{status}</p>}
+      {records.length === 0 ? (
+        <p>記録はまだありません。</p>
+      ) : (
+        <TableScroll label="健康・福祉確保措置の記録">
+          <table>
+            <caption>健康・福祉確保措置の記録</caption>
+            <thead>
+              <tr>
+                <th>行った日</th>
+                <th>従業員</th>
+                <th>措置</th>
+                <th>補足</th>
+                <th>記録</th>
+              </tr>
+            </thead>
+            <tbody>
+              {records.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.date}</td>
+                  <td>
+                    {r.employeeId} {nameOf(r.employeeId)}
+                  </td>
+                  <td>{healthMeasureKindLabels[r.kind]}</td>
+                  <td>{r.detail ?? ""}</td>
+                  <td>
+                    {r.recordedOn} {r.recordedById}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
     </section>
   );
 }

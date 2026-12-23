@@ -72,7 +72,14 @@ export const testShiftAssignments = (raw.collections.shiftAssignments ??
 export const testCompanyName = "サンプル商事株式会社";
 
 /** 試しのデータの版。会社や人、勤怠の中身を変えたら上げる。不具合 D-023 */
-export const testDataVersion = 3;
+export const testDataVersion = 5;
+
+/** 試しのデータの勤務先の一覧。架空の店舗と現場。要件 A-13 */
+export const testWorkSites: readonly string[] = [
+  "駅前店",
+  "中央店",
+  "北の現場",
+];
 
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
@@ -234,6 +241,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
         companyName: testCompanyName,
         demoData: true,
         demoDataVersion: testDataVersion,
+        workSites: testWorkSites,
         startedOn: upToNow.startedOn,
         overtimeAgreement: {
           ...defaultCompanySettings.overtimeAgreement,
@@ -247,6 +255,8 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     shiftAssignments: upToNow.shiftAssignments,
     healthInterviewRequests: [],
     pcLogs: [],
+    healthMeasures: [],
+    onCallDuties: [],
   };
   Object.values(CollectionName).forEach((name) =>
     store.write(name, collections[name]),

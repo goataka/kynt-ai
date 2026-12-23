@@ -1,15 +1,22 @@
+import type { PayrollLayoutColumn } from "../domain/company-settings";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
-import { isEmployedDuring, type Employee } from "../domain/employee";
+import {
+  employeeOn,
+  isEmployedDuring,
+  type Employee,
+} from "../domain/employee";
 import { annualLeaveTypeId, isTakenBy, leaveDaysOf } from "../domain/leave";
 import { storageFullNextStep } from "../data/collection-store";
 import { actorOf } from "./actor";
 import { recordAuditIfRoom } from "./audit";
 import { CloseStage } from "../domain/monthly-close";
-import { workStyleKindLabels } from "../domain/work-style";
+import { WorkStyleKind, workStyleKindLabels } from "../domain/work-style";
 import { toCsv } from "./csv";
 import type { Dependencies } from "./dependencies";
 import { closeStageOf } from "./monthly-close";
+import { monthlyTardinessOf } from "./tardiness";
+import { noTardinessTotals } from "../domain/tardiness";
 import { monthlyTimesheetOf } from "./timesheet";
 
 export class PayrollRuleError extends Error {}
@@ -45,6 +52,14 @@ export type PayrollRow = Readonly<{
   workStyleName: string;
   /** その月の勤務形態の種類（固定時間、シフト、フレックスなど） */
   workStyleKind: string;
+  /** 遅刻、早退、欠勤。給与の控除の元にする。要件 A-10、受け入れ基準 AC-A07 */
+  lateCount: number;
+  lateMinutes: number;
+  earlyCount: number;
+  earlyMinutes: number;
+  absentDays: number;
+  /** オンコールの待機の日数。手当の元。要件 B-11、受け入れ基準 AC-B38 */
+  onCallDays: number;
 }>;
 
 /** CSVの列。見出しと値の取り出し方 */
@@ -67,6 +82,12 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["所属", "department"],
     ["勤務形態", "workStyleName"],
     ["勤務形態の種類", "workStyleKind"],
+    ["遅刻回数", "lateCount"],
+    ["遅刻の時間", "lateMinutes"],
+    ["早退回数", "earlyCount"],
+    ["早退の時間", "earlyMinutes"],
+    ["欠勤日数", "absentDays"],
+    ["オンコールの待機日数", "onCallDays"],
   ];
 
 /**
@@ -98,6 +119,16 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
     "その月の締めの期間の初日の勤務形態の名前。パートや契約などを勤務形態の名前で分けていれば、雇用区分として使える",
   workStyleKind:
     "その月の勤務形態の種類（固定時間、シフト、フレックス、裁量労働など）",
+  lateCount:
+    "始業の時刻より後に出勤した日の数。フレックスの人は清算期間の総労働時間で精算するので、遅刻、早退、欠勤の5列はどれも0",
+  lateMinutes:
+    "遅刻した時間の合計。控除の元なので、時間の小数は切り捨てる（働かなかった時間より多く控除しない）",
+  earlyCount: "終業の時刻より前に退勤した日の数",
+  earlyMinutes:
+    "早退した時間の合計。控除の元なので、時間の小数は切り捨てる（働かなかった時間より多く控除しない）",
+  absentDays: "過ぎた出勤日に、打刻も休暇も無い日の数",
+  onCallDays:
+    "シフトの画面で印を付けたオンコールの待機の日の数。待機の手当の元。呼び出されて働いた時間はほかの列に入る",
 };
 
 /**
@@ -130,6 +161,12 @@ const timeFormatFileSuffix: Readonly<Record<PayrollTimeFormat, string>> = {
 
 const isTimeColumn = (key: keyof PayrollRow) => key.endsWith("Minutes");
 
+/** 控除の元になる時間の列。時間の小数は切り捨てる */
+const deductionColumns: readonly (keyof PayrollRow)[] = [
+  "lateMinutes",
+  "earlyMinutes",
+];
+
 /**
  * 分の時間を、選んだ形の文字にする
  * 時間の小数は小数第2位までにし、端数は切り上げる。働いた時間より少なく出さず、賃金の不払いにつながらないようにするため
@@ -138,10 +175,12 @@ const isTimeColumn = (key: keyof PayrollRow) => key.endsWith("Minutes");
 export function formatPayrollMinutes(
   minutes: number,
   format: PayrollTimeFormat,
+  roundDown = false,
 ): string | number {
   if (format === PayrollTimeFormat.decimalHours) {
     // 1分は100分の5/3時間。整数で計算して、小数の誤差を出さない
-    const hundredths = Math.ceil((minutes * 5) / 3);
+    // 遅刻と早退は控除の元なので切り捨て、働かなかった時間より多く控除しない。AC-A07
+    const hundredths = (roundDown ? Math.floor : Math.ceil)((minutes * 5) / 3);
     return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
   }
   if (format === PayrollTimeFormat.hoursMinutes) {
@@ -158,12 +197,18 @@ export function payrollValueOf(
 ): string | number {
   const value = row[key];
   return isTimeColumn(key) && typeof value === "number"
-    ? formatPayrollMinutes(value, format)
+    ? formatPayrollMinutes(value, format, deductionColumns.includes(key))
     : value;
 }
 
-/** 給与向けの集計を見られる人。人事・労務とシステム管理者。要件 G-03 */
+/** 給与向けの集計を見られる人。人事・労務、給与の担当、システム管理者。要件 G-03、K-32 */
 export const canExportPayroll = (user: Employee) =>
+  user.roles.includes("hr") ||
+  user.roles.includes("admin") ||
+  user.roles.includes("payroll");
+
+/** 月の締めと解除、締め日や書き出しの決まりを変えられる人。給与の担当は除く（職務を分ける）。要件 G-01、K-32 */
+export const canManageClosing = (user: Employee) =>
   user.roles.includes("hr") || user.roles.includes("admin");
 
 /**
@@ -178,7 +223,7 @@ export function payrollRowsOf(
   const actor = actorOf(dependencies, given.id, "給与向けの集計を出すことが");
   if (!canExportPayroll(actor)) {
     throw new PayrollRuleError(
-      "給与向けの集計を出せるのは、人事・労務とシステム管理者です。",
+      "給与向けの集計を出せるのは、人事・労務、給与の担当、システム管理者です。",
     );
   }
   const { closingDay } = dependencies.repositories.settings.get();
@@ -189,11 +234,18 @@ export function payrollRowsOf(
     .filter((employee) => isEmployedDuring(employee, period))
     .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((employee) => {
-      const { result, leaves, style } = monthlyTimesheetOf(
+      const timesheet = monthlyTimesheetOf(dependencies, employee, month);
+      const { result, leaves, style } = timesheet;
+      const { totals } = monthlyTardinessOf(
         dependencies,
         employee,
         month,
+        timesheet,
       );
+      // フレックスの人は清算期間の総労働時間で精算し、1日の標準に達しない時間も欠勤にならないので、
+      // 控除の元の列に入れない（勤務表のコアタイムの印は出す）。AC-A07、L-61
+      const deduction =
+        style.kind === WorkStyleKind.flex ? noTardinessTotals : totals;
       return {
         employeeId: employee.id,
         name: employee.name,
@@ -214,9 +266,17 @@ export function payrollRowsOf(
           )
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
         workingMinutes: result.workingMinutes,
-        department: employee.department,
+        // 所属は、その月の分の最後の日の所属。異動の適用日を過ぎた月から新しい所属になる（要件 H-06）
+        department: employeeOn(employee, period.last).department,
         workStyleName: style.name,
         workStyleKind: workStyleKindLabels[style.kind],
+        ...deduction,
+        onCallDays: dependencies.repositories.onCallDuties
+          .listByEmployee(employee.id)
+          .filter(
+            ({ date }) =>
+              timesheet.period.first <= date && date <= timesheet.period.last,
+          ).length,
       };
     });
 }
@@ -292,7 +352,11 @@ export function payrollCsvFileOf(
   const unconfirmed = isUnconfirmed ? "-未確定" : "";
   return {
     fileName: `kynt-ai-payroll-${month}${unconfirmed}${timeFormatFileSuffix[timeFormat]}.csv`,
-    content: toPayrollCsv(rows, timeFormat),
+    content: toPayrollCsv(
+      rows,
+      timeFormat,
+      dependencies.repositories.settings.get().payrollLayout,
+    ),
     openEmployeeIds: state.openEmployeeIds,
   };
 }
@@ -327,15 +391,77 @@ export function exportPayrollCsv(
   return { ...file, recorded };
 }
 
-/** 給与向けのCSV。汎用の形式で出す。給与計算ソフトごとの形式（要件 G-05）は年末の範囲の外 */
+/** 初めの列の並びと見出し。会社で決めていない時の形 */
+export const defaultPayrollLayout: readonly PayrollLayoutColumn[] =
+  payrollColumns.map(([label, key]) => ({ key, label }));
+
+const isPayrollKey = (key: string): key is keyof PayrollRow =>
+  payrollColumns.some(([, k]) => k === key);
+
+/** 見出しの長さの上限。給与ソフトの項目名に収まる長さにする */
+export const maxPayrollLabelLength = 30;
+
+/**
+ * 列の並びと見出しの問題。無い時は undefined。要件 G-05、AC-G16
+ * 1列以上、知っている列だけ、同じ列と同じ見出しは1回だけ、見出しは空でなく30文字まで、CSVを崩す改行と引用符を入れない
+ */
+export function payrollLayoutProblemOf(
+  layout: readonly PayrollLayoutColumn[],
+): string | undefined {
+  if (layout.length === 0)
+    return "給与向けのCSVには、1列以上を入れてください。";
+  if (layout.some(({ key }) => !isPayrollKey(key))) {
+    return "給与向けのCSVに、知らない列があります。";
+  }
+  if (new Set(layout.map(({ key }) => key)).size !== layout.length) {
+    return "給与向けのCSVに、同じ列を2回入れられません。";
+  }
+  const labels = layout.map(({ label }) => label.trim());
+  if (labels.some((label) => label === "")) {
+    return "給与向けのCSVの見出しを入れてください。";
+  }
+  if (labels.some((label) => label.length > maxPayrollLabelLength)) {
+    return `給与向けのCSVの見出しは、${maxPayrollLabelLength}文字までにしてください。`;
+  }
+  if (labels.some((label) => /[\r\n"]/.test(label))) {
+    return '給与向けのCSVの見出しに、改行と「"」は使えません。';
+  }
+  if (new Set(labels).size !== labels.length) {
+    return "給与向けのCSVに、同じ見出しを2回使えません。";
+  }
+  return undefined;
+}
+
+/** 監査ログの説明。見出しを並べる */
+export const describePayrollLayout = (
+  layout: readonly PayrollLayoutColumn[] | undefined,
+) =>
+  layout === undefined
+    ? "初めの形"
+    : layout
+        .map(({ key, label }) => `${label}（${payrollColumnName(key)}）`)
+        .join("、");
+
+const payrollColumnName = (key: string) =>
+  payrollColumns.find(([, k]) => k === key)?.[0] ?? key;
+
+/**
+ * 給与向けのCSV。会社で決めた列の並びと見出しで出す。決めていない時は初めの形。要件 G-05、AC-G16
+ * 給与ソフトごとの決まった形は持たず、会社が取り込みの形に合わせて決める
+ */
 export function toPayrollCsv(
   rows: readonly PayrollRow[],
   timeFormat: PayrollTimeFormat = PayrollTimeFormat.minutes,
+  layout: readonly PayrollLayoutColumn[] = defaultPayrollLayout,
 ) {
+  const columns = layout.filter(
+    (column): column is { key: keyof PayrollRow; label: string } =>
+      isPayrollKey(column.key),
+  );
   return toCsv([
-    payrollColumns.map(([label]) => label),
+    columns.map(({ label }) => label),
     ...rows.map((row) =>
-      payrollColumns.map(([, key]) => payrollValueOf(row, key, timeFormat)),
+      columns.map(({ key }) => payrollValueOf(row, key, timeFormat)),
     ),
   ]);
 }

@@ -1,5 +1,6 @@
 import { RecordedFailure, storageFullNextStep } from "../data/collection-store";
-import { toBusinessDate } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import { loginLockedUntil, loginLockMinutes } from "../domain/login-lock";
 import type { Credential } from "../domain/credential";
 import {
   hasRetiredBy,
@@ -22,6 +23,15 @@ export class LoginFailedError extends RecordedFailure {
       recorded
         ? "従業員番号かパスワードが違います。"
         : "従業員番号かパスワードが違います。保存の容量がいっぱいのため、ログインの失敗の記録は残せませんでした。",
+    );
+  }
+}
+
+/** ログインの失敗が続いて、その番号のログインを止めている時のエラー。要件 K-29、AC-K64 */
+export class LoginLockedError extends Error {
+  constructor(until: string) {
+    super(
+      `ログインの失敗が続いたため、この番号のログインを${loginLockMinutes}分止めています。${toBusinessTime(until)}より後にもう一度試すか、システム管理者に仮のパスワードの発行を頼んでください。`,
     );
   }
 }
@@ -125,9 +135,25 @@ export async function login(
     employee !== undefined && !retired
       ? credentials.find(employeeId)
       : undefined;
-  const ok = (await matches(credential, password)) && employee !== undefined;
   // 番号がある人はその番号を、無い時は入れられた番号を絞って残す
   const loggedId = employee ? employee.id : loggableLoginId(employeeId);
+  // 失敗が続いた番号は、正しいパスワードでも一時的に止める。止めた試みも監査ログに残す。AC-K64
+  const lockedUntil = loginLockedUntil(
+    dependencies.repositories.auditLogs.list(),
+    loggedId,
+    dependencies.now(),
+    credential?.changedAt,
+  );
+  if (lockedUntil !== undefined) {
+    recordAuditIfRoom(dependencies, {
+      actorId: loggedId,
+      action: "loginLocked",
+      targetId: loggedId,
+      detail: `${lockedUntil}まで`,
+    });
+    throw new LoginLockedError(lockedUntil);
+  }
+  const ok = (await matches(credential, password)) && employee !== undefined;
   const recorded = recordAuditIfRoom(dependencies, {
     actorId: loggedId,
     action: ok ? "login" : "loginFailed",
@@ -138,15 +164,116 @@ export async function login(
   return { employee, recorded };
 }
 
-/** ログアウトを監査ログに残す。保存の容量がいっぱいで残せない時は false を返す。AC-K14 */
-export function logout(dependencies: Dependencies, employeeId: EmployeeId) {
+/**
+ * データを丸ごと置き換える前の、2人目のシステム管理者の確かめ。要件 K-30、AC-K65
+ * 確かめる人は、操作する人と違う、退職していないシステム管理者。パスワードが合わない時はログインの失敗と同じく残し、続いた時は一時的に止める
+ */
+export type SecondAdminConfirmation = Readonly<{
+  actorId: EmployeeId;
+  confirmerId: EmployeeId;
+}>;
+
+const issuedConfirmations = new WeakSet<SecondAdminConfirmation>();
+
+/** 確かめを済ませた印か。この関数で作った印だけを通し、1回使うと消す（使い回しを止める） */
+export function consumeConfirmation(
+  confirmation: SecondAdminConfirmation | undefined,
+  actorId: EmployeeId,
+) {
+  if (
+    confirmation === undefined ||
+    !issuedConfirmations.has(confirmation) ||
+    confirmation.actorId !== actorId
+  ) {
+    return false;
+  }
+  issuedConfirmations.delete(confirmation);
+  return true;
+}
+
+/** 操作する人のほかに、確かめられるシステム管理者がいるか */
+export function otherAdminsOf(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+): readonly Employee[] {
+  const today = toBusinessDate(dependencies.now());
+  return dependencies.repositories.employees
+    .list()
+    .filter(
+      (e) =>
+        e.id !== actorId &&
+        e.roles.includes("admin") &&
+        !hasRetiredBy(e, today),
+    );
+}
+
+/** 2人目の確かめの失敗。失敗は監査ログに残すので、書き込みを戻さない失敗にする */
+export class SecondAdminError extends RecordedFailure {}
+
+export async function confirmBySecondAdmin(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+  confirmerId: EmployeeId,
+  password: string,
+): Promise<SecondAdminConfirmation> {
+  const confirmer = otherAdminsOf(dependencies, actorId).find(
+    ({ id }) => id === confirmerId,
+  );
+  const credential =
+    confirmer === undefined
+      ? undefined
+      : dependencies.repositories.credentials.find(confirmerId);
+  const loggedId = confirmer ? confirmer.id : loggableLoginId(confirmerId);
+  const lockedUntil = loginLockedUntil(
+    dependencies.repositories.auditLogs.list(),
+    loggedId,
+    dependencies.now(),
+    credential?.changedAt,
+  );
+  if (lockedUntil !== undefined) {
+    throw new LoginLockedError(lockedUntil);
+  }
+  const ok = (await matches(credential, password)) && confirmer !== undefined;
+  // 失敗は確かめる人の番号に残し、ログインの失敗と合わせて数えて止める。AC-K64
+  recordAudit(dependencies, {
+    actorId,
+    action: ok ? "secondAdminConfirmed" : "loginFailed",
+    targetId: loggedId,
+    detail: ok ? "データの置き換えの確かめ" : "データの置き換えの確かめの失敗",
+  });
+  if (!ok) {
+    throw new SecondAdminError(
+      "ほかのシステム管理者の番号かパスワードが違います。操作するあなたとは別の、システム管理者の番号を入れてください。",
+    );
+  }
+  const confirmation = { actorId, confirmerId: loggedId };
+  issuedConfirmations.add(confirmation);
+  return confirmation;
+}
+
+/**
+ * ログアウトを監査ログに残す。保存の容量がいっぱいで残せない時は false を返す。AC-K14
+ * idleMinutes は、操作が無いまま自動でログアウトした時の分。監査ログの説明に残す。AC-K66
+ */
+export function logout(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  idleMinutes?: number,
+) {
   return recordAuditIfRoom(dependencies, {
     actorId: employeeId,
     action: "logout",
     targetId: employeeId,
-    detail: "",
+    detail:
+      idleMinutes === undefined
+        ? ""
+        : `操作が無いまま${idleMinutes}分たったので、自動でログアウトした`,
   });
 }
+
+/** 自動でログアウトした時に、次にログインの画面を開いた人に出す知らせ。AC-K66 */
+export const autoLogoutMessage = (minutes: number) =>
+  `操作が無いまま${minutes}分たったので、自動でログアウトしました。使う人はログインしてください。`;
 
 /** パスワードの長さを確かめる。field は、誤りを付ける入力の項目 */
 function checkLength(password: string, field: string) {

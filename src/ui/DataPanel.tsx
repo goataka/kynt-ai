@@ -10,10 +10,16 @@ import {
   lastBackedUpAt,
   isDemoData,
   ownRecordsKeptMessage,
+  needsSecondAdmin,
   resetToTestData,
 } from "../usecases/data-management";
+import {
+  confirmBySecondAdmin,
+  type SecondAdminConfirmation,
+} from "../usecases/auth";
 import { downloadText } from "./download";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { AutoLogoutForm } from "./AutoLogoutForm";
 import { percentOf } from "./storage-notice";
 import type { AppState } from "./useAppState";
 
@@ -67,10 +73,33 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
     if (file) setPending({ kind: "import", file });
   };
 
+  // 自社のデータで、ほかのシステム管理者がいる時は、置き換えの前にその人の確かめを求める。要件 K-30、AC-K65
+  const [confirmerId, setConfirmerId] = useState("");
+  const [confirmerPassword, setConfirmerPassword] = useState("");
+  const secondAdminNeeded = needsSecondAdmin(state.dependencies, user.id);
+
   const importJson = async (file: File) => {
     const json = await file.text();
+    let confirmation: SecondAdminConfirmation | undefined;
+    if (secondAdminNeeded) {
+      const id = confirmerId;
+      const password = confirmerPassword;
+      setConfirmerPassword("");
+      const denied = await state.runAsync(async () => {
+        confirmation = await confirmBySecondAdmin(
+          state.dependencies,
+          user.id,
+          id,
+          password,
+        );
+      });
+      if (denied !== undefined) {
+        onError(denied);
+        return;
+      }
+    }
     const failure = state.run(() =>
-      importData(state.dependencies, state.store, user.id, json),
+      importData(state.dependencies, state.store, user.id, json, confirmation),
     );
     onError(failure);
     setStatus(
@@ -147,9 +176,40 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
       ) : (
         <p className="hint">{ownRecordsKeptMessage}</p>
       )}
+      <AutoLogoutForm
+        state={state}
+        user={user}
+        onError={onError}
+        onDone={setStatus}
+      />
       {pending && (
         <div role="alert">
           <p>{pendingMessage(pending)}</p>
+          {pending.kind === "import" && secondAdminNeeded && (
+            <fieldset>
+              <legend>ほかのシステム管理者の確かめ</legend>
+              <p className="hint">
+                自社のデータを丸ごと置き換えるので、あなたのほかのシステム管理者に、その人の番号とパスワードを入れてもらいます。確かめた人は監査ログに残ります。
+              </p>
+              <label>
+                ほかのシステム管理者の従業員番号
+                <input
+                  value={confirmerId}
+                  autoComplete="off"
+                  onChange={(event) => setConfirmerId(event.target.value)}
+                />
+              </label>
+              <label>
+                ほかのシステム管理者のパスワード
+                <input
+                  type="password"
+                  value={confirmerPassword}
+                  autoComplete="off"
+                  onChange={(event) => setConfirmerPassword(event.target.value)}
+                />
+              </label>
+            </fieldset>
+          )}
           <button type="button" ref={proceedRef} onClick={proceed}>
             {proceedLabel[pending.kind]}
           </button>

@@ -1,9 +1,11 @@
 import { approverIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
-import { closingPeriodOf } from "../domain/closing";
+import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
+  employeeOn,
   hasRetiredBy,
   isEmployedDuring,
+  isEmployedOn,
   type Employee,
 } from "../domain/employee";
 import { CloseStage } from "../domain/monthly-close";
@@ -13,20 +15,33 @@ import type { Role } from "../domain/role";
 import {
   StatusItemKind,
   summarizeStatus,
+  type PersonRef,
   type PersonStatus,
   type PlaceDays,
   unnamedPlace,
   type StatusSummary,
 } from "../domain/status-summary";
+import {
+  todayStateLabels,
+  todayStateOf,
+  todayStateOrder,
+  type TodayState,
+} from "../domain/today-status";
+import { absenceOn } from "../domain/absence";
+import { effectivePunchesOf } from "./attendance";
 import type { Dependencies } from "./dependencies";
-import { leaveSummaryOf } from "./leave";
+import { leaveSummaryOf, takenLeavesOf } from "./leave";
 import { closeStageOf } from "./monthly-close";
 import {
   canSeeHealthExcess,
   monthlyOvertimeOf,
   overtimeReportOf,
 } from "./overtime";
-import { attentionByDateOf, monthlyTimesheetOf } from "./timesheet";
+import {
+  attentionByDateOf,
+  monthlyTimesheetOf,
+  scheduledWorkdayOf,
+} from "./timesheet";
 import { unrecordedLabel } from "../domain/attendance-flags";
 
 /** 全員の状況を見られる権限。要件 M-01 */
@@ -142,7 +157,14 @@ function personStatusOf(
   return {
     employeeId: employee.id,
     name: employee.name,
-    department: employee.department,
+    // 所属は、選んだ月の分の最後の日の所属。給与向けの集計とそろえる（要件 H-06）
+    department: employeeOn(
+      employee,
+      closingPeriodOf(
+        month,
+        dependencies.repositories.settings.get().closingDay,
+      ).last,
+    ).department,
     pendingRequests,
     pendingCloses,
     missingClockOutDays,
@@ -180,4 +202,62 @@ export function statusSummaryOf(
       (item) => item.kind !== StatusItemKind.healthOver80,
     ),
   };
+}
+
+export type TodayGroup = Readonly<{
+  state: TodayState;
+  label: string;
+  people: readonly PersonRef[];
+}>;
+
+/**
+ * 今日の出勤の状況。人事・労務と経営者は全員、上長は自分が承認する部下だけ
+ * 今日に在籍していない人は出さない。要件 M-02、受け入れ基準 AC-M04、J-02
+ */
+export function todayStatusOf(
+  dependencies: Dependencies,
+  user: Employee,
+): readonly TodayGroup[] {
+  const now = dependencies.now();
+  const today = toBusinessDate(now);
+  const employees = dependencies.repositories.employees.list();
+  const wide = wideRoles.some((role) => user.roles.includes(role));
+  const { closingDay } = dependencies.repositories.settings.get();
+  const month = monthOfDate(today, closingDay);
+  // 今日がその人の出勤日か。勤務表の記録なし、遅刻と欠勤と同じ見方を使う。D-041、RT-10
+  const isWorkdayOf = (employee: Employee) =>
+    scheduledWorkdayOf(
+      dependencies,
+      employee,
+      monthlyTimesheetOf(dependencies, employee, month),
+    )(today);
+  const people = employees
+    .filter(
+      (e) =>
+        isEmployedOn(e, today) && (wide || approves(user, e, employees, today)),
+    )
+    .map((employee) => {
+      const isWorkday = isWorkdayOf(employee);
+      const state = todayStateOf({
+        punches: effectivePunchesOf(dependencies, employee.id),
+        now: now.toISOString(),
+        // 育児休業や休職などの期間も、勤務表の記録なしと同じく休暇に入れる。AC-E24
+        hasLeave:
+          takenLeavesOf(dependencies, employee.id).some(
+            (leave) => leave.date === today,
+          ) || absenceOn(employee.absencePeriods, today) !== undefined,
+        isWorkday,
+      });
+      return { state, employee };
+    });
+  return todayStateOrder.map((state) => ({
+    state,
+    label: todayStateLabels[state],
+    people: people
+      .filter((p) => p.state === state)
+      .map(({ employee }) => ({
+        employeeId: employee.id,
+        name: employee.name,
+      })),
+  }));
 }

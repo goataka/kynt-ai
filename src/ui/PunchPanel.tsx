@@ -40,6 +40,9 @@ export const doublePressGuard = 2_000;
 export function PunchPanel({ state, user, onError }: Props) {
   const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
   const [place, setPlace] = useState("");
+  // 会社の勤務先の一覧。場所の名前の書き方をそろえる。要件 A-13
+  const workSites =
+    state.dependencies.repositories.settings.get().workSites ?? [];
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), clockInterval);
@@ -72,7 +75,7 @@ export function PunchPanel({ state, user, onError }: Props) {
 
   const todaysHeading = useRef<HTMLHeadingElement>(null);
 
-  const punch = (kind: PunchKind) => {
+  const punch = (kind: PunchKind, away = false) => {
     if (justPunchedRef.current) return;
     const error = state.run(() =>
       recordPunch(state.dependencies, {
@@ -80,6 +83,7 @@ export function PunchPanel({ state, user, onError }: Props) {
         kind,
         location,
         place,
+        away,
       }),
     );
     onError(error);
@@ -88,7 +92,11 @@ export function PunchPanel({ state, user, onError }: Props) {
       justPunchedRef.current = true;
       setJustPunched(true);
       // 押した打刻が通ったことを、文でも出す（使いやすさの採点 X-15、AC-K51）
-      showDone(`${punchKindLabels[kind]}を打刻しました。`);
+      showDone(
+        away
+          ? "中抜けの開始を打刻しました。"
+          : `${punchKindLabels[kind]}を打刻しました。`,
+      );
       // 次の訪問先を入れ直してもらう。前の訪問先が次の訪問や退勤に付かないようにする（AC-A08）
       if (kind === PunchKind.visitStart) setPlace("");
       todaysHeading.current?.focus();
@@ -136,10 +144,20 @@ export function PunchPanel({ state, user, onError }: Props) {
               maxLength={placeMaxLength}
               onChange={(event) => setPlace(event.target.value)}
               aria-describedby="place-hint"
+              list={workSites.length === 0 ? undefined : "work-site-options"}
             />
           </label>
+          {workSites.length > 0 && (
+            <datalist id="work-site-options">
+              {workSites.map((site) => (
+                <option key={site} value={site} />
+              ))}
+            </datalist>
+          )}
           <p id="place-hint" className="hint">
-            店舗、現場、訪問先の名前を入れると、打刻に残ります。訪問先を入れると「訪問の開始」を押せます。利用者の名前ではなく、番号や地名にします。
+            店舗、現場、訪問先の名前を入れると、打刻に残ります。
+            {workSites.length > 0 && "会社の勤務先の一覧から選べます。"}
+            訪問先を入れると「訪問の開始」を押せます。利用者の名前ではなく、番号や地名にします。
           </p>
         </div>
         <div className="punch-buttons">
@@ -161,7 +179,25 @@ export function PunchPanel({ state, user, onError }: Props) {
               {punchKindLabels[kind]}
             </button>
           ))}
+          {/* 私用で仕事を抜ける中抜け。休憩と同じく労働時間に数えず、勤務表で分けて出す。要件 A-12、AC-A12 */}
+          {(status.primary === PunchKind.breakStart ||
+            status.others.includes(PunchKind.breakStart)) && (
+            <button
+              type="button"
+              disabled={justPunched}
+              aria-describedby="away-hint"
+              onClick={() => punch(PunchKind.breakStart, true)}
+            >
+              中抜けの開始
+            </button>
+          )}
         </div>
+        {(status.primary === PunchKind.breakStart ||
+          status.others.includes(PunchKind.breakStart)) && (
+          <p id="away-hint" className="hint">
+            私用で仕事を抜ける時は「中抜けの開始」を押し、戻ったら「休憩の終了」を押します。中抜けは休憩と同じく労働時間に入らず、勤務表に分けて出ます。
+          </p>
+        )}
         <StatusMessage shown={done} />
         {justPunched && (
           // ボタンを押せない間は、その理由を出す（使いやすさの採点 X-15、AC-K51）
@@ -181,7 +217,9 @@ export function PunchPanel({ state, user, onError }: Props) {
               <span className="punch-today-time">
                 {toBusinessTime(p.punchedAt)}
               </span>{" "}
-              {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}
+              {punchKindLabels[p.kind]}
+              {p.away === true && "（中抜け）"}（
+              {workLocationLabels[p.location]}
               {p.place === undefined ? "" : `、${p.place}`}）
             </li>
           ))}

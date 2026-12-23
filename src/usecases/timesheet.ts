@@ -21,10 +21,12 @@ import {
   flexSettlementMonthsFor,
   flexSettlementMonthsOf,
   type FlexSettlement,
+  flexFrameOf,
 } from "../domain/flex-settlement";
 import {
   calculateMonth,
   flexWorkedMinutesOf,
+  periodFrameMinutesOf,
   variableCountedMinutesOf,
   type VariablePeriod,
 } from "../domain/time-calculation";
@@ -46,6 +48,7 @@ import {
   closingPeriodOf,
   daysOf,
   isWithin,
+  monthOfDate,
   type Period,
 } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
@@ -328,6 +331,16 @@ export function monthlyTimesheetOf(
       (r) => r.applicantId === employee.id && isWithin(r.targetDate, period),
     );
   const history = punchHistoryOf(dependencies, employee.id, period);
+  // フレックスの人の、清算期間の総枠までの残り。前の月の総労働も足す。要件 C-08、AC-C38
+  const flexFrame =
+    style.kind === WorkStyleKind.flex
+      ? flexFrameOf(
+          flex?.settlement.periodDays ?? daysOf(period),
+          (flex?.settlement.priorWorkedMinutes ?? 0) +
+            flexWorkedMinutesOf(result.days),
+          periodFrameMinutesOf,
+        )
+      : undefined;
   return {
     style,
     styleOn,
@@ -339,7 +352,49 @@ export function monthlyTimesheetOf(
     requests,
     history,
     flexSettlement: flex,
+    flexFrame,
     variablePeriod: variable,
+  };
+}
+
+/**
+ * その人のその日が、出勤するはずの日か（出勤日）。打刻が無い時に、記録なし、欠勤、未出勤にしてよいかを決める
+ * 勤務表の記録なし、遅刻と欠勤、今日の出勤の状況で、同じ見方を使う。別々に書いて食い違ったため（不具合 D-041、RT-10）
+ * 日は、その月の締めの期間の中の日
+ */
+export function scheduledWorkdayOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  timesheet: Pick<
+    ReturnType<typeof monthlyTimesheetOf>,
+    "result" | "styleOn" | "patternOn"
+  >,
+): (date: string) => boolean {
+  const settings = dependencies.repositories.settings.get();
+  // 会社の週の勤務日（法定休日と所定休日の曜日を除く日数）。人ごとの休日の曜日があれば、その人の曜日で数える（AC-C29）
+  const ownCalendar = calendarFor(settings.calendar, employee.holidayWeekdays);
+  const companyWeeklyDays =
+    7 -
+    new Set([
+      ownCalendar.legalHolidayWeekday,
+      ...ownCalendar.scheduledHolidayWeekdays,
+    ]).size;
+  const dayTypes = new Map(
+    timesheet.result.days.map((day) => [day.date, day.dayType]),
+  );
+  return (date) => {
+    const dayStyle = timesheet.styleOn(date);
+    // シフトは、割り当てのある日が出勤日。会社の休日でも割り当てがあれば出勤日
+    if (dayStyle.kind === WorkStyleKind.shift) {
+      return timesheet.patternOn(date) !== undefined;
+    }
+    const isWorkday = dayTypes.get(date) === DayType.workday;
+    // 変形労働時間制は、割り当てがあり、振替で休みにしていない日
+    if (usesPatterns(dayStyle.kind)) {
+      return isWorkday && timesheet.patternOn(date) !== undefined;
+    }
+    // 週の所定労働日数が会社の勤務日より少ない人は、どの曜日に働くかを持たないので、出勤日と決めない
+    return isWorkday && weeklyWorkDaysOf(dayStyle) >= companyWeeklyDays;
   };
 }
 
@@ -355,24 +410,15 @@ export function attentionByDateOf(
   const today = toBusinessDate(dependencies.now());
   const settings = dependencies.repositories.settings.get();
   const { startedOn } = settings;
-  // 会社の週の勤務日（法定休日と所定休日の曜日を除く日数）。人ごとの休日の曜日があれば、その人の曜日で数える（AC-C29）
-  const ownCalendar = calendarFor(settings.calendar, employee.holidayWeekdays);
-  const companyWeeklyDays =
-    7 -
-    new Set([
-      ownCalendar.legalHolidayWeekday,
-      ...ownCalendar.scheduledHolidayWeekdays,
-    ]).size;
-  const { result, punchesByDate, leaves, requests, styleOn, patternOn } =
-    monthlyTimesheetOf(dependencies, employee, month);
-  // シフトと1か月単位の変形で割り当ての無い日は休みなので、記録なしにしない。D-025 の水平展開
-  // 週の所定労働日数が会社の勤務日より少ない人（週3日のパートなど）は、どの曜日に働くかを持たないので、
-  // 打刻の無い平日を欠勤と決められない。記録なしにしない。D-025 の水平展開
-  const isAssignedOff = (date: string) => {
-    const dayStyle = styleOn(date);
-    if (usesPatterns(dayStyle.kind)) return patternOn(date) === undefined;
-    return weeklyWorkDaysOf(dayStyle) < companyWeeklyDays;
-  };
+  const timesheet = monthlyTimesheetOf(dependencies, employee, month);
+  const { result, punchesByDate, leaves, requests, styleOn } = timesheet;
+  // シフトと変形で割り当ての無い日、週の所定労働日数の少ない人の平日は、記録なしにしない。D-025 の水平展開
+  // 遅刻と欠勤、今日の出勤の状況と同じ見方を使う。D-041
+  const isScheduledWorkday = scheduledWorkdayOf(
+    dependencies,
+    employee,
+    timesheet,
+  );
   const leaveDates = new Set(leaves.map(({ date }) => date));
   // 前の勤務の退勤から、その日の最初の出勤までが会社の休息の時間に足りない日。月をまたいでも測る。AC-C20、L-50
   const restShortages = restShortagesOf(
@@ -390,7 +436,7 @@ export function attentionByDateOf(
     const pcLog = pcLogs.get(day.date);
     const pcGap = pcLog && pcGapOf(pcLog, punchesByDate.get(day.date) ?? []);
     const attention = [
-      ...(!isAssignedOff(day.date) &&
+      ...(isScheduledWorkday(day.date) &&
       isUnrecordedWorkday(day, {
         today,
         hireDate: employee.hireDate,
@@ -416,4 +462,30 @@ export function attentionByDateOf(
     if (attention.length > 0) byDate.set(day.date, attention);
   }
   return byDate;
+}
+
+/**
+ * 年次有給休暇を取らせてよい日か。年休は労働の義務のある日に取るもの
+ * シフトと変形労働時間制の人は、割り当てのある出勤日（scheduledWorkdayOf と同じ見方）。会社の休日でも割り当てがあれば取らせてよい
+ * ほかの人は、その人の暦の勤務日。週の所定労働日数が会社より少ない人は、どの曜日に働くかを持たないので、勤務日なら取らせてよいとする
+ * 計画的付与（E-15）と時季指定（E-12）で同じ見方を使う。不具合 D-044
+ */
+export function leaveWorkdayOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  date: string,
+): boolean {
+  const { closingDay } = dependencies.repositories.settings.get();
+  const timesheet = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    monthOfDate(date, closingDay),
+  );
+  const kind = timesheet.styleOn(date).kind;
+  if (kind === WorkStyleKind.shift || usesPatterns(kind)) {
+    return scheduledWorkdayOf(dependencies, employee, timesheet)(date);
+  }
+  return (
+    personalDayTypeFor(dependencies, employee.id)(date) === DayType.workday
+  );
 }

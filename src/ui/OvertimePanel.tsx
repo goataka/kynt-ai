@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
-import type { Employee } from "../domain/employee";
+import { employeeOn, type Employee } from "../domain/employee";
 import {
   defaultWarningPercent,
   healthCheckThresholdMinutes,
@@ -19,7 +19,10 @@ import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { ChangeNote } from "../domain/rule-change";
 import { TableScroll } from "./TableScroll";
-import { HealthInterviewInbox } from "./HealthInterviewPanel";
+import {
+  HealthInterviewInbox,
+  HealthMeasureSection,
+} from "./HealthInterviewPanel";
 
 type Props = Readonly<{
   state: AppState;
@@ -34,11 +37,13 @@ const overtimeWideRoles = ["hr", "executive", "admin"] as const;
 export function overtimeTargetsOf(
   user: Employee,
   employees: readonly Employee[],
+  today: string,
 ) {
   if (overtimeWideRoles.some((r) => user.roles.includes(r as never))) {
     return employees;
   }
-  return employees.filter((e) => e.managerId === user.id);
+  // 異動の適用日からは、新しい上長の部下になる。要件 H-06
+  return employees.filter((e) => employeeOn(e, today).managerId === user.id);
 }
 
 export const canSeeOvertime = (user: Employee) =>
@@ -50,11 +55,12 @@ export const canSeeOvertime = (user: Employee) =>
 export function OvertimePanel({ state, user, onError }: Props) {
   const { dependencies } = state;
   const [month, setMonth] = useState(() => currentMonthOf(dependencies));
+  const today = toBusinessDate(dependencies.now());
   const employees = overtimeTargetsOf(
     user,
     dependencies.repositories.employees.list(),
+    today,
   );
-  const today = toBusinessDate(dependencies.now());
   // 36協定の1か月は、締めの期間と同じとみなす。製品企画の答え（2026-12-14）。要件 F-02、G-04、受け入れ基準 AC-F19
   const period = closingPeriodOf(
     month,
@@ -174,6 +180,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
         onError={onError}
       />
       <HealthInterviewInbox state={state} user={user} onError={onError} />
+      <HealthMeasureSection state={state} user={user} onError={onError} />
       <OutOfScopeNote id="L-42" />
     </section>
   );
@@ -201,6 +208,7 @@ function AgreementForm({
       special?.monthlyWithHolidayCapMinutes ?? 100 * 60,
     ),
     specialMonths: String(special?.monthsPerYear ?? 6),
+    driverYearly: minutesToHours(special?.driverYearlyLimitMinutes ?? 960 * 60),
     validFrom: current.validFrom ?? "",
     validTo: current.validTo ?? "",
     warningPercent: String(current.warningPercent ?? defaultWarningPercent),
@@ -222,6 +230,7 @@ function AgreementForm({
             yearlyLimitMinutes: hoursToMinutes(form.specialYearly),
             monthlyWithHolidayCapMinutes: hoursToMinutes(form.specialMonthly),
             monthsPerYear: Number(form.specialMonths),
+            driverYearlyLimitMinutes: hoursToMinutes(form.driverYearly),
           }
         : undefined,
       validFrom: form.validFrom === "" ? undefined : form.validFrom,
@@ -333,6 +342,19 @@ function AgreementForm({
                   onChange={(e) => set("specialMonths", e.target.value)}
                 />
               </label>
+              <label>
+                運転の業務の人の、特別条項の年の上限（時間）
+                <input
+                  type="number"
+                  max={960}
+                  value={form.driverYearly}
+                  onChange={(e) => set("driverYearly", e.target.value)}
+                  aria-describedby="driver-yearly-hint"
+                />
+              </label>
+              <p id="driver-yearly-hint" className="hint">
+                従業員のタブで運転の業務の印を付けた人に使います。法令の上限は960時間で、協定でそれより短く決めた時に入れます。
+              </p>
             </>
           )}
           {canEdit && (

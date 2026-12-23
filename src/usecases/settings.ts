@@ -1,4 +1,12 @@
+import { autoLogoutProblemOf } from "../domain/company-settings";
+import type { PayrollLayoutColumn } from "../domain/company-settings";
+import {
+  canExportPayroll,
+  describePayrollLayout,
+  payrollLayoutProblemOf,
+} from "./payroll";
 import { isDateText } from "../domain/business-date";
+import { placeMaxLength } from "../domain/punch";
 import { defaultWarningPercent } from "../domain/overtime-agreement";
 import { restIntervalOf, restIntervalProblemOf } from "../domain/rest-interval";
 import { familyLeaveTypes } from "../domain/family-leave";
@@ -11,6 +19,11 @@ import { closingDayProblemOf } from "../domain/closing";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import { CloseStage } from "../domain/monthly-close";
 import type { Employee } from "../domain/employee";
+import {
+  RequestKind,
+  requestKindLabels,
+  type RequestKind as RequestKindType,
+} from "../domain/request";
 import {
   agreementProblemsOf,
   type OvertimeAgreement,
@@ -69,7 +82,7 @@ function describeAgreement(agreement: OvertimeAgreement | undefined) {
     `年${hours(agreement.yearlyLimitMinutes)}`,
     special === undefined
       ? "特別条項なし"
-      : `特別条項：年${hours(special.yearlyLimitMinutes)}、休日労働を含め月${hours(special.monthlyWithHolidayCapMinutes)}で上限超過、年${special.monthsPerYear}回まで`,
+      : `特別条項：年${hours(special.yearlyLimitMinutes)}、休日労働を含め月${hours(special.monthlyWithHolidayCapMinutes)}で上限超過、年${special.monthsPerYear}回まで${special.driverYearlyLimitMinutes === undefined ? "" : `、運転の業務は年${hours(special.driverYearlyLimitMinutes)}`}`,
     agreement.validFrom === undefined
       ? undefined
       : `有効期間${agreement.validFrom}から${agreement.validTo ?? ""}まで`,
@@ -162,6 +175,104 @@ export function saveClosedPayrollExportOnly(
     detail: payrollExportRuleLabel(only),
     before: payrollExportRuleLabel(before),
     after: payrollExportRuleLabel(only),
+  });
+  return true;
+}
+
+/**
+ * 給与向けのCSVの列の並びと見出しを決める。人事・労務とシステム管理者だけができる。要件 G-05、AC-G16
+ * undefined は初めの形に戻す。書き出す中身の数は変えないので、締めた月があっても変えられる
+ * 変えた時だけ監査ログに残し、変えたかを返す
+ */
+export function savePayrollLayout(
+  dependencies: Dependencies,
+  given: Employee,
+  layout: readonly PayrollLayoutColumn[] | undefined,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "給与向けのCSVの列の並びと見出しを変更",
+  );
+  // 給与ソフトに合わせる列の並びは、給与の担当も決められる。要件 G-05、K-32
+  if (!canExportPayroll(actor)) {
+    throw new SettingsRuleError(
+      "給与向けのCSVの列の並びと見出しを変えられるのは、人事・労務、給与の担当、システム管理者です。",
+    );
+  }
+  const cleaned = layout?.map(({ key, label }) => ({
+    key,
+    label: label.trim(),
+  }));
+  if (cleaned !== undefined) {
+    const problem = payrollLayoutProblemOf(cleaned);
+    if (problem !== undefined) {
+      throw withField(new SettingsRuleError(problem), "payrollLayout");
+    }
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().payrollLayout;
+  const beforeText = describePayrollLayout(before);
+  const afterText = describePayrollLayout(cleaned);
+  if (beforeText === afterText) return false;
+  settings.save({ ...settings.get(), payrollLayout: cleaned });
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "payrollLayoutChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: afterText,
+    before: beforeText,
+    after: afterText,
+  });
+  return true;
+}
+
+/**
+ * 操作が無いまま自動でログアウトするまでの分を決める。undefined は使わない。システム管理者だけができる
+ * 共用の端末で、前の人のまま次の人が打刻するのを防ぐ。要件 K-31、AC-K66
+ * データはブラウザごとに保存するので、この設定もそのブラウザの分だけに効く
+ */
+export function saveAutoLogoutMinutes(
+  dependencies: Dependencies,
+  given: Employee,
+  minutes: number | undefined,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "自動でログアウトするまでの時間を変更",
+  );
+  // ログインと端末の守りの設定なので、システム管理者だけが決める
+  if (!actor.roles.includes("admin")) {
+    throw new SettingsRuleError(
+      "自動でログアウトするまでの時間を決められるのは、システム管理者です。",
+    );
+  }
+  if (minutes !== undefined) {
+    const problem = autoLogoutProblemOf(minutes);
+    if (problem) {
+      throw withField(new SettingsRuleError(problem), "autoLogoutMinutes");
+    }
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().autoLogoutMinutes;
+  if (before === minutes) return false;
+  settings.save({ ...settings.get(), autoLogoutMinutes: minutes });
+  const labelOf = (value: number | undefined) =>
+    value === undefined ? "使わない" : `${value}分`;
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "autoLogoutChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: labelOf(minutes),
+    before: labelOf(before),
+    after: labelOf(minutes),
   });
   return true;
 }
@@ -364,4 +475,120 @@ export function saveLeaveTypes(
     before: describe(before),
     after: describe(trimmed),
   });
+}
+
+/**
+ * 2段の承認にする申請の種類を決める。人事・労務とシステム管理者だけができる。会社のルールの変更として監査ログに残す
+ * 決めた後に1段目を承認した申請から2段になる。すでに承認待ちの申請も、まだ1段目の承認が済んでいなければ2段になる
+ * 要件 D-07、受け入れ基準 AC-D29
+ */
+export function saveTwoStepApprovalKinds(
+  dependencies: Dependencies,
+  given: Employee,
+  kinds: readonly RequestKindType[],
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "2段の承認にする申請の種類を変更",
+  );
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "2段の承認にする申請の種類を決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const known = Object.values(RequestKind);
+  if (kinds.some((kind) => !known.includes(kind))) {
+    throw new SettingsRuleError("知らない申請の種類があります。");
+  }
+  // 並びは申請の種類の並びにそろえ、重なりを除く
+  const next = known.filter((kind) => kinds.includes(kind));
+  const { settings } = dependencies.repositories;
+  const before = settings.get().twoStepApprovalKinds ?? [];
+  if (
+    before.length === next.length &&
+    before.every((kind, index) => kind === next[index])
+  ) {
+    return false;
+  }
+  settings.save({
+    ...settings.get(),
+    twoStepApprovalKinds: next.length === 0 ? undefined : next,
+  });
+  const labelOf = (list: readonly RequestKindType[]) =>
+    list.length === 0
+      ? "なし（すべて1段）"
+      : list.map((kind) => requestKindLabels[kind]).join("、");
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "twoStepApprovalChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: labelOf(next),
+    before: labelOf(before),
+    after: labelOf(next),
+  });
+  return true;
+}
+
+/** 勤務先の一覧に入れられる数 */
+export const workSitesMax = 200;
+
+/**
+ * 勤務先（店舗、現場）の一覧を決める。人事・労務とシステム管理者。前後の空白を除き、空の行と重なりを除く
+ * 名前は打刻の場所の名前と同じ長さまで。変えた時は true。要件 A-13、AC-A13
+ */
+export function saveWorkSites(
+  dependencies: Dependencies,
+  given: Employee,
+  sites: readonly string[],
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(dependencies, given.id, "勤務先の一覧を変更");
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "勤務先の一覧を決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const next = [
+    ...new Set(sites.map((site) => site.trim()).filter((site) => site !== "")),
+  ];
+  const tooLong = next.find((site) => site.length > placeMaxLength);
+  if (tooLong !== undefined) {
+    throw new SettingsRuleError(
+      `勤務先の名前は${placeMaxLength}文字までにしてください（${tooLong.slice(0, 10)}…）。`,
+    );
+  }
+  if (next.length > workSitesMax) {
+    throw new SettingsRuleError(
+      `勤務先は${workSitesMax}か所までにしてください。`,
+    );
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().workSites ?? [];
+  if (
+    before.length === next.length &&
+    before.every((site, index) => site === next[index])
+  ) {
+    return false;
+  }
+  settings.save({
+    ...settings.get(),
+    workSites: next.length === 0 ? undefined : next,
+  });
+  const labelOf = (list: readonly string[]) =>
+    list.length === 0 ? "なし" : list.join("、");
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "workSitesChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: `${next.length}か所`,
+    before: labelOf(before),
+    after: labelOf(next),
+  });
+  return true;
 }

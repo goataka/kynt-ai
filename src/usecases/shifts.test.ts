@@ -273,3 +273,73 @@ describe("シフトの割り当て", () => {
     ).not.toThrow();
   });
 });
+
+describe("オンコールの待機の日（B-11）", () => {
+  it("L-64 AC-B38 上長がシフトの画面で待機の日に印を付けて保存すると残り、監査ログに残る。印を外すと消える", () => {
+    const { dependencies } = setup();
+    const save = (onCall: Record<string, boolean>) =>
+      saveShiftMonth(dependencies, byId("E008"), {
+        employeeId: "E009",
+        month: "2026-12",
+        patternIds: {},
+        onCall,
+      });
+
+    expect(save({ "2026-12-05": true, "2026-12-06": true })).toBe(2);
+    expect(
+      shiftMonthOf(dependencies, byId("E009"), "2026-12")
+        .days.filter(({ onCall }) => onCall)
+        .map(({ date }) => date),
+    ).toEqual(["2026-12-05", "2026-12-06"]);
+    const log = dependencies.repositories.auditLogs.list().at(-1)!;
+    expect([log.action, log.targetId, log.detail, log.after]).toEqual([
+      "onCall.set",
+      "E009",
+      "2026-12-06",
+      "オンコールの待機",
+    ]);
+
+    expect(save({ "2026-12-05": false })).toBe(1);
+    expect(
+      dependencies.repositories.onCallDuties
+        .listByEmployee("E009")
+        .map(({ date }) => date),
+    ).toEqual(["2026-12-06"]);
+  });
+
+  it("L-64 AC-B38 待機の日は労働時間に数えず、呼び出されて打刻した時間だけを数える", () => {
+    const { dependencies } = setup();
+    const before = monthlyTimesheetOf(dependencies, byId("E009"), "2026-12")
+      .result.actualMinutes;
+    saveShiftMonth(dependencies, byId("E008"), {
+      employeeId: "E009",
+      month: "2026-12",
+      patternIds: {},
+      onCall: { "2026-12-05": true },
+    });
+    expect(
+      monthlyTimesheetOf(dependencies, byId("E009"), "2026-12").result
+        .actualMinutes,
+    ).toBe(before);
+  });
+
+  it("AC-B38 AC-G02 締めた月の待機の日は変えられない", () => {
+    const { dependencies } = setup();
+    dependencies.repositories.monthlyCloses.save({
+      ...testMonthlyCloses[0]!,
+      id: "E009-2026-11",
+      employeeId: "E009",
+    });
+    expect(() =>
+      saveShiftMonth(dependencies, byId("E002"), {
+        employeeId: "E009",
+        month: "2026-11",
+        patternIds: {},
+        onCall: { "2026-11-10": true },
+      }),
+    ).toThrow(ShiftRuleError);
+    expect(
+      dependencies.repositories.onCallDuties.listByEmployee("E009"),
+    ).toEqual([]);
+  });
+});

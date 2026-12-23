@@ -1,4 +1,6 @@
 import type { DatePeriod } from "../domain/date-period";
+import type { OtherEmployerHours } from "../domain/other-employer-hours";
+import type { FixedTermContract } from "../domain/fixed-term-contract";
 import {
   AbsenceKind,
   absenceKindLabels,
@@ -7,10 +9,12 @@ import {
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
+  employeeOn,
   SecondJobOrder,
   workStyleIdOn,
   type Employee,
   type SecondJob,
+  type ScheduledTransfer,
   type WorkStyleChange,
 } from "../domain/employee";
 import {
@@ -63,6 +67,7 @@ function blankEmployee(): Employee {
 }
 
 export function EmployeesPanel({ state, user, onError }: Props) {
+  const today = toBusinessDate(state.dependencies.now());
   const { employees, workStyles } = state.dependencies.repositories;
   const everyone = employees.list();
   // 人数が多い会社でも、番号か氏名か所属で探せるようにする（使いやすさの採点 X-08、AC-K53）
@@ -211,8 +216,18 @@ export function EmployeesPanel({ state, user, onError }: Props) {
                 <td>{employee.id}</td>
                 <td className="nowrap">{employee.name}</td>
                 {/* 所属と日付とボタンは折り返さず、1文字ずつ縦に折れないようにする（使いやすさの採点 X-07） */}
-                <td className="nowrap">{employee.department}</td>
-                <td>{employee.managerId ?? ""}</td>
+                {/* 適用日を過ぎた異動は、新しい所属と上長で出す。先の異動は日付と行き先を添える（要件 H-06） */}
+                <td className="nowrap">
+                  {employeeOn(employee, today).department}
+                  {employee.transfer !== undefined &&
+                    today < employee.transfer.effectiveDate && (
+                      <span className="hint">
+                        （{employee.transfer.effectiveDate}から
+                        {employee.transfer.department}）
+                      </span>
+                    )}
+                </td>
+                <td>{employeeOn(employee, today).managerId ?? ""}</td>
                 <td>{employee.delegateId ?? ""}</td>
                 <td>
                   {employee.roles.map((role) => roleLabels[role]).join("、")}
@@ -361,6 +376,17 @@ function EmployeeForm({
             ))}
           </select>
         </label>
+        <TransferFields
+          transfer={employee.transfer}
+          others={others}
+          onChange={(transfer) => update({ transfer })}
+          fieldProps={fieldProps}
+        />
+        <DelegatePeriodFields
+          period={employee.delegatePeriod}
+          onChange={(delegatePeriod) => update({ delegatePeriod })}
+          fieldProps={fieldProps("delegatePeriod")}
+        />
         {/* チェックボックスには枠が出ないため、誤りの時は囲みを太い枠にする */}
         <fieldset className={isInvalid("roles") ? "invalid-entry" : undefined}>
           <legend>権限（1つ以上）</legend>
@@ -424,6 +450,27 @@ function EmployeeForm({
         <label>
           <input
             type="checkbox"
+            checked={employee.shortTimeUninsured === true}
+            onChange={(event) =>
+              update({ shortTimeUninsured: event.target.checked || undefined })
+            }
+            aria-describedby="short-time-uninsured-hint"
+          />
+          社会保険に入っていない短時間の人
+        </label>
+        <p id="short-time-uninsured-hint" className="hint">
+          パートやアルバイトで、健康保険と厚生年金保険に入っていない人に付けます。実際の労働時間が2か月続けて週20時間以上（1か月の時間を12分の52で割る）になると、本人と人事・労務に、3か月目の初日から加入の対象になる見込みを知らせます。雇用の期間、学生か、会社の規模の要件は、会社で確かめてください。
+        </p>
+        <FixedTermContractFields
+          contract={employee.fixedTermContract}
+          onChange={(fixedTermContract) => update({ fixedTermContract })}
+          fieldProps={fieldProps("fixedTermContract", {
+            hint: "fixed-term-contract-hint",
+          })}
+        />
+        <label>
+          <input
+            type="checkbox"
             checked={employee.driver === true}
             onChange={(event) =>
               update({ driver: event.target.checked || undefined })
@@ -433,8 +480,17 @@ function EmployeeForm({
           自動車の運転の業務
         </label>
         <p id="driver-hint" className="hint">
-          トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を960時間で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。36協定の画面で決めた特別条項の年の時間ではなく、法令の上限の960時間で見ます。
+          トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を、運転の業務の上限（960時間まで）で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。年の上限は、36協定のタブの「運転の業務の人の、特別条項の年の上限」で見ます。初めは法令の上限の960時間です。
         </p>
+        <OtherEmployerHoursFields
+          list={employee.otherEmployerHours ?? []}
+          onChange={(list) =>
+            update({ otherEmployerHours: list.length === 0 ? undefined : list })
+          }
+          fieldProps={fieldProps("otherEmployerHours", {
+            hint: "other-employer-hours-hint",
+          })}
+        />
         <DisasterRecoveryFields
           periods={employee.disasterRecoveryPeriods ?? []}
           onChange={(periods) =>
@@ -887,11 +943,172 @@ function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
   );
 }
 
+type OtherEmployerHoursProps = Readonly<{
+  list: readonly OtherEmployerHours[];
+  onChange: (list: readonly OtherEmployerHours[]) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 副業や兼業の相手の会社で、通算して時間外と休日労働になった時間の申告（要件 C-11、AC-C37、L-56） */
+function OtherEmployerHoursFields({
+  list,
+  onChange,
+  fieldProps,
+}: OtherEmployerHoursProps) {
+  const change = (index: number, hours: OtherEmployerHours) =>
+    onChange(list.map((h, i) => (i === index ? hours : h)));
+  return (
+    <fieldset>
+      <legend>ほかの会社の時間の申告（副業・兼業）</legend>
+      {list.map((hours, index) => (
+        <div key={index} className="buttons">
+          <label>
+            {`申告の${index + 1}件目の月（必須）`}
+            <input
+              type="month"
+              aria-required="true"
+              value={hours.month}
+              onChange={(event) =>
+                change(index, { ...hours, month: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            {`申告の${index + 1}件目の時間外と休日労働（時間）`}
+            <input
+              type="number"
+              min="0"
+              step="0.25"
+              value={hours.minutes / 60}
+              onChange={(event) =>
+                change(index, {
+                  ...hours,
+                  minutes: Math.round(Number(event.target.value) * 60),
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => onChange(list.filter((_, i) => i !== index))}
+          >
+            {`申告の${index + 1}件目を外す`}
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => onChange([...list, { month: "", minutes: 0 }])}
+      >
+        ほかの会社の時間の申告を足す
+      </button>
+      <p id="other-employer-hours-hint" className="hint">
+        副業や兼業の相手の会社で、自社の時間と通算して時間外と休日労働になった時間を、本人の申告をもとに月ごとに入れます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内に足して見ます（労働基準法第38条第1項）。月と年の上限は自社の時間だけで見て、割増賃金の計算は変えません。管理モデルで上限を決めた人は、入れなくてもかまいません。
+      </p>
+    </fieldset>
+  );
+}
+
 type DisasterRecoveryProps = Readonly<{
   periods: readonly DatePeriod[];
   onChange: (periods: readonly DatePeriod[]) => void;
   fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
 }>;
+
+type FixedTermContractProps = Readonly<{
+  contract: FixedTermContract | undefined;
+  onChange: (contract: FixedTermContract | undefined) => void;
+  fieldProps: DisasterRecoveryProps["fieldProps"];
+}>;
+
+/** 有期の契約の、通算の始まりの日と満了日と更新の回数。要件 E-14、AC-E39、L-62 */
+function FixedTermContractFields({
+  contract,
+  onChange,
+  fieldProps,
+}: FixedTermContractProps) {
+  return (
+    <fieldset>
+      <legend>有期の契約</legend>
+      <label>
+        <input
+          type="checkbox"
+          checked={contract !== undefined}
+          onChange={(event) =>
+            onChange(
+              event.target.checked
+                ? { since: "", until: "", renewals: 0 }
+                : undefined,
+            )
+          }
+          aria-describedby="fixed-term-contract-hint"
+        />
+        期間を定めた契約で働く
+      </label>
+      {contract !== undefined && (
+        <div className="buttons">
+          <label>
+            通算の始まりの日（必須）
+            <input
+              type="date"
+              aria-required="true"
+              value={contract.since}
+              onChange={(event) =>
+                onChange({ ...contract, since: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            今の契約の満了日（必須）
+            <input
+              type="date"
+              aria-required="true"
+              value={contract.until}
+              onChange={(event) =>
+                onChange({ ...contract, until: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            更新した回数
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={contract.renewals}
+              onChange={(event) =>
+                onChange({ ...contract, renewals: Number(event.target.value) })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={contract.noRenewalStated === true}
+              onChange={(event) =>
+                onChange({
+                  ...contract,
+                  noRenewalStated: event.target.checked || undefined,
+                })
+              }
+            />
+            更新しないことを契約の時に示した
+          </label>
+        </div>
+      )}
+      <p id="fixed-term-contract-hint" className="hint">
+        パートや契約社員など、期間を定めて働く人に付けます。満了の60日前から、3回以上更新したか1年を超えて働いている人は、更新しない時の予告の期限（満了の30日前）を人事・労務に知らせます。通算5年を超える人は、無期の契約への転換を申し込めることを本人と人事・労務に知らせます。契約のない期間で通算が途切れた時（6か月以上など）は、その後の最初の契約の始まりの日を入れます。
+      </p>
+    </fieldset>
+  );
+}
 
 /** 建設の事業の、災害の復旧と復興の業務に就いた期間（要件 F-14、AC-F34、L-53） */
 function DisasterRecoveryFields({
@@ -952,6 +1169,130 @@ function DisasterRecoveryFields({
       <p id="disaster-recovery-hint" className="hint">
         建設の事業で、災害の復旧と復興の業務に就いた期間を入れます。締めの期間がこの期間と1日でも重なる月は、休日労働を含む月100時間未満を当てはめず、2から6か月の平均80時間以内は、平均に入る月にこの業務の月が無い時だけ見ます（労働基準法第139条）。月と年の上限、特別条項の年720時間と年6か月は当てはめます。期間の外の月は、今までどおり知らせます。
       </p>
+    </fieldset>
+  );
+}
+
+/**
+ * 代理承認者が承認できる期間。上長の不在の間だけにし、過ぎたら自動で外す。空の時はいつでも承認できる
+ * 要件 D-14、受け入れ基準 AC-D28。利用者：不在の間だけ代理承認者を立てたい上長と、それを管理する人事・労務
+ */
+function DelegatePeriodFields({
+  period,
+  onChange,
+  fieldProps,
+}: Readonly<{
+  period: DatePeriod | undefined;
+  onChange: (period: DatePeriod | undefined) => void;
+  fieldProps: object;
+}>) {
+  const set = (from: string, until: string) =>
+    onChange(
+      from === "" && until === ""
+        ? undefined
+        : { from, until: until === "" ? undefined : until },
+    );
+  return (
+    <fieldset>
+      <legend>代理承認者が承認できる期間（任意）</legend>
+      <p className="hint">
+        上長の不在の間だけ代わりに承認させる時に入れます。期間の外では、代理承認者は承認できず、知らせも届きません。空の時は、いつでも承認できます。終わりの日を空にすると、始まりの日から後はずっと承認できます。
+      </p>
+      <label>
+        代理の始まりの日
+        <input
+          type="date"
+          value={period?.from ?? ""}
+          onChange={(event) => set(event.target.value, period?.until ?? "")}
+          {...fieldProps}
+        />
+      </label>
+      <label>
+        代理の終わりの日
+        <input
+          type="date"
+          value={period?.until ?? ""}
+          onChange={(event) => set(period?.from ?? "", event.target.value)}
+        />
+      </label>
+    </fieldset>
+  );
+}
+
+/**
+ * 前もって入れる異動。適用日から所属と上長が新しい方になる。要件 H-06、受け入れ基準 AC-H21
+ * 利用者：4月1日付などの異動を当日に手で書き換えている人事・労務（U-57）
+ * E2E が名前の一部で探す「所属」「直属の上長」を含まない名前にする（RT-09）
+ */
+function TransferFields({
+  transfer,
+  others,
+  onChange,
+  fieldProps,
+}: Readonly<{
+  transfer: ScheduledTransfer | undefined;
+  others: readonly Employee[];
+  onChange: (transfer: ScheduledTransfer | undefined) => void;
+  fieldProps: (field: string) => object;
+}>) {
+  const set = (next: Partial<ScheduledTransfer>) => {
+    const merged = {
+      effectiveDate: transfer?.effectiveDate ?? "",
+      department: transfer?.department ?? "",
+      managerId: transfer?.managerId,
+      ...next,
+    };
+    onChange(
+      merged.effectiveDate === "" &&
+        merged.department === "" &&
+        merged.managerId === undefined
+        ? undefined
+        : merged,
+    );
+  };
+  return (
+    <fieldset>
+      <legend>前もって入れる異動（任意）</legend>
+      <p className="hint">
+        適用日から、部署と上長が下の内容に変わります。承認する人、36協定と状況の一覧の部下、給与向けのCSVの所属も、適用日から新しい方になります。適用日の前は今のままです。3つとも空にすると、異動を取り消します。
+      </p>
+      <label>
+        異動の適用日
+        <input
+          type="date"
+          value={transfer?.effectiveDate ?? ""}
+          onChange={(event) => set({ effectiveDate: event.target.value })}
+          {...fieldProps("transfer.effectiveDate")}
+        />
+      </label>
+      <label>
+        異動先の部署
+        <input
+          value={transfer?.department ?? ""}
+          onChange={(event) => set({ department: event.target.value })}
+          {...fieldProps("transfer.department")}
+        />
+      </label>
+      <label>
+        異動の後の上長
+        <select
+          value={transfer?.managerId ?? ""}
+          onChange={(event) =>
+            set({
+              managerId:
+                event.target.value === "" ? undefined : event.target.value,
+            })
+          }
+          {...fieldProps("transfer.managerId")}
+        >
+          <option value="">なし</option>
+          {others.map((other) => (
+            <option key={other.id} value={other.id}>
+              {other.id} {other.name}
+            </option>
+          ))}
+        </select>
+      </label>
     </fieldset>
   );
 }

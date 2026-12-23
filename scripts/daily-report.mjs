@@ -44,7 +44,7 @@ export function dailyReport(markdown, day, reviewResults = []) {
   if (groups.size === 0 && reviewResults.length === 0) return "";
   const out = [`# ${day} の日次レポート（自動）`, ""];
   out.push(
-    "使用量の記録と、PRのレビューの記録から作った。マネージャーは要点を添えてオーナーに報告する。",
+    "使用量の記録と、PRのレビューの記録から作った。マネージャーはこのレポートをそのままオーナーに届ける。",
     "記録はPRのマージで main に入るため、マージ前の作業は次の日のレポートに出ることがある。",
     "",
   );

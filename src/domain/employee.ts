@@ -1,3 +1,5 @@
+import type { FixedTermContract } from "./fixed-term-contract";
+import type { OtherEmployerHours } from "./other-employer-hours";
 import type { AbsencePeriod } from "./absence";
 import type { DatePeriod } from "./date-period";
 import type { HolidayWeekdays } from "./calendar";
@@ -6,6 +8,14 @@ import type { Role } from "./role";
 
 export type EmployeeId = string;
 
+/** 前もって入れた異動。要件 H-06 */
+export type ScheduledTransfer = Readonly<{
+  /** 適用日。YYYY-MM-DD */
+  effectiveDate: string;
+  department: string;
+  managerId: EmployeeId | undefined;
+}>;
+
 export type Employee = Readonly<{
   id: EmployeeId;
   name: string;
@@ -13,6 +23,16 @@ export type Employee = Readonly<{
   managerId: EmployeeId | undefined;
   /** 上長が不在の時に代わりに承認する人。上長ごとに1人（業務要件の回答、0045） */
   delegateId: EmployeeId | undefined;
+  /**
+   * 代理承認者が承認できる期間。上長の不在の間だけ代わりに承認させ、期間が過ぎたら自動で外す。無い時はいつでも承認できる（AC-D02）
+   * 要件 D-14、受け入れ基準 AC-D28
+   */
+  delegatePeriod?: DatePeriod | undefined;
+  /**
+   * 前もって入れた異動。適用日から、所属と上長が新しい方になる。適用日の前は今の所属と上長のまま
+   * 読む時は employeeOn で、その日の所属と上長にする。要件 H-06、受け入れ基準 AC-H21
+   */
+  transfer?: ScheduledTransfer | undefined;
   roles: readonly Role[];
   hireDate: string;
   /** 退職日。この日の翌日からログインできない。要件 H-01 */
@@ -31,6 +51,18 @@ export type Employee = Readonly<{
   workStyleChanges?: readonly WorkStyleChange[] | undefined;
   /** 副業や兼業。管理モデルで通算する。無い時は副業なし。要件 C-09 */
   secondJob?: SecondJob | undefined;
+  /**
+   * 社会保険（健康保険と厚生年金保険）に入っていない短時間の人。実際の労働時間が2か月続けて週20時間以上になると、
+   * 人事・労務と本人に加入の見込みを知らせる。要件 F-16、AC-F36、L-60
+   */
+  shortTimeUninsured?: boolean | undefined;
+  /**
+   * 副業や兼業の相手の会社で、通算して時間外と休日労働になった時間の、月ごとの申告。
+   * 休日労働を含む月100時間未満と、2から6か月の平均80時間以内に足す。要件 C-11、AC-C37、L-56
+   */
+  otherEmployerHours?: readonly OtherEmployerHours[] | undefined;
+  /** 有期の労働契約。無い時は期間の定めのない契約。要件 E-14、AC-E39、L-62 */
+  fixedTermContract?: FixedTermContract | undefined;
   /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
   driver?: boolean | undefined;
   /**
@@ -145,3 +177,20 @@ export function isEmployedDuring(
     (period.first <= employee.hireDate && employee.hireDate <= period.last)
   );
 }
+
+/**
+ * その日の所属と上長にした従業員。異動の適用日からは、異動の後の所属と上長にする。要件 H-06、AC-H21
+ * 承認する人、状況の一覧、給与向けのCSVの所属は、これで決める
+ */
+export function employeeOn(employee: Employee, date: string): Employee {
+  const { transfer } = employee;
+  if (transfer === undefined || date < transfer.effectiveDate) return employee;
+  return {
+    ...employee,
+    department: transfer.department,
+    managerId: transfer.managerId,
+  };
+}
+
+export const employeesOn = (employees: readonly Employee[], date: string) =>
+  employees.map((employee) => employeeOn(employee, date));

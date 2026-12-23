@@ -1,5 +1,8 @@
 import {
+  mergedHistoryProblems,
   compareFeatures,
+  entriesWithoutTrySteps,
+  historyEntriesInPage,
   featuresInPage,
   featuresInReleaseNotes,
   versionInPage,
@@ -72,5 +75,75 @@ describe("versionInPage", () => {
 
   it("無ければ undefined", () => {
     expect(versionInPage("<p></p>")).toBeUndefined();
+  });
+});
+
+describe("試すときの番号（D-039）", () => {
+  const page = [
+    "<dl>",
+    "<div><dt>2026年12月22日</dt><dd>古い項目は見ない。</dd></div>",
+    "<div><dt>2026年12月23日</dt><dd>足しました。試すなら、E002",
+    "  でログインし、「従業員」から。</dd></div>",
+    "<div><dt>2026年12月23日</dt><dd>足しました。</dd></div>",
+    "<div><dt>2026年12月23日</dt><dd>実証版第5版（0.5.0）を公開しました。</dd></div>",
+    "</dl>",
+  ].join("\n");
+
+  it("更新の履歴の日付と文を取り出す", () => {
+    expect(historyEntriesInPage(page).map((e) => e.date)).toEqual([
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-23",
+      "2026-12-23",
+    ]);
+  });
+
+  it("2026-12-23 以後で、試すときの番号の無い項目だけを返す。版の知らせは除く", () => {
+    expect(
+      entriesWithoutTrySteps(historyEntriesInPage(page)).map((e) => e.text),
+    ).toEqual(["足しました。"]);
+  });
+});
+
+describe("つながった更新の履歴（D-043）", () => {
+  const page = (items) =>
+    `<h2 id="history-heading">更新の履歴</h2><dl>${items}</dl>`;
+  const item = (text) => `<div><dt>2026年12月23日</dt><dd>${text}</dd></div>`;
+
+  it("項目ごとに分かれていれば問題なし", () => {
+    expect(
+      mergedHistoryProblems(
+        page(
+          item(
+            "次の版に向けて、Aを足しました。試すなら、E002 でログインします。",
+          ) +
+            item(
+              "次の版に向けて、Bを足しました。試すなら、E004 でログインします。",
+            ),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("2つの文が1つの項目につながると見つける", () => {
+    expect(
+      mergedHistoryProblems(
+        page(
+          item(
+            "次の版に向けて、Aを足しました。試すなら、E002 でログインします。次の版に向けて、Bを足しました。試すなら、E004 でログインします。",
+          ),
+        ),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("1つの <div> に <dt> が2つあると見つける", () => {
+    expect(
+      mergedHistoryProblems(
+        page(
+          "<div><dt>2026年12月23日</dt><dd>A</dd><dt>2026年12月23日</dt><dd>B</dd></div>",
+        ),
+      ),
+    ).toHaveLength(1);
   });
 });
