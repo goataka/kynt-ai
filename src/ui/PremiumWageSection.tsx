@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import { premiumPercents } from "../domain/premium-wage";
+import { canManageClosing } from "../usecases/payroll";
 import { premiumWageRowsOf, recordHourlyWage } from "../usecases/premium-wage";
 import { TableScroll } from "./TableScroll";
 import type { AppState } from "./useAppState";
@@ -16,7 +17,8 @@ const yen = (value: number | undefined) =>
   value === undefined ? "" : `${value.toLocaleString("ja-JP")}円`;
 
 /**
- * 割増賃金の割増の分。人事・労務とシステム管理者が、締めのタブで見る。要件 C-06、受け入れ基準 AC-C31 から AC-C33
+ * 割増賃金の割増の分。人事・労務、給与の担当、システム管理者が、締めのタブで見る。要件 C-06、受け入れ基準 AC-C31 から AC-C33
+ * 1時間あたりの賃金を入れる欄は、人事・労務とシステム管理者だけに出す。給与の担当は見るだけ。要件 K-32、受け入れ基準 AC-K67
  */
 export function PremiumWageSection({ state, user, month, onError }: Props) {
   const { dependencies } = state;
@@ -54,34 +56,36 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
         {premiumPercents.legalHoliday}%、深夜は{premiumPercents.night}
         %で、深夜は時間外と休日の割増に足します。時間外と休日の時間の通常の賃金（100%）の分は入れていません。1時間あたりの賃金は、家族手当、通勤手当、住宅手当などを除いた賃金から出します。円未満は月の合計で四捨五入します（労働基準法第37条）。この実証版には架空の金額だけを入れてください。
       </p>
-      <form onSubmit={submit}>
-        <fieldset>
-          <legend>1時間あたりの賃金</legend>
-          <label>
-            賃金を入れる従業員
-            <select
-              value={selectedId}
-              onChange={(e) => setEmployeeId(e.target.value)}
-            >
-              {rows.map((r) => (
-                <option key={r.employeeId} value={r.employeeId}>
-                  {r.employeeId} {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            1時間あたりの賃金（円）
-            <input
-              type="number"
-              min={1}
-              value={wage}
-              onChange={(e) => setWage(e.target.value)}
-            />
-          </label>
-          <button type="submit">1時間あたりの賃金を登録する</button>
-        </fieldset>
-      </form>
+      {canManageClosing(user) && (
+        <form onSubmit={submit}>
+          <fieldset>
+            <legend>1時間あたりの賃金</legend>
+            <label>
+              賃金を入れる従業員
+              <select
+                value={selectedId}
+                onChange={(e) => setEmployeeId(e.target.value)}
+              >
+                {rows.map((r) => (
+                  <option key={r.employeeId} value={r.employeeId}>
+                    {r.employeeId} {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              1時間あたりの賃金（円）
+              <input
+                type="number"
+                min={1}
+                value={wage}
+                onChange={(e) => setWage(e.target.value)}
+              />
+            </label>
+            <button type="submit">1時間あたりの賃金を登録する</button>
+          </fieldset>
+        </form>
+      )}
       {status && <p role="status">{status}</p>}
       <TableScroll label={`${month}分の割増賃金の割増の分`}>
         <table>

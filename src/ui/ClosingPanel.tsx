@@ -4,6 +4,7 @@ import { closingPeriodOf, latestClosingDay } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import {
   canExportPayroll,
+  canManageClosing,
   defaultPayrollLayout,
   exportPayrollCsv,
   maxPayrollLabelLength,
@@ -71,6 +72,8 @@ export function ClosingPanel({ state, user, onError }: Props) {
     state.dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
   const rows = payrollRowsOf(state.dependencies, user, month);
+  // 給与の担当は書き出しだけを行い、締めは変えない（職務を分ける）。要件 K-32
+  const canManage = canManageClosing(user);
   const monthState = payrollMonthStateOf(state.dependencies, month, rows);
   // 未確定のまま書き出すかを確かめている月。月を変えると確かめ直す
   const [confirmingMonth, setConfirmingMonth] = useState<string>();
@@ -123,30 +126,40 @@ export function ClosingPanel({ state, user, onError }: Props) {
           </li>
         </ol>
       </details>
-      <ClosingDayForm
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={setStatus}
-      />
-      <PayrollExportRuleForm
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={setStatus}
-      />
+      {canManage ? (
+        <>
+          <ClosingDayForm
+            state={state}
+            user={user}
+            onError={onError}
+            onDone={setStatus}
+          />
+          <PayrollExportRuleForm
+            state={state}
+            user={user}
+            onError={onError}
+            onDone={setStatus}
+          />
+        </>
+      ) : (
+        <p className="hint">
+          給与の担当は、締めの状態を見て給与向けのCSVを書き出せます。締めと解除、締め日や書き出しの決まりは、人事・労務が行います。
+        </p>
+      )}
       <PayrollLayoutForm
         state={state}
         user={user}
         onError={onError}
         onDone={setStatus}
       />
-      <PcLogImport
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={setStatus}
-      />
+      {canManage && (
+        <PcLogImport
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+      )}
       <label>
         対象月
         <input
@@ -260,6 +273,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
                   <td key={label}>{payrollValueOf(row, key, timeFormat)}</td>
                 ))}
                 <CloseCells
+                  canChange={canManage}
                   state={state}
                   user={user}
                   onError={onError}
@@ -595,7 +609,9 @@ function CloseCells({
   onDone,
   employeeId,
   month,
-}: FormProps & Readonly<{ employeeId: string; month: string }>) {
+  canChange,
+}: FormProps &
+  Readonly<{ employeeId: string; month: string; canChange: boolean }>) {
   const [reason, setReason] = useState("");
   const { record, fieldProps } = useFieldErrors();
   const stage = closeStageOf(state.dependencies, employeeId, month);
@@ -637,7 +653,7 @@ function CloseCells({
     <>
       <td>{closeStageLabels[stage]}</td>
       <td>
-        {stage === CloseStage.approved && (
+        {canChange && stage === CloseStage.approved && (
           <button type="button" onClick={askClose}>
             {employeeId}を締める
           </button>
@@ -650,7 +666,7 @@ function CloseCells({
             onCancel={() => setCloseWarnings(undefined)}
           />
         )}
-        {stage === CloseStage.closed && (
+        {canChange && stage === CloseStage.closed && (
           <>
             <label>
               {employeeId}の解除の理由（必須）

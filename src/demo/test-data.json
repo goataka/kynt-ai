@@ -349,7 +349,8 @@
         "department": "管理",
         "managerId": "E029",
         "roles": [
-          "employee"
+          "employee",
+          "payroll"
         ],
         "hireDate": "2016-04-01",
         "workStyleId": "W01"

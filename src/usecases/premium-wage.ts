@@ -7,7 +7,7 @@ import {
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
-import { canExportPayroll, payrollRowsOf } from "./payroll";
+import { canManageClosing, payrollRowsOf } from "./payroll";
 
 /**
  * 割増賃金の割増の分の金額。要件 C-06、受け入れ基準 AC-C31 から AC-C33
@@ -26,7 +26,7 @@ const yen = (value: number | undefined) =>
 
 /**
  * 1時間あたりの賃金を入れる。空（undefined）で消す
- * 給与向けの集計を見られる人（人事・労務とシステム管理者）だけができる。監査ログに前と後を残す。AC-C33、I-01
+ * 人事・労務とシステム管理者だけができる。給与の担当は割増の分を見るだけで、従業員の賃金は変えない（K-32）。監査ログに前と後を残す。AC-C33、AC-K67、I-01
  */
 export function recordHourlyWage(
   dependencies: Dependencies,
@@ -35,7 +35,7 @@ export function recordHourlyWage(
   hourlyWage: number | undefined,
 ) {
   const actor = actorOf(dependencies, given.id, "1時間あたりの賃金を登録");
-  if (!canExportPayroll(actor)) {
+  if (!canManageClosing(actor)) {
     throw new PremiumWageRuleError(
       "1時間あたりの賃金を入れられるのは、人事・労務とシステム管理者です。",
     );

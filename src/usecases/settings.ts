@@ -1,6 +1,10 @@
 import { autoLogoutProblemOf } from "../domain/company-settings";
 import type { PayrollLayoutColumn } from "../domain/company-settings";
-import { describePayrollLayout, payrollLayoutProblemOf } from "./payroll";
+import {
+  canExportPayroll,
+  describePayrollLayout,
+  payrollLayoutProblemOf,
+} from "./payroll";
 import { isDateText } from "../domain/business-date";
 import { defaultWarningPercent } from "../domain/overtime-agreement";
 import { restIntervalOf, restIntervalProblemOf } from "../domain/rest-interval";
@@ -186,9 +190,10 @@ export function savePayrollLayout(
     given.id,
     "給与向けのCSVの列の並びと見出しを変更",
   );
-  if (!canEditCompany(actor)) {
+  // 給与ソフトに合わせる列の並びは、給与の担当も決められる。要件 G-05、K-32
+  if (!canExportPayroll(actor)) {
     throw new SettingsRuleError(
-      "給与向けのCSVの列の並びと見出しを変えられるのは、人事・労務とシステム管理者です。",
+      "給与向けのCSVの列の並びと見出しを変えられるのは、人事・労務、給与の担当、システム管理者です。",
     );
   }
   const cleaned = layout?.map(({ key, label }) => ({
