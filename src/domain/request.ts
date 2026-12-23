@@ -117,6 +117,9 @@ export type AttendanceRequest = Readonly<{
   proxyId?: EmployeeId | undefined;
   /** 使用者の時季指定でできた休暇。本人の申請には無い。要件 E-12 */
   designation?: LeaveDesignation | undefined;
+  /** 2段の承認で、1段目を承認した人と日時。2段目の承認を待つ間だけ意味がある。要件 D-07、AC-D29 */
+  firstDeciderId?: EmployeeId | undefined;
+  firstDecidedAt?: string | undefined;
   status: RequestStatus;
   requestedAt: string;
   deciderId: EmployeeId | undefined;

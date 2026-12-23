@@ -1,5 +1,9 @@
 import { AbsenceKind, absenceOn, describeAbsence } from "../domain/absence";
-import { approverIdsFor, canDecide } from "../domain/approval";
+import {
+  approverIdsFor,
+  canDecide,
+  secondApproverIdsFor,
+} from "../domain/approval";
 import {
   familyLeaveStatusOf,
   isFamilyLeaveType,
@@ -559,7 +563,17 @@ export type DecideInput = Readonly<{
   comment: string;
 }>;
 
-export function decideRequest(dependencies: Dependencies, input: DecideInput) {
+/** 決めた結果。1段目の承認なら、承認待ちのまま2段目に回った。要件 D-07 */
+export const DecideResult = {
+  decided: "decided",
+  firstApproved: "firstApproved",
+} as const;
+export type DecideResult = (typeof DecideResult)[keyof typeof DecideResult];
+
+export function decideRequest(
+  dependencies: Dependencies,
+  input: DecideInput,
+): DecideResult {
   const { repositories } = dependencies;
   // 退職した上長や、見つからない人は承認も差し戻しもできない。要件 J-01、H-01
   actorOf(dependencies, input.deciderId, "承認や差し戻しを");
@@ -588,6 +602,34 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
       assertWorkDatesNotClosed(dependencies, request);
     }
     assertApprovable(dependencies, request);
+    // 2段の承認にする種類で、1段目の承認なら、承認待ちのまま2段目に回す。要件 D-07、AC-D29
+    const twoStep = repositories.settings.get().twoStepApprovalKinds ?? [];
+    if (
+      request.firstDeciderId === undefined &&
+      twoStep.includes(request.kind) &&
+      secondApproverIdsFor(
+        request,
+        input.deciderId,
+        repositories.employees.list(),
+        today,
+      ).length > 0
+    ) {
+      repositories.requests.save({
+        ...request,
+        firstDeciderId: input.deciderId,
+        firstDecidedAt: dependencies.now().toISOString(),
+      });
+      recordAudit(dependencies, {
+        actorId: input.deciderId,
+        action: "request.firstApproved",
+        targetId: request.id,
+        detail: input.comment,
+        before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
+        after: "1段目の承認（2段目の承認待ち）",
+        reason: input.comment,
+      });
+      return DecideResult.firstApproved;
+    }
   }
   repositories.requests.save({
     ...request,
@@ -605,6 +647,7 @@ export function decideRequest(dependencies: Dependencies, input: DecideInput) {
     after: requestStatusLabels[input.decision],
     reason: input.comment,
   });
+  return DecideResult.decided;
 }
 
 /**
@@ -622,18 +665,21 @@ export function approveRequests(
   if (ids.length === 0) {
     throw new RequestRuleError("まとめて承認する申請を選んでください。");
   }
+  // 2段の承認の1段目だけが済んだ数。要件 D-07
+  let firstApproved = 0;
   for (const requestId of ids) {
     const { repositories } = dependencies;
     const request = repositories.requests
       .list()
       .find(({ id }) => id === requestId);
     try {
-      decideRequest(dependencies, {
+      const result = decideRequest(dependencies, {
         requestId,
         deciderId,
         decision: RequestStatus.approved,
         comment: "",
       });
+      if (result === DecideResult.firstApproved) firstApproved += 1;
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       const what =
@@ -645,5 +691,5 @@ export function approveRequests(
       );
     }
   }
-  return ids.length;
+  return { count: ids.length, firstApproved };
 }
