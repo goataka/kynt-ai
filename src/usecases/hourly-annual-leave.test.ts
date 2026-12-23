@@ -1,5 +1,10 @@
 import { loadTestData } from "../demo/test-data";
-import { LeaveUnit } from "../domain/leave";
+import { familyLeaveDayHoursOf } from "../domain/family-leave";
+import {
+  annualLeaveAmountText,
+  hourlyAnnualLeaveMaxDays,
+  LeaveUnit,
+} from "../domain/leave";
 import type { Dependencies } from "./dependencies";
 import { familyLeaveDayHoursOn } from "./family-leave";
 import { leaveSummaryOf } from "./leave";
@@ -96,7 +101,7 @@ describe("L-14 E-06 時間単位の年次有給休暇", () => {
     ).toThrow(message);
   });
 
-  it("L-14 AC-E41 協定があると時間単位で取れ、残りは1日分の時間数で割った日数が減り、年5日の取得には数えない", async () => {
+  it("L-14 AC-E22 AC-E41 協定があると時間単位で取れ、残りは1日分の時間数で割った日数が減り、年5日の取得には数えない", async () => {
     const dependencies = await setup();
     saveHourlyAnnualLeaveAgreement(
       dependencies,
@@ -126,7 +131,7 @@ describe("L-14 E-06 時間単位の年次有給休暇", () => {
     expect(row.annualLeaveHours).toBe(2);
   });
 
-  it("AC-E41 1日分以上の時間数は断り、1年に5日分を超えると断る", async () => {
+  it("AC-E23 AC-E41 1日分以上の時間数は断り、1年に5日分を超えると断る", async () => {
     const dependencies = await setup();
     saveHourlyAnnualLeaveAgreement(
       dependencies,
@@ -155,5 +160,19 @@ describe("L-14 E-06 時間単位の年次有給休暇", () => {
     expect(() => apply(dependencies, dates[count]!, each)).toThrow(
       "1年に5日分",
     );
+  });
+});
+
+describe("L-14 E-06 時間単位の年休の1日分の時間数", () => {
+  it("AC-E26 所定7時間30分の人は1日分を8時間とし、年5日分は40時間", () => {
+    const dayHours = familyLeaveDayHoursOf(7 * 60 + 30);
+    expect(dayHours).toBe(8);
+    expect(hourlyAnnualLeaveMaxDays * dayHours).toBe(40);
+  });
+
+  it("AC-E22 端の出た残りは、1日分の時間数で日と時間に分けて読み、半日だけなら今までどおり日で読む", () => {
+    expect(annualLeaveAmountText(10 - 2 / 8, 8)).toBe("9日と6時間");
+    expect(annualLeaveAmountText(9.5, 8)).toBe("9.5日");
+    expect(annualLeaveAmountText(10 - 2 / 6, 6)).toBe("9日と4時間");
   });
 });

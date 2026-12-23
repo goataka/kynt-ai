@@ -24,7 +24,6 @@ import {
   recordAttendanceRate,
 } from "../usecases/attendance-rate";
 import type { AppState } from "./useAppState";
-import { OutOfScopeNote } from "./OutOfScope";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { LeaveDesignationForm } from "./LeaveDesignationForm";
 
@@ -124,7 +123,6 @@ export function LeavePanel({ state, user, onError }: Props) {
           <LeaveDesignationForm state={state} user={user} onError={onError} />
         </>
       )}
-      <OutOfScopeNote id="L-14" />
     </section>
   );
 }
