@@ -1,5 +1,7 @@
 import {
   compareFeatures,
+  entriesWithoutTrySteps,
+  historyEntriesInPage,
   featuresInPage,
   featuresInReleaseNotes,
   versionInPage,
@@ -72,5 +74,32 @@ describe("versionInPage", () => {
 
   it("無ければ undefined", () => {
     expect(versionInPage("<p></p>")).toBeUndefined();
+  });
+});
+
+describe("試すときの番号（D-039）", () => {
+  const page = [
+    "<dl>",
+    "<div><dt>2026年12月22日</dt><dd>古い項目は見ない。</dd></div>",
+    "<div><dt>2026年12月23日</dt><dd>足しました。試すなら、E002",
+    "  でログインし、「従業員」から。</dd></div>",
+    "<div><dt>2026年12月23日</dt><dd>足しました。</dd></div>",
+    "<div><dt>2026年12月23日</dt><dd>実証版第5版（0.5.0）を公開しました。</dd></div>",
+    "</dl>",
+  ].join("\n");
+
+  it("更新の履歴の日付と文を取り出す", () => {
+    expect(historyEntriesInPage(page).map((e) => e.date)).toEqual([
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-23",
+      "2026-12-23",
+    ]);
+  });
+
+  it("2026-12-23 以後で、試すときの番号の無い項目だけを返す。版の知らせは除く", () => {
+    expect(
+      entriesWithoutTrySteps(historyEntriesInPage(page)).map((e) => e.text),
+    ).toEqual(["足しました。"]);
   });
 });
