@@ -498,7 +498,5 @@ export function annualLeaveAmountText(days: number, dayHours?: number) {
     whole += 1;
     hours = 0;
   }
-  return hours === 0
-    ? `${sign}${whole}日`
-    : `${sign}${whole}日と${hours}時間`;
+  return hours === 0 ? `${sign}${whole}日` : `${sign}${whole}日と${hours}時間`;
 }

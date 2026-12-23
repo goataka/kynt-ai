@@ -28,6 +28,7 @@ import { isFamilyLeaveType } from "../domain/family-leave";
 import { compensatorySourcesOf } from "../domain/substitute-holiday";
 import { pastSwapDayNoteOf } from "../usecases/substitute-holiday";
 import { leaveSummaryOf } from "../usecases/leave";
+import { familyLeaveDayHoursOn } from "../usecases/family-leave";
 import {
   proxyTargetsOf,
   submitRequest,
@@ -101,7 +102,12 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const isLeave = kind === RequestKind.leave;
   const isSwap = kind === RequestKind.holidaySwap;
   const isCompensatory = kind === RequestKind.compensatoryLeave;
-  const { leaveTypes } = dependencies.repositories.settings.get();
+  const { leaveTypes, hourlyAnnualLeaveAgreement } =
+    dependencies.repositories.settings.get();
+  // 時間単位を選べる種類。子の看護等休暇と介護休暇と、労使協定のある会社の年次有給休暇。AC-E38、AC-E41
+  const canUseHours = (typeId: string) =>
+    isFamilyLeaveType(typeId) ||
+    (typeId === annualLeaveTypeId && hourlyAnnualLeaveAgreement !== undefined);
   // 承認者と人事・労務は、本人に代わって申請できる。要件 D-11、AC-D26
   const proxyTargets = proxyTargetsOf(dependencies, user.id);
   const [applicantId, setApplicantId] = useState(user.id);
@@ -380,7 +386,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
                   // 時間単位を選べない種類に変えた時は、全日に戻す
                   setLeave(
                     leave.unit === LeaveUnit.hours &&
-                      !isFamilyLeaveType(e.target.value)
+                      !canUseHours(e.target.value)
                       ? { typeId: e.target.value, unit: LeaveUnit.full }
                       : { ...leave, typeId: e.target.value },
                   )
@@ -410,11 +416,10 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
                 }}
               >
                 {Object.values(LeaveUnit)
-                  // 時間単位は、子の看護等休暇と介護休暇だけ。AC-E38
+                  // 時間単位は、子の看護等休暇と介護休暇と、協定のある会社の年休だけ。AC-E38、AC-E41
                   .filter(
                     (unit) =>
-                      unit !== LeaveUnit.hours ||
-                      isFamilyLeaveType(leave.typeId),
+                      unit !== LeaveUnit.hours || canUseHours(leave.typeId),
                   )
                   .map((unit) => (
                     <option key={unit} value={unit}>
@@ -438,7 +443,14 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
                 />
               </label>
             )}
-            <AnnualLeaveRemaining summary={leaveSummary} />
+            <AnnualLeaveRemaining
+              summary={leaveSummary}
+              dayHours={familyLeaveDayHoursOn(
+                dependencies,
+                applicant,
+                toBusinessDate(dependencies.now()),
+              )}
+            />
           </fieldset>
         )}
         <label>
