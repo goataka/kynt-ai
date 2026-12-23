@@ -133,6 +133,8 @@ export type AttendanceRequest = Readonly<{
   /** 2段の承認で、1段目を承認した人と日時。2段目の承認を待つ間だけ意味がある。要件 D-07、AC-D29 */
   firstDeciderId?: EmployeeId | undefined;
   firstDecidedAt?: string | undefined;
+  /** 代理承認者が承認した時の、代理した上長。上長本人や人事・労務の承認には無い。不具合 D-053、AC-D31 */
+  deciderOnBehalfOf?: EmployeeId | undefined;
   status: RequestStatus;
   requestedAt: string;
   deciderId: EmployeeId | undefined;

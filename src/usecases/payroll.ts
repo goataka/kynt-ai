@@ -137,7 +137,8 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
   earlyCount: "終業の時刻より前に退勤した日の数",
   earlyMinutes:
     "早退した時間の合計。控除の元なので、時間の小数は切り捨てる（働かなかった時間より多く控除しない）",
-  absentDays: "過ぎた出勤日に、打刻も休暇も無い日の数",
+  absentDays:
+    "過ぎた出勤日に、打刻も休暇も無い日（勤務表の記録なし）の数。打刻を全部忘れて働いた日も入るので、控除に使う前に勤務表の要確認の記録なしを直す",
   onCallDays:
     "シフトの画面で印を付けたオンコールの待機の日の数。待機の手当の元。呼び出されて働いた時間はほかの列に入る",
 };

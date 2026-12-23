@@ -90,6 +90,14 @@ describe("遅刻、早退、欠勤（A-10）", () => {
     expect(of(input).absent).toBe(false);
   });
 
+  it("AC-A14 出勤の打刻が無く退勤だけある日は、欠勤にしない（出勤の打刻漏れ）", () => {
+    const day = of({
+      punches: [punch(PunchKind.clockOut, "2026-12-16T18:00")],
+    });
+    expect(day.absent).toBe(false);
+    expect(totalTardiness([day]).absentDays).toBe(0);
+  });
+
   it("AC-A04 半日休暇の日は遅刻と早退を判定しない", () => {
     expect(of({ hasLeave: true, punches: work("13:00", "18:00") })).toEqual({
       lateMinutes: 0,

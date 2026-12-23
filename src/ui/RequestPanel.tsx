@@ -2,6 +2,7 @@ import { HealthInterviewRequestSection } from "./HealthInterviewPanel";
 import { useState, type FormEvent } from "react";
 import {
   fromBusinessDateTime,
+  isDateText,
   toBusinessDate,
   toBusinessTime,
 } from "../domain/business-date";
@@ -123,6 +124,9 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const originals = dependencies.repositories.punches
     .listByEmployee(applicant.id)
     .filter((p) => toBusinessDate(p.punchedAt) === targetDate);
+  const nameOfEmployee = (id: string) =>
+    dependencies.repositories.employees.list().find((e) => e.id === id)?.name ??
+    id;
   const mine = dependencies.repositories.requests
     .list()
     .filter((r) => r.applicantId === user.id);
@@ -142,9 +146,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const correctedPunch = isCorrection
-      ? toCorrectedPunch(targetDate, correction)
-      : undefined;
+    // 時刻を作るのも確かめの中で行う。無い日付だと時刻を作る所で例外になり、知らせが出ないため。D-052、AC-D30
     const error = state.run(
       () =>
         submitRequest(dependencies, {
@@ -153,7 +155,11 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
           kind,
           targetDate,
           reason,
-          correctedPunch,
+          correctedPunch: isCorrection
+            ? isDateText(targetDate)
+              ? toCorrectedPunch(targetDate, correction)
+              : undefined
+            : undefined,
           leave: isLeave ? leave : undefined,
           plannedMinutes: isWork
             ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
@@ -490,14 +496,15 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               r.firstDeciderId !== undefined &&
               "（1段目は承認済み）"}
             {r.decisionComment && `（${r.decisionComment}）`}
+            {r.deciderOnBehalfOf !== undefined && r.deciderId !== undefined && (
+              <span className="hint">
+                {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で${r.status === "returned" ? "差し戻し" : "承認"}`}
+              </span>
+            )}
             <span className="hint"> {reasonText(r)}</span>
             {r.proxyId !== undefined && (
               <span className="hint">
-                {` ${
-                  dependencies.repositories.employees
-                    .list()
-                    .find(({ id }) => id === r.proxyId)?.name ?? r.proxyId
-                }さんが代わりに申請`}
+                {` ${nameOfEmployee(r.proxyId)}さんが代わりに申請`}
               </span>
             )}
             {r.status === "pending" && (
