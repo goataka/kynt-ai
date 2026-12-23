@@ -14,7 +14,7 @@ import { effectivePunchesOf } from "./attendance";
 import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
-import { assertNotClosed } from "./monthly-close";
+import { assertNotClosed, reopenChangedMonths } from "./monthly-close";
 
 export type PunchInput = Readonly<{
   employeeId: EmployeeId;
@@ -130,6 +130,9 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
   };
   const described = `${punchKindLabels[input.kind]}${punch.away === true ? "（中抜け）" : ""} ${workLocationLabels[input.location]}${place === undefined ? "" : ` ${place}`}`;
   dependencies.repositories.punches.append(punch);
+  reopenChangedMonths(dependencies, input.employeeId, input.employeeId, [
+    today,
+  ]);
   recordAudit(dependencies, {
     actorId: input.employeeId,
     action: "punch",

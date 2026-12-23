@@ -41,6 +41,67 @@ const decide = (
 });
 
 describe("申請と承認", () => {
+  it("AC-D31 代理承認者が承認すると、申請と監査ログに代理した上長が残る", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, overtime);
+
+    decideRequest(dependencies, decide(id, "E003", "approved"));
+
+    expect(
+      dependencies.repositories.requests.list().find((r) => r.id === id),
+    ).toMatchObject({ deciderId: "E003", deciderOnBehalfOf: "E008" });
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .find((log) => log.action === "request.approved")?.reason,
+    ).toBe("上長 E008 の代理として承認");
+  });
+
+  it("AC-D31 上長本人が承認した時は、代理と残さない", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, overtime);
+
+    decideRequest(dependencies, decide(id, "E008", "approved", "了解です"));
+
+    const request = dependencies.repositories.requests
+      .list()
+      .find((r) => r.id === id);
+    expect(request?.deciderOnBehalfOf).toBeUndefined();
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .find((log) => log.action === "request.approved")?.reason,
+    ).toBe("了解です");
+  });
+
+  it.each(["202612-12-14", "2026-13-01", "2026-02-30", ""])(
+    "AC-D30 無い日付 %s の申請は受け付けない",
+    (targetDate) => {
+      const dependencies = setup();
+      expect(() =>
+        submitRequest(dependencies, { ...overtime, targetDate }),
+      ).toThrow("日付は、年-月-日の正しい日付で入れてください。");
+      expect(dependencies.repositories.requests.list()).toEqual([]);
+    },
+  );
+
+  it("AC-D30 年が5桁の時刻への打刻修正は受け付けない", () => {
+    const dependencies = setup();
+    expect(() =>
+      submitRequest(dependencies, {
+        ...overtime,
+        kind: "punchCorrection",
+        plannedMinutes: undefined,
+        correctedPunch: {
+          kind: "clockOut",
+          location: "office",
+          punchedAt: "+202612-12-14T09:00:00Z",
+          replacesPunchId: undefined,
+        },
+      }),
+    ).toThrow("直す時刻は、正しい日付と時刻で入れてください。");
+  });
+
   it("AC-D01 AC-D06 申請すると承認待ちになり、監査ログが残る", () => {
     const dependencies = setup();
 
@@ -708,6 +769,29 @@ describe("2段の承認 要件 D-07", () => {
         .filter((log) => log.targetId === id)
         .map((log) => log.action),
     ).toEqual(["request.submit", "request.firstApproved", "request.approved"]);
+  });
+
+  it("AC-D31 2段目を上長の上長の代理承認者が決めると、上長の上長の代理と残る。同じ人が上長の代理でも誤らない", () => {
+    const dependencies = twoStepSetup();
+    const { employees } = dependencies.repositories;
+    // E003 は、上長 E008 の代理承認者で、上長の上長 E001 の代理承認者にもする
+    const e001 = employees.list().find((e) => e.id === "E001")!;
+    employees.save({ ...e001, delegateId: "E003" });
+    const { id } = submitRequest(dependencies, overtime);
+    decideRequest(dependencies, decide(id, "E008", "approved"));
+
+    decideRequest(dependencies, decide(id, "E003", "approved"));
+
+    expect(statusOf(dependencies, id)).toMatchObject({
+      status: "approved",
+      deciderId: "E003",
+      deciderOnBehalfOf: "E001",
+    });
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .find((log) => log.action === "request.approved")?.reason,
+    ).toBe("上長 E001 の代理として承認");
   });
 
   it("AC-D29 2段目の人は差し戻せる", () => {

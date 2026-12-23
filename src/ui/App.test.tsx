@@ -1056,6 +1056,25 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-D30 打刻修正の申請で年が6桁の日付を入れると、知らせの文が出て、申請は出ない", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: "202612-12-14" },
+    });
+    fireEvent.change(screen.getByLabelText("理由（必須）"), {
+      target: { value: "押し忘れ" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    expect(
+      await screen.findByText("日付は、年-月-日の正しい日付で入れてください。"),
+    ).toBeTruthy();
+  });
+
   it("L-51 AC-E38 子の看護等休暇は時間単位を選んで時間数を入れて申請でき、年次有給休暇には時間単位が出ない", async () => {
     await renderWithDemoData("E007");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
@@ -2712,7 +2731,7 @@ describe("シフトとフレックスと管理監督者の画面", () => {
 });
 
 describe("まだ対応していない法令の項目の表示", () => {
-  it("L-13 L-14 L-16 L-24 L-42 L-51 後に回した法令の項目を、ログインの後の画面にまだ対応していない項目として出す", async () => {
+  it("L-13 L-14 L-16 L-24 L-42 L-51 L-52 後に回した法令の項目を、ログインの後の画面にまだ対応していない項目として出す", async () => {
     await renderWithDemoData("E004");
     const items = within(
       screen.getByRole("list", { name: "まだ対応していない法令の項目" }),
@@ -2723,6 +2742,7 @@ describe("まだ対応していない法令の項目の表示", () => {
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
       "育児・介護休業法",
+      "自動車運転者の労働時間等の改善のための基準（改善基準告示）",
     ]);
   });
 
