@@ -42,7 +42,7 @@ const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
 describe("L-20 給与向けのCSV 要件 G-03", () => {
-  it("L-20 AC-G04 AC-G13 列は決めた21列で、時間は分の整数", async () => {
+  it("L-20 AC-G04 AC-G13 列は決めた22列で、時間は分の整数", async () => {
     const dependencies = await setup();
     const csv = toPayrollCsv(
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
@@ -51,7 +51,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     expect(header).toBe(
-      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間,所属,勤務形態,勤務形態の種類,遅刻回数,遅刻の時間,早退回数,早退の時間,欠勤日数",
+      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間,所属,勤務形態,勤務形態の種類,遅刻回数,遅刻の時間,早退回数,早退の時間,欠勤日数,オンコールの待機日数",
     );
     const e004 = lines.find((line) => line.startsWith("E004,"))!;
     const { result } = monthlyTimesheetOf(
@@ -172,6 +172,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
         earlyCount: 0,
         earlyMinutes: 0,
         absentDays: 0,
+        onCallDays: 0,
       },
     ]);
     expect(csv).toContain('X1,"試し, ""太郎""",2026-12');
@@ -683,5 +684,25 @@ describe("給与の担当 要件 K-32", () => {
     expect(
       premiumWageRowsOf(dependencies, e030, "2026-12").length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("オンコールの待機日数（B-11）", () => {
+  it("L-64 AC-B38 給与向けのCSVの最後の列に、その月の分の待機の日数を出す", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    dependencies.repositories.onCallDuties.save({
+      id: "E009:2026-12-05",
+      employeeId: "E009",
+      date: "2026-12-05",
+    });
+    dependencies.repositories.onCallDuties.save({
+      id: "E009:2026-11-30",
+      employeeId: "E009",
+      date: "2026-11-30",
+    });
+    const rows = payrollRowsOf(dependencies, e002, "2026-12");
+    expect(rows.find((r) => r.employeeId === "E009")!.onCallDays).toBe(1);
+    expect(rows.find((r) => r.employeeId === "E004")!.onCallDays).toBe(0);
   });
 });

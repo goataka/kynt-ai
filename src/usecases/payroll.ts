@@ -54,6 +54,8 @@ export type PayrollRow = Readonly<{
   earlyCount: number;
   earlyMinutes: number;
   absentDays: number;
+  /** オンコールの待機の日数。手当の元。要件 B-11、受け入れ基準 AC-B38 */
+  onCallDays: number;
 }>;
 
 /** CSVの列。見出しと値の取り出し方 */
@@ -81,6 +83,7 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["早退回数", "earlyCount"],
     ["早退の時間", "earlyMinutes"],
     ["欠勤日数", "absentDays"],
+    ["オンコールの待機日数", "onCallDays"],
   ];
 
 /**
@@ -120,6 +123,8 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
   earlyMinutes:
     "早退した時間の合計。控除の元なので、時間の小数は切り捨てる（働かなかった時間より多く控除しない）",
   absentDays: "過ぎた出勤日に、打刻も休暇も無い日の数",
+  onCallDays:
+    "シフトの画面で印を付けたオンコールの待機の日の数。待機の手当の元。呼び出されて働いた時間はほかの列に入る",
 };
 
 /**
@@ -261,6 +266,12 @@ export function payrollRowsOf(
         workStyleName: style.name,
         workStyleKind: workStyleKindLabels[style.kind],
         ...deduction,
+        onCallDays: dependencies.repositories.onCallDuties
+          .listByEmployee(employee.id)
+          .filter(
+            ({ date }) =>
+              timesheet.period.first <= date && date <= timesheet.period.last,
+          ).length,
       };
     });
 }

@@ -228,6 +228,31 @@ export function describeRepositoriesContract(
       ]);
     });
 
+    it("オンコールの待機の日を、人ごとに日の順で読み、消せる", () => {
+      const { onCallDuties } = createRepositories();
+      const late = {
+        id: "e1:2026-12-06",
+        employeeId: "e1",
+        date: "2026-12-06",
+      };
+      const early = {
+        id: "e1:2026-12-05",
+        employeeId: "e1",
+        date: "2026-12-05",
+      };
+      onCallDuties.save(late);
+      onCallDuties.save(early);
+      onCallDuties.save({
+        id: "e2:2026-12-05",
+        employeeId: "e2",
+        date: "2026-12-05",
+      });
+
+      expect(onCallDuties.listByEmployee("e1")).toEqual([early, late]);
+      onCallDuties.remove(early.id);
+      expect(onCallDuties.listByEmployee("e1")).toEqual([late]);
+    });
+
     it("健康・福祉確保措置の記録を足して読める", () => {
       const { healthMeasures } = createRepositories();
       const record = {

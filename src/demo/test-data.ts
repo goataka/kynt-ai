@@ -248,6 +248,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     healthInterviewRequests: [],
     pcLogs: [],
     healthMeasures: [],
+    onCallDuties: [],
   };
   Object.values(CollectionName).forEach((name) =>
     store.write(name, collections[name]),
