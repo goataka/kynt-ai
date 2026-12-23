@@ -11,6 +11,7 @@ export const CollectionName = {
   shiftAssignments: "shiftAssignments",
   healthInterviewRequests: "healthInterviewRequests",
   pcLogs: "pcLogs",
+  healthMeasures: "healthMeasures",
 } as const;
 
 export type CollectionName =

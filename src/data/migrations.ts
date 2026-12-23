@@ -16,6 +16,7 @@ export const schemaVersion = 3;
 export const optionalCollections: readonly CollectionName[] = [
   "healthInterviewRequests",
   "pcLogs",
+  "healthMeasures",
 ];
 
 export type Collections = Readonly<Record<CollectionName, readonly unknown[]>>;
