@@ -1,5 +1,5 @@
 import { AbsenceKind, absenceOn, describeAbsence } from "../domain/absence";
-import { canDecide } from "../domain/approval";
+import { approverIdsFor, canDecide } from "../domain/approval";
 import {
   familyLeaveStatusOf,
   isFamilyLeaveType,
@@ -8,7 +8,11 @@ import {
 import { familyLeaveCountOf, familyLeaveDayHoursOn } from "./family-leave";
 import { toBusinessDate } from "../domain/business-date";
 import { effectivePunches } from "../domain/effective-punches";
-import type { EmployeeId } from "../domain/employee";
+import {
+  hasRetiredBy,
+  type Employee,
+  type EmployeeId,
+} from "../domain/employee";
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import {
   RequestKind,
@@ -60,7 +64,44 @@ export type SubmitInput = Readonly<{
   plannedMinutes?: number | undefined;
   swapDate?: string | undefined;
   sourceRequestId?: string | undefined;
+  /** 本人に代わって申請する人。承認者か人事・労務だけ。要件 D-11、AC-D26 */
+  proxyId?: EmployeeId | undefined;
 }>;
+
+/**
+ * 本人に代わって申請できる人か。その人の申請を承認できる人（直属の上長と代理承認者）と、人事・労務。要件 D-11、AC-D26
+ * 現場で打刻や申請を忘れた人の分を、上長や人事が埋められるようにする。代わりに申請した人は申請と監査ログに残す
+ */
+export function canSubmitFor(
+  dependencies: Dependencies,
+  proxyId: EmployeeId,
+  applicantId: EmployeeId,
+) {
+  if (proxyId === applicantId) return true;
+  const employees = dependencies.repositories.employees.list();
+  const proxy = employees.find(({ id }) => id === proxyId);
+  if (proxy === undefined) return false;
+  const today = toBusinessDate(dependencies.now());
+  if (hasRetiredBy(proxy, today)) return false;
+  if (proxy.roles.includes("hr")) return true;
+  return approverIdsFor(applicantId, employees, today).includes(proxyId);
+}
+
+/** 代わりに申請できる相手。本人は入れない。人事・労務は全員、承認者はその部下。退職した人は入れない */
+export function proxyTargetsOf(
+  dependencies: Dependencies,
+  proxyId: EmployeeId,
+): readonly Employee[] {
+  const today = toBusinessDate(dependencies.now());
+  return dependencies.repositories.employees
+    .list()
+    .filter(
+      (e) =>
+        e.id !== proxyId &&
+        !hasRetiredBy(e, today) &&
+        canSubmitFor(dependencies, proxyId, e.id),
+    );
+}
 
 /** 子の看護等休暇と介護休暇の申請の決まり。対象の人数が無いか、年度の日数を超える時は出せない。AC-E35 */
 function familyLeaveProblemOf(status: FamilyLeaveStatus) {
@@ -361,6 +402,7 @@ function describeRequest(request: AttendanceRequest) {
   if (request.sourceRequestId) {
     parts.push(`元の休日出勤${request.sourceRequestId}`);
   }
+  if (request.proxyId) parts.push(`代わりに申請${request.proxyId}`);
   return parts.join(" ");
 }
 
@@ -412,6 +454,18 @@ function timingAtSubmit(
 }
 
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
+  const proxyId =
+    input.proxyId === undefined || input.proxyId === input.applicantId
+      ? undefined
+      : input.proxyId;
+  if (
+    proxyId !== undefined &&
+    !canSubmitFor(dependencies, proxyId, input.applicantId)
+  ) {
+    throw new RequestRuleError(
+      "代わりに申請できるのは、その人の承認者と人事・労務だけです。",
+    );
+  }
   assertNotRetired(dependencies, input.applicantId, "申請");
   assertBeforeRetirement(dependencies, input);
   validateSubmit(dependencies, input);
@@ -421,8 +475,10 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
     assertWorkDatesNotClosed(dependencies, { ...input, id: "" });
   }
   const timing = timingAtSubmit(dependencies, input);
+  const { proxyId: _given, ...rest } = input;
   const request: AttendanceRequest = {
-    ...input,
+    ...rest,
+    ...(proxyId === undefined ? {} : { proxyId }),
     ...(timing === undefined ? {} : { timing }),
     id: dependencies.createId(),
     status: RequestStatus.pending,
@@ -433,10 +489,10 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   };
   dependencies.repositories.requests.save(request);
   recordAudit(dependencies, {
-    actorId: input.applicantId,
+    actorId: proxyId ?? input.applicantId,
     action: "request.submit",
     targetId: request.id,
-    detail: `${requestKindLabels[input.kind]} ${input.targetDate} ${input.reason}`,
+    detail: `${requestKindLabels[input.kind]} ${input.targetDate} ${input.reason}${proxyId === undefined ? "" : `（${input.applicantId}の代わりに申請）`}`,
     after: describeRequest(request),
     reason: input.reason,
   });

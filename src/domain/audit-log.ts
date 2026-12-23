@@ -49,6 +49,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   login: "ログイン",
   loginFailed: "ログインの失敗",
   loginLocked: "ログインの一時的な停止",
+  secondAdminConfirmed: "2人目のシステム管理者の確かめ",
   logout: "ログアウト",
   firstAdminCreated: "会社と最初の管理者の登録",
   passwordChanged: "パスワードの変更",

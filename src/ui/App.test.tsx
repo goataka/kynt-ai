@@ -695,6 +695,33 @@ describe("App", () => {
 });
 
 describe("申請と承認の画面", () => {
+  it("AC-D26 上長が部下の代わりに残業を申請でき、承認のタブに代わりの申請と出て、従業員には選ぶ欄が出ない", async () => {
+    await renderWithDemoData("E001");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("誰の申請か"), {
+      target: { value: "E010" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "打刻を忘れた分" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    await screen.findByText(/さんの代わりに申請しました。/);
+    // 代わりに申請した上長は承認できず、E010 にはほかの承認者がいないので、人事・労務が承認する
+    expect(screen.queryByRole("button", { name: "承認（1件）" })).toBeNull();
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    expect(screen.getByText(/が代わりに申請/)).toBeTruthy();
+
+    await switchUser("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    expect(screen.queryByLabelText("誰の申請か")).toBeNull();
+    expect(
+      within(screen.getByRole("list", { name: "自分の申請" })).getByText(
+        /さんが代わりに申請/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
@@ -2182,6 +2209,18 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(screen.getByText(/中番（10:00から19:00）/)).toBeTruthy();
   });
 
+  it("L-08 AC-C38 フレックスの人の勤務表に、清算期間の総枠までの残りが出て、ほかの人には出ない", async () => {
+    await renderWithDemoData("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const totals = screen.getByLabelText("フレックスの総枠までの残り");
+    expect(within(totals).getByText("清算期間の総枠")).toBeTruthy();
+    expect(within(totals).getByText("総枠までの残り")).toBeTruthy();
+    cleanup();
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(screen.queryByLabelText("フレックスの総枠までの残り")).toBeNull();
+  });
+
   it("AC-B05 シフトの画面は、従業員には出ない", async () => {
     await renderWithDemoData("E004");
     expect(screen.queryByRole("button", { name: "シフト" })).toBeNull();
@@ -2441,6 +2480,10 @@ describe("JSONの読み込みの前の確かめ", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "「backup.json」で今のデータを置き換えます",
     );
+    // 試しのデータは管理者が1人なので、2人目の確かめを求めない。AC-K65
+    expect(
+      screen.queryByRole("group", { name: "ほかのシステム管理者の確かめ" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "やめる" }));
     expect(screen.queryByRole("alert")).toBeNull();
   });

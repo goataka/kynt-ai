@@ -211,7 +211,9 @@ export function App({
   const tabs = Object.values(Tab).filter(
     (t) =>
       user !== undefined &&
-      canOpen(t, user, employees, toBusinessDate(state.dependencies.now())),
+      (canOpen(t, user, employees, toBusinessDate(state.dependencies.now())) ||
+        // 代わりに申請した上長の分を、人事・労務やシステム管理者が承認する時も、承認のタブを出す。AC-D26
+        (t === Tab.approval && pendingApprovals(state, user).length > 0)),
   );
   const approvalCount = user
     ? pendingApprovals(state, user).length +

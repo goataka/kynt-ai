@@ -2,7 +2,13 @@ import { exportBackup } from "../data/backup";
 import { CollectionName, StorageFullError } from "../data/collection-store";
 import { loadTestData, testPassword } from "../demo/test-data";
 import { verifyAuditChain } from "../domain/audit-chain";
-import { createFirstAdmin, login } from "./auth";
+import {
+  confirmBySecondAdmin,
+  createCredential,
+  createFirstAdmin,
+  login,
+  SecondAdminError,
+} from "./auth";
 import {
   backupReminderFor,
   changeableOnImport,
@@ -12,6 +18,7 @@ import {
   importData,
   isDemoData,
   lastBackedUpAt,
+  needsSecondAdmin,
   resetToTestData,
   unchangeableRecords,
 } from "./data-management";
@@ -561,5 +568,90 @@ describe("D-007 読み込みで変えられない記録の分け方", () => {
       expect([fixed.includes(name), changeable.includes(name)]).toContain(true);
       expect(fixed.includes(name) && changeable.includes(name)).toBe(false);
     });
+  });
+});
+
+describe("L-21 AC-K65 自社のデータの置き換えの、2人目のシステム管理者の確かめ", () => {
+  async function setupTwoAdmins() {
+    const context = createTestDependencies("2026-12-15T00:00:00Z");
+    await createFirstAdmin(context.dependencies, {
+      companyName: "試し商店",
+      id: "A001",
+      name: "試し 管理",
+      password: "kanri-2026",
+    });
+    const { employees, credentials } = context.dependencies.repositories;
+    const first = employees.list().find(({ id }) => id === "A001")!;
+    employees.save({ ...first, id: "A002", name: "試し 次長" });
+    credentials.save(
+      await createCredential("A002", "jicho-2026", "2026-12-15T00:00:00Z"),
+    );
+    const json = JSON.stringify(
+      exportData(context.dependencies, context.store, "A001").backup,
+    );
+    return { ...context, json };
+  }
+
+  it("L-21 AC-K65 ほかの管理者がいる自社のデータは、確かめが無いと置き換えず、データを変えない", async () => {
+    const { dependencies, store, json } = await setupTwoAdmins();
+    expect(needsSecondAdmin(dependencies, "A001")).toBe(true);
+    const before = store.read("employees");
+    expect(() => importData(dependencies, store, "A001", json)).toThrow(
+      "ほかのシステム管理者の確かめ",
+    );
+    expect(store.read("employees")).toBe(before);
+  });
+
+  it("L-21 AC-K65 ほかの管理者の番号とパスワードで確かめると置き換え、監査ログに確かめた人を残す", async () => {
+    const { dependencies, store, json } = await setupTwoAdmins();
+    const confirmation = await confirmBySecondAdmin(
+      dependencies,
+      "A001",
+      "A002",
+      "jicho-2026",
+    );
+    importData(dependencies, store, "A001", json, confirmation);
+    // 印は1回限りで、使い回すと断る
+    expect(() =>
+      importData(dependencies, store, "A001", json, confirmation),
+    ).toThrow("ほかのシステム管理者の確かめ");
+    const logs = auditOf(dependencies);
+    expect(
+      logs.some(
+        (l) =>
+          l.action === "secondAdminConfirmed" &&
+          l.actorId === "A001" &&
+          l.targetId === "A002",
+      ),
+    ).toBe(true);
+    expect(logs.at(-1)?.detail).toContain("確かめた人 A002");
+  });
+
+  it("AC-K65 自分の番号や違うパスワードでは確かめられず、ログインの失敗として残す", async () => {
+    const { dependencies } = await setupTwoAdmins();
+    await expect(
+      confirmBySecondAdmin(dependencies, "A001", "A001", "kanri-2026"),
+    ).rejects.toThrow(SecondAdminError);
+    await expect(
+      confirmBySecondAdmin(dependencies, "A001", "A002", "wrong-pass"),
+    ).rejects.toThrow(SecondAdminError);
+    expect(
+      auditOf(dependencies).filter(
+        (l) => l.action === "loginFailed" && l.targetId === "A002",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("AC-K65 管理者が1人の会社と、試しのデータは、今までどおり確かめを求めない", async () => {
+    const demo = await setupWithTestData();
+    expect(needsSecondAdmin(demo.dependencies, "E001")).toBe(false);
+    const context = createTestDependencies("2026-12-15T00:00:00Z");
+    await createFirstAdmin(context.dependencies, {
+      companyName: "試し商店",
+      id: "A001",
+      name: "試し 管理",
+      password: "kanri-2026",
+    });
+    expect(needsSecondAdmin(context.dependencies, "A001")).toBe(false);
   });
 });

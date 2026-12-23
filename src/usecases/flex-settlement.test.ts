@@ -222,3 +222,54 @@ describe("清算期間3か月のフレックスの勤務表（B-08）", () => {
     );
   });
 });
+
+describe("L-08 AC-C38 フレックスの総枠までの残り（C-08）", () => {
+  it("L-08 AC-C38 清算期間1か月の人は、月の総枠、今までの総労働、残り、超えた時間を出す", () => {
+    const { dependencies, target, work } = setup({ workStyleId: "W03" });
+    work("2027-01", 8);
+    // 平日21日×8時間 = 10080分。総枠 40時間×31÷7 = 10628分
+    expect(
+      monthlyTimesheetOf(dependencies, target, "2027-01").flexFrame,
+    ).toEqual({
+      frameMinutes: 10628,
+      workedMinutes: 10080,
+      remainingMinutes: 548,
+      excessMinutes: 0,
+    });
+  });
+
+  it("L-08 AC-C38 総枠を超えた時は、残りを0にして超えた時間を出す", () => {
+    const { dependencies, target, work } = setup({ workStyleId: "W03" });
+    work("2027-01", 11);
+    const { flexFrame, result } = monthlyTimesheetOf(
+      dependencies,
+      target,
+      "2027-01",
+    );
+    expect(flexFrame?.remainingMinutes).toBe(0);
+    expect(flexFrame?.excessMinutes).toBe(3232);
+    expect(result.legalOvertimeMinutes).toBe(3232);
+  });
+
+  it("L-08 AC-C38 清算期間が3か月の人は、期間の総枠と、前の月からの総労働で出す", () => {
+    const { dependencies, target, work } = setup();
+    work("2027-01", 11);
+    work("2027-02", 8);
+    // 1月13860分＋2月9600分。総枠 40時間×90÷7 = 30857分
+    expect(
+      monthlyTimesheetOf(dependencies, target, "2027-02").flexFrame,
+    ).toEqual({
+      frameMinutes: 30857,
+      workedMinutes: 23460,
+      remainingMinutes: 7397,
+      excessMinutes: 0,
+    });
+  });
+
+  it("AC-C38 フレックスでない人には出さない", () => {
+    const { dependencies, target } = setup({ workStyleId: "W01" });
+    expect(
+      monthlyTimesheetOf(dependencies, target, "2027-01").flexFrame,
+    ).toBeUndefined();
+  });
+});
