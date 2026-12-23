@@ -1087,6 +1087,31 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("L-51 AC-E42 申請の画面で子の看護等休暇を選ぶと、年休ではなく子の看護等休暇の残りが出る", async () => {
+    await renderWithDemoData("E007");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "leave" },
+    });
+    expect(screen.getByText(/年次有給休暇の今日の時点の残り/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("休暇の種類"), {
+      target: { value: "childCare" },
+    });
+    expect(screen.queryByText(/年次有給休暇の今日の時点の残り/)).toBeNull();
+    expect(screen.getByLabelText("この休暇の残り").textContent).toMatch(
+      /年度の残り：.*年度に\d+日/,
+    );
+  });
+
+  it("L-42 AC-F37 月80時間を超えた月の無い人にも、申請のタブに医師の面接指導の申出の入口の案内が出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    expect(
+      screen.getByRole("heading", { name: "医師の面接指導の申出" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/今は申し出られる月はありません/)).toBeTruthy();
+  });
+
   it("L-14 AC-E41 人事・労務が時間単位の年休の協定を入れると、年次有給休暇を時間単位で申請できる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));

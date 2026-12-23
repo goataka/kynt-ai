@@ -24,11 +24,17 @@ import {
   leaveUnitLabels,
   type LeaveDetail,
 } from "../domain/leave";
-import { isFamilyLeaveType } from "../domain/family-leave";
+import {
+  familyLeaveAmountText,
+  isFamilyLeaveType,
+} from "../domain/family-leave";
 import { compensatorySourcesOf } from "../domain/substitute-holiday";
 import { pastSwapDayNoteOf } from "../usecases/substitute-holiday";
 import { leaveSummaryOf } from "../usecases/leave";
-import { familyLeaveDayHoursOn } from "../usecases/family-leave";
+import {
+  familyLeaveDayHoursOn,
+  familyLeaveSummaryOf,
+} from "../usecases/family-leave";
 import {
   proxyTargetsOf,
   submitRequest,
@@ -443,14 +449,23 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
                 />
               </label>
             )}
-            <AnnualLeaveRemaining
-              summary={leaveSummary}
-              dayHours={familyLeaveDayHoursOn(
-                dependencies,
-                applicant,
-                toBusinessDate(dependencies.now()),
-              )}
-            />
+            {/* 選んだ休暇の種類の残りを出す。子の看護等休暇と介護休暇に、年休の残りを出さない。D-049、AC-E42 */}
+            {isFamilyLeaveType(leave.typeId) ? (
+              <FamilyLeaveRemaining
+                status={familyLeaveSummaryOf(dependencies, applicant).find(
+                  ({ typeId }) => typeId === leave.typeId,
+                )}
+              />
+            ) : leave.typeId === annualLeaveTypeId ? (
+              <AnnualLeaveRemaining
+                summary={leaveSummary}
+                dayHours={familyLeaveDayHoursOn(
+                  dependencies,
+                  applicant,
+                  toBusinessDate(dependencies.now()),
+                )}
+              />
+            ) : null}
           </fieldset>
         )}
         <label>
@@ -508,5 +523,27 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
         onError={onError}
       />
     </section>
+  );
+}
+
+/** 子の看護等休暇と介護休暇の、今の年度の残り。対象の人が0人なら、申請できないことを出す。D-049、AC-E42 */
+function FamilyLeaveRemaining({
+  status,
+}: Readonly<{
+  status: ReturnType<typeof familyLeaveSummaryOf>[number] | undefined;
+}>) {
+  if (status === undefined) {
+    return (
+      <p className="hint">
+        対象の子や家族の人数が0人のため、この休暇は取れません。人数は、人事・労務が従業員の管理のタブで入れます。
+      </p>
+    );
+  }
+  return (
+    <p className="hint" aria-label="この休暇の残り">
+      {status.first}から{status.last}の年度の残り：
+      {familyLeaveAmountText(status.remainingHours, status.dayHours)}
+      （年度に{status.days}日、承認済みの予定を含む）
+    </p>
   );
 }
