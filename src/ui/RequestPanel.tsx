@@ -2,6 +2,7 @@ import { HealthInterviewRequestSection } from "./HealthInterviewPanel";
 import { useState, type FormEvent } from "react";
 import {
   fromBusinessDateTime,
+  isDateText,
   toBusinessDate,
   toBusinessTime,
 } from "../domain/business-date";
@@ -139,9 +140,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const correctedPunch = isCorrection
-      ? toCorrectedPunch(targetDate, correction)
-      : undefined;
+    // 時刻を作るのも確かめの中で行う。無い日付だと時刻を作る所で例外になり、知らせが出ないため。D-052、AC-D30
     const error = state.run(
       () =>
         submitRequest(dependencies, {
@@ -150,7 +149,11 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
           kind,
           targetDate,
           reason,
-          correctedPunch,
+          correctedPunch: isCorrection
+            ? isDateText(targetDate)
+              ? toCorrectedPunch(targetDate, correction)
+              : undefined
+            : undefined,
           leave: isLeave ? leave : undefined,
           plannedMinutes: isWork
             ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
