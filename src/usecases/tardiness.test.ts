@@ -175,3 +175,24 @@ describe("出勤日の見方を、勤務表の記録なしと揃える（D-041�
     ).toBe("休日");
   });
 });
+
+describe("シフトの人の出勤日（D-041 の水平展開）", () => {
+  it("AC-A05 シフトの人は、会社の休日でも割り当てのある日を出勤日として、打刻が無ければ欠勤に数える", async () => {
+    const dependencies = await setup();
+    const e009 = find(dependencies, "E009");
+    const absentOn = (date: string) =>
+      monthlyTardinessOf(dependencies, e009, "2026-12").days.get(date)!.absent;
+    // 2026-12-12 は土曜（会社の休日）。割り当ても打刻も無い
+    expect(absentOn("2026-12-12")).toBe(false);
+
+    const sameAsSaturday = dependencies.repositories.shiftAssignments
+      .listByEmployee("E009")
+      .find(({ date }) => date === "2026-12-19")!;
+    dependencies.repositories.shiftAssignments.save({
+      ...sameAsSaturday,
+      id: "E009:2026-12-12",
+      date: "2026-12-12",
+    });
+    expect(absentOn("2026-12-12")).toBe(true);
+  });
+});

@@ -17,7 +17,7 @@ import { overtimeReportOf } from "../usecases/overtime";
 import { payrollCsvFileOf } from "../usecases/payroll";
 import { recordPunch } from "../usecases/punch";
 import { decideRequest } from "../usecases/requests";
-import { statusSummaryOf } from "../usecases/status-summary";
+import { statusSummaryOf, todayStatusOf } from "../usecases/status-summary";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import {
   createVolumeData,
@@ -126,6 +126,8 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
       const status = timed(() =>
         statusSummaryOf(dependencies, admin, volumeMonth),
       );
+      // 今日の出勤の状況は、1人ずつ今日の入る月の勤務表を計算する（M-02、D-041）
+      const todayStatus = timed(() => todayStatusOf(dependencies, admin));
       const notices = timed(() => noticesFor(dependencies, admin));
       const ownNotices = timed(() => noticesFor(dependencies, someone));
       const punch = timed(() =>
@@ -150,6 +152,7 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
         payroll,
         audit,
         status,
+        todayStatus,
         notices,
         ownNotices,
         punch,
@@ -168,6 +171,7 @@ describe("データの量（AC-K03、K-01、K-09）", () => {
           `給与CSV${payroll.ms}ms`,
           `監査ログの検索とCSV${audit.ms}ms`,
           `状況${status.ms}ms`,
+          `今日の出勤の状況${todayStatus.ms}ms`,
           `知らせ（管理者）${notices.ms}ms`,
           `知らせ（従業員）${ownNotices.ms}ms`,
           `打刻1回${punch.ms}ms`,
