@@ -9,6 +9,7 @@ import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
 import type { HealthInterviewRequest } from "../domain/health-interview";
+import type { HealthMeasureRecord } from "../domain/health-measure";
 import type { PcLog } from "../domain/pc-log";
 
 export type EmployeeRepository = Readonly<{
@@ -71,6 +72,12 @@ export type ShiftAssignmentRepository = Readonly<{
 }>;
 
 /** 医師の面接指導の申出。同じ人と月は上書きする。要件 F-13 */
+/** 裁量労働の人の健康・福祉確保措置の記録。足すだけで、消さない。要件 C-13 */
+export type HealthMeasureRepository = Readonly<{
+  save: (record: HealthMeasureRecord) => void;
+  list: () => readonly HealthMeasureRecord[];
+}>;
+
 export type HealthInterviewRequestRepository = Readonly<{
   save: (request: HealthInterviewRequest) => void;
   list: () => readonly HealthInterviewRequest[];
@@ -94,5 +101,6 @@ export type Repositories = Readonly<{
   monthlyCloses: MonthlyCloseRepository;
   shiftAssignments: ShiftAssignmentRepository;
   healthInterviewRequests: HealthInterviewRequestRepository;
+  healthMeasures: HealthMeasureRepository;
   pcLogs: PcLogRepository;
 }>;

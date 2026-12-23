@@ -128,6 +128,7 @@ export const collectionLabels: Readonly<Record<CollectionName, string>> = {
   shiftAssignments: "シフト",
   healthInterviewRequests: "医師の面接指導の申出",
   pcLogs: "パソコンの使用時間の記録",
+  healthMeasures: "健康・福祉確保措置の記録",
 };
 
 /**
