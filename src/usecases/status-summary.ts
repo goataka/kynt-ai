@@ -27,10 +27,10 @@ import {
   todayStateOrder,
   type TodayState,
 } from "../domain/today-status";
+import { absenceOn } from "../domain/absence";
 import {
-  isVariableKind,
+  usesPatterns,
   weeklyWorkDaysOf,
-  WorkStyleKind,
   type WorkStyle,
 } from "../domain/work-style";
 import { calendarFor } from "../domain/calendar";
@@ -228,15 +228,19 @@ export function todayStatusOf(
    * 今日がその人の出勤日か。シフトは割り当てで、変形労働時間制は割り当てと振替で、ほかは人ごとの休日の曜日と振替で見る
    * 週の所定労働日数が会社の勤務日より少ない人は、どの曜日に働くかを持たないので、出勤日と決めない。勤務表の記録なしと同じ。D-025 の水平展開
    */
+  /**
+   * 今日がその人の出勤日か。勤務表の記録なし（attentionByDateOf）と同じ見方にする
+   * シフトと変形労働時間制は、割り当てのある日だけ。ほかは人ごとの休日の曜日と振替で見る
+   * 週の所定労働日数が会社の勤務日より少ない人は、どの曜日に働くかを持たないので、出勤日と決めない。D-025 の水平展開
+   */
   const isWorkdayOf = (employee: Employee, style: WorkStyle) => {
-    if (style.kind === WorkStyleKind.shift) {
+    if (usesPatterns(style.kind)) {
       return shiftPatternOn(dependencies, employee, style, today) !== undefined;
     }
     const dayType = personalDayTypeFor(dependencies, employee.id, [], {
       employee,
     })(today);
     if (dayType !== DayType.workday) return false;
-    if (isVariableKind(style.kind)) return true;
     const own = calendarFor(calendar, employee.holidayWeekdays);
     const companyWeeklyDays =
       7 -
@@ -254,9 +258,11 @@ export function todayStatusOf(
       const state = todayStateOf({
         punches: effectivePunchesOf(dependencies, employee.id),
         now: now.toISOString(),
-        hasLeave: takenLeavesOf(dependencies, employee.id).some(
-          (leave) => leave.date === today,
-        ),
+        // 育児休業や休職などの期間も、勤務表の記録なしと同じく休暇に入れる。AC-E24
+        hasLeave:
+          takenLeavesOf(dependencies, employee.id).some(
+            (leave) => leave.date === today,
+          ) || absenceOn(employee.absencePeriods, today) !== undefined,
         isWorkday,
       });
       return { state, employee };
