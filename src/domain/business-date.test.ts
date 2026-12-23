@@ -34,6 +34,11 @@ describe("月と時刻の書き方 D-052", () => {
     ["2026-12-14T09:00:00Z", true],
     ["+202612-12-14T09:00:00Z", false],
     ["2026-12-14T25:00:00Z", false],
+    ["2026-12-14T09:00", true],
+    ["2026-12-14T09:00:00.000+09:00", true],
+    ["2026-02-30T09:00:00Z", false],
+    ["Dec 1 2026", false],
+    ["-002026-12-14T09:00:00Z", false],
   ])("AC-D30 %s は時刻として %s", (value, expected) => {
     expect(isInstantText(value)).toBe(expected);
   });

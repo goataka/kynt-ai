@@ -36,10 +36,20 @@ export function isMonthText(value: string) {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
 
-/** 打刻の時刻（ISO 8601）として読めて、年が4桁か。不具合 D-052 */
+/**
+ * 打刻の時刻が、ISO 8601 の形（年-月-日T時:分、秒と時差は省ける）で、無い日付や時刻でないか。不具合 D-052
+ * Date.parse は「2026-02-30」を3月2日と読み、「Dec 1 2026」も読むので、形を正規表現で、日付を isDateText で確かめる
+ */
 export function isInstantText(value: string) {
-  const parsed = Date.parse(value);
-  return !Number.isNaN(parsed) && new Date(parsed).getUTCFullYear() <= 9999;
+  const match =
+    /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)?$/.exec(
+      value,
+    );
+  return (
+    match !== null &&
+    isDateText(match[1] ?? "") &&
+    !Number.isNaN(Date.parse(value))
+  );
 }
 
 export function isDateText(value: string) {
