@@ -4,6 +4,7 @@ import {
   restIntervalOf,
   restIntervalProblemOf,
   restShortagesOf,
+  plannedRestShortagesOf,
 } from "./rest-interval";
 import { groupByWorkDate } from "./work-time";
 
@@ -101,4 +102,62 @@ describe("L-50 勤務間インターバル（C-07）", () => {
       expect(restIntervalProblemOf(minutes)).toContain("0時間から24時間");
     },
   );
+});
+
+describe("L-50 AC-C39 組んだシフトの休息の不足", () => {
+  const patterns = {
+    night: { startTime: "22:00", endTime: "07:00" },
+    early: { startTime: "07:00", endTime: "16:00" },
+    late: { startTime: "13:00", endTime: "22:00" },
+  };
+  const dates = ["2027-01-04", "2027-01-05", "2027-01-06"];
+  const shortagesOf = (
+    plan: Record<string, keyof typeof patterns>,
+    interval = 660,
+  ) =>
+    plannedRestShortagesOf(
+      dates,
+      (date) => {
+        const name = plan[date];
+        return name === undefined ? undefined : patterns[name];
+      },
+      interval,
+    );
+
+  it("L-50 AC-C39 夜勤の次の日の早番は、休息が0時間で足りない", () => {
+    expect(
+      shortagesOf({ "2027-01-04": "night", "2027-01-05": "early" }),
+    ).toEqual(new Map([["2027-01-05", 0]]));
+  });
+
+  it("L-50 AC-C39 遅番の次の日の早番は、休息が9時間で、11時間に足りない", () => {
+    expect(
+      shortagesOf({ "2027-01-04": "late", "2027-01-05": "early" }),
+    ).toEqual(new Map([["2027-01-05", 540]]));
+    expect(
+      shortagesOf({ "2027-01-04": "late", "2027-01-05": "early" }, 540),
+    ).toEqual(new Map());
+  });
+
+  it("L-50 AC-C39 前の日の勤務と重なる時は、重なった時間を負の値で出す", () => {
+    expect(
+      plannedRestShortagesOf(
+        ["2027-01-04", "2027-01-05"],
+        (date) =>
+          date === "2027-01-04"
+            ? { startTime: "22:00", endTime: "09:00" }
+            : { startTime: "07:00", endTime: "16:00" },
+        660,
+      ),
+    ).toEqual(new Map([["2027-01-05", -120]]));
+  });
+
+  it("L-50 AC-C39 間に勤務の無い日があるか、休息の時間が0の時は出さない", () => {
+    expect(
+      shortagesOf({ "2027-01-04": "night", "2027-01-06": "early" }),
+    ).toEqual(new Map());
+    expect(
+      shortagesOf({ "2027-01-04": "night", "2027-01-05": "early" }, 0),
+    ).toEqual(new Map());
+  });
 });
