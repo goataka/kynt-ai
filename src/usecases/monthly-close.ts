@@ -79,6 +79,8 @@ export function reopenChangedMonths(
   actorId: EmployeeId,
   employeeId: EmployeeId,
   dates: readonly string[],
+  /** 監査ログの詳しさ。省くと、変わった日を並べる */
+  detail?: string,
 ) {
   const { repositories } = dependencies;
   const { closingDay } = repositories.settings.get();
@@ -105,7 +107,7 @@ export function reopenChangedMonths(
       actorId,
       action: "monthlyClose.changedAfterConfirm",
       targetId: monthlyCloseIdOf(employeeId, month),
-      detail: `${changed.join("、")}の勤務が変わった`,
+      detail: detail ?? `${changed.join("、")}の勤務が変わった`,
       before: closeStageLabels[current],
       after: closeStageLabels[CloseStage.open],
       reason: "確定の後に中身が変わったため、確定と承認をやり直す",
