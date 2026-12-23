@@ -37,6 +37,7 @@ describe("保存の形の移行", () => {
       employees: [{ id: "e1" }],
       healthInterviewRequests: [],
       pcLogs: [],
+      healthMeasures: [],
     };
 
     expect(migrate(collections, schemaVersion)).toBe(collections);

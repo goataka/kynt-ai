@@ -228,6 +228,22 @@ export function describeRepositoriesContract(
       ]);
     });
 
+    it("健康・福祉確保措置の記録を足して読める", () => {
+      const { healthMeasures } = createRepositories();
+      const record = {
+        id: "m1",
+        employeeId: "e1",
+        date: "2026-12-20",
+        kind: "healthCheck" as const,
+        recordedById: "e2",
+        recordedOn: "2026-12-21",
+      };
+
+      healthMeasures.save(record);
+
+      expect(healthMeasures.list()).toEqual([record]);
+    });
+
     it("医師の面接指導の申出を、同じ人と月は上書きする", () => {
       const { healthInterviewRequests } = createRepositories();
       const request = {

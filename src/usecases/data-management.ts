@@ -155,6 +155,12 @@ export const unchangeableRecords: readonly Readonly<{
     fixed: (item) =>
       (item as { acceptedOn?: unknown }).acceptedOn !== undefined,
   },
+  {
+    name: CollectionName.healthMeasures,
+    label: "健康・福祉確保措置の記録",
+    // 措置を行った記録は、協定や決議の有効期間中とその後も保存する。記録した後は変えない。L-63
+    fixed: () => true,
+  },
 ];
 
 /**

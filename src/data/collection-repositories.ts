@@ -13,6 +13,7 @@ import type { MonthlyRecord } from "../domain/monthly-record";
 import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
 import type { HealthInterviewRequest } from "../domain/health-interview";
+import type { HealthMeasureRecord } from "../domain/health-measure";
 import type { PcLog } from "../domain/pc-log";
 import { withFamilyLeaveTypes } from "../domain/family-leave";
 import { CollectionName, type CollectionStore } from "./collection-store";
@@ -164,6 +165,11 @@ export function createCollectionRepositories(
         store.read<HealthInterviewRequest>(
           CollectionName.healthInterviewRequests,
         ),
+    },
+    healthMeasures: {
+      save: (record) => upsert(store, CollectionName.healthMeasures, record),
+      list: () =>
+        store.read<HealthMeasureRecord>(CollectionName.healthMeasures),
     },
     pcLogs: {
       save: (log) => upsert(store, CollectionName.pcLogs, log),

@@ -3389,6 +3389,42 @@ describe("医師の面接指導の申出の画面", () => {
       screen.queryByRole("button", { name: "E003の申出を受け付ける" }),
     ).toBeNull();
   });
+
+  it("L-63 AC-C40 人事は36協定のタブで裁量労働の人の措置を記録して一覧で見られ、上長のタブには出ない", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-25T03:00:00Z"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+
+    fireEvent.change(screen.getByLabelText("措置を行った日"), {
+      target: { value: "2026-12-20" },
+    });
+    fireEvent.change(screen.getByLabelText("裁量労働の人"), {
+      target: { value: "E040" },
+    });
+    fireEvent.change(screen.getByLabelText("措置の種類"), {
+      target: { value: "doctorInterview" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "措置を記録する" }));
+
+    expect(
+      await screen.findByText("2026-12-20の医師の面接指導を記録しました。"),
+    ).toBeTruthy();
+    const table = screen.getByRole("table", {
+      name: "健康・福祉確保措置の記録",
+    });
+    expect(within(table).getByRole("row", { name: /E040/ })).toBeTruthy();
+  });
+
+  it("AC-C40 上長の36協定のタブには、措置の記録が出ない", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(
+      screen.queryByRole("heading", {
+        name: "裁量労働の人の健康・福祉確保措置の記録",
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("1か月単位の変形と36協定の1か月の画面（受け入れ確認3の補強）", () => {
