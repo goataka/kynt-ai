@@ -1,7 +1,11 @@
 import type { PayrollLayoutColumn } from "../domain/company-settings";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
-import { isEmployedDuring, type Employee } from "../domain/employee";
+import {
+  employeeOn,
+  isEmployedDuring,
+  type Employee,
+} from "../domain/employee";
 import { annualLeaveTypeId, isTakenBy, leaveDaysOf } from "../domain/leave";
 import { storageFullNextStep } from "../data/collection-store";
 import { actorOf } from "./actor";
@@ -262,7 +266,8 @@ export function payrollRowsOf(
           )
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
         workingMinutes: result.workingMinutes,
-        department: employee.department,
+        // 所属は、その月の分の最後の日の所属。異動の適用日を過ぎた月から新しい所属になる（要件 H-06）
+        department: employeeOn(employee, period.last).department,
         workStyleName: style.name,
         workStyleKind: workStyleKindLabels[style.kind],
         ...deduction,

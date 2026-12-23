@@ -1,4 +1,5 @@
 import {
+  mergedHistoryProblems,
   compareFeatures,
   entriesWithoutTrySteps,
   historyEntriesInPage,
@@ -101,5 +102,48 @@ describe("試すときの番号（D-039）", () => {
     expect(
       entriesWithoutTrySteps(historyEntriesInPage(page)).map((e) => e.text),
     ).toEqual(["足しました。"]);
+  });
+});
+
+describe("つながった更新の履歴（D-043）", () => {
+  const page = (items) =>
+    `<h2 id="history-heading">更新の履歴</h2><dl>${items}</dl>`;
+  const item = (text) => `<div><dt>2026年12月23日</dt><dd>${text}</dd></div>`;
+
+  it("項目ごとに分かれていれば問題なし", () => {
+    expect(
+      mergedHistoryProblems(
+        page(
+          item(
+            "次の版に向けて、Aを足しました。試すなら、E002 でログインします。",
+          ) +
+            item(
+              "次の版に向けて、Bを足しました。試すなら、E004 でログインします。",
+            ),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("2つの文が1つの項目につながると見つける", () => {
+    expect(
+      mergedHistoryProblems(
+        page(
+          item(
+            "次の版に向けて、Aを足しました。試すなら、E002 でログインします。次の版に向けて、Bを足しました。試すなら、E004 でログインします。",
+          ),
+        ),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("1つの <div> に <dt> が2つあると見つける", () => {
+    expect(
+      mergedHistoryProblems(
+        page(
+          "<div><dt>2026年12月23日</dt><dd>A</dd><dt>2026年12月23日</dt><dd>B</dd></div>",
+        ),
+      ),
+    ).toHaveLength(1);
   });
 });

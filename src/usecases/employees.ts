@@ -8,7 +8,7 @@ import {
 } from "../domain/other-employer-hours";
 import { describePeriod, periodProblemOf } from "../domain/date-period";
 import { absenceProblemOf, describeAbsence } from "../domain/absence";
-import { isDateText } from "../domain/business-date";
+import { isDateText, toBusinessDate } from "../domain/business-date";
 import {
   addDays,
   describeWeekdays,
@@ -23,6 +23,8 @@ import {
   type Employee,
   type EmployeeId,
   type WorkStyleChange,
+  employeeOn,
+  employeesOn,
 } from "../domain/employee";
 import { inputProblem, type InputProblem } from "../domain/input-problem";
 import { CloseStage } from "../domain/monthly-close";
@@ -241,9 +243,82 @@ export function employeeProblemsOf(
   }
   return [
     ...problems,
+    ...transferProblemsOf(employee, employees),
     ...workStyleChangeProblemsOf(employee, workStyles, closingDay),
   ];
 }
+
+/**
+ * 前もって入れた異動を確かめる。要件 H-06、受け入れ基準 AC-H21
+ * 適用日は日付で、所属は空にしない。新しい上長は、いる人で、本人でなく、適用日にたどって本人に戻らない人
+ */
+function transferProblemsOf(
+  employee: Employee,
+  employees: readonly Employee[],
+): InputProblem[] {
+  const { transfer } = employee;
+  if (transfer === undefined) return [];
+  const problems: InputProblem[] = [];
+  if (!isDateText(transfer.effectiveDate)) {
+    problems.push(
+      inputProblem("異動の適用日を入れてください。", "transfer.effectiveDate"),
+    );
+  }
+  if (transfer.department.trim() === "") {
+    problems.push(
+      inputProblem("異動の後の所属を入れてください。", "transfer.department"),
+    );
+  }
+  const managerId = transfer.managerId;
+  if (managerId !== undefined) {
+    const others = employees.filter(({ id }) => id !== employee.id);
+    if (!others.some(({ id }) => id === managerId)) {
+      problems.push(
+        inputProblem(
+          `異動の後の上長の番号 ${managerId} の人がいません。`,
+          "transfer.managerId",
+        ),
+      );
+    } else if (
+      isDateText(transfer.effectiveDate) &&
+      makesCycle(
+        employee.id,
+        managerId,
+        employeesOn(employees, transfer.effectiveDate),
+      )
+    ) {
+      problems.push(
+        inputProblem(
+          "異動の後の上長をたどると本人に戻ります。上長を見直してください。",
+          "transfer.managerId",
+        ),
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * 適用日を過ぎた異動を、今の所属と上長に移す。次の異動を入れられるようにするため。要件 H-06
+ */
+function settleTransfer(employee: Employee, today: string): Employee {
+  const { transfer } = employee;
+  // 日付でない適用日や空の所属は移さず、確かめで断る
+  if (
+    transfer === undefined ||
+    !isDateText(transfer.effectiveDate) ||
+    transfer.department.trim() === ""
+  ) {
+    return employee;
+  }
+  if (today < transfer.effectiveDate) return employee;
+  return { ...employeeOn(employee, today), transfer: undefined };
+}
+
+const describeTransfer = ({ transfer }: Employee) =>
+  transfer === undefined
+    ? "なし"
+    : `${transfer.effectiveDate}から ${transfer.department} 上長 ${transfer.managerId ?? "なし"}`;
 
 /**
  * 勤務形態の変更を確かめる。要件 B-09
@@ -323,6 +398,7 @@ function describe(employee: Employee | undefined) {
     employee.name,
     employee.department,
     `上長 ${employee.managerId ?? "なし"}`,
+    `異動 ${describeTransfer(employee)}`,
     `代理 ${employee.delegateId ?? "なし"}${employee.delegatePeriod ? `（${describePeriod(employee.delegatePeriod)}）` : ""}`,
     employee.roles.map((role) => roleLabels[role]).join("・"),
     `勤務形態 ${employee.workStyleId}`,
@@ -543,8 +619,9 @@ export function saveEmployee(
 function saveEmployees(
   dependencies: Dependencies,
   given: Employee,
-  incoming: readonly Employee[],
+  received: readonly Employee[],
 ) {
+  let incoming = received;
   const actor = actorOf(dependencies, given.id, "従業員を登録");
   if (!canManageEmployees(actor)) {
     throw new EmployeeRuleError(
@@ -559,6 +636,9 @@ function saveEmployees(
   if (duplicated !== undefined) {
     throw new EmployeeRuleError(`番号 ${duplicated} が2回出てきます。`);
   }
+  // 適用日を過ぎた異動は、今の所属と上長に移してから確かめて残す（要件 H-06）
+  const today = toBusinessDate(dependencies.now());
+  incoming = incoming.map((employee) => settleTransfer(employee, today));
   const merged = [
     ...current.filter(({ id }) => !ids.includes(id)),
     ...incoming,
@@ -717,6 +797,8 @@ export function importEmployees(
     return {
       ...employee,
       workStyleChanges: before?.workStyleChanges,
+      // 前もって入れた異動はCSVに無いので、今のまま残す（要件 H-06）
+      transfer: before?.transfer,
       // 代理承認者を変えない時だけ、期間を残す。CSVで代理承認者を変えた時は、前の人の期間を引き継がない
       delegatePeriod:
         before?.delegateId === employee.delegateId

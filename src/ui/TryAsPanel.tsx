@@ -1,3 +1,5 @@
+import { toBusinessDate } from "../domain/business-date";
+import { employeesOn } from "../domain/employee";
 import { login, loginUnrecordedMessage } from "../usecases/auth";
 import { testPassword } from "../demo/test-data";
 import { isOutdatedDemoData } from "../usecases/data-management";
@@ -100,7 +102,12 @@ type Props = Readonly<{
 
 /** 試しのデータを読み込んだ後、ログインの前に出す。役割を選ぶと、その人でログインし、その役割の画面を開く */
 export function TryAsPanel({ state, onLogin, onError }: Props) {
-  const employees = state.dependencies.repositories.employees.list();
+  // 異動の適用日を過ぎた人は、新しい所属で出す（要件 H-06）
+  const today = toBusinessDate(state.dependencies.now());
+  const employees = employeesOn(
+    state.dependencies.repositories.employees.list(),
+    today,
+  );
   const tryAs = async (id: string, tab: Tab) => {
     onError(undefined);
     let recorded = true;

@@ -8,6 +8,14 @@ import type { Role } from "./role";
 
 export type EmployeeId = string;
 
+/** 前もって入れた異動。要件 H-06 */
+export type ScheduledTransfer = Readonly<{
+  /** 適用日。YYYY-MM-DD */
+  effectiveDate: string;
+  department: string;
+  managerId: EmployeeId | undefined;
+}>;
+
 export type Employee = Readonly<{
   id: EmployeeId;
   name: string;
@@ -20,6 +28,11 @@ export type Employee = Readonly<{
    * 要件 D-14、受け入れ基準 AC-D28
    */
   delegatePeriod?: DatePeriod | undefined;
+  /**
+   * 前もって入れた異動。適用日から、所属と上長が新しい方になる。適用日の前は今の所属と上長のまま
+   * 読む時は employeeOn で、その日の所属と上長にする。要件 H-06、受け入れ基準 AC-H21
+   */
+  transfer?: ScheduledTransfer | undefined;
   roles: readonly Role[];
   hireDate: string;
   /** 退職日。この日の翌日からログインできない。要件 H-01 */
@@ -164,3 +177,20 @@ export function isEmployedDuring(
     (period.first <= employee.hireDate && employee.hireDate <= period.last)
   );
 }
+
+/**
+ * その日の所属と上長にした従業員。異動の適用日からは、異動の後の所属と上長にする。要件 H-06、AC-H21
+ * 承認する人、状況の一覧、給与向けのCSVの所属は、これで決める
+ */
+export function employeeOn(employee: Employee, date: string): Employee {
+  const { transfer } = employee;
+  if (transfer === undefined || date < transfer.effectiveDate) return employee;
+  return {
+    ...employee,
+    department: transfer.department,
+    managerId: transfer.managerId,
+  };
+}
+
+export const employeesOn = (employees: readonly Employee[], date: string) =>
+  employees.map((employee) => employeeOn(employee, date));

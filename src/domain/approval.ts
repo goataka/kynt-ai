@@ -1,4 +1,9 @@
-import { hasRetiredBy, type Employee, type EmployeeId } from "./employee";
+import {
+  employeesOn,
+  hasRetiredBy,
+  type Employee,
+  type EmployeeId,
+} from "./employee";
 import type { AttendanceRequest } from "./request";
 
 /**
@@ -11,9 +16,11 @@ import type { AttendanceRequest } from "./request";
  */
 export function approverIdsFor(
   applicantId: EmployeeId,
-  employees: readonly Employee[],
+  given: readonly Employee[],
   today: string,
 ): readonly EmployeeId[] {
+  // 異動の適用日からは、新しい上長が承認する（要件 H-06、AC-H21）
+  const employees = employeesOn(given, today);
   const applicant = employees.find(({ id }) => id === applicantId);
   const manager = employees.find(({ id }) => id === applicant?.managerId);
   if (!manager) return [];
@@ -62,7 +69,9 @@ export function secondApproverIdsFor(
   employees: readonly Employee[],
   today: string,
 ): readonly EmployeeId[] {
-  const applicant = employees.find(({ id }) => id === request.applicantId);
+  const applicant = employeesOn(employees, today).find(
+    ({ id }) => id === request.applicantId,
+  );
   if (applicant?.managerId === undefined) return [];
   return approverIdsFor(applicant.managerId, employees, today).filter(
     (id) =>
