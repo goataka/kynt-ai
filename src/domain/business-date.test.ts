@@ -1,5 +1,7 @@
 import {
   fromBusinessDateTime,
+  isInstantText,
+  isMonthText,
   toBusinessDate,
   toBusinessTime,
 } from "./business-date";
@@ -14,5 +16,30 @@ describe("日本の日付と時刻", () => {
     expect(fromBusinessDateTime("2026-12-14T09:00")).toBe(
       "2026-12-14T00:00:00.000Z",
     );
+  });
+});
+
+describe("月と時刻の書き方 D-052", () => {
+  it.each([
+    ["2026-12", true],
+    ["202612-12", false],
+    ["2026-13", false],
+    ["2026-00", false],
+    ["", false],
+  ])("AC-D30 %s は月として %s", (value, expected) => {
+    expect(isMonthText(value)).toBe(expected);
+  });
+
+  it.each([
+    ["2026-12-14T09:00:00Z", true],
+    ["+202612-12-14T09:00:00Z", false],
+    ["2026-12-14T25:00:00Z", false],
+    ["2026-12-14T09:00", true],
+    ["2026-12-14T09:00:00.000+09:00", true],
+    ["2026-02-30T09:00:00Z", false],
+    ["Dec 1 2026", false],
+    ["-002026-12-14T09:00:00Z", false],
+  ])("AC-D30 %s は時刻として %s", (value, expected) => {
+    expect(isInstantText(value)).toBe(expected);
   });
 });

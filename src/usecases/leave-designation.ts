@@ -1,4 +1,4 @@
-import { toBusinessDate } from "../domain/business-date";
+import { isDateText, toBusinessDate } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
   annualLeaveBalance,
@@ -181,6 +181,10 @@ export function designateLeave(
   const actor = actorOf(dependencies, given.id, "年次有給休暇の時季を指定");
   if (!actor.roles.includes("hr")) {
     fail("年次有給休暇の時季を指定できるのは、人事・労務です。");
+  }
+  // 無い日付を受け付けない。不具合 D-052
+  if (!isDateText(input.date)) {
+    fail("日付は、年-月-日の正しい日付で入れてください。");
   }
   const employee = dependencies.repositories.employees
     .list()

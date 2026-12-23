@@ -10,7 +10,11 @@ import {
   type FamilyLeaveStatus,
 } from "../domain/family-leave";
 import { familyLeaveCountOf, familyLeaveDayHoursOn } from "./family-leave";
-import { toBusinessDate } from "../domain/business-date";
+import {
+  isDateText,
+  isInstantText,
+  toBusinessDate,
+} from "../domain/business-date";
 import { effectivePunches } from "../domain/effective-punches";
 import {
   hasRetiredBy,
@@ -538,6 +542,30 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   ) {
     throw new RequestRuleError(
       "代わりに申請できるのは、その人の承認者と人事・労務だけです。",
+    );
+  }
+  // 無い日付（年が5桁以上など）を受け付けない。不具合 D-052、AC-D30
+  if (!isDateText(input.targetDate)) {
+    throw withField(
+      new RequestRuleError("日付は、年-月-日の正しい日付で入れてください。"),
+      "targetDate",
+    );
+  }
+  if (input.swapDate && !isDateText(input.swapDate)) {
+    throw withField(
+      new RequestRuleError(
+        "振り替える日は、年-月-日の正しい日付で入れてください。",
+      ),
+      "swapDate",
+    );
+  }
+  if (
+    input.correctedPunch !== undefined &&
+    !isInstantText(input.correctedPunch.punchedAt)
+  ) {
+    throw withField(
+      new RequestRuleError("直す時刻は、正しい日付と時刻で入れてください。"),
+      "correctedPunch",
     );
   }
   assertNotRetired(dependencies, input.applicantId, "申請");

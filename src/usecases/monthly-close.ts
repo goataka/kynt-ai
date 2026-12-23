@@ -1,5 +1,5 @@
 import { deciderIdsFor } from "../domain/approval";
-import { toBusinessDate } from "../domain/business-date";
+import { isMonthText, toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
   flexSettlementMonthsFor,
@@ -311,6 +311,10 @@ export function changeCloseStage(
   const employees = repositories.employees.list();
   if (!employees.some(({ id }) => id === input.employeeId)) {
     throw new CloseRuleError("その従業員が見つかりません。");
+  }
+  // 無い月を受け付けない。不具合 D-052
+  if (!isMonthText(input.month)) {
+    throw new CloseRuleError("月は、年-月の正しい月で入れてください。");
   }
   const today = toBusinessDate(dependencies.now());
   if (
