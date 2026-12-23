@@ -582,7 +582,7 @@ describe("給与向けのCSVの列の並びと見出し 要件 G-05", () => {
     expect(header()).toBe(payrollColumns.map(([label]) => label).join(","));
   });
 
-  it("AC-G16 I-07 列の並びと見出しは人事・労務とシステム管理者だけが決められ、正しくない形は保存せず、変えた時だけ監査ログに残る", async () => {
+  it("AC-G16 I-07 列の並びと見出しは人事・労務、給与の担当、システム管理者だけが決められ、正しくない形は保存せず、変えた時だけ監査ログに残る", async () => {
     const dependencies = await setup();
     const e002 = find(dependencies, "E002");
     const layout = [{ key: "employeeId", label: "社員コード" }];
@@ -631,5 +631,46 @@ describe("給与向けのCSVの列の並びと見出し 要件 G-05", () => {
     const count = dependencies.repositories.auditLogs.list().length;
     expect(savePayrollLayout(dependencies, e002, layout)).toBe(false);
     expect(dependencies.repositories.auditLogs.list()).toHaveLength(count);
+  });
+});
+
+describe("給与の担当 要件 K-32", () => {
+  it("AC-K67 給与の担当は、給与向けの集計を見て書き出し、列の並びを決められる", async () => {
+    const dependencies = await setup();
+    const e030 = find(dependencies, "E030");
+
+    expect(payrollRowsOf(dependencies, e030, "2026-12").length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      exportPayrollCsv(dependencies, e030, "2026-12", {
+        unconfirmedAccepted: true,
+      }).fileName,
+    ).toContain("2026-12");
+    expect(
+      savePayrollLayout(dependencies, e030, [
+        { key: "employeeId", label: "社員コード" },
+      ]),
+    ).toBe(true);
+  });
+
+  it("AC-K67 給与の担当は、月を締めることも、締め日と書き出しの決まりを変えることもできない", async () => {
+    const dependencies = await setup();
+    const e030 = find(dependencies, "E030");
+
+    expect(() =>
+      changeCloseStage(dependencies, e030, {
+        warningsAccepted: true,
+        action: CloseAction.close,
+        employeeId: "E004",
+        month: "2026-12",
+      }),
+    ).toThrow();
+    expect(() => saveClosingDay(dependencies, e030, 20)).toThrow(
+      SettingsRuleError,
+    );
+    expect(() => saveClosedPayrollExportOnly(dependencies, e030, true)).toThrow(
+      SettingsRuleError,
+    );
   });
 });

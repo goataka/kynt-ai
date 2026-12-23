@@ -192,8 +192,14 @@ export function payrollValueOf(
     : value;
 }
 
-/** 給与向けの集計を見られる人。人事・労務とシステム管理者。要件 G-03 */
+/** 給与向けの集計を見られる人。人事・労務、給与の担当、システム管理者。要件 G-03、K-32 */
 export const canExportPayroll = (user: Employee) =>
+  user.roles.includes("hr") ||
+  user.roles.includes("admin") ||
+  user.roles.includes("payroll");
+
+/** 月の締めと解除、締め日や書き出しの決まりを変えられる人。給与の担当は除く（職務を分ける）。要件 G-01、K-32 */
+export const canManageClosing = (user: Employee) =>
   user.roles.includes("hr") || user.roles.includes("admin");
 
 /**
@@ -208,7 +214,7 @@ export function payrollRowsOf(
   const actor = actorOf(dependencies, given.id, "給与向けの集計を出すことが");
   if (!canExportPayroll(actor)) {
     throw new PayrollRuleError(
-      "給与向けの集計を出せるのは、人事・労務とシステム管理者です。",
+      "給与向けの集計を出せるのは、人事・労務、給与の担当、システム管理者です。",
     );
   }
   const { closingDay } = dependencies.repositories.settings.get();
