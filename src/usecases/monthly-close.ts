@@ -1,4 +1,8 @@
-import { deciderIdsFor } from "../domain/approval";
+import {
+  deciderIdsFor,
+  delegatedManagerIdOf,
+  onBehalfText,
+} from "../domain/approval";
 import { isMonthText, toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
@@ -377,7 +381,25 @@ export function changeCloseStage(
     detail: reason,
     before: closeStageLabels[from],
     after: closeStageLabels[to],
-    reason,
+    // 代理承認者が月の確定を承認したなら、代理と分かるよう理由に添える。D-053
+    reason:
+      [
+        reason,
+        input.action === CloseAction.approve ||
+        input.action === CloseAction.sendBack
+          ? onBehalfText(
+              delegatedManagerIdOf(
+                input.employeeId,
+                actor.id,
+                employees,
+                today,
+              ),
+              input.action === CloseAction.sendBack ? "差し戻し" : "承認",
+            )
+          : "",
+      ]
+        .filter((text) => text !== "")
+        .join("。") || undefined,
   });
 }
 
