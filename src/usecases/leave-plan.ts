@@ -1,4 +1,4 @@
-import { toBusinessDate } from "../domain/business-date";
+import { isDateText, toBusinessDate } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
   annualLeaveBalance,
@@ -138,6 +138,8 @@ export function planLeave(
   }
   const today = toBusinessDate(dependencies.now());
   const { date } = input;
+  // 無い日付を受け付けない。不具合 D-052
+  if (!isDateText(date)) fail("日付は、年-月-日の正しい日付で入れてください。");
   if (!isDate(date)) fail("年休を取らせる日を入れてください。");
   if (date <= today) fail("年休を取らせる日は、明日より後の日にしてください。");
   const agreement = input.agreement.trim();

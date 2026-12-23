@@ -31,6 +31,17 @@ export function fromBusinessDateTime(localDateTime: string) {
 }
 
 /** 「YYYY-MM-DD」の形で、暦にある日か */
+/** 月の分の書き方（YYYY-MM）か。不具合 D-052 */
+export function isMonthText(value: string) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
+/** 打刻の時刻（ISO 8601）として読めて、年が4桁か。不具合 D-052 */
+export function isInstantText(value: string) {
+  const parsed = Date.parse(value);
+  return !Number.isNaN(parsed) && new Date(parsed).getUTCFullYear() <= 9999;
+}
+
 export function isDateText(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
