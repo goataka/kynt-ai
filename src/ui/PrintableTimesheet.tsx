@@ -1,5 +1,5 @@
 import { dayTypeLabels } from "../domain/calendar";
-import type { Employee } from "../domain/employee";
+import { employeeOn, type Employee } from "../domain/employee";
 import type { Period } from "../domain/closing";
 import type { MonthlyResult } from "../domain/time-calculation";
 import type { WorkStyle } from "../domain/work-style";
@@ -46,7 +46,8 @@ export function PrintableTimesheet({
         <dt>氏名</dt>
         <dd>{target.name}</dd>
         <dt>所属</dt>
-        <dd>{target.department}</dd>
+        {/* 所属は、その月の分の最後の日の所属。給与向けの集計とそろえる（要件 H-06） */}
+        <dd>{employeeOn(target, period.last).department}</dd>
         <dt>勤務形態</dt>
         <dd>{style.name}</dd>
         <dt>集計期間</dt>

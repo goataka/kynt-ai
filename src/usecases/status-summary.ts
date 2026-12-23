@@ -157,7 +157,14 @@ function personStatusOf(
   return {
     employeeId: employee.id,
     name: employee.name,
-    department: employeeOn(employee, today).department,
+    // 所属は、選んだ月の分の最後の日の所属。給与向けの集計とそろえる（要件 H-06）
+    department: employeeOn(
+      employee,
+      closingPeriodOf(
+        month,
+        dependencies.repositories.settings.get().closingDay,
+      ).last,
+    ).department,
     pendingRequests,
     pendingCloses,
     missingClockOutDays,
