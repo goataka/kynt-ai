@@ -1,6 +1,7 @@
 // リリースノートの「入っている機能」と、利用者向けのリリース情報のページが食い違っていないかを確かめる
 // 使い方：node scripts/check-release-info.mjs
 // リリースノートの機能（- **名前**：）ごとに、ページに data-feature="名前" の項目が要る。逆も同じ
+// 更新の履歴の、2026-12-23 以後の項目には、試すときの番号（「試すなら、E002 でログインし…」）が要る。版を公開した知らせの項目は除く（D-039）
 // package.json の版が、リリースノートの最初の版（- **版**：）と、ページの data-version と合うことも確かめる（NF-02）
 // 根拠：Agent.md の「利用者向けの文書」
 import { readFileSync } from "node:fs";
@@ -39,6 +40,31 @@ export function featuresInPage(html) {
   return [...html.matchAll(/data-feature="([^"]+)"/g)].map((m) => m[1]);
 }
 
+/** 試すときの番号を求め始めた日。この日より前の項目は見ない（D-039） */
+export const tryStepsSince = "2026-12-23";
+
+/** 更新の履歴の項目（日付と文）を取り出す。日付は年-月-日にする */
+export function historyEntriesInPage(html) {
+  return [
+    ...html.matchAll(
+      /<dt>(\d{4})年(\d{1,2})月(\d{1,2})日<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g,
+    ),
+  ].map(([, year, month, day, text]) => ({
+    date: `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`,
+    text: text.replace(/\s+/g, " ").trim(),
+  }));
+}
+
+/** 試すときの番号が無い項目を返す。版をまとめた知らせと、公開の知らせの項目は除く */
+export function entriesWithoutTrySteps(entries) {
+  return entries.filter(
+    ({ date, text }) =>
+      date >= tryStepsSince &&
+      !/実証版\s*第\d+版/.test(text) &&
+      !/試すなら、\s*E\d{3}/.test(text),
+  );
+}
+
 /** 食い違いを返す。両方に同じ名前があれば空 */
 export function compareFeatures(notes, page) {
   const pageSet = new Set(page);
@@ -75,9 +101,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       `${releaseNotesPath}: リリース情報のページの「${name}」が、入っている機能にありません`,
     );
   }
+  const withoutTrySteps = entriesWithoutTrySteps(
+    historyEntriesInPage(pageText),
+  );
+  for (const { date, text } of withoutTrySteps) {
+    console.error(
+      `${releasesPagePath}: 更新の履歴の ${date} の「${text.slice(0, 30)}…」に、試すときの番号がありません。「試すなら、E002 でログインし、（タブ）で…」の形で書き足してください`,
+    );
+  }
   if (
     notes.length === 0 ||
-    missingInPage.length + missingInNotes.length + versionProblems.length > 0
+    missingInPage.length +
+      missingInNotes.length +
+      versionProblems.length +
+      withoutTrySteps.length >
+      0
   ) {
     if (notes.length === 0) {
       console.error(`${releaseNotesPath}: 入っている機能が読めません`);

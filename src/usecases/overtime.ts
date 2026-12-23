@@ -1,3 +1,4 @@
+import { otherEmployerMinutesIn } from "../domain/other-employer-hours";
 import { overlapsDays } from "../domain/date-period";
 import { DayType } from "../domain/calendar";
 import { closingPeriodOf, daysOf, isWithin } from "../domain/closing";
@@ -111,9 +112,14 @@ export function overtimeReportOf(
       ...agreementMonthsUntil(month, overtimeAgreement.startMonth),
     ]),
   ].sort();
-  const history = months.map((m) =>
-    monthlyOvertimeOf(dependencies, employee, m),
-  );
+  // 副業や兼業の相手の会社の申告を、休日労働を含む上限に足す。AC-C37
+  const history = months.map((m) => ({
+    ...monthlyOvertimeOf(dependencies, employee, m),
+    otherEmployerMinutes: otherEmployerMinutesIn(
+      employee.otherEmployerHours,
+      m,
+    ),
+  }));
   const current = history.find((h) => h.month === month)!;
   const { closingDay } = dependencies.repositories.settings.get();
   const style = workStyleOf(

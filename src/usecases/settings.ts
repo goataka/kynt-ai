@@ -69,7 +69,7 @@ function describeAgreement(agreement: OvertimeAgreement | undefined) {
     `年${hours(agreement.yearlyLimitMinutes)}`,
     special === undefined
       ? "特別条項なし"
-      : `特別条項：年${hours(special.yearlyLimitMinutes)}、休日労働を含め月${hours(special.monthlyWithHolidayCapMinutes)}で上限超過、年${special.monthsPerYear}回まで`,
+      : `特別条項：年${hours(special.yearlyLimitMinutes)}、休日労働を含め月${hours(special.monthlyWithHolidayCapMinutes)}で上限超過、年${special.monthsPerYear}回まで${special.driverYearlyLimitMinutes === undefined ? "" : `、運転の業務は年${hours(special.driverYearlyLimitMinutes)}`}`,
     agreement.validFrom === undefined
       ? undefined
       : `有効期間${agreement.validFrom}から${agreement.validTo ?? ""}まで`,

@@ -1,4 +1,5 @@
 import type { DatePeriod } from "../domain/date-period";
+import type { OtherEmployerHours } from "../domain/other-employer-hours";
 import {
   AbsenceKind,
   absenceKindLabels,
@@ -447,8 +448,17 @@ function EmployeeForm({
           自動車の運転の業務
         </label>
         <p id="driver-hint" className="hint">
-          トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を960時間で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。36協定の画面で決めた特別条項の年の時間ではなく、法令の上限の960時間で見ます。
+          トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を、運転の業務の上限（960時間まで）で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。年の上限は、36協定のタブの「運転の業務の人の、特別条項の年の上限」で見ます。初めは法令の上限の960時間です。
         </p>
+        <OtherEmployerHoursFields
+          list={employee.otherEmployerHours ?? []}
+          onChange={(list) =>
+            update({ otherEmployerHours: list.length === 0 ? undefined : list })
+          }
+          fieldProps={fieldProps("otherEmployerHours", {
+            hint: "other-employer-hours-hint",
+          })}
+        />
         <DisasterRecoveryFields
           periods={employee.disasterRecoveryPeriods ?? []}
           onChange={(periods) =>
@@ -896,6 +906,76 @@ function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
       </button>
       <p className="hint" id="absence-hint">
         期間の出勤日は、勤務表と状況の一覧で記録なしにせず、勤務表の状態の欄に種類を出します。期間の日は本人が打刻できないので、早く終えて働く時は終わりの日を直します。育児休業と介護休業の期間は、年次有給休暇の出勤率で出勤したものとして数えます（労働基準法第39条第10項）。出勤率は休暇のタブで人事・労務が入れます。
+      </p>
+    </fieldset>
+  );
+}
+
+type OtherEmployerHoursProps = Readonly<{
+  list: readonly OtherEmployerHours[];
+  onChange: (list: readonly OtherEmployerHours[]) => void;
+  fieldProps: ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
+}>;
+
+/** 副業や兼業の相手の会社で、通算して時間外と休日労働になった時間の申告（要件 C-11、AC-C37、L-56） */
+function OtherEmployerHoursFields({
+  list,
+  onChange,
+  fieldProps,
+}: OtherEmployerHoursProps) {
+  const change = (index: number, hours: OtherEmployerHours) =>
+    onChange(list.map((h, i) => (i === index ? hours : h)));
+  return (
+    <fieldset>
+      <legend>ほかの会社の時間の申告（副業・兼業）</legend>
+      {list.map((hours, index) => (
+        <div key={index} className="buttons">
+          <label>
+            {`申告の${index + 1}件目の月（必須）`}
+            <input
+              type="month"
+              aria-required="true"
+              value={hours.month}
+              onChange={(event) =>
+                change(index, { ...hours, month: event.target.value })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <label>
+            {`申告の${index + 1}件目の時間外と休日労働（時間）`}
+            <input
+              type="number"
+              min="0"
+              step="0.25"
+              value={hours.minutes / 60}
+              onChange={(event) =>
+                change(index, {
+                  ...hours,
+                  minutes: Math.round(Number(event.target.value) * 60),
+                })
+              }
+              {...fieldProps}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => onChange(list.filter((_, i) => i !== index))}
+          >
+            {`申告の${index + 1}件目を外す`}
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => onChange([...list, { month: "", minutes: 0 }])}
+      >
+        ほかの会社の時間の申告を足す
+      </button>
+      <p id="other-employer-hours-hint" className="hint">
+        副業や兼業の相手の会社で、自社の時間と通算して時間外と休日労働になった時間を、本人の申告をもとに月ごとに入れます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内に足して見ます（労働基準法第38条第1項）。月と年の上限は自社の時間だけで見て、割増賃金の計算は変えません。管理モデルで上限を決めた人は、入れなくてもかまいません。
       </p>
     </fieldset>
   );

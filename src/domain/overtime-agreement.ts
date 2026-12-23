@@ -41,6 +41,11 @@ export type OvertimeAgreement = Readonly<{
         /** 時間外と休日労働の合計が、この時間に達すると上限超過。100時間まで */
         monthlyWithHolidayCapMinutes: number;
         monthsPerYear: number;
+        /**
+         * 自動車の運転の業務に就く人の、特別条項の年の上限。960時間まで。無い時は960時間
+         * 協定で960時間より短く決めた会社が入れる。要件 F-15、AC-F35。前の版で保存した協定には無い
+         */
+        driverYearlyLimitMinutes?: number | undefined;
       }>
     | undefined;
   /**
@@ -121,6 +126,13 @@ export function agreementProblemsOf(agreement: OvertimeAgreement): string[] {
     special.monthsPerYear <= legalOvertimeCaps.specialMonthsPerYear
       ? undefined
       : "月の上限を超えられるのは年6か月までです。",
+    special?.driverYearlyLimitMinutes === undefined ||
+    (Number.isInteger(special.driverYearlyLimitMinutes) &&
+      special.driverYearlyLimitMinutes > 0 &&
+      special.driverYearlyLimitMinutes <=
+        legalOvertimeCaps.driverSpecialYearlyMinutes)
+      ? undefined
+      : "運転の業務の人の特別条項の年の上限は、960時間までです。",
     agreement.warningPercent === undefined ||
     (Number.isInteger(agreement.warningPercent) &&
       agreement.warningPercent >= warningPercentRange.min &&
@@ -139,8 +151,8 @@ export function agreementProblemsOf(agreement: OvertimeAgreement): string[] {
 }
 
 /**
- * 自動車の運転の業務に就く人の協定。特別条項があれば、年の上限を960時間とする
- * 運転の業務だけの協定の設定は後に回し、法令の上限で見る。AC-F22
+ * 自動車の運転の業務に就く人の協定。特別条項があれば、年の上限を協定で決めた運転の業務の上限とし、
+ * 決めていない時は法令の上限の960時間とする。AC-F22、AC-F35
  */
 function driverAgreementOf(agreement: OvertimeAgreement): OvertimeAgreement {
   const special = agreement.specialClause;
@@ -150,7 +162,9 @@ function driverAgreementOf(agreement: OvertimeAgreement): OvertimeAgreement {
         ...agreement,
         specialClause: {
           ...special,
-          yearlyLimitMinutes: legalOvertimeCaps.driverSpecialYearlyMinutes,
+          yearlyLimitMinutes:
+            special.driverYearlyLimitMinutes ??
+            legalOvertimeCaps.driverSpecialYearlyMinutes,
         },
       };
 }
@@ -168,6 +182,11 @@ export type MonthlyOvertime = Readonly<{
    * 移行した月の合計には無く、その時は workingMinutes を使う
    */
   actualMinutes?: number | undefined;
+  /**
+   * 副業や兼業の相手の会社で、通算して時間外と休日労働になった時間の申告。
+   * 休日労働を含む月100時間未満と、2から6か月の平均80時間以内にだけ足す。要件 C-11、AC-C37、L-56
+   */
+  otherEmployerMinutes?: number | undefined;
 }>;
 
 export function addMonthsTo(month: string, count: number) {
@@ -233,8 +252,16 @@ const hoursOf = (minutes: number) => {
   return m === 0 ? `${h}時間` : `${h}時間${m}分`;
 };
 
+/** 副業や兼業の相手の会社の申告を足した時に、知らせに添える言葉。AC-C37 */
+const otherNote = (m: MonthlyOvertime) =>
+  (m.otherEmployerMinutes ?? 0) > 0
+    ? `（ほかの会社の申告${hoursOf(m.otherEmployerMinutes ?? 0)}を含む）`
+    : "";
+
 const withHolidayOf = (m: MonthlyOvertime) =>
-  m.legalOvertimeMinutes + m.legalHolidayMinutes;
+  m.legalOvertimeMinutes +
+  m.legalHolidayMinutes +
+  (m.otherEmployerMinutes ?? 0);
 
 export type OvertimeStatus = Readonly<{
   month: string;
@@ -391,7 +418,7 @@ export function overtimeStatusOf(
     add(
       OvertimeAlertKind.withHolidayOver,
       "exceeded",
-      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}で、月100時間未満の上限を超えました。`,
+      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}${otherNote(current)}で、月100時間未満の上限を超えました。`,
     );
   } else if (
     !withoutHolidayCaps &&
@@ -400,7 +427,7 @@ export function overtimeStatusOf(
     add(
       OvertimeAlertKind.withHolidayNear,
       "warning",
-      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}になり、月100時間未満の上限に近づいています。`,
+      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}${otherNote(current)}になり、月100時間未満の上限に近づいています。`,
     );
   }
 

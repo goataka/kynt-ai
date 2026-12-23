@@ -125,7 +125,10 @@ function agreementOf(value: unknown): OvertimeAgreement {
       (isRecord(special) &&
         isMinutes(special.yearlyLimitMinutes) &&
         isMinutes(special.monthlyWithHolidayCapMinutes) &&
-        isMinutes(special.monthsPerYear))
+        isMinutes(special.monthsPerYear) &&
+        (special.driverYearlyLimitMinutes === undefined ||
+          special.driverYearlyLimitMinutes === null ||
+          isMinutes(special.driverYearlyLimitMinutes)))
     ) ||
     !optionalText(value.validFrom) ||
     !optionalText(value.validTo) ||
@@ -151,6 +154,10 @@ function agreementOf(value: unknown): OvertimeAgreement {
           monthlyWithHolidayCapMinutes:
             special.monthlyWithHolidayCapMinutes as number,
           monthsPerYear: special.monthsPerYear as number,
+          driverYearlyLimitMinutes:
+            typeof special.driverYearlyLimitMinutes === "number"
+              ? special.driverYearlyLimitMinutes
+              : undefined,
         }
       : undefined,
     validFrom: text(value.validFrom),

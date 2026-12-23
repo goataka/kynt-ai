@@ -48,6 +48,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "payroll.exportUnconfirmed": "未確定の給与向けのCSVの書き出し",
   login: "ログイン",
   loginFailed: "ログインの失敗",
+  loginLocked: "ログインの一時的な停止",
   logout: "ログアウト",
   firstAdminCreated: "会社と最初の管理者の登録",
   passwordChanged: "パスワードの変更",
