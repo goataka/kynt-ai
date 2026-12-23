@@ -40,6 +40,9 @@ export const doublePressGuard = 2_000;
 export function PunchPanel({ state, user, onError }: Props) {
   const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
   const [place, setPlace] = useState("");
+  // 会社の勤務先の一覧。場所の名前の書き方をそろえる。要件 A-13
+  const workSites =
+    state.dependencies.repositories.settings.get().workSites ?? [];
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), clockInterval);
@@ -141,10 +144,20 @@ export function PunchPanel({ state, user, onError }: Props) {
               maxLength={placeMaxLength}
               onChange={(event) => setPlace(event.target.value)}
               aria-describedby="place-hint"
+              list={workSites.length === 0 ? undefined : "work-site-options"}
             />
           </label>
+          {workSites.length > 0 && (
+            <datalist id="work-site-options">
+              {workSites.map((site) => (
+                <option key={site} value={site} />
+              ))}
+            </datalist>
+          )}
           <p id="place-hint" className="hint">
-            店舗、現場、訪問先の名前を入れると、打刻に残ります。訪問先を入れると「訪問の開始」を押せます。利用者の名前ではなく、番号や地名にします。
+            店舗、現場、訪問先の名前を入れると、打刻に残ります。
+            {workSites.length > 0 && "会社の勤務先の一覧から選べます。"}
+            訪問先を入れると「訪問の開始」を押せます。利用者の名前ではなく、番号や地名にします。
           </p>
         </div>
         <div className="punch-buttons">

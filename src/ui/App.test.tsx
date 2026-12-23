@@ -759,6 +759,27 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-A13 人事・労務が勤務先の一覧を決めると、打刻の場所の名前で選べる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.change(screen.getByLabelText("勤務先の名前（1行に1つ）"), {
+      target: { value: "駅前店\n西の現場" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "勤務先の一覧を決める" }),
+    );
+    expect(screen.getByText("勤務先の一覧を決めました。")).toBeTruthy();
+
+    await switchUser("E004");
+    fireEvent.click(screen.getByRole("button", { name: "打刻" }));
+    const place = screen.getByLabelText("場所の名前（任意）");
+    expect(place.getAttribute("list")).toBe("work-site-options");
+    const options = [
+      ...document.querySelectorAll("#work-site-options option"),
+    ].map((option) => option.getAttribute("value"));
+    expect(options).toEqual(["駅前店", "西の現場"]);
+  });
+
   it("AC-D29 残業を2段の承認にすると、上長の承認の後に上長の上長が承認して決まる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
