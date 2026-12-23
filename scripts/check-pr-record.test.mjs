@@ -168,13 +168,35 @@ describe("PRの記録の欠け", () => {
     ]);
   });
 
-  it("パッチの足した行と消した行だけを比べ、位置と文脈の行は見ない。パッチが無い時は同じとみなさない", () => {
-    const before = "@@ -1,2 +1,3 @@\n 前\n+足した行\n 後";
-    const moved = "@@ -10,2 +10,3 @@\n 別の前\n+足した行\n 別の後";
-    const edited = "@@ -1,2 +1,3 @@\n 前\n+足した行を変えた\n 後";
-    expect(sameChangedLines(before, moved)).toBe(true);
-    expect(sameChangedLines(before, edited)).toBe(false);
+  it("パッチの中身を順のまま比べ、位置の番号だけを見ない。動かした変更と、パッチが無い時は同じとみなさない", () => {
+    const before = "@@ -1,2 +1,3 @@ f\n 前\n+足した行\n 後";
+    const shifted = "@@ -10,2 +10,3 @@ f\n 前\n+足した行\n 後";
+    const moved = "@@ -10,2 +10,3 @@ g\n 別の前\n+足した行\n 別の後";
+    const swapped = "@@ -1,3 +1,4 @@\n 前\n+二\n+一\n 後";
+    const original = "@@ -1,3 +1,4 @@\n 前\n+一\n+二\n 後";
+    expect(sameChangedLines(before, shifted)).toBe(true);
+    expect(sameChangedLines(before, moved)).toBe(false);
+    expect(sameChangedLines(original, swapped)).toBe(false);
     expect(sameChangedLines(before, undefined)).toBe(false);
+  });
+
+  it("確かめの仕組みのファイルは、パッチが同じでも、レビューの後に変われば、もう一度のレビューを求める", () => {
+    const file = ".github/workflows/pr-record.yml";
+    expect(
+      problems({
+        body: body("文書", docSteps),
+        ...ok,
+        prFiles: [
+          file,
+          "docs/records/work-log.md",
+          "docs/records/usage-log.md",
+        ],
+        filesSince: () => [file],
+        sameOwnChange: () => true,
+      }).some((p) =>
+        p.includes(`レビューの後に変わったファイルがあります（${file}）`),
+      ),
+    ).toBe(true);
   });
 
   it("確かめの仕組みのファイルを変えたPRは、レビューの記録に確かめの変更を求める", () => {

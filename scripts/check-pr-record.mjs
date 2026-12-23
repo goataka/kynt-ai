@@ -115,26 +115,30 @@ export function kindMismatches({ chosen, prFiles, baseRef }) {
   return found;
 }
 
-/** パッチの足した行と消した行を、並べて返す。文脈の行と位置の行は見ない */
-export function changedLinesOf(patch) {
+/**
+ * パッチの中身を、ハンクの順のまま返す。@@ の行は、位置の番号を除いた関数の名前の部分だけを残す
+ * 足した行と消した行だけでなく文脈の行も比べるので、変更を別の場所へ動かすと同じでなくなる
+ */
+export function hunkLinesOf(patch) {
   return patch
     .split("\n")
-    .filter((line) => /^[+-]/.test(line))
-    .sort();
+    .map((line) =>
+      line.startsWith("@@") ? line.replace(/^@@ [^@]*@@/, "@@") : line,
+    );
 }
 
-/** 2つのパッチの、足した行と消した行が同じか。どちらかが無い時（大きなファイルなど）は同じとみなさない */
+/** 2つのパッチの中身が、位置の番号のほかは同じか。どちらかが無い時（大きなファイルなど）は同じとみなさない */
 export function sameChangedLines(before, after) {
   if (before === undefined || after === undefined) return false;
-  const a = changedLinesOf(before);
-  const b = changedLinesOf(after);
+  const a = hunkLinesOf(before);
+  const b = hunkLinesOf(after);
   return a.length === b.length && a.every((line, i) => line === b[i]);
 }
 
 /**
  * 欠けているものを返す。空なら通る
  * filesSince(commit)：見たコミットから今までに変わったファイル
- * sameOwnChange(commit, file)：そのファイルの、このPRの変更（足した行と消した行）が、見たコミットの時と今とで同じか。
+ * sameOwnChange(commit, file)：そのファイルの、このPRの変更（パッチの中身を、位置の番号のほかは順のまま）が、見たコミットの時と今とで同じか。
  * main を取り込んだだけで、PRの変更そのものが変わらないファイルは、もう一度のレビューを求めない（docs/process.md の機械の確かめ）
  */
 export function problems({
@@ -226,7 +230,9 @@ export function problems({
         (f) =>
           own.has(f) &&
           !recordOnlyFiles.includes(f) &&
-          !sameOwnChange(latest.commit, f),
+          // 確かめの仕組みのファイルは、パッチが同じでも必ずもう一度レビューを通す
+          (checkSetupFiles.some((re) => re.test(f)) ||
+            !sameOwnChange(latest.commit, f)),
       );
       if (after.length > 0) {
         found.push(
