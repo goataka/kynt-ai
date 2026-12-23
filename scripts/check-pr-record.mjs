@@ -116,14 +116,37 @@ export function kindMismatches({ chosen, prFiles, baseRef }) {
 }
 
 /**
+ * パッチの中身を、ハンクの順のまま返す。@@ の行は、位置の番号を除いた関数の名前の部分だけを残す
+ * 足した行と消した行だけでなく文脈の行も比べるので、変更を別の場所へ動かすと同じでなくなる
+ */
+export function hunkLinesOf(patch) {
+  return patch
+    .split("\n")
+    .map((line) =>
+      line.startsWith("@@") ? line.replace(/^@@ [^@]*@@/, "@@") : line,
+    );
+}
+
+/** 2つのパッチの中身が、位置の番号のほかは同じか。どちらかが無い時（大きなファイルなど）は同じとみなさない */
+export function sameChangedLines(before, after) {
+  if (before === undefined || after === undefined) return false;
+  const a = hunkLinesOf(before);
+  const b = hunkLinesOf(after);
+  return a.length === b.length && a.every((line, i) => line === b[i]);
+}
+
+/**
  * 欠けているものを返す。空なら通る
  * filesSince(commit)：見たコミットから今までに変わったファイル
+ * sameOwnChange(commit, file)：そのファイルの、このPRの変更（パッチの中身を、位置の番号のほかは順のまま）が、見たコミットの時と今とで同じか。
+ * main を取り込んだだけで、PRの変更そのものが変わらないファイルは、もう一度のレビューを求めない（docs/process.md の機械の確かめ）
  */
 export function problems({
   body,
   reviews,
   prFiles,
   filesSince,
+  sameOwnChange = () => false,
   baseRef = "main",
 }) {
   const found = [];
@@ -204,7 +227,12 @@ export function problems({
     } else {
       const own = new Set(prFiles);
       const after = changed.filter(
-        (f) => own.has(f) && !recordOnlyFiles.includes(f),
+        (f) =>
+          own.has(f) &&
+          !recordOnlyFiles.includes(f) &&
+          // 確かめの仕組みのファイルは、パッチが同じでも必ずもう一度レビューを通す
+          (checkSetupFiles.some((re) => re.test(f)) ||
+            !sameOwnChange(latest.commit, f)),
       );
       if (after.length > 0) {
         found.push(
@@ -247,11 +275,35 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       return undefined;
     }
   };
+  // このPRの、そのコミットでの変更（main との分かれ目からの差）のパッチ。ファイルごと
+  const patchCache = new Map();
+  const patchesAt = (commit) => {
+    if (!patchCache.has(commit)) {
+      try {
+        const [compare] = ghJson(
+          `repos/${repo}/compare/${pr.base.ref}...${commit}`,
+        );
+        patchCache.set(
+          commit,
+          new Map((compare.files ?? []).map((f) => [f.filename, f.patch])),
+        );
+      } catch {
+        patchCache.set(commit, new Map());
+      }
+    }
+    return patchCache.get(commit);
+  };
+  const sameOwnChange = (commit, file) =>
+    sameChangedLines(
+      patchesAt(commit).get(file),
+      patchesAt(pr.head.sha).get(file),
+    );
   const found = problems({
     body: pr.body ?? "",
     reviews,
     prFiles,
     filesSince,
+    sameOwnChange,
     baseRef: pr.base.ref,
   });
   if (found.length > 0) {
