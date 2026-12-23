@@ -72,6 +72,8 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   leaveTypesChanged: "休暇の種類の変更",
   "leave.attendanceRate": "出勤率の登録",
   "leave.designate": "年次有給休暇の時季指定",
+  "leave.plan": "年次有給休暇の計画的付与",
+  "leave.withdrawPlan": "年次有給休暇の計画的付与の取り消し",
   "leave.withdrawDesignation": "時季指定の取り消し",
   "employee.hourlyWage": "1時間あたりの賃金の変更",
   "data.import": "データの読み込み",

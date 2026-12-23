@@ -91,6 +91,17 @@ export type LeaveDesignation = Readonly<{
   opinion: string;
 }>;
 
+/**
+ * 年次有給休暇の計画的付与。労使協定で決めた日に、会社が年休を取らせる。労働基準法第39条第6項
+ * 要件 E-15、受け入れ基準 AC-E40
+ */
+export type LeavePlan = Readonly<{
+  /** 入れた人事・労務の人 */
+  plannedById: EmployeeId;
+  /** 労使協定の名前や締結日など、元になった協定が分かる言葉 */
+  agreement: string;
+}>;
+
 /** 打刻修正で足す打刻。元の打刻は消さず、承認された修正を重ねて使う */
 export type CorrectedPunch = Pick<Punch, "kind" | "location" | "punchedAt"> &
   Readonly<{ replacesPunchId: string | undefined }>;
@@ -117,6 +128,8 @@ export type AttendanceRequest = Readonly<{
   proxyId?: EmployeeId | undefined;
   /** 使用者の時季指定でできた休暇。本人の申請には無い。要件 E-12 */
   designation?: LeaveDesignation | undefined;
+  /** 計画的付与でできた休暇。本人の申請には無い。要件 E-15 */
+  plan?: LeavePlan | undefined;
   /** 2段の承認で、1段目を承認した人と日時。2段目の承認を待つ間だけ意味がある。要件 D-07、AC-D29 */
   firstDeciderId?: EmployeeId | undefined;
   firstDecidedAt?: string | undefined;
