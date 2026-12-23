@@ -1,6 +1,7 @@
 import {
   allCriteria,
   designedCriteria,
+  malformedCells,
   missingTests,
 } from "./check-compliance-tests.mjs";
 
@@ -35,5 +36,42 @@ describe("allCriteria", () => {
     expect(
       allCriteria("| AC-A01 | 条件 | 結果 | A-10 |\n| ID | 条件 |"),
     ).toEqual(["AC-A01"]);
+  });
+});
+
+describe("malformedCells", () => {
+  it("D-040 要件、受け入れ基準、確認日、出典の欄の形が合う行は通す", () => {
+    expect(malformedCells(matrix)).toEqual([]);
+    expect(
+      malformedCells(
+        [
+          "| ID | 条項 | 求めること | 要件 | 受け入れ基準 | 対応 | 確認日 | 出典 |",
+          "| L-03 | 第32条 | 計算 | C-01 から C-05 | AC-C01 ほか全計算 | 設計で対応 | 2026-12-13 | - |",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("D-040 列をずらして書いた行と、欄の数が違う行を見つける", () => {
+    const shifted = [
+      "| ID | 条項 | 求めること | 要件 | 受け入れ基準 | 対応 | 確認日 | 出典 |",
+      "| L-08 | 第32条の3 | 総枠 | C-08 | AC-C13 | 設計で対応、AC-C38 | 2026-12-14 | 2026-12-23 |",
+      "| L-09 | 第32条の3 | 総枠 | C-08 | AC-C13 | 設計で対応 | 2026-12-14 |",
+    ].join("\n");
+    expect(malformedCells(shifted)).toEqual([
+      "L-08：出典の欄の形が違います（2026-12-23）",
+      "L-09：欄の数が見出しと違います",
+    ]);
+  });
+
+  it("D-040 出典の欄の無い表では、出典を見ない", () => {
+    expect(
+      malformedCells(
+        [
+          "| ID | 項目 | 求めること | 要件 | 受け入れ基準 | 対応 | 確認日 |",
+          "| L-30 | 4(1) | 記録 | A-01 | AC-K04 | 設計で対応 | 2026-12-13 |",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
   });
 });
