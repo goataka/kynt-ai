@@ -2,6 +2,8 @@ import { AbsenceKind, absenceOn, describeAbsence } from "../domain/absence";
 import {
   approverIdsFor,
   canDecide,
+  delegatedManagerIdOf,
+  onBehalfText,
   secondApproverIdsFor,
 } from "../domain/approval";
 import {
@@ -688,6 +690,32 @@ export function decideRequest(
       "この申請を承認できるのは、直属の上長か代理承認者です。上長も代理承認者もいない人の申請は、人事・労務かシステム管理者が承認します。",
     );
   }
+  // 代理承認者として決めたなら、代理した上長。2段目は、上長の上長の代理を見る。D-053
+  const employeesNow = repositories.employees.list();
+  const managerId = employeesNow.find(
+    ({ id }) => id === request.applicantId,
+  )?.managerId;
+  // 2段目の決定では、上長の上長の代理だけを見る。同じ人が上長と上長の上長の両方の代理の時に、上長の代理と誤らないため
+  const onBehalfOf =
+    request.firstDeciderId !== undefined
+      ? managerId === undefined
+        ? undefined
+        : delegatedManagerIdOf(managerId, input.deciderId, employeesNow, today)
+      : delegatedManagerIdOf(
+          request.applicantId,
+          input.deciderId,
+          employeesNow,
+          today,
+        );
+  const decisionReason = [
+    input.comment.trim(),
+    onBehalfText(
+      onBehalfOf,
+      input.decision === RequestStatus.returned ? "差し戻し" : "承認",
+    ),
+  ]
+    .filter((text) => text !== "")
+    .join("。");
   if (
     input.decision === RequestStatus.returned &&
     input.comment.trim() === ""
@@ -732,7 +760,7 @@ export function decideRequest(
         detail: input.comment,
         before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
         after: "1段目の承認（2段目の承認待ち）",
-        reason: input.comment,
+        reason: decisionReason,
       });
       return DecideResult.firstApproved;
     }
@@ -743,6 +771,7 @@ export function decideRequest(
     deciderId: input.deciderId,
     decidedAt: dependencies.now().toISOString(),
     decisionComment: input.comment,
+    ...(onBehalfOf === undefined ? {} : { deciderOnBehalfOf: onBehalfOf }),
   });
   reopenChangedMonths(
     dependencies,
@@ -757,7 +786,7 @@ export function decideRequest(
     detail: input.comment,
     before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
     after: requestStatusLabels[input.decision],
-    reason: input.comment,
+    reason: decisionReason,
   });
   return DecideResult.decided;
 }
