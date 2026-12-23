@@ -192,6 +192,28 @@ export function checkCodeowners(text) {
     .map((path) => `CODEOWNERS: ${path} の承認者が無い`);
 }
 
+/** 枠の中で開かれた時に操作の画面を出さない守りの文。画面の JS に入っているかで、守りが外れていないかを見る（D-046） */
+export const frameGuardText = "ほかのページの中に埋め込まれているため";
+
+/**
+ * ビルドした画面の JS に、枠の中で開かれた時の守り（クリックジャッキングへの備え）が入っているかを確かめる
+ * GitHub Pages は X-Frame-Options を出せず、meta の CSP の frame-ancestors も効かないため（IPA「安全なウェブサイトの作り方」1.9、D-046）
+ * @param {string[]} scripts
+ */
+export function checkFrameGuard(scripts) {
+  return scripts.some((text) => text.includes(frameGuardText))
+    ? []
+    : ["画面の JS に、枠の中で開かれた時の守りが無い"];
+}
+
+function jsFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return jsFiles(path);
+    return entry.name.endsWith(".js") ? [path] : [];
+  });
+}
+
 function htmlFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -224,9 +246,14 @@ function main(args) {
       console.error(`${dir} がありません。先に pnpm build を走らせてください`);
       return 2;
     }
-    problems = htmlFiles(dir).flatMap((file) =>
-      checkHtml(file, readFileSync(file, "utf8")),
-    );
+    problems = [
+      ...htmlFiles(dir).flatMap((file) =>
+        checkHtml(file, readFileSync(file, "utf8")),
+      ),
+      ...checkFrameGuard(
+        jsFiles(dir).map((file) => readFileSync(file, "utf8")),
+      ),
+    ];
   } else if (kind === "codeowners") {
     problems = checkCodeowners(readFileSync(".github/CODEOWNERS", "utf8"));
   } else {
