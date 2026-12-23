@@ -31,6 +31,8 @@ import {
 } from "../domain/request";
 import {
   annualLeaveBalance,
+  hourlyAnnualLeaveHoursIn,
+  hourlyAnnualLeaveMaxDays,
   annualLeaveTypeId,
   type LeaveDetail,
   LeaveUnit,
@@ -133,12 +135,19 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
       "leave",
     );
   }
-  // 時間単位は、子の看護等休暇と介護休暇だけ（育児・介護休業法施行規則第34条、第40条）。年次有給休暇の時間単位は労使協定が要るので、まだ扱わない。AC-E38
+  // 時間単位は、子の看護等休暇と介護休暇（育児・介護休業法施行規則第34条、第40条、AC-E38）と、
+  // 労使協定のある会社の年次有給休暇（労働基準法第39条第4項、AC-E41）だけ
   if (leave.unit === LeaveUnit.hours) {
-    if (!isFamilyLeaveType(leave.typeId)) {
+    const hourlyAnnual =
+      leave.typeId === annualLeaveTypeId &&
+      dependencies.repositories.settings.get().hourlyAnnualLeaveAgreement !==
+        undefined;
+    if (!isFamilyLeaveType(leave.typeId) && !hourlyAnnual) {
       throw withField(
         new RequestRuleError(
-          "時間単位で申請できるのは、子の看護等休暇と介護休暇です。",
+          leave.typeId === annualLeaveTypeId
+            ? "年次有給休暇を時間単位で取るには、会社の労使協定が要ります。人事・労務に、休日と休暇のタブで時間単位の年休の協定を入れてもらってください。"
+            : "時間単位で申請できるのは、子の看護等休暇と介護休暇と、労使協定のある会社の年次有給休暇です。",
         ),
         "leave",
       );
@@ -205,11 +214,39 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     );
     return;
   }
-  const { shortage } = annualLeaveBalance(
-    annualLeaveGrantsOf(dependencies, employee, input.targetDate),
-    [...takenLeavesOf(dependencies, employee.id), ...pending, requested],
-    input.targetDate,
-  );
+  const grants = annualLeaveGrantsOf(dependencies, employee, input.targetDate);
+  const all = [
+    ...takenLeavesOf(dependencies, employee.id),
+    ...pending,
+    { ...requested, ...hourlyAnnualDetailOf(dependencies, input) },
+  ];
+  if (leave.unit === LeaveUnit.hours) {
+    // 時間単位は1日分に満たない時間数で、1年に5日分まで（第39条第4項、施行規則第24条の4）。AC-E41
+    const dayHours = familyLeaveDayHoursOn(
+      dependencies,
+      employee,
+      input.targetDate,
+    );
+    if ((leave.hours ?? 0) >= dayHours) {
+      throw withField(
+        new RequestRuleError(
+          `時間単位は、1日分（${dayHours}時間）に満たない時間数で申請してください。${dayHours}時間以上は全日で申請してください。`,
+        ),
+        "leave",
+      );
+    }
+    const maxHours = hourlyAnnualLeaveMaxDays * dayHours;
+    const used = hourlyAnnualLeaveHoursIn(grants, all, input.targetDate);
+    if (used > maxHours) {
+      throw withField(
+        new RequestRuleError(
+          `時間単位の年次有給休暇は、1年に${hourlyAnnualLeaveMaxDays}日分（${maxHours}時間）までです。承認待ちを含めて${used - (leave.hours ?? 0)}時間を使っています。`,
+        ),
+        "leave",
+      );
+    }
+  }
+  const { shortage } = annualLeaveBalance(grants, all, input.targetDate);
   if (shortage > 0) {
     throw withField(
       new RequestRuleError(
@@ -457,6 +494,34 @@ function timingAtSubmit(
     : RequestTiming.before;
 }
 
+/**
+ * 時間単位の年次有給休暇の申請に、1日分の時間数を付ける。残りから引く日数の元にする（申請の日の所定から出す）
+ * ほかの申請には何も付けない。AC-E41
+ */
+function hourlyAnnualDetailOf(
+  dependencies: Dependencies,
+  input: SubmitInput,
+): { dayHours?: number } {
+  if (
+    input.leave?.typeId !== annualLeaveTypeId ||
+    input.leave.unit !== LeaveUnit.hours
+  ) {
+    return {};
+  }
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === input.applicantId);
+  return employee === undefined
+    ? {}
+    : {
+        dayHours: familyLeaveDayHoursOn(
+          dependencies,
+          employee,
+          input.targetDate,
+        ),
+      };
+}
+
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   const proxyId =
     input.proxyId === undefined || input.proxyId === input.applicantId
@@ -480,8 +545,12 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   }
   const timing = timingAtSubmit(dependencies, input);
   const { proxyId: _given, ...rest } = input;
+  const hourlyAnnual = hourlyAnnualDetailOf(dependencies, input);
   const request: AttendanceRequest = {
     ...rest,
+    ...(rest.leave === undefined || hourlyAnnual.dayHours === undefined
+      ? {}
+      : { leave: { ...rest.leave, ...hourlyAnnual } }),
     ...(proxyId === undefined ? {} : { proxyId }),
     ...(timing === undefined ? {} : { timing }),
     id: dependencies.createId(),

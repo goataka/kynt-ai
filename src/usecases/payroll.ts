@@ -6,7 +6,12 @@ import {
   isEmployedDuring,
   type Employee,
 } from "../domain/employee";
-import { annualLeaveTypeId, isTakenBy, leaveDaysOf } from "../domain/leave";
+import {
+  annualLeaveTypeId,
+  isTakenBy,
+  leaveDaysOf,
+  LeaveUnit,
+} from "../domain/leave";
 import { storageFullNextStep } from "../data/collection-store";
 import { actorOf } from "./actor";
 import { recordAuditIfRoom } from "./audit";
@@ -41,6 +46,8 @@ export type PayrollRow = Readonly<{
   legalHolidayMinutes: number;
   scheduledHolidayMinutes: number;
   annualLeaveDays: number;
+  /** 年次有給休暇を時間単位で取った時間数。有休取得日数には入れない。要件 E-06、AC-E41 */
+  annualLeaveHours: number;
   /**
    * 労働時間。裁量労働の人の出勤日はみなし時間で数え、ほかの人は実労働と同じ
    * 賃金台帳の労働時間数（労働基準法施行規則第54条第1項第5号）の元。法令と機能の対応表 L-20、AC-G04
@@ -88,6 +95,7 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["早退の時間", "earlyMinutes"],
     ["欠勤日数", "absentDays"],
     ["オンコールの待機日数", "onCallDays"],
+    ["有休の時間単位の時間数", "annualLeaveHours"],
   ];
 
 /**
@@ -111,7 +119,10 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
   legalHolidayMinutes: "法定休日に働いた時間（休日労働）。法定外とは重ならない",
   scheduledHolidayMinutes:
     "法定休日でない会社の休日に働いた時間。週40時間を超えた分は法定外にも入る",
-  annualLeaveDays: "年次有給休暇を取った日数。半日は0.5日",
+  annualLeaveDays:
+    "年次有給休暇を取った日数。半日は0.5日。時間単位で取った分は入れない",
+  annualLeaveHours:
+    "年次有給休暇を時間単位で取った時間数。有休取得日数には入れない。時間単位の年休の労使協定が無い会社では0",
   workingMinutes:
     "賃金台帳の労働時間数の元。裁量労働の人の出勤日はみなし時間で数え、ほかの人は実労働と同じ",
   department: "従業員の画面の所属。部門ごとに分けて取り込む時に使う",
@@ -265,6 +276,14 @@ export function payrollRowsOf(
               leave.typeId === annualLeaveTypeId && isTakenBy(leave, today),
           )
           .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
+        annualLeaveHours: leaves
+          .filter(
+            (leave) =>
+              leave.typeId === annualLeaveTypeId &&
+              leave.unit === LeaveUnit.hours &&
+              isTakenBy(leave, today),
+          )
+          .reduce((sum, leave) => sum + (leave.hours ?? 0), 0),
         workingMinutes: result.workingMinutes,
         // 所属は、その月の分の最後の日の所属。異動の適用日を過ぎた月から新しい所属になる（要件 H-06）
         department: employeeOn(employee, period.last).department,

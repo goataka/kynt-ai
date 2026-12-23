@@ -10,12 +10,12 @@ import {
 } from "../domain/work-style";
 import { toBusinessDate } from "../domain/business-date";
 import {
+  annualDaysOf,
   annualLeaveBalance,
   annualLeaveTypeId,
   annualLeaveGrants,
   fiveDayStatuses,
   lastAnnualLeaveDate,
-  leaveDaysOf,
   LeaveUnit,
   plannedAnnualLeaveBalance,
   type TakenLeave,
@@ -41,6 +41,9 @@ export function takenLeaveOf(request: AttendanceRequest): TakenLeave[] {
       ...(request.leave?.hours === undefined
         ? {}
         : { hours: request.leave.hours }),
+      ...(request.leave?.dayHours === undefined
+        ? {}
+        : { dayHours: request.leave.dayHours }),
       ...(request.designation ? { designated: true } : {}),
     },
   ];
@@ -100,7 +103,7 @@ function pendingAnnualLeaveDaysOf(
     )
     .flatMap(takenLeaveOf)
     .filter((t) => t.typeId === annualLeaveTypeId)
-    .reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
+    .reduce((sum, t) => sum + annualDaysOf(t), 0);
 }
 
 /**
