@@ -13,6 +13,26 @@ const clockIn = {
 } as const;
 
 describe("recordPunch", () => {
+  it("AC-A12 L-65 休憩の開始を中抜けにすると、打刻と監査ログに中抜けと残る。ほかの打刻には付かない", () => {
+    const { dependencies, setNow } = createTestDependencies(
+      "2026-12-14T00:00:00Z",
+    );
+    const start = recordPunch(dependencies, { ...clockIn, away: true });
+    setNow("2026-12-14T03:00:00Z");
+    const away = recordPunch(dependencies, {
+      ...clockIn,
+      kind: "breakStart",
+      location: "remote",
+      away: true,
+    });
+
+    expect(start.away).toBeUndefined();
+    expect(away.away).toBe(true);
+    expect(dependencies.repositories.auditLogs.list()[1]).toMatchObject({
+      detail: "休憩の開始（中抜け） テレワーク",
+    });
+  });
+
   it("打刻を追記し、監査ログを残す", () => {
     const { dependencies } = createTestDependencies("2026-12-14T00:00:00Z");
 

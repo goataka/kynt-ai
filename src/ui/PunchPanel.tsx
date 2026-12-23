@@ -72,7 +72,7 @@ export function PunchPanel({ state, user, onError }: Props) {
 
   const todaysHeading = useRef<HTMLHeadingElement>(null);
 
-  const punch = (kind: PunchKind) => {
+  const punch = (kind: PunchKind, away = false) => {
     if (justPunchedRef.current) return;
     const error = state.run(() =>
       recordPunch(state.dependencies, {
@@ -80,6 +80,7 @@ export function PunchPanel({ state, user, onError }: Props) {
         kind,
         location,
         place,
+        away,
       }),
     );
     onError(error);
@@ -88,7 +89,11 @@ export function PunchPanel({ state, user, onError }: Props) {
       justPunchedRef.current = true;
       setJustPunched(true);
       // 押した打刻が通ったことを、文でも出す（使いやすさの採点 X-15、AC-K51）
-      showDone(`${punchKindLabels[kind]}を打刻しました。`);
+      showDone(
+        away
+          ? "中抜けの開始を打刻しました。"
+          : `${punchKindLabels[kind]}を打刻しました。`,
+      );
       // 次の訪問先を入れ直してもらう。前の訪問先が次の訪問や退勤に付かないようにする（AC-A08）
       if (kind === PunchKind.visitStart) setPlace("");
       todaysHeading.current?.focus();
@@ -161,7 +166,25 @@ export function PunchPanel({ state, user, onError }: Props) {
               {punchKindLabels[kind]}
             </button>
           ))}
+          {/* 私用で仕事を抜ける中抜け。休憩と同じく労働時間に数えず、勤務表で分けて出す。要件 A-12、AC-A12 */}
+          {(status.primary === PunchKind.breakStart ||
+            status.others.includes(PunchKind.breakStart)) && (
+            <button
+              type="button"
+              disabled={justPunched}
+              aria-describedby="away-hint"
+              onClick={() => punch(PunchKind.breakStart, true)}
+            >
+              中抜けの開始
+            </button>
+          )}
         </div>
+        {(status.primary === PunchKind.breakStart ||
+          status.others.includes(PunchKind.breakStart)) && (
+          <p id="away-hint" className="hint">
+            私用で仕事を抜ける時は「中抜けの開始」を押し、戻ったら「休憩の終了」を押します。中抜けは休憩と同じく労働時間に入らず、勤務表に分けて出ます。
+          </p>
+        )}
         <StatusMessage shown={done} />
         {justPunched && (
           // ボタンを押せない間は、その理由を出す（使いやすさの採点 X-15、AC-K51）
@@ -181,7 +204,9 @@ export function PunchPanel({ state, user, onError }: Props) {
               <span className="punch-today-time">
                 {toBusinessTime(p.punchedAt)}
               </span>{" "}
-              {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}
+              {punchKindLabels[p.kind]}
+              {p.away === true && "（中抜け）"}（
+              {workLocationLabels[p.location]}
               {p.place === undefined ? "" : `、${p.place}`}）
             </li>
           ))}

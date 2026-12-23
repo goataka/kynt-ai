@@ -476,6 +476,8 @@ describe("App", () => {
       "punch-primary",
     );
     expect(screen.getByRole("button", { name: "休憩の開始" })).toBeTruthy();
+    // 私用で抜ける中抜けは、休憩の開始と並べて押せる。要件 A-12、AC-A12
+    expect(screen.getByRole("button", { name: "中抜けの開始" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "休憩の終了" })).toBeNull();
   });
 
