@@ -1,5 +1,4 @@
 import { toBusinessDate } from "../domain/business-date";
-import { DayType } from "../domain/calendar";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
   annualLeaveBalance,
@@ -18,7 +17,7 @@ import { recordAudit } from "./audit";
 import type { Dependencies } from "./dependencies";
 import { annualLeaveGrantsOf, takenLeavesOf } from "./leave";
 import { assertNotClosed } from "./monthly-close";
-import { personalDayTypeFor } from "./substitute-holiday";
+import { leaveWorkdayOf } from "./timesheet";
 
 /** 計画的付与の誤り。要件 E-15 */
 export class LeavePlanRuleError extends Error {}
@@ -92,8 +91,9 @@ function problemOf(
     return `退職日（${employee.retireDate}）より後です。`;
   }
   if (date < employee.hireDate) return "入社日より前です。";
-  if (personalDayTypeFor(dependencies, employee.id)(date) !== DayType.workday) {
-    return "その日は休日です。";
+  // 年休は労働の義務のある日に取る。シフトと変形の人は割り当てのある日（D-044）
+  if (!leaveWorkdayOf(dependencies, employee, date)) {
+    return "その日は休日か、シフトの割り当ての無い日です。";
   }
   const sameDay = dependencies.repositories.requests
     .list()

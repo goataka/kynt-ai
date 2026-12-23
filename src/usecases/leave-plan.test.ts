@@ -1,6 +1,7 @@
 import { loadTestData } from "../demo/test-data";
 import type { Dependencies } from "./dependencies";
-import { withdrawDesignation } from "./leave-designation";
+import { designateLeave, withdrawDesignation } from "./leave-designation";
+import { leaveWorkdayOf } from "./timesheet";
 import { planLeave, plannableDaysOf } from "./leave-plan";
 import { leaveSummaryOf } from "./leave";
 import { createTestDependencies } from "./test-dependencies";
@@ -14,6 +15,50 @@ const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
 const agreement = "2026年度 計画年休の協定（2026-04-01締結）";
+
+describe("年休を取らせてよい日 D-044", () => {
+  it("AC-E40 AC-E30 シフトの人は割り当てのある日だけで、会社の休日でも割り当てがあれば入れられる", async () => {
+    const { dependencies } = await setup();
+    const e002 = find(dependencies, "E002");
+    // E009 はシフト。2026-12-20（日曜）は割り当てがあり、2026-12-18（金曜）は割り当てが無い
+    expect(
+      planLeave(dependencies, e002, {
+        employeeIds: ["E009"],
+        date: "2026-12-20",
+        agreement,
+      }),
+    ).toHaveLength(1);
+    expect(() =>
+      planLeave(dependencies, e002, {
+        employeeIds: ["E009"],
+        date: "2026-12-18",
+        agreement,
+      }),
+    ).toThrow("シフトの割り当ての無い日");
+    expect(() =>
+      designateLeave(dependencies, e002, {
+        employeeId: "E009",
+        date: "2026-12-18",
+        heardOn: "2026-12-14",
+        opinion: "どの日でもよい",
+      }),
+    ).toThrow("シフトの割り当ての無い日");
+  });
+});
+
+describe("年休を取らせてよい日 週の日数の少ない人 D-044", () => {
+  it("AC-E40 働く曜日を持たないので、その人の暦の勤務日なら入れられ、休日は断る", async () => {
+    const { dependencies } = await setup();
+    const { employees, workStyles } = dependencies.repositories;
+    const w01 = workStyles.list().find(({ id }) => id === "W01")!;
+    workStyles.save({ ...w01, id: "W99", name: "週3日", weeklyWorkDays: 3 });
+    const e004 = { ...find(dependencies, "E004"), workStyleId: "W99" };
+    employees.save(e004);
+    // 2026-12-18 は金曜、2026-12-20 は日曜
+    expect(leaveWorkdayOf(dependencies, e004, "2026-12-18")).toBe(true);
+    expect(leaveWorkdayOf(dependencies, e004, "2026-12-20")).toBe(false);
+  });
+});
 
 describe("年次有給休暇の計画的付与 要件 E-15", () => {
   it("AC-E40 L-66 人事・労務が選んだ人の日を計画的付与の年休にすると、承認済みの休暇になり、監査ログに1人ずつ残る", async () => {
@@ -77,7 +122,7 @@ describe("年次有給休暇の計画的付与 要件 E-15", () => {
     ["E004", "2026-12-22", agreement, "人事・労務です"],
     ["E002", "2026-12-22", " ", "労使協定"],
     ["E002", "2026-12-14", agreement, "明日より後"],
-    ["E002", "2026-12-20", agreement, "休日です"],
+    ["E002", "2026-12-26", agreement, "休日か、シフトの割り当ての無い日です"],
   ])(
     "AC-E40 %s が %s に協定「%s」で入れようとすると断る",
     async (actorId, date, text, message) => {
