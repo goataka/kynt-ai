@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DayType, dayTypeLabels } from "../domain/calendar";
+import { addDays, DayType, dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
 import {
@@ -134,6 +134,12 @@ export function ShiftPanel({ state, user, onError }: Props) {
 export const legalHolidayAssignmentNote =
   "この日は法定休日です。この日に働いた時間は、法定休日の労働として数えます（労働基準法第35条）。";
 
+/** 休息の注意の文。前の勤務と重なる時は、重なった時間を出す。要件 C-12、AC-C39 */
+const restNoteOf = (rest: number, interval: number) =>
+  rest < 0
+    ? `前の日の勤務と${hoursOf(-rest)}重なっています。会社の休息の時間（${hoursOf(interval)}）も取れないので、組み直してください。`
+    : `前の日の勤務の終わりから${hoursOf(rest)}しか空いていません。会社の休息の時間（${hoursOf(interval)}）より短いので、夜勤明けの早番などを組み直せないか確かめてください。`;
+
 const hoursOf = (minutes: number) =>
   `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 
@@ -181,9 +187,18 @@ function ShiftMonthForm({
   const restInterval = restIntervalOf(
     state.dependencies.repositories.settings.get(),
   );
+  // 月の初日は、前の月の最後の日に保存した割り当てからも測る
+  const dayBefore = addDays(period.first, -1);
+  const savedBefore = state.dependencies.repositories.shiftAssignments
+    .listByEmployee(employee.id)
+    .find(({ date }) => date === dayBefore)?.patternId;
   const restShortages = plannedRestShortagesOf(
-    days.map(({ date }) => date),
-    (date) => patterns.find(({ id }) => id === patternIds[date]),
+    [dayBefore, ...days.map(({ date }) => date)],
+    (date) =>
+      patterns.find(
+        ({ id }) =>
+          id === (date === dayBefore ? savedBefore : patternIds[date]),
+      ),
     restInterval,
   );
 
@@ -268,7 +283,7 @@ function ShiftMonthForm({
                       role="note"
                       aria-label={`${date}の休息の注意`}
                     >
-                      {`前の日の勤務の終わりから${hoursOf(restShortages.get(date) ?? 0)}しか空いていません。会社の休息の時間（${hoursOf(restInterval)}）より短いので、夜勤明けの早番などを組み直せないか確かめてください。`}
+                      {restNoteOf(restShortages.get(date) ?? 0, restInterval)}
                     </p>
                   )}
                 </td>

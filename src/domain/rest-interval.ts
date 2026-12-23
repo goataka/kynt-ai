@@ -71,7 +71,7 @@ type PlannedWork = Readonly<{ startTime: string; endTime: string }>;
 /**
  * 組んだシフトで、前の日の勤務の終わりから、その日の勤務の始まりまでの休息が足りない日と、その休息の時間（分）
  * 夜勤明けの直後の早番のように、働く前に気づけるようにする。休息の時間が0の時は使わないので、空を返す
- * dates は古い順の続いた日、patternOf はその日の勤務パターン（無い日は undefined）。要件 C-12、受け入れ基準 AC-C39、対応表の L-50
+ * dates は古い順の続いた日、patternOf はその日の勤務パターン（無い日は undefined）。前の勤務と重なる日は、負の値で返す。要件 C-12、受け入れ基準 AC-C39、対応表の L-50
  */
 export function plannedRestShortagesOf(
   dates: readonly string[],
@@ -94,7 +94,8 @@ export function plannedRestShortagesOf(
         ? previousEndRaw + 24 * 60
         : previousEndRaw;
     const rest = 24 * 60 + minutesOfTime(current.startTime) - previousEnd;
-    if (rest >= 0 && rest < restIntervalMinutes) shortages.set(date, rest);
+    // 前の勤務と重なる時は、休息が負になる。重なりも足りない日として出す
+    if (rest < restIntervalMinutes) shortages.set(date, rest);
   });
   return shortages;
 }

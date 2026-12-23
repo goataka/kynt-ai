@@ -139,6 +139,19 @@ describe("L-50 AC-C39 組んだシフトの休息の不足", () => {
     ).toEqual(new Map());
   });
 
+  it("L-50 AC-C39 前の日の勤務と重なる時は、重なった時間を負の値で出す", () => {
+    expect(
+      plannedRestShortagesOf(
+        ["2027-01-04", "2027-01-05"],
+        (date) =>
+          date === "2027-01-04"
+            ? { startTime: "22:00", endTime: "09:00" }
+            : { startTime: "07:00", endTime: "16:00" },
+        660,
+      ),
+    ).toEqual(new Map([["2027-01-05", -120]]));
+  });
+
   it("L-50 AC-C39 間に勤務の無い日があるか、休息の時間が0の時は出さない", () => {
     expect(
       shortagesOf({ "2027-01-04": "night", "2027-01-06": "early" }),
