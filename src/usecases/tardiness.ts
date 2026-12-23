@@ -8,7 +8,7 @@ import {
   type DayTardiness,
 } from "../domain/tardiness";
 import type { Dependencies } from "./dependencies";
-import { monthlyTimesheetOf } from "./timesheet";
+import { monthlyTimesheetOf, scheduledWorkdayOf } from "./timesheet";
 
 /**
  * その月の分の、日ごとの遅刻、早退、欠勤と、月の回数と時間。要件 A-10
@@ -23,11 +23,18 @@ export function monthlyTardinessOf(
   const today = toBusinessDate(dependencies.now());
   const { startedOn } = dependencies.repositories.settings.get();
   const { result, styleOn, patternOn, punchesByDate, leaves } = timesheet;
+  const isScheduledWorkday = scheduledWorkdayOf(
+    dependencies,
+    employee,
+    timesheet,
+  );
   const days = new Map<string, DayTardiness>(
     result.days.map((day) => {
+      // 出勤日でない日は判定しない。週の所定労働日数の少ない人の平日を欠勤にしない。勤務表の記録なしと同じ見方。D-041
       const counted =
         isEmployedOn(employee, day.date) &&
-        (startedOn === undefined || startedOn <= day.date);
+        (startedOn === undefined || startedOn <= day.date) &&
+        isScheduledWorkday(day.date);
       return [
         day.date,
         counted
