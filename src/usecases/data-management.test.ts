@@ -611,6 +611,10 @@ describe("L-21 AC-K65 自社のデータの置き換えの、2人目のシステ
       "jicho-2026",
     );
     importData(dependencies, store, "A001", json, confirmation);
+    // 印は1回限りで、使い回すと断る
+    expect(() =>
+      importData(dependencies, store, "A001", json, confirmation),
+    ).toThrow("ほかのシステム管理者の確かめ");
     const logs = auditOf(dependencies);
     expect(
       logs.some(

@@ -10,7 +10,7 @@ import { CloseStage } from "../domain/monthly-close";
 import { RequestStatus } from "../domain/request";
 import { actorOf } from "./actor";
 import {
-  isIssuedConfirmation,
+  consumeConfirmation,
   otherAdminsOf,
   type SecondAdminConfirmation,
 } from "./auth";
@@ -209,7 +209,7 @@ export function importData(
   // 自社のデータで、ほかのシステム管理者がいる時は、その人の確かめが要る。試しのデータは1人で試せるよう求めない。AC-K65
   if (
     needsSecondAdmin(dependencies, actorId) &&
-    !isIssuedConfirmation(confirmation, actorId)
+    !consumeConfirmation(confirmation, actorId)
   ) {
     throw new DataManagementError(
       "自社のデータを置き換えるには、ほかのシステム管理者の確かめが要ります。",

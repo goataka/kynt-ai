@@ -175,14 +175,21 @@ export type SecondAdminConfirmation = Readonly<{
 
 const issuedConfirmations = new WeakSet<SecondAdminConfirmation>();
 
-/** 確かめを済ませた印か。この関数で作った印だけを通す */
-export const isIssuedConfirmation = (
+/** 確かめを済ませた印か。この関数で作った印だけを通し、1回使うと消す（使い回しを止める） */
+export function consumeConfirmation(
   confirmation: SecondAdminConfirmation | undefined,
   actorId: EmployeeId,
-) =>
-  confirmation !== undefined &&
-  issuedConfirmations.has(confirmation) &&
-  confirmation.actorId === actorId;
+) {
+  if (
+    confirmation === undefined ||
+    !issuedConfirmations.has(confirmation) ||
+    confirmation.actorId !== actorId
+  ) {
+    return false;
+  }
+  issuedConfirmations.delete(confirmation);
+  return true;
+}
 
 /** 操作する人のほかに、確かめられるシステム管理者がいるか */
 export function otherAdminsOf(
