@@ -41,6 +41,34 @@ const decide = (
 });
 
 describe("申請と承認", () => {
+  it.each(["202612-12-14", "2026-13-01", "2026-02-30", ""])(
+    "AC-D30 無い日付 %s の申請は受け付けない",
+    (targetDate) => {
+      const dependencies = setup();
+      expect(() =>
+        submitRequest(dependencies, { ...overtime, targetDate }),
+      ).toThrow("日付は、年-月-日の正しい日付で入れてください。");
+      expect(dependencies.repositories.requests.list()).toEqual([]);
+    },
+  );
+
+  it("AC-D30 年が5桁の時刻への打刻修正は受け付けない", () => {
+    const dependencies = setup();
+    expect(() =>
+      submitRequest(dependencies, {
+        ...overtime,
+        kind: "punchCorrection",
+        plannedMinutes: undefined,
+        correctedPunch: {
+          kind: "clockOut",
+          location: "office",
+          punchedAt: "+202612-12-14T09:00:00Z",
+          replacesPunchId: undefined,
+        },
+      }),
+    ).toThrow("直す時刻は、正しい日付と時刻で入れてください。");
+  });
+
   it("AC-D01 AC-D06 申請すると承認待ちになり、監査ログが残る", () => {
     const dependencies = setup();
 

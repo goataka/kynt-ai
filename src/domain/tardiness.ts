@@ -75,7 +75,7 @@ const minutesBetween = (from: number, to: number) =>
  * 1日の遅刻、早退、欠勤
  * - 出勤日だけを見る。シフトの人は割り当てがある日を出勤日とする（AC-A05）
  * - 休暇の日は遅刻と早退を判定しない。半日休暇で遅く出勤した日を遅刻にしないため（AC-A04）
- * - 欠勤は今日より前の日だけ。休暇の日は、半日でも欠勤にしない（AC-A03）。暫定：半日休暇で残りを休んだ日は欠勤に数えない
+ * - 欠勤は今日より前の、打刻が1つも無い日だけ（勤務表の記録なしと同じ）。休暇の日は、半日でも欠勤にしない（AC-A03）。暫定：半日休暇で残りを休んだ日は欠勤に数えない
  * - 管理監督者は判定しない。時刻を自分で決め、欠勤の控除の考え方も違うため
  */
 export function tardinessOf(input: TardinessInput): DayTardiness {
@@ -88,9 +88,13 @@ export function tardinessOf(input: TardinessInput): DayTardiness {
   if (!isWorkday) return noTardiness;
   const clockIn = input.punches.find((p) => p.kind === PunchKind.clockIn);
   if (!clockIn) {
+    // 欠勤は、打刻が1つも無い日（勤務表の記録なし）だけ。退勤だけある日は出勤の打刻漏れで、働いた日を控除に回さない。D-054、AC-A14
     return {
       ...noTardiness,
-      absent: !input.hasLeave && input.date < input.today,
+      absent:
+        !input.hasLeave &&
+        input.date < input.today &&
+        input.punches.length === 0,
     };
   }
   const hours = expectedHoursOf(style);
