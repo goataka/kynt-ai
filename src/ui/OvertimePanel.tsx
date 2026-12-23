@@ -201,6 +201,7 @@ function AgreementForm({
       special?.monthlyWithHolidayCapMinutes ?? 100 * 60,
     ),
     specialMonths: String(special?.monthsPerYear ?? 6),
+    driverYearly: minutesToHours(special?.driverYearlyLimitMinutes ?? 960 * 60),
     validFrom: current.validFrom ?? "",
     validTo: current.validTo ?? "",
     warningPercent: String(current.warningPercent ?? defaultWarningPercent),
@@ -222,6 +223,7 @@ function AgreementForm({
             yearlyLimitMinutes: hoursToMinutes(form.specialYearly),
             monthlyWithHolidayCapMinutes: hoursToMinutes(form.specialMonthly),
             monthsPerYear: Number(form.specialMonths),
+            driverYearlyLimitMinutes: hoursToMinutes(form.driverYearly),
           }
         : undefined,
       validFrom: form.validFrom === "" ? undefined : form.validFrom,
@@ -333,6 +335,19 @@ function AgreementForm({
                   onChange={(e) => set("specialMonths", e.target.value)}
                 />
               </label>
+              <label>
+                運転の業務の人の、特別条項の年の上限（時間）
+                <input
+                  type="number"
+                  max={960}
+                  value={form.driverYearly}
+                  onChange={(e) => set("driverYearly", e.target.value)}
+                  aria-describedby="driver-yearly-hint"
+                />
+              </label>
+              <p id="driver-yearly-hint" className="hint">
+                従業員のタブで運転の業務の印を付けた人に使います。法令の上限は960時間で、協定でそれより短く決めた時に入れます。
+              </p>
             </>
           )}
           {canEdit && (
