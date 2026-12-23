@@ -302,6 +302,7 @@ function describe(employee: Employee | undefined) {
     `入社 ${employee.hireDate}`,
     `退職 ${employee.retireDate ?? "なし"}`,
     `副業 ${describeSecondJob(employee)}`,
+    `社会保険に入っていない短時間の人 ${employee.shortTimeUninsured === true ? "はい" : "いいえ"}`,
     `ほかの会社の時間の申告 ${describeOtherEmployerHours(employee.otherEmployerHours)}`,
     `運転の業務 ${employee.driver === true ? "あり" : "なし"}`,
     `災害の復旧と復興の業務 ${employee.disasterRecoveryPeriods?.map(describePeriod).join("・") || "なし"}`,
@@ -681,7 +682,7 @@ export function importEmployees(
 ) {
   const current = dependencies.repositories.employees.list();
   const existing = new Set(current.map(({ id }) => id));
-  // CSVに無い勤務形態の変更の履歴と、副業・兼業とほかの会社の時間の申告と運転の業務と災害の復旧と復興の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
+  // CSVに無い勤務形態の変更の履歴と、副業・兼業とほかの会社の時間の申告と社会保険に入っていない短時間の人の印と運転の業務と災害の復旧と復興の業務と休日の曜日と18歳になる日の設定と、子の看護等休暇と介護休暇の対象の人数と、休業と休職の期間と、基準日ごとの出勤率と、1時間あたりの賃金は、今のまま残す（AC-H16、AC-H18、AC-H19、AC-H20）
   const incoming = parseEmployeeCsv(csv).map((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     return {
@@ -689,6 +690,7 @@ export function importEmployees(
       workStyleChanges: before?.workStyleChanges,
       secondJob: before?.secondJob,
       driver: before?.driver,
+      shortTimeUninsured: before?.shortTimeUninsured,
       otherEmployerHours: before?.otherEmployerHours,
       disasterRecoveryPeriods: before?.disasterRecoveryPeriods,
       holidayWeekdays: before?.holidayWeekdays,

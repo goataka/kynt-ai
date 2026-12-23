@@ -199,6 +199,27 @@ describe("従業員の管理", () => {
     ).toEqual([{ from: "2026-12-01", until: "2027-03-31" }]);
   });
 
+  it("AC-F36 L-60 社会保険に入っていない短時間の人の印は、保存すると監査ログに残り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      shortTimeUninsured: true,
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("社会保険に入っていない短時間の人 いいえ");
+    expect(log?.after).toContain("社会保険に入っていない短時間の人 はい");
+
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.shortTimeUninsured,
+    ).toBe(true);
+  });
+
   it("AC-C37 L-56 ほかの会社の時間の申告は、保存すると監査ログに残り、正しくない申告は断り、CSVで取り込んでも今のまま残る", () => {
     const { dependencies } = setup();
     expect(() =>
