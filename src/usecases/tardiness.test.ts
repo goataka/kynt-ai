@@ -28,7 +28,7 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
         find(dependencies, id),
         "2026-12",
       );
-      expect(line.split(",").slice(-6, -1)).toEqual(
+      expect(line.split(",").slice(-7, -2)).toEqual(
         [
           totals.lateCount,
           totals.lateMinutes,

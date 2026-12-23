@@ -2,6 +2,8 @@ import { AbsenceKind, absenceOn, describeAbsence } from "../domain/absence";
 import {
   approverIdsFor,
   canDecide,
+  delegatedManagerIdOf,
+  onBehalfText,
   secondApproverIdsFor,
 } from "../domain/approval";
 import {
@@ -10,7 +12,11 @@ import {
   type FamilyLeaveStatus,
 } from "../domain/family-leave";
 import { familyLeaveCountOf, familyLeaveDayHoursOn } from "./family-leave";
-import { toBusinessDate } from "../domain/business-date";
+import {
+  isDateText,
+  isInstantText,
+  toBusinessDate,
+} from "../domain/business-date";
 import { effectivePunches } from "../domain/effective-punches";
 import {
   hasRetiredBy,
@@ -31,6 +37,8 @@ import {
 } from "../domain/request";
 import {
   annualLeaveBalance,
+  hourlyAnnualLeaveHoursIn,
+  hourlyAnnualLeaveMaxDays,
   annualLeaveTypeId,
   type LeaveDetail,
   LeaveUnit,
@@ -44,7 +52,11 @@ import { recordAudit } from "./audit";
 import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
-import { assertNotClosed, isClosedOn } from "./monthly-close";
+import {
+  assertNotClosed,
+  isClosedOn,
+  reopenChangedMonths,
+} from "./monthly-close";
 import {
   compensatoryLeaveProblemOf,
   holidaySwapApprovalProblemOf,
@@ -133,12 +145,19 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
       "leave",
     );
   }
-  // 時間単位は、子の看護等休暇と介護休暇だけ（育児・介護休業法施行規則第34条、第40条）。年次有給休暇の時間単位は労使協定が要るので、まだ扱わない。AC-E38
+  // 時間単位は、子の看護等休暇と介護休暇（育児・介護休業法施行規則第34条、第40条、AC-E38）と、
+  // 労使協定のある会社の年次有給休暇（労働基準法第39条第4項、AC-E41）だけ
   if (leave.unit === LeaveUnit.hours) {
-    if (!isFamilyLeaveType(leave.typeId)) {
+    const hourlyAnnual =
+      leave.typeId === annualLeaveTypeId &&
+      dependencies.repositories.settings.get().hourlyAnnualLeaveAgreement !==
+        undefined;
+    if (!isFamilyLeaveType(leave.typeId) && !hourlyAnnual) {
       throw withField(
         new RequestRuleError(
-          "時間単位で申請できるのは、子の看護等休暇と介護休暇です。",
+          leave.typeId === annualLeaveTypeId
+            ? "年次有給休暇を時間単位で取るには、会社の労使協定が要ります。人事・労務に、休日と休暇のタブで時間単位の年休の協定を入れてもらってください。"
+            : "時間単位で申請できるのは、子の看護等休暇と介護休暇と、労使協定のある会社の年次有給休暇です。",
         ),
         "leave",
       );
@@ -205,11 +224,39 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
     );
     return;
   }
-  const { shortage } = annualLeaveBalance(
-    annualLeaveGrantsOf(dependencies, employee, input.targetDate),
-    [...takenLeavesOf(dependencies, employee.id), ...pending, requested],
-    input.targetDate,
-  );
+  const grants = annualLeaveGrantsOf(dependencies, employee, input.targetDate);
+  const all = [
+    ...takenLeavesOf(dependencies, employee.id),
+    ...pending,
+    { ...requested, ...hourlyAnnualDetailOf(dependencies, input) },
+  ];
+  if (leave.unit === LeaveUnit.hours) {
+    // 時間単位は1日分に満たない時間数で、1年に5日分まで（第39条第4項、施行規則第24条の4）。AC-E41
+    const dayHours = familyLeaveDayHoursOn(
+      dependencies,
+      employee,
+      input.targetDate,
+    );
+    if ((leave.hours ?? 0) >= dayHours) {
+      throw withField(
+        new RequestRuleError(
+          `時間単位は、1日分（${dayHours}時間）に満たない時間数で申請してください。${dayHours}時間以上は全日で申請してください。`,
+        ),
+        "leave",
+      );
+    }
+    const maxHours = hourlyAnnualLeaveMaxDays * dayHours;
+    const used = hourlyAnnualLeaveHoursIn(grants, all, input.targetDate);
+    if (used > maxHours) {
+      throw withField(
+        new RequestRuleError(
+          `時間単位の年次有給休暇は、1年に${hourlyAnnualLeaveMaxDays}日分（${maxHours}時間）までです。承認待ちを含めて${used - (leave.hours ?? 0)}時間を使っています。`,
+        ),
+        "leave",
+      );
+    }
+  }
+  const { shortage } = annualLeaveBalance(grants, all, input.targetDate);
   if (shortage > 0) {
     throw withField(
       new RequestRuleError(
@@ -368,6 +415,7 @@ function assertWorkDatesNotClosed(
       `この打刻修正は${closed}の勤務を変えます。${closed}は締めた月に入るので、直せません。人事・労務に締めの解除を頼んでください。`,
     );
   }
+  return changed;
 }
 
 /** まだ来ていない時刻への打刻修正を断る。受け入れ基準 AC-D16 */
@@ -457,6 +505,34 @@ function timingAtSubmit(
     : RequestTiming.before;
 }
 
+/**
+ * 時間単位の年次有給休暇の申請に、1日分の時間数を付ける。残りから引く日数の元にする（申請の日の所定から出す）
+ * ほかの申請には何も付けない。AC-E41
+ */
+function hourlyAnnualDetailOf(
+  dependencies: Dependencies,
+  input: SubmitInput,
+): { dayHours?: number } {
+  if (
+    input.leave?.typeId !== annualLeaveTypeId ||
+    input.leave.unit !== LeaveUnit.hours
+  ) {
+    return {};
+  }
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === input.applicantId);
+  return employee === undefined
+    ? {}
+    : {
+        dayHours: familyLeaveDayHoursOn(
+          dependencies,
+          employee,
+          input.targetDate,
+        ),
+      };
+}
+
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   const proxyId =
     input.proxyId === undefined || input.proxyId === input.applicantId
@@ -470,6 +546,30 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
       "代わりに申請できるのは、その人の承認者と人事・労務だけです。",
     );
   }
+  // 無い日付（年が5桁以上など）を受け付けない。不具合 D-052、AC-D30
+  if (!isDateText(input.targetDate)) {
+    throw withField(
+      new RequestRuleError("日付は、年-月-日の正しい日付で入れてください。"),
+      "targetDate",
+    );
+  }
+  if (input.swapDate && !isDateText(input.swapDate)) {
+    throw withField(
+      new RequestRuleError(
+        "振り替える日は、年-月-日の正しい日付で入れてください。",
+      ),
+      "swapDate",
+    );
+  }
+  if (
+    input.correctedPunch !== undefined &&
+    !isInstantText(input.correctedPunch.punchedAt)
+  ) {
+    throw withField(
+      new RequestRuleError("直す時刻は、正しい日付と時刻で入れてください。"),
+      "correctedPunch",
+    );
+  }
   assertNotRetired(dependencies, input.applicantId, "申請");
   assertBeforeRetirement(dependencies, input);
   validateSubmit(dependencies, input);
@@ -480,8 +580,12 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   }
   const timing = timingAtSubmit(dependencies, input);
   const { proxyId: _given, ...rest } = input;
+  const hourlyAnnual = hourlyAnnualDetailOf(dependencies, input);
   const request: AttendanceRequest = {
     ...rest,
+    ...(rest.leave === undefined || hourlyAnnual.dayHours === undefined
+      ? {}
+      : { leave: { ...rest.leave, ...hourlyAnnual } }),
     ...(proxyId === undefined ? {} : { proxyId }),
     ...(timing === undefined ? {} : { timing }),
     id: dependencies.createId(),
@@ -586,6 +690,32 @@ export function decideRequest(
       "この申請を承認できるのは、直属の上長か代理承認者です。上長も代理承認者もいない人の申請は、人事・労務かシステム管理者が承認します。",
     );
   }
+  // 代理承認者として決めたなら、代理した上長。2段目は、上長の上長の代理を見る。D-053
+  const employeesNow = repositories.employees.list();
+  const managerId = employeesNow.find(
+    ({ id }) => id === request.applicantId,
+  )?.managerId;
+  // 2段目の決定では、上長の上長の代理だけを見る。同じ人が上長と上長の上長の両方の代理の時に、上長の代理と誤らないため
+  const onBehalfOf =
+    request.firstDeciderId !== undefined
+      ? managerId === undefined
+        ? undefined
+        : delegatedManagerIdOf(managerId, input.deciderId, employeesNow, today)
+      : delegatedManagerIdOf(
+          request.applicantId,
+          input.deciderId,
+          employeesNow,
+          today,
+        );
+  const decisionReason = [
+    input.comment.trim(),
+    onBehalfText(
+      onBehalfOf,
+      input.decision === RequestStatus.returned ? "差し戻し" : "承認",
+    ),
+  ]
+    .filter((text) => text !== "")
+    .join("。");
   if (
     input.decision === RequestStatus.returned &&
     input.comment.trim() === ""
@@ -595,11 +725,15 @@ export function decideRequest(
       "comment",
     );
   }
+  // 承認で勤務が変わる日。確定や承認をした月なら、未確定に戻す。D-047
+  const changedDates: string[] = [];
   if (input.decision === RequestStatus.approved) {
     assertNotClosed(dependencies, request.applicantId, request.targetDate);
+    changedDates.push(request.targetDate);
+    if (request.swapDate !== undefined) changedDates.push(request.swapDate);
     if (request.correctedPunch) {
       assertNotFuture(dependencies, request.correctedPunch);
-      assertWorkDatesNotClosed(dependencies, request);
+      changedDates.push(...assertWorkDatesNotClosed(dependencies, request));
     }
     assertApprovable(dependencies, request);
     // 2段の承認にする種類で、1段目の承認なら、承認待ちのまま2段目に回す。要件 D-07、AC-D29
@@ -626,7 +760,7 @@ export function decideRequest(
         detail: input.comment,
         before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
         after: "1段目の承認（2段目の承認待ち）",
-        reason: input.comment,
+        reason: decisionReason,
       });
       return DecideResult.firstApproved;
     }
@@ -637,7 +771,14 @@ export function decideRequest(
     deciderId: input.deciderId,
     decidedAt: dependencies.now().toISOString(),
     decisionComment: input.comment,
+    ...(onBehalfOf === undefined ? {} : { deciderOnBehalfOf: onBehalfOf }),
   });
+  reopenChangedMonths(
+    dependencies,
+    input.deciderId,
+    request.applicantId,
+    changedDates,
+  );
   recordAudit(dependencies, {
     actorId: input.deciderId,
     action: `request.${input.decision}`,
@@ -645,7 +786,7 @@ export function decideRequest(
     detail: input.comment,
     before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
     after: requestStatusLabels[input.decision],
-    reason: input.comment,
+    reason: decisionReason,
   });
   return DecideResult.decided;
 }

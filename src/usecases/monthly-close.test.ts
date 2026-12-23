@@ -404,3 +404,84 @@ describe("確定、承認、締めの前の知らせ 要件 G-01（D-026）", ()
     ).toEqual([]);
   });
 });
+
+describe("確定や承認の後の変更 要件 G-01（D-047）", () => {
+  const approve = (dependencies: Dependencies, requestId: string) =>
+    decideRequest(dependencies, {
+      requestId,
+      deciderId: "E003",
+      decision: "approved",
+      comment: "",
+    });
+
+  it("L-20 AC-G17 承認した月の勤務を打刻修正で変えると、未確定に戻り、監査ログに残る", async () => {
+    const { dependencies } = await setup();
+    const request = submitRequest(dependencies, correction("2026-12-10"));
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    step(dependencies, "E003", CloseAction.approve, "E004");
+
+    approve(dependencies, request.id);
+
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(CloseStage.open);
+    const log = dependencies.repositories.auditLogs
+      .list()
+      .find((l) => l.action === "monthlyClose.changedAfterConfirm");
+    expect(log).toMatchObject({
+      actorId: "E003",
+      before: "上長が承認",
+      after: "未確定",
+    });
+    expect(log?.detail).toContain("2026-12-10");
+    // 戻った後は、本人の確定からやり直せる
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(
+      CloseStage.confirmed,
+    );
+  });
+
+  it("L-20 AC-G17 確定した月も、変われば未確定に戻る。差し戻しでは戻らない", async () => {
+    const { dependencies } = await setup();
+    const returned = submitRequest(dependencies, correction("2026-12-10"));
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+
+    decideRequest(dependencies, {
+      requestId: returned.id,
+      deciderId: "E003",
+      decision: "returned",
+      comment: "時刻を確かめてください",
+    });
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(
+      CloseStage.confirmed,
+    );
+
+    const changed = submitRequest(dependencies, correction("2026-12-11"));
+    approve(dependencies, changed.id);
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(CloseStage.open);
+  });
+
+  it("L-20 AC-G17 期間の途中で確定する時の知らせは、変われば確定をやり直すと伝える", async () => {
+    const { dependencies } = await setup("2026-12-15T01:00:00Z");
+    const [warning] = closeWarningsOf(
+      dependencies,
+      "E004",
+      "2026-12",
+      CloseAction.confirm,
+    );
+    expect(warning).toContain("未確定に戻り、確定と承認をやり直します");
+    expect(warning).not.toContain("締めを解除するまで");
+  });
+});
+
+describe("代理承認者による月の確定の承認 要件 D-14（D-053）", () => {
+  it("AC-D31 代理承認者が月の確定を承認すると、監査ログの理由に代理と残る", async () => {
+    const { dependencies } = await setup();
+    step(dependencies, "E009", CloseAction.confirm, "E009");
+    step(dependencies, "E003", CloseAction.approve, "E009");
+
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .find((log) => log.action === "monthlyClose.approve")?.reason,
+    ).toBe("上長 E008 の代理として承認");
+  });
+});

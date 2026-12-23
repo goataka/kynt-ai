@@ -11,6 +11,7 @@ export const ruleChangeActions: ReadonlySet<string> = new Set([
   "autoLogoutChanged",
   "twoStepApprovalChanged",
   "workSitesChanged",
+  "hourlyAnnualLeaveChanged",
   "payrollLayoutChanged",
   "restIntervalChanged",
   "calendarChanged",

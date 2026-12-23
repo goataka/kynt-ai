@@ -21,8 +21,8 @@ export class PremiumWageRuleError extends Error {
   }
 }
 
-const yen = (value: number | undefined) =>
-  value === undefined ? "なし" : `${value}円`;
+const wageState = (value: number | undefined) =>
+  value === undefined ? "なし" : "登録あり（額は記録しない）";
 
 /**
  * 1時間あたりの賃金を入れる。空（undefined）で消す
@@ -61,8 +61,9 @@ export function recordHourlyWage(
     action: "employee.hourlyWage",
     targetId: employee.id,
     detail: `${employee.id} 1時間あたりの賃金`,
-    before: yen(employee.hourlyWage),
-    after: yen(hourlyWage),
+    // 賃金の額は、監査ログを見る監査の役に見せないため残さない（システム管理者は賃金を入れる役で、額も見られる）。入れたか消したかだけを残す。D-050、AC-C33
+    before: wageState(employee.hourlyWage),
+    after: wageState(hourlyWage),
   });
 }
 

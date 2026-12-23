@@ -1056,6 +1056,25 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-D30 打刻修正の申請で年が6桁の日付を入れると、知らせの文が出て、申請は出ない", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: "202612-12-14" },
+    });
+    fireEvent.change(screen.getByLabelText("理由（必須）"), {
+      target: { value: "押し忘れ" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    expect(
+      await screen.findByText("日付は、年-月-日の正しい日付で入れてください。"),
+    ).toBeTruthy();
+  });
+
   it("L-51 AC-E38 子の看護等休暇は時間単位を選んで時間数を入れて申請でき、年次有給休暇には時間単位が出ない", async () => {
     await renderWithDemoData("E007");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
@@ -1084,6 +1103,64 @@ describe("申請と承認の画面", () => {
     const mine = screen.getByRole("list", { name: "自分の申請" });
     expect(
       within(mine).getByText(/休暇（子の看護等休暇、2時間）：承認待ち/),
+    ).toBeTruthy();
+  });
+
+  it("L-51 AC-E42 申請の画面で子の看護等休暇を選ぶと、年休ではなく子の看護等休暇の残りが出る", async () => {
+    await renderWithDemoData("E007");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "leave" },
+    });
+    expect(screen.getByText(/年次有給休暇の今日の時点の残り/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("休暇の種類"), {
+      target: { value: "childCare" },
+    });
+    expect(screen.queryByText(/年次有給休暇の今日の時点の残り/)).toBeNull();
+    expect(screen.getByLabelText("この休暇の残り").textContent).toMatch(
+      /年度の残り：.*年度に\d+日/,
+    );
+  });
+
+  it("L-42 AC-F37 月80時間を超えた月の無い人にも、申請のタブに医師の面接指導の申出の入口の案内が出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    expect(
+      screen.getByRole("heading", { name: "医師の面接指導の申出" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/今は申し出られる月はありません/)).toBeTruthy();
+  });
+
+  it("L-14 AC-E41 人事・労務が時間単位の年休の協定を入れると、年次有給休暇を時間単位で申請できる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.change(
+      screen.getByLabelText("時間単位の年休の労使協定（名前か締結日）"),
+      { target: { value: "時間単位年休の協定（2026-04-01締結）" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "時間単位の年休の協定を決める" }),
+    );
+    expect(screen.getByText("時間単位の年休の協定を決めました。")).toBeTruthy();
+
+    await switchUser("E007");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "leave" },
+    });
+    fireEvent.change(screen.getByLabelText("単位"), {
+      target: { value: "hours" },
+    });
+    fireEvent.change(screen.getByLabelText("時間数（1時間ずつ）"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "通院" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    const mine = screen.getByRole("list", { name: "自分の申請" });
+    expect(
+      within(mine).getByText(/休暇（年次有給休暇、2時間）：承認待ち/),
     ).toBeTruthy();
   });
 
@@ -2679,25 +2756,24 @@ describe("シフトとフレックスと管理監督者の画面", () => {
 });
 
 describe("まだ対応していない法令の項目の表示", () => {
-  it("L-13 L-14 L-16 L-24 L-42 L-51 後に回した法令の項目を、ログインの後の画面にまだ対応していない項目として出す", async () => {
+  it("L-13 L-14 L-16 L-24 L-42 L-51 L-52 後に回した法令の項目を、ログインの後の画面にまだ対応していない項目として出す", async () => {
     await renderWithDemoData("E004");
     const items = within(
       screen.getByRole("list", { name: "まだ対応していない法令の項目" }),
     ).getAllByRole("listitem");
     expect(items.map((item) => item.textContent?.split("：")[0])).toEqual([
       "労働基準法第32条の2、第32条の4",
-      "労働基準法第39条第4項",
       "労働基準法第35条",
       "労働基準法第107条",
       "労働安全衛生法第66条の8",
       "育児・介護休業法",
+      "自動車運転者の労働時間等の改善のための基準（改善基準告示）",
     ]);
   });
 
   it.each([
     ["L-24", "従業員", "労働者名簿は作りません。"],
     ["L-13", "勤務形態", "特定期間（連続して働く日を6日より長くできる期間）"],
-    ["L-14", "休暇", "時間単位の年次有給休暇には、まだ対応していません。"],
     ["L-42", "36協定", "医師の面接指導の実施と結果の記録"],
   ])("%s 人事が%sの画面でまだ対応していないと分かる", async (_, tab, text) => {
     await renderWithDemoData("E002");

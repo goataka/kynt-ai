@@ -15,7 +15,7 @@ import {
   weekdayProblemOf,
   type CompanyCalendar,
 } from "../domain/calendar";
-import { closingDayProblemOf } from "../domain/closing";
+import { closingDayProblemOf, closingPeriodOf } from "../domain/closing";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
 import { CloseStage } from "../domain/monthly-close";
 import type { Employee } from "../domain/employee";
@@ -33,7 +33,7 @@ import { recordAudit } from "./audit";
 import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { withField } from "./input-field";
-import { isClosedOn } from "./monthly-close";
+import { isClosedOn, reopenChangedMonths } from "./monthly-close";
 
 export class SettingsRuleError extends Error {}
 
@@ -391,6 +391,29 @@ export function saveCalendar(
     );
   }
   settings.save({ ...settings.get(), calendar: next });
+  // 休日が変わると、その日の区分と時間数が変わる。確定や承認をした月は未確定に戻す。曜日の決まりが変わると、締めていない全部の月が変わる。D-047、AC-G17
+  const weekdaysChanged = !sameWeekdays(before, next);
+  const { closingDay } = settings.get();
+  employees.list().forEach(({ id }) => {
+    const dates = weekdaysChanged
+      ? dependencies.repositories.monthlyCloses
+          .list()
+          .filter(
+            (close) =>
+              close.employeeId === id &&
+              (close.stage === CloseStage.confirmed ||
+                close.stage === CloseStage.approved),
+          )
+          .map(({ month }) => closingPeriodOf(month, closingDay).first)
+      : changed;
+    reopenChangedMonths(
+      dependencies,
+      actor.id,
+      id,
+      dates,
+      weekdaysChanged ? "休日の曜日の決まりが変わった" : undefined,
+    );
+  });
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "calendarChanged",
@@ -587,6 +610,60 @@ export function saveWorkSites(
     reason: changeNoteText(note),
     targetId: "company",
     detail: `${next.length}か所`,
+    before: labelOf(before),
+    after: labelOf(next),
+  });
+  return true;
+}
+
+/** 時間単位の年次有給休暇の労使協定の名前の長さ */
+export const hourlyAnnualLeaveAgreementMaxLength = 60;
+
+/**
+ * 時間単位の年次有給休暇の労使協定（名前か締結日）を決める。空にすると時間単位では取れなくなる
+ * 人事・労務とシステム管理者。変えた時は true。第39条第4項、要件 E-06、AC-E41
+ */
+export function saveHourlyAnnualLeaveAgreement(
+  dependencies: Dependencies,
+  given: Employee,
+  agreement: string,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "時間単位の年次有給休暇の労使協定を変更",
+  );
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "時間単位の年次有給休暇の労使協定を決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const next = agreement.trim();
+  if (/[\r\n]/.test(next)) {
+    throw new SettingsRuleError("労使協定の名前は1行で書いてください。");
+  }
+  if (next.length > hourlyAnnualLeaveAgreementMaxLength) {
+    throw new SettingsRuleError(
+      `労使協定の名前は${hourlyAnnualLeaveAgreementMaxLength}文字までにしてください。`,
+    );
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().hourlyAnnualLeaveAgreement ?? "";
+  if (before === next) return false;
+  settings.save({
+    ...settings.get(),
+    hourlyAnnualLeaveAgreement: next === "" ? undefined : next,
+  });
+  const labelOf = (value: string) =>
+    value === "" ? "なし（時間単位は使わない）" : value;
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "hourlyAnnualLeaveChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: labelOf(next),
     before: labelOf(before),
     after: labelOf(next),
   });

@@ -1,4 +1,8 @@
-import { isDateText } from "../domain/business-date";
+import {
+  isDateText,
+  toBusinessDate,
+  toBusinessTime,
+} from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import { pcLogIdOf, type PcLog } from "../domain/pc-log";
 import { actorOf } from "./actor";
@@ -82,7 +86,28 @@ export function importPcLogs(
     ];
   });
   if (problems.length > 0) throw new PcLogRuleError(problems.join("\n"));
-  logs.forEach((log) => dependencies.repositories.pcLogs.save(log));
+  // 同じ人と日を置き換える時は、前の値を1件ずつ監査ログに残す。差を消したことを後で追えるようにする。D-051、AC-A15
+  const time = (iso: string | undefined) =>
+    iso === undefined
+      ? "なし"
+      : `${toBusinessDate(iso)} ${toBusinessTime(iso)}`;
+  const describe = (log: PcLog) =>
+    `ログオン ${time(log.logonAt)}、ログオフ ${time(log.logoffAt)}`;
+  logs.forEach((log) => {
+    const before = dependencies.repositories.pcLogs
+      .listByEmployee(log.employeeId)
+      .find(({ date }) => date === log.date);
+    dependencies.repositories.pcLogs.save(log);
+    if (before === undefined || describe(before) === describe(log)) return;
+    recordAudit(dependencies, {
+      actorId: actor.id,
+      action: "pcLog.replace",
+      targetId: log.employeeId,
+      detail: `${log.employeeId} ${log.date}`,
+      before: describe(before),
+      after: describe(log),
+    });
+  });
   const dates = logs.map(({ date }) => date).toSorted();
   recordAudit(dependencies, {
     actorId: actor.id,

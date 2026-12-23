@@ -18,7 +18,7 @@ const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
 describe("L-06 L-07 C-06 割増賃金の割増の分", () => {
-  it("AC-C33 人事が1時間あたりの賃金を入れると、監査ログに前と後が残る", async () => {
+  it("AC-C33 人事が1時間あたりの賃金を入れると、監査ログに入れたことが残り、額は残らない", async () => {
     const { dependencies } = await setup();
     recordHourlyWage(dependencies, find(dependencies, "E002"), "E004", 2000);
 
@@ -28,8 +28,11 @@ describe("L-06 L-07 C-06 割増賃金の割増の分", () => {
       action: "employee.hourlyWage",
       targetId: "E004",
       before: "なし",
-      after: "2000円",
+      after: "登録あり（額は記録しない）",
     });
+    expect(
+      JSON.stringify(dependencies.repositories.auditLogs.list().at(-1)),
+    ).not.toContain("2000");
 
     recordHourlyWage(
       dependencies,

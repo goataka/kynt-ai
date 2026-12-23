@@ -1,4 +1,4 @@
-import { toBusinessDate } from "../domain/business-date";
+import { isDateText, toBusinessDate } from "../domain/business-date";
 import type { Employee, EmployeeId } from "../domain/employee";
 import {
   annualLeaveBalance,
@@ -23,7 +23,7 @@ import {
   takenLeaveOf,
   takenLeavesOf,
 } from "./leave";
-import { assertNotClosed } from "./monthly-close";
+import { assertNotClosed, reopenChangedMonths } from "./monthly-close";
 import { leaveWorkdayOf } from "./timesheet";
 
 /**
@@ -182,6 +182,10 @@ export function designateLeave(
   if (!actor.roles.includes("hr")) {
     fail("年次有給休暇の時季を指定できるのは、人事・労務です。");
   }
+  // 無い日付を受け付けない。不具合 D-052
+  if (!isDateText(input.date)) {
+    fail("日付は、年-月-日の正しい日付で入れてください。");
+  }
   const employee = dependencies.repositories.employees
     .list()
     .find(({ id }) => id === input.employeeId);
@@ -209,6 +213,7 @@ export function designateLeave(
     decisionComment: "",
   };
   dependencies.repositories.requests.save(request);
+  reopenChangedMonths(dependencies, actor.id, employee.id, [input.date]);
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "leave.designate",
@@ -253,6 +258,9 @@ export function withdrawDesignation(
     decisionComment: reason.trim(),
   };
   dependencies.repositories.requests.save(withdrawn);
+  reopenChangedMonths(dependencies, actor.id, request.applicantId, [
+    request.targetDate,
+  ]);
   recordAudit(dependencies, {
     actorId: actor.id,
     action: request.plan ? "leave.withdrawPlan" : "leave.withdrawDesignation",
