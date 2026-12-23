@@ -641,3 +641,32 @@ describe("36協定の有効期間の知らせ（F-12）", () => {
     expect(agreementNotices(dependencies, "E002")).toEqual([]);
   });
 });
+
+describe("L-60 AC-F36 短時間の人の社会保険の適用の見込み", () => {
+  const insuranceMessages = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E011").filter((m) =>
+      m.includes("社会保険"),
+    );
+
+  it("L-60 AC-F36 社会保険に入っていない印の人の、前の2か月の実労働が週20時間以上なら、本人と人事・労務に知らせ、上長には出さない", async () => {
+    const { dependencies } = await setup();
+    const employee = find(dependencies, "E011");
+    dependencies.repositories.employees.save({
+      ...employee,
+      shortTimeUninsured: true,
+    });
+    const [message] = insuranceMessages(dependencies, "E011");
+    expect(message).toMatch(
+      /^.+（E011）：実際の労働時間が2か月続けて週20時間以上です（2026-10は週.+、2026-11は週.+）。この状態が続くか、続く見込みの時は、3か月目の初日から社会保険の加入の対象です。/,
+    );
+    expect(insuranceMessages(dependencies, "E002")).toEqual([message]);
+    expect(
+      insuranceMessages(dependencies, employee.managerId ?? "E003"),
+    ).toEqual([]);
+  });
+
+  it("L-60 AC-F36 印の無い人には、社会保険の見込みを知らせない", async () => {
+    const { dependencies } = await setup();
+    expect(insuranceMessages(dependencies, "E002")).toEqual([]);
+  });
+});

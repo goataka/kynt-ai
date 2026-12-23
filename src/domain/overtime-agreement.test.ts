@@ -587,6 +587,57 @@ describe("overtimeStatusOf 自動車の運転の業務", () => {
   });
 });
 
+describe("運転の業務の人の、協定で決めた年の上限（F-15）", () => {
+  const driverAgreement = (hours: number): OvertimeAgreement => ({
+    ...defaultOvertimeAgreement,
+    specialClause: {
+      ...defaultOvertimeAgreement.specialClause!,
+      driverYearlyLimitMinutes: hours * h,
+    },
+  });
+
+  it("AC-F35 L-52 協定で900時間と決めると、運転の業務の人は900時間で上限超過、720時間で予告にする", () => {
+    const history = agreementMonthsUntil("2026-12", 4).map((m) =>
+      month(m, m === "2026-12" ? 101 : 100),
+    );
+    const status = overtimeStatusOf(
+      driverAgreement(900),
+      "2026-12",
+      history,
+      true,
+    );
+    expect(status.yearlyMinutes).toBe(901 * h);
+    expect(
+      status.alerts.find((a) => a.kind === "specialYearlyOver")?.message,
+    ).toBe(
+      "対象期間の時間外が901時間で、特別条項の年900時間の上限を超えました。",
+    );
+    const near = overtimeStatusOf(
+      driverAgreement(900),
+      "2026-12",
+      agreementMonthsUntil("2026-12", 4).map((m) => month(m, 80)),
+      true,
+    ).alerts.map((a) => a.kind);
+    expect(near).toContain(OvertimeAlertKind.specialYearlyNear);
+  });
+
+  it("AC-F35 L-52 運転の業務の人の年の上限は960時間までで、超える値は登録できない。運転の業務でない人には使わない", () => {
+    expect(agreementProblemsOf(driverAgreement(960))).toEqual([]);
+    expect(agreementProblemsOf(driverAgreement(961))).toEqual([
+      "運転の業務の人の特別条項の年の上限は、960時間までです。",
+    ]);
+    const general = overtimeStatusOf(
+      driverAgreement(900),
+      "2026-12",
+      [month("2026-12", 46)],
+      false,
+    );
+    expect(general.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.monthlyOver,
+    );
+  });
+});
+
 describe("36協定の有効期間（F-12）", () => {
   it("AC-F28 有効期間は始まりと終わりの両方を入れ、終わりは始まりより後にする。入れない協定も登録できる", () => {
     const base = defaultOvertimeAgreement;
@@ -700,5 +751,42 @@ describe("overtimeStatusOf 建設の災害の復旧と復興の業務", () => {
     ).alerts.map((a) => a.kind);
     // 2か月の平均（2027-01と02）は業務の月を含まないので見る
     expect(kinds).toContain(OvertimeAlertKind.averageOver);
+  });
+});
+
+describe("副業や兼業の相手の会社の時間の申告（C-11）", () => {
+  it("AC-C37 L-56: 自社で時間外と休日労働が70時間でも、相手の会社の申告30時間を足して月100時間未満の上限を超える", () => {
+    const history = [
+      { ...month("2026-12", 60, 10), otherEmployerMinutes: 30 * h },
+    ];
+    const status = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2026-12",
+      history,
+    );
+    expect(status.withHolidayMinutes).toBe(100 * h);
+    expect(status.alerts.map((a) => a.message)).toContain(
+      "2026-12の時間外と休日労働の合計が100時間（ほかの会社の申告30時間を含む）で、月100時間未満の上限を超えました。",
+    );
+    expect(status.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.withHolidayOver,
+    );
+  });
+
+  it("AC-C37 L-56: 2か月の平均80時間も、相手の会社の申告を足して見る。月の上限と年の上限には足さない", () => {
+    const history = [
+      { ...month("2026-11", 40), otherEmployerMinutes: 45 * h },
+      { ...month("2026-12", 40), otherEmployerMinutes: 45 * h },
+    ];
+    const status = overtimeStatusOf(
+      defaultOvertimeAgreement,
+      "2026-12",
+      history,
+    );
+    expect(status.maxAverageMinutes).toBe(85 * h);
+    expect(status.monthlyMinutes).toBe(40 * h);
+    const kinds = status.alerts.map((a) => a.kind);
+    expect(kinds).toContain(OvertimeAlertKind.averageOver);
+    expect(kinds).not.toContain(OvertimeAlertKind.monthlyOver);
   });
 });
