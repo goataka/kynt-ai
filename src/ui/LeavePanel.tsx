@@ -23,6 +23,7 @@ import type { AppState } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { LeaveDesignationForm } from "./LeaveDesignationForm";
+import { LeavePlanForm } from "./LeavePlanForm";
 
 type Props = Readonly<{
   state: AppState;
@@ -102,6 +103,7 @@ export function LeavePanel({ state, user, onError }: Props) {
           <li key={`${leave.date}-${leave.typeId}-${leave.unit}`}>
             {leave.date} {nameOf(leave.typeId)}（{leaveUnitText(leave)}）
             {leave.designated ? "（使用者の時季指定）" : ""}
+            {leave.planned ? "（計画的付与）" : ""}
           </li>
         ))}
       </ul>
@@ -110,6 +112,7 @@ export function LeavePanel({ state, user, onError }: Props) {
           <LeaveLedger state={state} />
           <AttendanceRateForm state={state} user={user} onError={onError} />
           <LeaveDesignationForm state={state} user={user} onError={onError} />
+          <LeavePlanForm state={state} user={user} onError={onError} />
         </>
       )}
       <OutOfScopeNote id="L-14" />
@@ -161,7 +164,7 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
         (t) =>
           `${t.date}${t.unit === "full" ? "" : `（${leaveUnitLabels[t.unit]}）`}${
             t.designated ? "（時季指定）" : ""
-          }`,
+          }${t.planned ? "（計画的付与）" : ""}`,
       ),
     }));
   });

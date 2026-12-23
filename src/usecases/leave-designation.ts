@@ -218,7 +218,7 @@ export function designateLeave(
 }
 
 /**
- * 時季指定を取り消す。本人と話して日を変える時に使う。まだ来ていない日だけ。理由が要る
+ * 時季指定と計画的付与（要件 E-15）を取り消す。本人と話して日を変える時に使う。まだ来ていない日だけ。理由が要る
  * 人事・労務だけができる。監査ログに残す。AC-E32
  */
 export function withdrawDesignation(
@@ -234,7 +234,10 @@ export function withdrawDesignation(
   const request = dependencies.repositories.requests
     .list()
     .find(({ id }) => id === requestId);
-  if (!request?.designation || request.status !== RequestStatus.approved) {
+  if (
+    (!request?.designation && !request?.plan) ||
+    request.status !== RequestStatus.approved
+  ) {
     return fail("取り消す時季指定が見つかりません。");
   }
   if (request.targetDate <= toBusinessDate(dependencies.now())) {
@@ -250,10 +253,12 @@ export function withdrawDesignation(
   dependencies.repositories.requests.save(withdrawn);
   recordAudit(dependencies, {
     actorId: actor.id,
-    action: "leave.withdrawDesignation",
+    action: request.plan ? "leave.withdrawPlan" : "leave.withdrawDesignation",
     targetId: request.id,
     detail: `${request.applicantId} ${request.targetDate}`,
-    before: describe(request),
+    before: request.plan
+      ? `${request.targetDate} 年次有給休暇 全日。計画的付与（${request.plan.agreement}）`
+      : describe(request),
     after: "取り消し",
     reason: reason.trim(),
   });
