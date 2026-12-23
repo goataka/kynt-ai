@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
-import type { Employee } from "../domain/employee";
+import { employeeOn, type Employee } from "../domain/employee";
 import {
   defaultWarningPercent,
   healthCheckThresholdMinutes,
@@ -37,11 +37,13 @@ const overtimeWideRoles = ["hr", "executive", "admin"] as const;
 export function overtimeTargetsOf(
   user: Employee,
   employees: readonly Employee[],
+  today: string,
 ) {
   if (overtimeWideRoles.some((r) => user.roles.includes(r as never))) {
     return employees;
   }
-  return employees.filter((e) => e.managerId === user.id);
+  // 異動の適用日からは、新しい上長の部下になる。要件 H-06
+  return employees.filter((e) => employeeOn(e, today).managerId === user.id);
 }
 
 export const canSeeOvertime = (user: Employee) =>
@@ -53,11 +55,12 @@ export const canSeeOvertime = (user: Employee) =>
 export function OvertimePanel({ state, user, onError }: Props) {
   const { dependencies } = state;
   const [month, setMonth] = useState(() => currentMonthOf(dependencies));
+  const today = toBusinessDate(dependencies.now());
   const employees = overtimeTargetsOf(
     user,
     dependencies.repositories.employees.list(),
+    today,
   );
-  const today = toBusinessDate(dependencies.now());
   // 36協定の1か月は、締めの期間と同じとみなす。製品企画の答え（2026-12-14）。要件 F-02、G-04、受け入れ基準 AC-F19
   const period = closingPeriodOf(
     month,

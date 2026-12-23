@@ -1,4 +1,5 @@
-import type { Employee } from "../domain/employee";
+import { approverIdsFor } from "../domain/approval";
+import { employeeOn, type Employee } from "../domain/employee";
 import { testEmployees, testWorkStyles } from "../demo/test-data";
 import { login } from "./auth";
 import { parseCsv } from "./csv";
@@ -686,5 +687,84 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
         }),
       ),
     ).toEqual({ message, fields: ["retireDate"] });
+  });
+});
+
+describe("前もって入れる異動 要件 H-06", () => {
+  const transfer = {
+    effectiveDate: "2026-12-20",
+    department: "開発",
+    managerId: "E003",
+  };
+  const find = (dependencies: ReturnType<typeof setup>["dependencies"]) =>
+    dependencies.repositories.employees.list().find((e) => e.id === "E009")!;
+
+  it("AC-H21 異動を保存すると監査ログに残り、適用日の前は今の上長が、適用日からは新しい上長が承認する", () => {
+    const { dependencies } = setup();
+    saveEmployee(dependencies, byId("E002"), { ...byId("E009"), transfer });
+
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.after).toContain("異動 2026-12-20から 開発 上長 E003");
+    const employees = dependencies.repositories.employees.list();
+    expect(approverIdsFor("E009", employees, "2026-12-19")).toEqual([
+      "E008",
+      "E003",
+    ]);
+    expect(approverIdsFor("E009", employees, "2026-12-20")).toEqual(["E003"]);
+    expect(employeeOn(find(dependencies), "2026-12-20").department).toBe(
+      "開発",
+    );
+    expect(employeeOn(find(dependencies), "2026-12-19").department).toBe(
+      "店舗",
+    );
+  });
+
+  it("AC-H21 CSVで取り込んでも異動は今のまま残り、適用日を過ぎて保存すると今の所属と上長に移る", () => {
+    const { dependencies, setNow } = setup();
+    saveEmployee(dependencies, byId("E002"), { ...byId("E009"), transfer });
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(find(dependencies).transfer).toEqual(transfer);
+
+    setNow("2026-12-21T00:00:00Z");
+    saveEmployee(dependencies, byId("E002"), find(dependencies));
+    expect(find(dependencies)).toMatchObject({
+      department: "開発",
+      managerId: "E003",
+      transfer: undefined,
+    });
+  });
+
+  it.each([
+    [{ ...transfer, effectiveDate: "" }, "異動の適用日を入れて"],
+    [{ ...transfer, department: " " }, "異動の後の所属を入れて"],
+    [
+      { ...transfer, effectiveDate: "2026-12-01", department: "" },
+      "異動の後の所属を入れて",
+    ],
+    [{ ...transfer, managerId: "E999" }, "E999 の人がいません"],
+    [{ ...transfer, managerId: "E009" }, "E009 の人がいません"],
+  ])("AC-H21 異動 %o は保存しない", (bad, message) => {
+    const { dependencies } = setup();
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E009"),
+        transfer: bad,
+      }),
+    ).toThrow(message);
+  });
+
+  it("AC-H21 異動の後の上長をたどって本人に戻る時は保存しない", () => {
+    const { dependencies } = setup();
+    // E008 を、適用日から E009 の部下にする
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E008"),
+        transfer: { ...transfer, managerId: "E009" },
+      }),
+    ).toThrow("本人に戻ります");
   });
 });
