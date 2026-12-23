@@ -146,6 +146,46 @@ describe("K-28 会社のルールの設定ファイル", () => {
     expect(ruleSettingsFileOf(dependencies)).toBe(before);
   });
 
+  it("AC-F35 L-52 運転の業務の人の年の上限を入れた設定ファイルを読み込める。960時間を超える値は断られる", async () => {
+    const { dependencies, store } = await setup();
+    const current = JSON.parse(ruleSettingsFileOf(dependencies)) as {
+      overtimeAgreement: Record<string, unknown>;
+    };
+    const withDriver = (hours: number) =>
+      fileWith(dependencies, {
+        overtimeAgreement: {
+          ...current.overtimeAgreement,
+          specialClause: {
+            yearlyLimitMinutes: 720 * 60,
+            monthlyWithHolidayCapMinutes: 100 * 60,
+            monthsPerYear: 6,
+            driverYearlyLimitMinutes: hours * 60,
+          },
+        },
+      });
+
+    expect(() =>
+      store.transaction(() =>
+        importRuleSettings(
+          dependencies,
+          find(dependencies, "E002"),
+          withDriver(961),
+        ),
+      ),
+    ).toThrow("運転の業務の人の特別条項の年の上限は、960時間までです。");
+    store.transaction(() =>
+      importRuleSettings(
+        dependencies,
+        find(dependencies, "E002"),
+        withDriver(900),
+      ),
+    );
+    expect(
+      dependencies.repositories.settings.get().overtimeAgreement.specialClause
+        ?.driverYearlyLimitMinutes,
+    ).toBe(900 * 60);
+  });
+
   it("AC-K63 従業員は読み込めない。形の違うファイルや知らない項目は、直し方とともに断られる", async () => {
     const { dependencies } = await setup();
     const hr = find(dependencies, "E002");

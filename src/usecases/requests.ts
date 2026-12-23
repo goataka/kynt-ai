@@ -14,6 +14,9 @@ import {
   RequestKind,
   requestKindLabels,
   RequestStatus,
+  RequestTiming,
+  requestTimingLabels,
+  timedRequestKinds,
   requestStatusLabels,
   type AttendanceRequest,
   type CorrectedPunch,
@@ -340,6 +343,9 @@ function assertNotFuture(
 /** 監査ログに残す、申請の中身 */
 function describeRequest(request: AttendanceRequest) {
   const parts = [requestKindLabels[request.kind], request.targetDate];
+  if (request.timing !== undefined) {
+    parts.push(requestTimingLabels[request.timing]);
+  }
   if (request.correctedPunch) {
     parts.push(
       punchKindLabels[request.correctedPunch.kind],
@@ -376,6 +382,35 @@ function assertBeforeRetirement(
   }
 }
 
+/**
+ * 残業と休日出勤の申請が事前か事後か。申請の時に、対象の日の退勤の打刻がもうあれば事後、対象の日より後の日の申請も事後、それ以外は事前
+ * 夜勤のように日をまたぐ勤務は、出勤の打刻の日を対象の日とみなす。打刻修正が承認された後の打刻で見る。要件 D-12、AC-D25（AIの判断）
+ */
+function timingAtSubmit(
+  dependencies: Dependencies,
+  input: SubmitInput,
+): RequestTiming | undefined {
+  if (!timedRequestKinds.includes(input.kind)) return undefined;
+  const now = dependencies.now();
+  if (toBusinessDate(now.toISOString()) > input.targetDate) {
+    return RequestTiming.after;
+  }
+  const { punches, requests } = dependencies.repositories;
+  const worked = groupByWorkDate(
+    effectivePunches(
+      input.applicantId,
+      punches.listByEmployee(input.applicantId),
+      requests.list(),
+    ),
+  ).get(input.targetDate);
+  return worked?.some(
+    (punch) =>
+      punch.kind === PunchKind.clockOut && new Date(punch.punchedAt) <= now,
+  )
+    ? RequestTiming.after
+    : RequestTiming.before;
+}
+
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   assertNotRetired(dependencies, input.applicantId, "申請");
   assertBeforeRetirement(dependencies, input);
@@ -385,8 +420,10 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
     // まだ番号の無い申請なので、ほかの申請と重ならない仮の番号で確かめる
     assertWorkDatesNotClosed(dependencies, { ...input, id: "" });
   }
+  const timing = timingAtSubmit(dependencies, input);
   const request: AttendanceRequest = {
     ...input,
+    ...(timing === undefined ? {} : { timing }),
     id: dependencies.createId(),
     status: RequestStatus.pending,
     requestedAt: dependencies.now().toISOString(),

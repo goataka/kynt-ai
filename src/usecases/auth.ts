@@ -1,5 +1,6 @@
 import { RecordedFailure, storageFullNextStep } from "../data/collection-store";
-import { toBusinessDate } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import { loginLockedUntil, loginLockMinutes } from "../domain/login-lock";
 import type { Credential } from "../domain/credential";
 import {
   hasRetiredBy,
@@ -22,6 +23,15 @@ export class LoginFailedError extends RecordedFailure {
       recorded
         ? "従業員番号かパスワードが違います。"
         : "従業員番号かパスワードが違います。保存の容量がいっぱいのため、ログインの失敗の記録は残せませんでした。",
+    );
+  }
+}
+
+/** ログインの失敗が続いて、その番号のログインを止めている時のエラー。要件 K-29、AC-K64 */
+export class LoginLockedError extends Error {
+  constructor(until: string) {
+    super(
+      `ログインの失敗が続いたため、この番号のログインを${loginLockMinutes}分止めています。${toBusinessTime(until)}より後にもう一度試すか、システム管理者に仮のパスワードの発行を頼んでください。`,
     );
   }
 }
@@ -125,9 +135,25 @@ export async function login(
     employee !== undefined && !retired
       ? credentials.find(employeeId)
       : undefined;
-  const ok = (await matches(credential, password)) && employee !== undefined;
   // 番号がある人はその番号を、無い時は入れられた番号を絞って残す
   const loggedId = employee ? employee.id : loggableLoginId(employeeId);
+  // 失敗が続いた番号は、正しいパスワードでも一時的に止める。止めた試みも監査ログに残す。AC-K64
+  const lockedUntil = loginLockedUntil(
+    dependencies.repositories.auditLogs.list(),
+    loggedId,
+    dependencies.now(),
+    credential?.changedAt,
+  );
+  if (lockedUntil !== undefined) {
+    recordAuditIfRoom(dependencies, {
+      actorId: loggedId,
+      action: "loginLocked",
+      targetId: loggedId,
+      detail: `${lockedUntil}まで`,
+    });
+    throw new LoginLockedError(lockedUntil);
+  }
+  const ok = (await matches(credential, password)) && employee !== undefined;
   const recorded = recordAuditIfRoom(dependencies, {
     actorId: loggedId,
     action: ok ? "login" : "loginFailed",
