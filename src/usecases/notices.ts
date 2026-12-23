@@ -1,5 +1,11 @@
 import { approverIdsFor } from "../domain/approval";
 import { hasRetiredBy, secondJobIn, type Employee } from "../domain/employee";
+import {
+  canApplyForConversion,
+  isContractNoticeDue,
+  needsNonRenewalNotice,
+  nonRenewalNoticeDeadline,
+} from "../domain/fixed-term-contract";
 import { lastDayBefore } from "../domain/leave";
 import {
   isSocialInsuranceProspect,
@@ -44,7 +50,12 @@ export type Notice = Readonly<{
  * 本人のほかに知らせる相手。人事・労務には、いつも知らせる
  * manager は、その人の申請を承認できる人（直属の上長と代理承認者）。承認の相手とそろえる
  */
-type Audience = Readonly<{ manager: boolean; executive: boolean }>;
+type Audience = Readonly<{
+  manager: boolean;
+  executive: boolean;
+  /** 本人に見せない時は false。無い時は見せる（雇い止めの予告の知らせ。AC-E39） */
+  self?: false;
+}>;
 type AddressedNotice = Notice & Readonly<{ audience: Audience }>;
 
 const toManagerAndHr: Audience = { manager: true, executive: false };
@@ -326,6 +337,42 @@ function socialInsuranceNotices(
 }
 
 /**
+ * 有期の契約の知らせ。満了の60日前から満了日まで出す。AC-E39、L-62
+ * 雇い止めの予告が要る人（3回以上の更新か、満了の時に1年を超えて働いている人）は、人事・労務だけに予告の期限を知らせる。
+ * 無期への転換を申し込める人は、本人と人事・労務に知らせる。退職した人には出さない
+ */
+function fixedTermContractNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): AddressedNotice[] {
+  const contract = employee.fixedTermContract;
+  if (contract === undefined) return [];
+  const today = toBusinessDate(dependencies.now());
+  if (hasRetiredBy(employee, today)) return [];
+  if (!isContractNoticeDue(contract, today)) return [];
+  const who = `${employee.name}（${employee.id}）`;
+  const notices: AddressedNotice[] = [];
+  if (needsNonRenewalNotice(contract)) {
+    const deadline = nonRenewalNoticeDeadline(contract);
+    notices.push({
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false, self: false },
+      message: `${who}：有期の契約が${contract.until}に満了します。更新しない時は、${deadline}までに本人に予告します${today > deadline ? "（期限を過ぎています）" : ""}。3回以上更新したか、1年を超えて働いている人のためです（有期労働契約の締結、更新及び雇止めに関する基準第2条）。更新する時は、満了日と更新の回数を直してください。`,
+    });
+  }
+  if (canApplyForConversion(contract)) {
+    notices.push({
+      employeeId: employee.id,
+      level: "warning",
+      audience: { manager: false, executive: false },
+      message: `${who}：有期の契約を通算した期間が5年を超えます。${contract.until}までに申し込むと、次の日から期間の定めのない契約に変わります（労働契約法第18条）。更新する時は、申し込めることと、変わった後の労働条件を書面で示します（労働基準法施行規則第5条）。`,
+    });
+  }
+  return notices;
+}
+
+/**
  * 深夜業の回数の知らせ。今日が入る月に、深夜を含む勤務が4日以上ある人を、本人と人事・労務に知らせる
  * 6か月以内ごとに1回の健康診断（特定業務従事者の健康診断）の対象になる。AC-F23、L-57
  */
@@ -415,8 +462,8 @@ function canSee(
   employees: readonly Employee[],
   today: string,
 ): boolean {
-  if (viewer.id === about.id) return true;
   if (viewer.roles.includes("hr")) return true;
+  if (viewer.id === about.id) return audience.self !== false;
   if (audience.executive && viewer.roles.includes("executive")) return true;
   return (
     audience.manager &&
@@ -534,6 +581,7 @@ function employeeNoticesFor(
           ...secondJobNotices(dependencies, employee),
           ...nightWorkHealthNotices(dependencies, employee),
           ...socialInsuranceNotices(dependencies, employee),
+          ...fixedTermContractNotices(dependencies, employee),
           ...minorNotices(dependencies, employee),
           ...healthInterviewNotices(dependencies, employee),
         ].map((notice) => ({

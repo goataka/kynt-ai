@@ -1,6 +1,7 @@
 import { loadTestData, testDataMonthEnd } from "../demo/test-data";
 import { approverIdsFor } from "../domain/approval";
 import { CloseAction } from "../domain/monthly-close";
+import type { Employee } from "../domain/employee";
 import type { Dependencies } from "./dependencies";
 import { changeCloseStage, currentMonthOf } from "./monthly-close";
 import { noticesFor, rankedNoticesFor } from "./notices";
@@ -668,5 +669,68 @@ describe("L-60 AC-F36 短時間の人の社会保険の適用の見込み", () =
   it("L-60 AC-F36 印の無い人には、社会保険の見込みを知らせない", async () => {
     const { dependencies } = await setup();
     expect(insuranceMessages(dependencies, "E002")).toEqual([]);
+  });
+});
+
+describe("L-62 AC-E39 有期の契約の満了と無期への転換", () => {
+  const contractMessages = (dependencies: Dependencies, viewerId: string) =>
+    messagesAbout(dependencies, viewerId, "E011").filter((m) =>
+      m.includes("有期の契約"),
+    );
+  const withContract = async (
+    fixedTermContract: Employee["fixedTermContract"],
+  ) => {
+    const { dependencies } = await setup();
+    const employee = find(dependencies, "E011");
+    dependencies.repositories.employees.save({
+      ...employee,
+      fixedTermContract,
+    });
+    return { dependencies, managerId: employee.managerId ?? "E003" };
+  };
+
+  it("L-62 AC-E39 3回以上更新した人の満了の60日前からは、人事・労務だけに雇い止めの予告の期限を知らせる", async () => {
+    const { dependencies, managerId } = await withContract({
+      since: "2023-02-01",
+      until: "2027-01-31",
+      renewals: 3,
+    });
+    const [message] = contractMessages(dependencies, "E002");
+    expect(message).toMatch(
+      /^.+（E011）：有期の契約が2027-01-31に満了します。更新しない時は、2027-01-01までに本人に予告します。/,
+    );
+    expect(contractMessages(dependencies, "E011")).toEqual([]);
+    expect(contractMessages(dependencies, managerId)).toEqual([]);
+  });
+
+  it("L-62 AC-E39 通算5年を超える人には、本人と人事・労務に無期への転換を申し込めることを知らせる", async () => {
+    const { dependencies } = await withContract({
+      since: "2021-04-01",
+      until: "2027-01-31",
+      renewals: 5,
+      noRenewalStated: true,
+    });
+    const messages = contractMessages(dependencies, "E011");
+    expect(messages).toEqual([
+      expect.stringMatching(
+        /有期の契約を通算した期間が5年を超えます。2027-01-31までに申し込むと、次の日から期間の定めのない契約に変わります/,
+      ),
+    ]);
+    expect(contractMessages(dependencies, "E002")).toEqual(messages);
+  });
+
+  it("L-62 AC-E39 満了の60日より前と、予告の要らない契約には知らせない", async () => {
+    const later = await withContract({
+      since: "2023-04-01",
+      until: "2027-03-31",
+      renewals: 3,
+    });
+    expect(contractMessages(later.dependencies, "E002")).toEqual([]);
+    const short = await withContract({
+      since: "2026-08-01",
+      until: "2027-01-31",
+      renewals: 1,
+    });
+    expect(contractMessages(short.dependencies, "E002")).toEqual([]);
   });
 });
