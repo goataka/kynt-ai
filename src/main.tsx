@@ -7,6 +7,7 @@ import {
 import { storageUsageRatio } from "./data/local-storage/storage-usage";
 import { App } from "./ui/App";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { isFramed } from "./ui/frame-guard";
 import { createStorageSession } from "./ui/session";
 import { createBrowserStore } from "./ui/useAppState";
 import "./ui/styles.css";
@@ -18,6 +19,17 @@ if (!rootElement) {
 
 /** 保存の形の移行が容量不足などで失敗した時は、前の版のデータを残したまま、理由を出して止める。受け入れ基準 AC-K03、AC-K05 */
 function startApp() {
+  // ほかのページの枠の中では、操作の画面を出さない。クリックジャッキングへの備え。AC-K68、D-046
+  if (isFramed(window)) {
+    return (
+      <main>
+        <h1>kynt-ai 勤怠管理</h1>
+        <p role="alert">
+          ほかのページの中に埋め込まれているため、開けません。勤怠の画面は、ブラウザのタブで直接開いてください。
+        </p>
+      </main>
+    );
+  }
   try {
     return (
       <App
