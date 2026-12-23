@@ -18,6 +18,7 @@ import {
 import {
   saveClosedPayrollExportOnly,
   saveClosingDay,
+  savePayrollLayout,
   SettingsRuleError,
 } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
@@ -537,5 +538,98 @@ describe("AC-A07 遅刻と早退の時間の小数", () => {
     expect(formatPayrollMinutes(55, PayrollTimeFormat.decimalHours)).toBe(
       "0.92",
     );
+  });
+});
+
+describe("給与向けのCSVの列の並びと見出し 要件 G-05", () => {
+  it("AC-G16 会社で決めた列の並びと見出しで書き出し、決めていない時と初めの形に戻した時は初めの形で書き出す", async () => {
+    const dependencies = await setup("2027-01-05T03:00:00Z");
+    const e002 = find(dependencies, "E002");
+    const accepted = { unconfirmedAccepted: true };
+    const header = () =>
+      payrollCsvFileOf(dependencies, e002, "2026-12", accepted)
+        .content.split("\r\n")[0]!
+        .replace(/^\uFEFF/, "");
+    expect(header()).toBe(payrollColumns.map(([label]) => label).join(","));
+
+    savePayrollLayout(
+      dependencies,
+      e002,
+      [
+        { key: "employeeId", label: " 社員コード " },
+        { key: "legalOvertimeMinutes", label: "普通残業" },
+        { key: "nightMinutes", label: "深夜残業" },
+      ],
+      { reason: "給与ソフトの取り込みに合わせる" },
+    );
+    expect(header()).toBe("社員コード,普通残業,深夜残業");
+    const rows = payrollRowsOf(dependencies, e002, "2026-12");
+    const firstLine = payrollCsvFileOf(
+      dependencies,
+      e002,
+      "2026-12",
+      accepted,
+    ).content.split("\r\n")[1];
+    expect(firstLine).toBe(
+      [
+        rows[0]!.employeeId,
+        rows[0]!.legalOvertimeMinutes,
+        rows[0]!.nightMinutes,
+      ].join(","),
+    );
+
+    savePayrollLayout(dependencies, e002, undefined);
+    expect(header()).toBe(payrollColumns.map(([label]) => label).join(","));
+  });
+
+  it("AC-G16 I-07 列の並びと見出しは人事・労務とシステム管理者だけが決められ、正しくない形は保存せず、変えた時だけ監査ログに残る", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    const layout = [{ key: "employeeId", label: "社員コード" }];
+    expect(() =>
+      savePayrollLayout(dependencies, find(dependencies, "E004"), layout),
+    ).toThrow(SettingsRuleError);
+    for (const [bad, message] of [
+      [[], "1列以上"],
+      [[{ key: "salary", label: "給与" }], "知らない列"],
+      [
+        [
+          { key: "employeeId", label: "A" },
+          { key: "employeeId", label: "B" },
+        ],
+        "同じ列を2回",
+      ],
+      [[{ key: "employeeId", label: "  " }], "見出しを入れて"],
+      [[{ key: "employeeId", label: "あ".repeat(31) }], "30文字まで"],
+      [[{ key: "employeeId", label: 'a"b' }], "改行と"],
+      [
+        [
+          { key: "employeeId", label: "番号" },
+          { key: "name", label: "番号" },
+        ],
+        "同じ見出しを2回",
+      ],
+    ] as const) {
+      expect(() => savePayrollLayout(dependencies, e002, bad)).toThrow(message);
+    }
+    expect(
+      dependencies.repositories.settings.get().payrollLayout,
+    ).toBeUndefined();
+
+    expect(
+      savePayrollLayout(dependencies, e002, layout, {
+        reason: "給与ソフトの取り込みに合わせる",
+      }),
+    ).toBe(true);
+    const log = dependencies.repositories.auditLogs.list().at(-1)!;
+    expect([log.action, log.before, log.after]).toEqual([
+      "payrollLayoutChanged",
+      "初めの形",
+      "社員コード（従業員番号）",
+    ]);
+    expect(log.reason).toContain("給与ソフトの取り込みに合わせる");
+    const count = dependencies.repositories.auditLogs.list().length;
+    expect(savePayrollLayout(dependencies, e002, layout)).toBe(false);
+    expect(dependencies.repositories.auditLogs.list()).toHaveLength(count);
   });
 });
