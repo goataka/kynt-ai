@@ -409,6 +409,7 @@ function layoutRowsOf(state: AppState): LayoutRow[] {
 function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
   const [rows, setRows] = useState(() => layoutRowsOf(state));
   const [note, setNote] = useState<ChangeNote>({});
+  const [open, setOpen] = useState(false);
   const nameOf = (key: string) =>
     defaultPayrollLayout.find((column) => column.key === key)?.label ?? key;
   const update = (index: number, change: Partial<LayoutRow>) =>
@@ -448,84 +449,94 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
     event.preventDefault();
     save(rows);
   };
+  // 閉じている時は中身を置かない。列の名前の欄が、ほかの欄（対象月など）と取り違えられないようにする
   return (
-    <details>
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>給与向けのCSVの列の並びと見出し</summary>
-      <form onSubmit={submit}>
-        <p className="hint">
-          使っている給与ソフトの取り込みの形に合わせて、入れる列、並び、見出しの名前を決めます。書き出すたびに表計算で並べ替える手間が無くなります。中身の数は変わりません。
-        </p>
-        <TableScroll label="給与向けのCSVの列">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">入れる</th>
-                <th scope="col">中身</th>
-                <th scope="col">見出し</th>
-                <th scope="col">並び</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <tr key={row.key}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={row.on}
-                      aria-label={`${nameOf(row.key)}を入れる`}
-                      onChange={(e) => update(index, { on: e.target.checked })}
-                    />
-                  </td>
-                  <td>{nameOf(row.key)}</td>
-                  <td>
-                    <input
-                      value={row.label}
-                      maxLength={maxPayrollLabelLength}
-                      aria-label={`${nameOf(row.key)}の見出し`}
-                      onChange={(e) => update(index, { label: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-label={`${nameOf(row.key)}を上へ`}
-                      disabled={index === 0}
-                      onClick={() => move(index, -1)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-label={`${nameOf(row.key)}を下へ`}
-                      disabled={index === rows.length - 1}
-                      onClick={() => move(index, 1)}
-                    >
-                      ↓
-                    </button>
-                  </td>
+      {open && (
+        <form onSubmit={submit}>
+          <p className="hint">
+            使っている給与ソフトの取り込みの形に合わせて、入れる列、並び、見出しの名前を決めます。書き出すたびに表計算で並べ替える手間が無くなります。中身の数は変わりません。
+          </p>
+          <TableScroll label="給与向けのCSVの列">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">入れる</th>
+                  <th scope="col">中身</th>
+                  <th scope="col">見出し</th>
+                  <th scope="col">並び</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableScroll>
-        <ChangeNoteFields
-          subject="給与向けのCSVの列の並びと見出し"
-          note={note}
-          onChange={setNote}
-        />
-        <button type="submit" className="secondary">
-          列の並びと見出しを決める
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => save(undefined)}
-        >
-          初めの形に戻す
-        </button>
-      </form>
+              </thead>
+              <tbody>
+                {rows.map((row, index) => (
+                  <tr key={row.key}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={row.on}
+                        aria-label={`${nameOf(row.key)}を入れる`}
+                        onChange={(e) =>
+                          update(index, { on: e.target.checked })
+                        }
+                      />
+                    </td>
+                    <td>{nameOf(row.key)}</td>
+                    <td>
+                      <input
+                        value={row.label}
+                        maxLength={maxPayrollLabelLength}
+                        aria-label={`${nameOf(row.key)}の見出し`}
+                        onChange={(e) =>
+                          update(index, { label: e.target.value })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        aria-label={`${nameOf(row.key)}を上へ`}
+                        disabled={index === 0}
+                        onClick={() => move(index, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        aria-label={`${nameOf(row.key)}を下へ`}
+                        disabled={index === rows.length - 1}
+                        onClick={() => move(index, 1)}
+                      >
+                        ↓
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+          <ChangeNoteFields
+            subject="給与向けのCSVの列の並びと見出し"
+            note={note}
+            onChange={setNote}
+          />
+          <button type="submit" className="secondary">
+            列の並びと見出しを決める
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => save(undefined)}
+          >
+            初めの形に戻す
+          </button>
+        </form>
+      )}
     </details>
   );
 }

@@ -1197,7 +1197,15 @@ describe("申請と承認の画面", () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
 
-    fireEvent.click(screen.getByText("給与向けのCSVの列の並びと見出し"));
+    // jsdom は summary を押しても details を開かないので、開いた時と同じく open と toggle を起こす
+    const details = screen
+      .getByText("給与向けのCSVの列の並びと見出し")
+      .closest("details")!;
+    expect(
+      screen.queryByRole("textbox", { name: "対象月の見出し" }),
+    ).toBeNull();
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
     fireEvent.click(screen.getByRole("checkbox", { name: "氏名を入れる" }));
     fireEvent.change(
       screen.getByRole("textbox", { name: "従業員番号の見出し" }),
