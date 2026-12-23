@@ -48,6 +48,7 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   restIntervalChanged: "勤務間インターバルの変更",
   autoLogoutChanged: "自動でログアウトするまでの時間の変更",
   twoStepApprovalChanged: "2段の承認にする申請の種類の変更",
+  workSitesChanged: "勤務先の一覧の変更",
   "pcLog.import": "パソコンの記録の読み込み",
   "payroll.exportUnconfirmed": "未確定の給与向けのCSVの書き出し",
   login: "ログイン",

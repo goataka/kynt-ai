@@ -20,6 +20,7 @@ import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { ChangeNote } from "../domain/rule-change";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { TwoStepApprovalForm } from "./TwoStepApprovalForm";
+import { WorkSitesForm } from "./WorkSitesForm";
 
 type Props = Readonly<{
   state: AppState;
@@ -75,6 +76,12 @@ export function CompanyPanel({ state, user, onError }: Props) {
           onDone={setStatus}
         />
         <TwoStepApprovalForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+        <WorkSitesForm
           state={state}
           user={user}
           onError={onError}
