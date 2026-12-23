@@ -21,6 +21,11 @@ import {
   savePayrollLayout,
   SettingsRuleError,
 } from "./settings";
+import {
+  PremiumWageRuleError,
+  premiumWageRowsOf,
+  recordHourlyWage,
+} from "./premium-wage";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 
@@ -654,7 +659,7 @@ describe("給与の担当 要件 K-32", () => {
     ).toBe(true);
   });
 
-  it("AC-K67 給与の担当は、月を締めることも、締め日と書き出しの決まりを変えることもできない", async () => {
+  it("AC-K67 給与の担当は、月を締めることも、締め日と書き出しの決まりと賃金を変えることもできず、割増の分は見られる", async () => {
     const dependencies = await setup();
     const e030 = find(dependencies, "E030");
 
@@ -672,5 +677,11 @@ describe("給与の担当 要件 K-32", () => {
     expect(() => saveClosedPayrollExportOnly(dependencies, e030, true)).toThrow(
       SettingsRuleError,
     );
+    expect(() => recordHourlyWage(dependencies, e030, "E004", 2000)).toThrow(
+      PremiumWageRuleError,
+    );
+    expect(
+      premiumWageRowsOf(dependencies, e030, "2026-12").length,
+    ).toBeGreaterThan(0);
   });
 });

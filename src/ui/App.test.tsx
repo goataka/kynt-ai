@@ -1273,6 +1273,13 @@ describe("申請と承認の画面", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
+    // 割増の分は見られるが、1時間あたりの賃金は入れられない
+    expect(
+      screen.getByRole("table", { name: "2026-12分の割増賃金の割増の分" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "1時間あたりの賃金を登録する" }),
+    ).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
     fireEvent.change(screen.getByLabelText("対象の人"), {
