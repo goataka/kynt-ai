@@ -31,6 +31,11 @@ export type Punch = Readonly<{
   punchedAt: string;
   /** 場所の名前（店舗、現場、訪問先）。訪問の開始では必須。人の名前は書かない。要件 A-11、AC-A08 */
   place?: string | undefined;
+  /**
+   * 休憩の開始のうち、私用で仕事を抜けた中抜け。休憩と同じく労働時間に数えず、勤務表で分けて出す
+   * テレワークのガイドラインの中抜け時間（S-53）。要件 A-12、受け入れ基準 AC-A12
+   */
+  away?: true | undefined;
 }>;
 
 export const punchKindLabels: Readonly<Record<PunchKind, string>> = {
