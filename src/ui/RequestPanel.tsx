@@ -459,6 +459,9 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
           <li key={r.id}>
             {requestSummary(r, leaveTypes, mine)}：
             {requestStatusLabels[r.status]}
+            {r.status === "pending" &&
+              r.firstDeciderId !== undefined &&
+              "（1段目は承認済み）"}
             {r.decisionComment && `（${r.decisionComment}）`}
             <span className="hint"> {reasonText(r)}</span>
             {r.proxyId !== undefined && (

@@ -3,12 +3,13 @@
  * 監査ログの「理由」に残す。項目を足すと前の記録の印（I-06）の計算が変わるため、理由の欄にまとめる
  */
 
-/** 会社のルールの変更に当たる監査ログの操作。36協定、締め日、給与向けのCSVの書き出しの決まり、勤務間インターバル、休日、休暇の種類、勤務形態 */
+/** 会社のルールの変更に当たる監査ログの操作。36協定、締め日、給与向けのCSVの書き出しの決まり、2段の承認、勤務間インターバル、休日、休暇の種類、勤務形態 */
 export const ruleChangeActions: ReadonlySet<string> = new Set([
   "overtimeAgreementChanged",
   "closingDayChanged",
   "payrollExportRuleChanged",
   "autoLogoutChanged",
+  "twoStepApprovalChanged",
   "payrollLayoutChanged",
   "restIntervalChanged",
   "calendarChanged",

@@ -8,7 +8,9 @@ import {
   withdrawRequest,
   type SubmitInput,
 } from "./requests";
+import type { RequestKind } from "../domain/request";
 import { RetiredEmployeeError } from "./employment";
+import { saveTwoStepApprovalKinds, SettingsRuleError } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
 const overtime: SubmitInput = {
@@ -619,7 +621,7 @@ describe("まとめて承認 要件 D-10", () => {
 
     expect(
       approveRequests(dependencies, "E008", [...ids, ...ids.slice(0, 1)]),
-    ).toBe(3);
+    ).toEqual({ count: 3, firstApproved: 0 });
 
     expect(
       dependencies.repositories.requests.list().map((r) => r.status),
@@ -663,5 +665,128 @@ describe("まとめて承認 要件 D-10", () => {
     expect(() => approveRequests(setup(), "E008", [])).toThrow(
       "まとめて承認する申請を選んでください。",
     );
+  });
+});
+
+describe("2段の承認 要件 D-07", () => {
+  function twoStepSetup(kinds: readonly RequestKind[] = ["overtime"]) {
+    const dependencies = setup();
+    const { settings } = dependencies.repositories;
+    settings.save({ ...settings.get(), twoStepApprovalKinds: kinds });
+    return dependencies;
+  }
+  const statusOf = (dependencies: ReturnType<typeof setup>, id: string) =>
+    dependencies.repositories.requests.list().find((r) => r.id === id);
+
+  it("AC-D29 選んだ種類の申請は、上長が承認すると承認待ちのまま上長の上長に回り、上長の上長が承認すると決まる", () => {
+    const dependencies = twoStepSetup();
+    const { id } = submitRequest(dependencies, overtime);
+
+    expect(decideRequest(dependencies, decide(id, "E008", "approved"))).toBe(
+      "firstApproved",
+    );
+    expect(statusOf(dependencies, id)).toMatchObject({
+      status: "pending",
+      firstDeciderId: "E008",
+    });
+    // 1段目を承認した人は、2段目を承認できない
+    expect(() =>
+      decideRequest(dependencies, decide(id, "E008", "approved")),
+    ).toThrow(RequestRuleError);
+
+    expect(decideRequest(dependencies, decide(id, "E001", "approved"))).toBe(
+      "decided",
+    );
+    expect(statusOf(dependencies, id)).toMatchObject({
+      status: "approved",
+      deciderId: "E001",
+      firstDeciderId: "E008",
+    });
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .filter((log) => log.targetId === id)
+        .map((log) => log.action),
+    ).toEqual(["request.submit", "request.firstApproved", "request.approved"]);
+  });
+
+  it("AC-D29 2段目の人は差し戻せる", () => {
+    const dependencies = twoStepSetup();
+    const { id } = submitRequest(dependencies, overtime);
+    decideRequest(dependencies, decide(id, "E008", "approved"));
+
+    decideRequest(
+      dependencies,
+      decide(id, "E001", "returned", "予定を見直して"),
+    );
+
+    expect(statusOf(dependencies, id)?.status).toBe("returned");
+  });
+
+  it("AC-D29 選んでいない種類と、上長の上長がいない人の申請は1段で決まる", () => {
+    const dependencies = twoStepSetup(["leave"]);
+    const first = submitRequest(dependencies, overtime);
+    expect(
+      decideRequest(dependencies, decide(first.id, "E008", "approved")),
+    ).toBe("decided");
+
+    const { settings } = dependencies.repositories;
+    settings.save({ ...settings.get(), twoStepApprovalKinds: ["overtime"] });
+    // E002 の上長は E001 で、E001 には上長がいない
+    const second = submitRequest(dependencies, {
+      ...overtime,
+      applicantId: "E002",
+    });
+    expect(
+      decideRequest(dependencies, decide(second.id, "E001", "approved")),
+    ).toBe("decided");
+    expect(statusOf(dependencies, second.id)?.status).toBe("approved");
+  });
+
+  it("AC-D29 2段目の人が退職した後は、人事・労務かシステム管理者が2段目を承認する", () => {
+    const dependencies = twoStepSetup();
+    const { id } = submitRequest(dependencies, overtime);
+    decideRequest(dependencies, decide(id, "E008", "approved"));
+    const employees = dependencies.repositories.employees;
+    const e001 = employees.list().find((e) => e.id === "E001")!;
+    employees.save({ ...e001, retireDate: "2026-12-01" });
+
+    decideRequest(dependencies, decide(id, "E002", "approved"));
+
+    expect(statusOf(dependencies, id)?.status).toBe("approved");
+  });
+
+  it("AC-D29 2段の承認にする種類は、人事・労務とシステム管理者だけが決め、会社のルールの変更として監査ログに残る", () => {
+    const dependencies = setup();
+    const find = (id: string) =>
+      dependencies.repositories.employees.list().find((e) => e.id === id)!;
+    expect(() =>
+      saveTwoStepApprovalKinds(dependencies, find("E004"), ["overtime"]),
+    ).toThrow(SettingsRuleError);
+
+    expect(
+      saveTwoStepApprovalKinds(dependencies, find("E002"), [
+        "holidayWork",
+        "overtime",
+        "overtime",
+      ]),
+    ).toBe(true);
+    expect(
+      saveTwoStepApprovalKinds(dependencies, find("E002"), [
+        "overtime",
+        "holidayWork",
+      ]),
+    ).toBe(false);
+
+    expect(
+      dependencies.repositories.settings.get().twoStepApprovalKinds,
+    ).toEqual(["overtime", "holidayWork"]);
+    expect(dependencies.repositories.auditLogs.list()).toMatchObject([
+      {
+        action: "twoStepApprovalChanged",
+        before: "なし（すべて1段）",
+        after: "残業、休日出勤",
+      },
+    ]);
   });
 });

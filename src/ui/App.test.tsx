@@ -759,6 +759,55 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-D29 残業を2段の承認にすると、上長の承認の後に上長の上長が承認して決まる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByLabelText("残業を2段の承認にする"));
+    fireEvent.click(screen.getByRole("button", { name: "2段の承認を決める" }));
+    expect(
+      screen.getByText("2段の承認にする申請の種類を決めました。"),
+    ).toBeTruthy();
+
+    await switchUser("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("時間"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "締め" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認（/ }));
+    const mine = within(screen.getByRole("list", { name: "承認待ちの申請" }))
+      .getAllByRole("listitem")
+      .find((item) => item.textContent?.includes("田中 翔太"))!;
+    fireEvent.click(within(mine).getByRole("button", { name: "承認する" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
+    expect(
+      screen.getByText(
+        "1段目を承認しました。2段目の承認者が承認すると決まります。",
+      ),
+    ).toBeTruthy();
+
+    await switchUser("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    expect(
+      within(screen.getByRole("list", { name: "自分の申請" })).getByText(
+        /（1段目は承認済み）/,
+      ),
+    ).toBeTruthy();
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: /^承認（/ }));
+    const second = within(screen.getByRole("list", { name: "承認待ちの申請" }))
+      .getAllByRole("listitem")
+      .find((item) => item.textContent?.includes("田中 翔太"))!;
+    expect(second.textContent).toContain("2段目の承認を待っています");
+    fireEvent.click(within(second).getByRole("button", { name: "承認する" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
+    expect(screen.getByText("承認しました。")).toBeTruthy();
+  });
+
   it("AC-D13 上長が承認待ちの申請を選んで、確かめてからまとめて承認する", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
