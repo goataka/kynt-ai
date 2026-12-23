@@ -41,6 +41,39 @@ const decide = (
 });
 
 describe("申請と承認", () => {
+  it("AC-D31 代理承認者が承認すると、申請と監査ログに代理した上長が残る", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, overtime);
+
+    decideRequest(dependencies, decide(id, "E003", "approved"));
+
+    expect(
+      dependencies.repositories.requests.list().find((r) => r.id === id),
+    ).toMatchObject({ deciderId: "E003", deciderOnBehalfOf: "E008" });
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .find((log) => log.action === "request.approved")?.reason,
+    ).toBe("上長 E008 の代理として承認");
+  });
+
+  it("AC-D31 上長本人が承認した時は、代理と残さない", () => {
+    const dependencies = setup();
+    const { id } = submitRequest(dependencies, overtime);
+
+    decideRequest(dependencies, decide(id, "E008", "approved", "了解です"));
+
+    const request = dependencies.repositories.requests
+      .list()
+      .find((r) => r.id === id);
+    expect(request?.deciderOnBehalfOf).toBeUndefined();
+    expect(
+      dependencies.repositories.auditLogs
+        .list()
+        .find((log) => log.action === "request.approved")?.reason,
+    ).toBe("了解です");
+  });
+
   it("AC-D01 AC-D06 申請すると承認待ちになり、監査ログが残る", () => {
     const dependencies = setup();
 

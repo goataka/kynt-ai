@@ -37,6 +37,30 @@ export function approverIdsFor(
   );
 }
 
+/**
+ * 承認した人が、上長の代理承認者として承認したなら、その上長。上長本人や、人事・労務として承認した時は undefined
+ * 監査ログと申請で、代理の承認とふつうの承認を分けるため。不具合 D-053、受け入れ基準 AC-D31
+ */
+export function delegatedManagerIdOf(
+  applicantId: EmployeeId,
+  deciderId: EmployeeId,
+  given: readonly Employee[],
+  today: string,
+): EmployeeId | undefined {
+  const employees = employeesOn(given, today);
+  const applicant = employees.find(({ id }) => id === applicantId);
+  const manager = employees.find(({ id }) => id === applicant?.managerId);
+  if (!manager || manager.id === deciderId) return undefined;
+  return approverIdsFor(applicantId, given, today).includes(deciderId) &&
+    manager.delegateId === deciderId
+    ? manager.id
+    : undefined;
+}
+
+/** 代理の承認を、監査ログの理由に添える文 */
+export const onBehalfText = (managerId: EmployeeId | undefined) =>
+  managerId === undefined ? "" : `上長 ${managerId} の代理として承認`;
+
 const isHrOrAdmin = (employee: Employee) =>
   employee.roles.includes("hr") || employee.roles.includes("admin");
 

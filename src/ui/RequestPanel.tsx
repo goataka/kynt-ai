@@ -117,6 +117,9 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const originals = dependencies.repositories.punches
     .listByEmployee(applicant.id)
     .filter((p) => toBusinessDate(p.punchedAt) === targetDate);
+  const nameOfEmployee = (id: string) =>
+    dependencies.repositories.employees.list().find((e) => e.id === id)?.name ??
+    id;
   const mine = dependencies.repositories.requests
     .list()
     .filter((r) => r.applicantId === user.id);
@@ -475,14 +478,15 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               r.firstDeciderId !== undefined &&
               "（1段目は承認済み）"}
             {r.decisionComment && `（${r.decisionComment}）`}
+            {r.deciderOnBehalfOf !== undefined && r.deciderId !== undefined && (
+              <span className="hint">
+                {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で承認`}
+              </span>
+            )}
             <span className="hint"> {reasonText(r)}</span>
             {r.proxyId !== undefined && (
               <span className="hint">
-                {` ${
-                  dependencies.repositories.employees
-                    .list()
-                    .find(({ id }) => id === r.proxyId)?.name ?? r.proxyId
-                }さんが代わりに申請`}
+                {` ${nameOfEmployee(r.proxyId)}さんが代わりに申請`}
               </span>
             )}
             {r.status === "pending" && (
