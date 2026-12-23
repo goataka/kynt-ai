@@ -56,6 +56,11 @@ export type CompanySettings = Readonly<{
    * 1段が既定（業務要件の回答、0045）。要件 D-07、AC-D29
    */
   twoStepApprovalKinds?: readonly RequestKind[] | undefined;
+  /**
+   * 勤務先（店舗、現場）の一覧。打刻の場所の名前で選べる。書き方が人ごとにずれて、勤務先ごとの集計がばらけるのを防ぐ
+   * 無い時は手で書くだけ。一覧に無い場所（訪問先など）も手で書ける。要件 A-13、AC-A13
+   */
+  workSites?: readonly string[] | undefined;
   /** 勤務間インターバル（休息の時間）。分。無い時は11時間、0は使わない。要件 C-07、AC-C20 から AC-C22 */
   restIntervalMinutes?: number | undefined;
 }>;

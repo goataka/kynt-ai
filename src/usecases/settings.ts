@@ -6,6 +6,7 @@ import {
   payrollLayoutProblemOf,
 } from "./payroll";
 import { isDateText } from "../domain/business-date";
+import { placeMaxLength } from "../domain/punch";
 import { defaultWarningPercent } from "../domain/overtime-agreement";
 import { restIntervalOf, restIntervalProblemOf } from "../domain/rest-interval";
 import { familyLeaveTypes } from "../domain/family-leave";
@@ -526,6 +527,66 @@ export function saveTwoStepApprovalKinds(
     reason: changeNoteText(note),
     targetId: "company",
     detail: labelOf(next),
+    before: labelOf(before),
+    after: labelOf(next),
+  });
+  return true;
+}
+
+/** 勤務先の一覧に入れられる数 */
+export const workSitesMax = 200;
+
+/**
+ * 勤務先（店舗、現場）の一覧を決める。人事・労務とシステム管理者。前後の空白を除き、空の行と重なりを除く
+ * 名前は打刻の場所の名前と同じ長さまで。変えた時は true。要件 A-13、AC-A13
+ */
+export function saveWorkSites(
+  dependencies: Dependencies,
+  given: Employee,
+  sites: readonly string[],
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(dependencies, given.id, "勤務先の一覧を変更");
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "勤務先の一覧を決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const next = [
+    ...new Set(sites.map((site) => site.trim()).filter((site) => site !== "")),
+  ];
+  const tooLong = next.find((site) => site.length > placeMaxLength);
+  if (tooLong !== undefined) {
+    throw new SettingsRuleError(
+      `勤務先の名前は${placeMaxLength}文字までにしてください（${tooLong.slice(0, 10)}…）。`,
+    );
+  }
+  if (next.length > workSitesMax) {
+    throw new SettingsRuleError(
+      `勤務先は${workSitesMax}か所までにしてください。`,
+    );
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().workSites ?? [];
+  if (
+    before.length === next.length &&
+    before.every((site, index) => site === next[index])
+  ) {
+    return false;
+  }
+  settings.save({
+    ...settings.get(),
+    workSites: next.length === 0 ? undefined : next,
+  });
+  const labelOf = (list: readonly string[]) =>
+    list.length === 0 ? "なし" : list.join("、");
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "workSitesChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: `${next.length}か所`,
     before: labelOf(before),
     after: labelOf(next),
   });
