@@ -1296,6 +1296,49 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "36協定" })).toBeNull();
   });
 
+  it("AC-K67 給与の担当は締めと出力の画面で書き出しだけができ、勤務表は全員を読める", async () => {
+    await renderWithDemoData("E030");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+
+    expect(
+      screen.getByRole("table", {
+        name: "2026-12分の給与向けの集計（時間は分）",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "給与向けのCSVを書き出す" }),
+    ).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: /を締める$/ })).toHaveLength(
+      0,
+    );
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "全員を締めた月だけ給与向けのCSVを書き出す",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        /締めと解除、締め日や書き出しの決まりは、人事・労務が行います/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
+    // 割増の分は見られるが、1時間あたりの賃金は入れられない
+    expect(
+      screen.getByRole("table", { name: "2026-12分の割増賃金の割増の分" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "1時間あたりの賃金を登録する" }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E004" },
+    });
+    expect((screen.getByLabelText("対象の人") as HTMLSelectElement).value).toBe(
+      "E004",
+    );
+  });
+
   it("L-20 AC-G04 人事は締めと出力の画面で、月の給与向けの集計を見てCSVを書き出せる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
