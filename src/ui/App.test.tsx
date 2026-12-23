@@ -757,6 +757,42 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-D13 上長が承認待ちの申請を選んで、確かめてからまとめて承認する", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    for (const date of ["2026-12-10", "2026-12-11"]) {
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    }
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（2件）" }));
+    const bulk = screen.getByRole("button", {
+      name: "選んだ0件をまとめて承認",
+    });
+    expect((bulk as HTMLButtonElement).disabled).toBe(true);
+    screen
+      .getAllByRole("checkbox", { name: "まとめて承認に選ぶ" })
+      .forEach((box) => fireEvent.click(box));
+    fireEvent.click(
+      screen.getByRole("button", { name: "選んだ2件をまとめて承認" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "まとめての承認を確定" }),
+    );
+
+    expect(screen.getByText("2件の申請を承認しました。")).toBeTruthy();
+    expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
+  });
+
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
