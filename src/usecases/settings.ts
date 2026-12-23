@@ -592,3 +592,57 @@ export function saveWorkSites(
   });
   return true;
 }
+
+/** 時間単位の年次有給休暇の労使協定の名前の長さ */
+export const hourlyAnnualLeaveAgreementMaxLength = 60;
+
+/**
+ * 時間単位の年次有給休暇の労使協定（名前か締結日）を決める。空にすると時間単位では取れなくなる
+ * 人事・労務とシステム管理者。変えた時は true。第39条第4項、要件 E-06、AC-E41
+ */
+export function saveHourlyAnnualLeaveAgreement(
+  dependencies: Dependencies,
+  given: Employee,
+  agreement: string,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "時間単位の年次有給休暇の労使協定を変更",
+  );
+  if (!canEditCompany(actor)) {
+    throw new SettingsRuleError(
+      "時間単位の年次有給休暇の労使協定を決められるのは、人事・労務とシステム管理者です。",
+    );
+  }
+  const next = agreement.trim();
+  if (/[\r\n]/.test(next)) {
+    throw new SettingsRuleError("労使協定の名前は1行で書いてください。");
+  }
+  if (next.length > hourlyAnnualLeaveAgreementMaxLength) {
+    throw new SettingsRuleError(
+      `労使協定の名前は${hourlyAnnualLeaveAgreementMaxLength}文字までにしてください。`,
+    );
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().hourlyAnnualLeaveAgreement ?? "";
+  if (before === next) return false;
+  settings.save({
+    ...settings.get(),
+    hourlyAnnualLeaveAgreement: next === "" ? undefined : next,
+  });
+  const labelOf = (value: string) =>
+    value === "" ? "なし（時間単位は使わない）" : value;
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "hourlyAnnualLeaveChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: labelOf(next),
+    before: labelOf(before),
+    after: labelOf(next),
+  });
+  return true;
+}

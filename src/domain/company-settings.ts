@@ -61,6 +61,11 @@ export type CompanySettings = Readonly<{
    * 無い時は手で書くだけ。一覧に無い場所（訪問先など）も手で書ける。要件 A-13、AC-A13
    */
   workSites?: readonly string[] | undefined;
+  /**
+   * 時間単位の年次有給休暇の労使協定（名前か締結日）。ある時だけ、年次有給休暇を1時間単位で年5日分まで取れる
+   * 無い時は取れない（第39条第4項）。要件 E-06、AC-E41
+   */
+  hourlyAnnualLeaveAgreement?: string | undefined;
   /** 勤務間インターバル（休息の時間）。分。無い時は11時間、0は使わない。要件 C-07、AC-C20 から AC-C22 */
   restIntervalMinutes?: number | undefined;
 }>;
