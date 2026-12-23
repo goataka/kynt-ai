@@ -220,6 +220,43 @@ describe("従業員の管理", () => {
     ).toBe(true);
   });
 
+  it("AC-E39 L-62 有期の契約は、保存すると監査ログに残り、正しくない入力は断り、CSVで取り込んでも今のまま残る", () => {
+    const { dependencies } = setup();
+    expect(() =>
+      saveEmployee(dependencies, byId("E002"), {
+        ...byId("E004"),
+        fixedTermContract: {
+          since: "2026-04-01",
+          until: "2026-03-31",
+          renewals: 0,
+        },
+      }),
+    ).toThrow("満了日は");
+    const fixedTermContract = {
+      since: "2024-04-01",
+      until: "2027-03-31",
+      renewals: 2,
+    };
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E004"),
+      fixedTermContract,
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log?.before).toContain("有期の契約 なし");
+    expect(log?.after).toContain(
+      "有期の契約 2024-04-01から通算、2027-03-31に満了、更新2回",
+    );
+    importEmployees(
+      dependencies,
+      byId("E002"),
+      toEmployeeCsv(dependencies.repositories.employees.list()),
+    );
+    expect(
+      dependencies.repositories.employees.list().find((e) => e.id === "E004")
+        ?.fixedTermContract,
+    ).toEqual(fixedTermContract);
+  });
+
   it("AC-C37 L-56 ほかの会社の時間の申告は、保存すると監査ログに残り、正しくない申告は断り、CSVで取り込んでも今のまま残る", () => {
     const { dependencies } = setup();
     expect(() =>
