@@ -1,3 +1,4 @@
+import type { OtherEmployerHours } from "./other-employer-hours";
 import type { AbsencePeriod } from "./absence";
 import type { DatePeriod } from "./date-period";
 import type { HolidayWeekdays } from "./calendar";
@@ -31,6 +32,11 @@ export type Employee = Readonly<{
   workStyleChanges?: readonly WorkStyleChange[] | undefined;
   /** 副業や兼業。管理モデルで通算する。無い時は副業なし。要件 C-09 */
   secondJob?: SecondJob | undefined;
+  /**
+   * 副業や兼業の相手の会社で、通算して時間外と休日労働になった時間の、月ごとの申告。
+   * 休日労働を含む月100時間未満と、2から6か月の平均80時間以内に足す。要件 C-11、AC-C37、L-56
+   */
+  otherEmployerHours?: readonly OtherEmployerHours[] | undefined;
   /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
   driver?: boolean | undefined;
   /**

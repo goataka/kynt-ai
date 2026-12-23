@@ -168,6 +168,11 @@ export type MonthlyOvertime = Readonly<{
    * 移行した月の合計には無く、その時は workingMinutes を使う
    */
   actualMinutes?: number | undefined;
+  /**
+   * 副業や兼業の相手の会社で、通算して時間外と休日労働になった時間の申告。
+   * 休日労働を含む月100時間未満と、2から6か月の平均80時間以内にだけ足す。要件 C-11、AC-C37、L-56
+   */
+  otherEmployerMinutes?: number | undefined;
 }>;
 
 export function addMonthsTo(month: string, count: number) {
@@ -233,8 +238,16 @@ const hoursOf = (minutes: number) => {
   return m === 0 ? `${h}時間` : `${h}時間${m}分`;
 };
 
+/** 副業や兼業の相手の会社の申告を足した時に、知らせに添える言葉。AC-C37 */
+const otherNote = (m: MonthlyOvertime) =>
+  (m.otherEmployerMinutes ?? 0) > 0
+    ? `（ほかの会社の申告${hoursOf(m.otherEmployerMinutes ?? 0)}を含む）`
+    : "";
+
 const withHolidayOf = (m: MonthlyOvertime) =>
-  m.legalOvertimeMinutes + m.legalHolidayMinutes;
+  m.legalOvertimeMinutes +
+  m.legalHolidayMinutes +
+  (m.otherEmployerMinutes ?? 0);
 
 export type OvertimeStatus = Readonly<{
   month: string;
@@ -391,7 +404,7 @@ export function overtimeStatusOf(
     add(
       OvertimeAlertKind.withHolidayOver,
       "exceeded",
-      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}で、月100時間未満の上限を超えました。`,
+      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}${otherNote(current)}で、月100時間未満の上限を超えました。`,
     );
   } else if (
     !withoutHolidayCaps &&
@@ -400,7 +413,7 @@ export function overtimeStatusOf(
     add(
       OvertimeAlertKind.withHolidayNear,
       "warning",
-      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}になり、月100時間未満の上限に近づいています。`,
+      `${month}の時間外と休日労働の合計が${hoursOf(withHolidayMinutes)}${otherNote(current)}になり、月100時間未満の上限に近づいています。`,
     );
   }
 

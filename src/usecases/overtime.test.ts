@@ -235,3 +235,18 @@ describe("L-04 36協定の登録", () => {
     ).toThrow("月の上限は45時間までです。");
   });
 });
+
+describe("副業や兼業の相手の会社の時間の申告（C-11）", () => {
+  it("AC-C37 L-56 E011 の12月に相手の会社の申告70時間を入れると、休日労働を含む月100時間未満の上限超過になり、月の時間は自社だけで数える", async () => {
+    const dependencies = await setup();
+    const employee = {
+      ...find(dependencies, "E011"),
+      otherEmployerHours: [{ month: "2026-12", minutes: 70 * 60 }],
+    };
+    const report = overtimeReportOf(dependencies, employee, "2026-12");
+    expect(report.status?.monthlyMinutes).toBe(36 * 60);
+    expect(report.status?.alerts.map((a) => a.kind)).toContain(
+      OvertimeAlertKind.withHolidayOver,
+    );
+  });
+});
