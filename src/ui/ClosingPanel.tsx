@@ -478,7 +478,7 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
                       <input
                         type="checkbox"
                         checked={row.on}
-                        aria-label={`${nameOf(row.key)}を入れる`}
+                        aria-label={`列「${nameOf(row.key)}」を入れる`}
                         onChange={(e) =>
                           update(index, { on: e.target.checked })
                         }
@@ -489,7 +489,7 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
                       <input
                         value={row.label}
                         maxLength={maxPayrollLabelLength}
-                        aria-label={`${nameOf(row.key)}の見出し`}
+                        aria-label={`列「${nameOf(row.key)}」の見出し`}
                         onChange={(e) =>
                           update(index, { label: e.target.value })
                         }
@@ -499,7 +499,7 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
                       <button
                         type="button"
                         className="secondary"
-                        aria-label={`${nameOf(row.key)}を上へ`}
+                        aria-label={`列「${nameOf(row.key)}」を上へ`}
                         disabled={index === 0}
                         onClick={() => move(index, -1)}
                       >
@@ -508,7 +508,7 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
                       <button
                         type="button"
                         className="secondary"
-                        aria-label={`${nameOf(row.key)}を下へ`}
+                        aria-label={`列「${nameOf(row.key)}」を下へ`}
                         disabled={index === rows.length - 1}
                         onClick={() => move(index, 1)}
                       >

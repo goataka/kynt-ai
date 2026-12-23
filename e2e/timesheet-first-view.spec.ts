@@ -22,20 +22,27 @@ test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れ
   // 左の帯で本文が狭くなり、表が縦に折れた不具合（D-020）を繰り返さないため、表のある画面をまとめて見る
   test.use({ viewport: { width: 1100, height: 900 } });
 
-  const screens = [
+  // open：開いてから見る折りたたみ。開いた時だけ置く表も折れないかを見る（AC-G16）
+  const screens: readonly { id: string; tab: string; open?: string }[] = [
     { id: "E004", tab: "勤務表" },
     { id: "E008", tab: "シフト" },
     { id: "E001", tab: "締めと出力" },
+    {
+      id: "E001",
+      tab: "締めと出力",
+      open: "給与向けのCSVの列の並びと見出し",
+    },
     { id: "E001", tab: "従業員" },
     { id: "E001", tab: "監査ログ" },
   ];
 
-  for (const { id, tab } of screens) {
-    test(`${tab}（${id}）`, async ({ page }) => {
+  for (const { id, tab, open } of screens) {
+    test(`${tab}${open ? `の${open}` : ""}（${id}）`, async ({ page }) => {
       await at(page, "2026-12-18T08:55");
       await openWithTestData(page);
       await login(page, id);
       await openTab(page, tab);
+      if (open) await page.getByText(open, { exact: true }).click();
       const cells = page.locator(".table-scroll td");
       await expect(cells.first()).toBeVisible();
       // 表の中の文字が2行以上に分かれているセルを数える

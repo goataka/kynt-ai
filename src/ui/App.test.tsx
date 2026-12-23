@@ -1202,16 +1202,18 @@ describe("申請と承認の画面", () => {
       .getByText("給与向けのCSVの列の並びと見出し")
       .closest("details")!;
     expect(
-      screen.queryByRole("textbox", { name: "対象月の見出し" }),
+      screen.queryByRole("textbox", { name: "列「対象月」の見出し" }),
     ).toBeNull();
     details.open = true;
     fireEvent(details, new Event("toggle"));
-    fireEvent.click(screen.getByRole("checkbox", { name: "氏名を入れる" }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "列「氏名」を入れる" }),
+    );
     fireEvent.change(
-      screen.getByRole("textbox", { name: "従業員番号の見出し" }),
+      screen.getByRole("textbox", { name: "列「従業員番号」の見出し" }),
       { target: { value: "社員コード" } },
     );
-    fireEvent.click(screen.getByRole("button", { name: "対象月を上へ" }));
+    fireEvent.click(screen.getByRole("button", { name: "列「対象月」を上へ" }));
     fireEvent.click(
       screen.getByRole("button", { name: "列の並びと見出しを決める" }),
     );
@@ -1219,11 +1221,11 @@ describe("申請と承認の画面", () => {
       await screen.findByText(/列の並びと見出しを決めました/),
     ).toBeTruthy();
     expect(
-      screen.getByRole("checkbox", { name: "氏名を入れる" }),
+      screen.getByRole("checkbox", { name: "列「氏名」を入れる" }),
     ).toHaveProperty("checked", false);
     // 外した列は後ろに回る
     const labels = screen
-      .getAllByRole("textbox", { name: /の見出し$/ })
+      .getAllByRole("textbox", { name: /^列「.*」の見出し$/ })
       .map((input) => (input as HTMLInputElement).value);
     expect(labels.slice(0, 3)).toEqual(["社員コード", "対象月", "出勤日数"]);
     expect(labels.at(-1)).toBe("氏名");
