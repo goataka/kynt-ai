@@ -9,6 +9,11 @@ import type { Employee, EmployeeId } from "../domain/employee";
 import { CloseStage } from "../domain/monthly-close";
 import { RequestStatus } from "../domain/request";
 import { actorOf } from "./actor";
+import {
+  isIssuedConfirmation,
+  otherAdminsOf,
+  type SecondAdminConfirmation,
+} from "./auth";
 import { recordAuditIfRoom } from "./audit";
 import type { Dependencies } from "./dependencies";
 
@@ -198,8 +203,18 @@ export function importData(
   store: CollectionStore,
   actorId: EmployeeId,
   json: string,
+  confirmation?: SecondAdminConfirmation,
 ) {
   const actor = adminOf(dependencies, actorId);
+  // 自社のデータで、ほかのシステム管理者がいる時は、その人の確かめが要る。試しのデータは1人で試せるよう求めない。AC-K65
+  if (
+    needsSecondAdmin(dependencies, actorId) &&
+    !isIssuedConfirmation(confirmation, actorId)
+  ) {
+    throw new DataManagementError(
+      "自社のデータを置き換えるには、ほかのシステム管理者の確かめが要ります。",
+    );
+  }
   const { exportedAt, addedAuditLogs } = importBackup(store, json, (incoming) =>
     keepOwnRecords(store, incoming),
   );
@@ -207,10 +222,17 @@ export function importData(
     dependencies,
     actor,
     "data.import",
-    `書き出した日時 ${exportedAt || "不明"}、足した監査ログ ${addedAuditLogs}件`,
+    `書き出した日時 ${exportedAt || "不明"}、足した監査ログ ${addedAuditLogs}件${confirmation ? `、確かめた人 ${confirmation.confirmerId}` : ""}`,
     addedAuditLogs,
   );
 }
+
+/** 置き換えの前に、2人目のシステム管理者の確かめが要るか。自社のデータで、ほかの管理者がいる時。要件 K-30、AC-K65 */
+export const needsSecondAdmin = (
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+) =>
+  !isDemoData(dependencies) && otherAdminsOf(dependencies, actorId).length > 0;
 
 /** 試しのデータで動いているか。自社の記録を消す操作は、この時だけできる。L-21、AC-K35 */
 export function isDemoData(dependencies: Dependencies): boolean {

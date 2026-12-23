@@ -2408,6 +2408,10 @@ describe("JSONの読み込みの前の確かめ", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "「backup.json」で今のデータを置き換えます",
     );
+    // 試しのデータは管理者が1人なので、2人目の確かめを求めない。AC-K65
+    expect(
+      screen.queryByRole("group", { name: "ほかのシステム管理者の確かめ" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "やめる" }));
     expect(screen.queryByRole("alert")).toBeNull();
   });
