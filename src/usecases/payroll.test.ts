@@ -706,3 +706,25 @@ describe("オンコールの待機日数（B-11）", () => {
     expect(rows.find((r) => r.employeeId === "E004")!.onCallDays).toBe(0);
   });
 });
+
+describe("異動の所属 要件 H-06", () => {
+  it("AC-H21 給与向けの集計の所属は、その月の分の最後の日の所属で、異動の適用日を過ぎた月から新しい所属になる", async () => {
+    const dependencies = await setup();
+    const { employees } = dependencies.repositories;
+    employees.save({
+      ...find(dependencies, "E009"),
+      transfer: {
+        effectiveDate: "2026-12-10",
+        department: "開発",
+        managerId: "E003",
+      },
+    });
+    const departmentIn = (month: string) =>
+      payrollRowsOf(dependencies, find(dependencies, "E002"), month).find(
+        (r) => r.employeeId === "E009",
+      )?.department;
+
+    expect(departmentIn("2026-11")).toBe("店舗");
+    expect(departmentIn("2026-12")).toBe("開発");
+  });
+});

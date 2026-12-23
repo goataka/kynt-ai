@@ -9,10 +9,12 @@ import {
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
+  employeeOn,
   SecondJobOrder,
   workStyleIdOn,
   type Employee,
   type SecondJob,
+  type ScheduledTransfer,
   type WorkStyleChange,
 } from "../domain/employee";
 import {
@@ -65,6 +67,7 @@ function blankEmployee(): Employee {
 }
 
 export function EmployeesPanel({ state, user, onError }: Props) {
+  const today = toBusinessDate(state.dependencies.now());
   const { employees, workStyles } = state.dependencies.repositories;
   const everyone = employees.list();
   // 人数が多い会社でも、番号か氏名か所属で探せるようにする（使いやすさの採点 X-08、AC-K53）
@@ -213,8 +216,18 @@ export function EmployeesPanel({ state, user, onError }: Props) {
                 <td>{employee.id}</td>
                 <td className="nowrap">{employee.name}</td>
                 {/* 所属と日付とボタンは折り返さず、1文字ずつ縦に折れないようにする（使いやすさの採点 X-07） */}
-                <td className="nowrap">{employee.department}</td>
-                <td>{employee.managerId ?? ""}</td>
+                {/* 適用日を過ぎた異動は、新しい所属と上長で出す。先の異動は日付と行き先を添える（要件 H-06） */}
+                <td className="nowrap">
+                  {employeeOn(employee, today).department}
+                  {employee.transfer !== undefined &&
+                    today < employee.transfer.effectiveDate && (
+                      <span className="hint">
+                        （{employee.transfer.effectiveDate}から
+                        {employee.transfer.department}）
+                      </span>
+                    )}
+                </td>
+                <td>{employeeOn(employee, today).managerId ?? ""}</td>
                 <td>{employee.delegateId ?? ""}</td>
                 <td>
                   {employee.roles.map((role) => roleLabels[role]).join("、")}
@@ -363,6 +376,12 @@ function EmployeeForm({
             ))}
           </select>
         </label>
+        <TransferFields
+          transfer={employee.transfer}
+          others={others}
+          onChange={(transfer) => update({ transfer })}
+          fieldProps={fieldProps}
+        />
         <DelegatePeriodFields
           period={employee.delegatePeriod}
           onChange={(delegatePeriod) => update({ delegatePeriod })}
@@ -1195,6 +1214,84 @@ function DelegatePeriodFields({
           value={period?.until ?? ""}
           onChange={(event) => set(period?.from ?? "", event.target.value)}
         />
+      </label>
+    </fieldset>
+  );
+}
+
+/**
+ * 前もって入れる異動。適用日から所属と上長が新しい方になる。要件 H-06、受け入れ基準 AC-H21
+ * 利用者：4月1日付などの異動を当日に手で書き換えている人事・労務（U-57）
+ * E2E が名前の一部で探す「所属」「直属の上長」を含まない名前にする（RT-09）
+ */
+function TransferFields({
+  transfer,
+  others,
+  onChange,
+  fieldProps,
+}: Readonly<{
+  transfer: ScheduledTransfer | undefined;
+  others: readonly Employee[];
+  onChange: (transfer: ScheduledTransfer | undefined) => void;
+  fieldProps: (field: string) => object;
+}>) {
+  const set = (next: Partial<ScheduledTransfer>) => {
+    const merged = {
+      effectiveDate: transfer?.effectiveDate ?? "",
+      department: transfer?.department ?? "",
+      managerId: transfer?.managerId,
+      ...next,
+    };
+    onChange(
+      merged.effectiveDate === "" &&
+        merged.department === "" &&
+        merged.managerId === undefined
+        ? undefined
+        : merged,
+    );
+  };
+  return (
+    <fieldset>
+      <legend>前もって入れる異動（任意）</legend>
+      <p className="hint">
+        適用日から、部署と上長が下の内容に変わります。承認する人、36協定と状況の一覧の部下、給与向けのCSVの所属も、適用日から新しい方になります。適用日の前は今のままです。3つとも空にすると、異動を取り消します。
+      </p>
+      <label>
+        異動の適用日
+        <input
+          type="date"
+          value={transfer?.effectiveDate ?? ""}
+          onChange={(event) => set({ effectiveDate: event.target.value })}
+          {...fieldProps("transfer.effectiveDate")}
+        />
+      </label>
+      <label>
+        異動先の部署
+        <input
+          value={transfer?.department ?? ""}
+          onChange={(event) => set({ department: event.target.value })}
+          {...fieldProps("transfer.department")}
+        />
+      </label>
+      <label>
+        異動の後の上長
+        <select
+          value={transfer?.managerId ?? ""}
+          onChange={(event) =>
+            set({
+              managerId:
+                event.target.value === "" ? undefined : event.target.value,
+            })
+          }
+          {...fieldProps("transfer.managerId")}
+        >
+          <option value="">なし</option>
+          {others.map((other) => (
+            <option key={other.id} value={other.id}>
+              {other.id} {other.name}
+            </option>
+          ))}
+        </select>
       </label>
     </fieldset>
   );

@@ -2,6 +2,7 @@ import { approverIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
+  employeeOn,
   hasRetiredBy,
   isEmployedDuring,
   isEmployedOn,
@@ -156,7 +157,7 @@ function personStatusOf(
   return {
     employeeId: employee.id,
     name: employee.name,
-    department: employee.department,
+    department: employeeOn(employee, today).department,
     pendingRequests,
     pendingCloses,
     missingClockOutDays,

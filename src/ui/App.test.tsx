@@ -2064,6 +2064,26 @@ describe("申請と承認の画面", () => {
     // すべてのタブを描くので、CI の遅い runner では5秒を超えることがある
   }, 20_000);
 
+  it("AC-H21 人事が前もって異動を入れると、一覧に適用日と行き先が出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E009を変える" }));
+    fireEvent.change(screen.getByLabelText("異動の適用日"), {
+      target: { value: "2027-04-01" },
+    });
+    fireEvent.change(screen.getByLabelText("異動先の部署"), {
+      target: { value: "開発" },
+    });
+    fireEvent.change(screen.getByLabelText("異動の後の上長"), {
+      target: { value: "E003" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+
+    await screen.findByText(/E009を変えました/);
+    const list = screen.getByRole("table", { name: "従業員の一覧" });
+    expect(within(list).getByText(/（2027-04-01から開発）/)).toBeTruthy();
+  });
+
   it("AC-H01 H-01 人事が従業員を登録し、システム管理者がパスワードを発行すると、その人がログインできる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));
