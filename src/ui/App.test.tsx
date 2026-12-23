@@ -78,6 +78,41 @@ async function renderWithDemoData(id = "E010") {
   await loginAs(id);
 }
 
+describe("共用の端末の自動のログアウト（K-31）", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("AC-K66 操作が無いまま決めた分がたつと自動でログアウトし、次の人に理由が出る。操作があれば数え直す", async () => {
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ["setTimeout", "clearTimeout"],
+    });
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { settings } = createCollectionRepositories(store);
+    settings.save({ ...settings.get(), autoLogoutMinutes: 1 });
+    await loginAs("E010");
+
+    act(() => vi.advanceTimersByTime(50_000));
+    fireEvent.keyDown(window, { key: "Shift" });
+    act(() => vi.advanceTimersByTime(50_000));
+    expect(screen.getByRole("button", { name: "ログアウト" })).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(
+      await screen.findByText(
+        /操作が無いまま1分たったので、自動でログアウトしました/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
+    expect(
+      createCollectionRepositories(store).auditLogs.list().at(-1)!.detail,
+    ).toBe("操作が無いまま1分たったので、自動でログアウトした");
+  });
+});
+
 describe("App", () => {
   it("AC-K21 ほかのタブで保存したデータが変わると、開いている画面も読み直す。入れている途中の値は消さない", async () => {
     localStorage.clear();

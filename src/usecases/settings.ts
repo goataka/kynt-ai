@@ -1,3 +1,4 @@
+import { autoLogoutProblemOf } from "../domain/company-settings";
 import type { PayrollLayoutColumn } from "../domain/company-settings";
 import { describePayrollLayout, payrollLayoutProblemOf } from "./payroll";
 import { isDateText } from "../domain/business-date";
@@ -214,6 +215,53 @@ export function savePayrollLayout(
     detail: afterText,
     before: beforeText,
     after: afterText,
+  });
+  return true;
+}
+
+/**
+ * 操作が無いまま自動でログアウトするまでの分を決める。undefined は使わない。システム管理者だけができる
+ * 共用の端末で、前の人のまま次の人が打刻するのを防ぐ。要件 K-31、AC-K66
+ * データはブラウザごとに保存するので、この設定もそのブラウザの分だけに効く
+ */
+export function saveAutoLogoutMinutes(
+  dependencies: Dependencies,
+  given: Employee,
+  minutes: number | undefined,
+  /** 変更の理由と承認。監査ログの理由に残す。要件 I-07 */
+  note?: ChangeNote,
+) {
+  const actor = actorOf(
+    dependencies,
+    given.id,
+    "自動でログアウトするまでの時間を変更",
+  );
+  // ログインと端末の守りの設定なので、システム管理者だけが決める
+  if (!actor.roles.includes("admin")) {
+    throw new SettingsRuleError(
+      "自動でログアウトするまでの時間を決められるのは、システム管理者です。",
+    );
+  }
+  if (minutes !== undefined) {
+    const problem = autoLogoutProblemOf(minutes);
+    if (problem) {
+      throw withField(new SettingsRuleError(problem), "autoLogoutMinutes");
+    }
+  }
+  const { settings } = dependencies.repositories;
+  const before = settings.get().autoLogoutMinutes;
+  if (before === minutes) return false;
+  settings.save({ ...settings.get(), autoLogoutMinutes: minutes });
+  const labelOf = (value: number | undefined) =>
+    value === undefined ? "使わない" : `${value}分`;
+  recordAudit(dependencies, {
+    actorId: actor.id,
+    action: "autoLogoutChanged",
+    reason: changeNoteText(note),
+    targetId: "company",
+    detail: labelOf(minutes),
+    before: labelOf(before),
+    after: labelOf(minutes),
   });
   return true;
 }
