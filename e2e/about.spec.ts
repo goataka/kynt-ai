@@ -171,7 +171,7 @@ test.describe("リリース情報", () => {
       .getByRole("link", { name: "リリース情報" })
       .click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "できるようになったこと",
+      "版ごとに変わったこと",
     );
     await page
       .locator('[data-feature="打刻"]')
@@ -204,10 +204,10 @@ test("ログインの前の画面から、紹介ページとリリース情報�
     }),
   ).toBeVisible();
   await page
-    .getByRole("link", { name: "できるようになったこと（リリース情報）" })
+    .getByRole("link", { name: "版ごとに変わったこと（リリース情報）" })
     .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "できるようになったこと",
+    "版ごとに変わったこと",
   );
   await page.goBack();
   await page.getByRole("link", { name: "kynt-ai のくわしい紹介" }).click();

@@ -68,7 +68,7 @@
 ### 利用者向けの文書
 
 - **文書**：[リリースノート](docs/release-notes.md)と[機能リファレンス](docs/manual/feature-reference.md)と、利用者向けの[リリース情報のページ](public/about/releases/index.html)（<https://goataka.github.io/kynt-ai/about/releases/>）
-- **更新**：画面や機能を足す、変える、外すPRでは、同じPRでこの3つを直す。リリースノートには入った機能と既知の問題を、機能リファレンスには画面ごとの操作と使える権限を、リリース情報のページには誰のどんな困りごとがどう楽になるかを1から2行と、試すときの番号とタブを書き、更新の履歴に1行足す。PRの点検項目は [.github/pull_request_template.md](.github/pull_request_template.md)
+- **更新**：画面や機能を足す、変える、外すPRでは、同じPRでこの3つを直す。リリースノートには入った機能と既知の問題を、機能リファレンスには画面ごとの操作と使える権限を、リリース情報のページには誰のどんな困りごとがどう楽になるかを1から2行と、試すときの番号とタブを書き、更新の履歴に1行足す。機能を足した時は、紹介サイトの[機能一覧](public/about/features/index.html)にも項目を足す。版を公開する時と、次の版に大きな変化が入った時は、リリース情報のページの「版ごとの変化」の1から2行を直す。PRの点検項目は [.github/pull_request_template.md](.github/pull_request_template.md)
 - **サイトで完結**：機能や製品の紹介（紹介ページ、リリース情報、使い方のページ、使う画面）は、リポジトリの文書へリンクせず、サイトの中で読めるようにする。読ませたい文書は、サイトのページとして載せる（src/build/manual.ts）。不具合と要望の窓口（Discussions）へのリンクは残してよい。`pnpm lint`（`scripts/check-site-links.mjs`）が見つける。オーナーの指示（2026-12-22 22:46）「機能や製品に関する紹介はリポジトリへリンクせず、サイトで完結するようにしてください。」
 - **CIの確認**：リリースノートの「入っている機能」の名前と、リリース情報のページの `data-feature` の名前が食い違うと、`pnpm lint`（`scripts/check-release-info.mjs`）が落ちる
 - **書き方**：今の実装と画面を確かめて書く。予定の機能は書かない。リリース情報のページの「検討中」の節だけは、[機能の優先順位](docs/requirements/feature-priority.md)の候補を、決まっていないことを明記して載せてよい

@@ -2024,7 +2024,7 @@ describe("申請と承認の画面", () => {
       "https://github.com/goataka/kynt-ai/discussions",
     );
     const releases = within(welcome).getByRole("link", {
-      name: "できるようになったこと（リリース情報）",
+      name: "版ごとに変わったこと（リリース情報）",
     });
     expect(releases.getAttribute("href")).toMatch(/about\/releases\/$/);
     const guide = within(welcome).getByRole("link", {
@@ -2141,7 +2141,7 @@ describe("申請と承認の画面", () => {
 
     expect(
       screen.queryByRole("link", {
-        name: "できるようになったこと（リリース情報）",
+        name: "版ごとに変わったこと（リリース情報）",
       }),
     ).toBeNull();
     expect(
