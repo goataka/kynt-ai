@@ -8,6 +8,9 @@ type Props = Readonly<{
   proceedLabel: string;
   onProceed: () => void;
   onCancel: () => void;
+  /** 要確認の日を残したまま承認や締めで進める時の理由の欄。新-46、AC-G19 */
+  reason?:
+    Readonly<{ value: string; onChange: (value: string) => void }> | undefined;
 }>;
 
 /**
@@ -20,10 +23,12 @@ export function CloseWarningConfirm({
   proceedLabel,
   onProceed,
   onCancel,
+  reason,
 }: Props) {
-  // 押したボタンは消えるので、キーボードの位置を進めるボタンに移す。AC-K32
+  // 押したボタンは消えるので、キーボードの位置を進めるボタンに移す。理由の欄がある時は、先に書く欄に移す。AC-K32
   const proceedRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => proceedRef.current?.focus(), []);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => (reasonRef.current ?? proceedRef.current)?.focus(), []);
   return (
     <div role="alert">
       {notice !== undefined && <p>{notice}</p>}
@@ -33,6 +38,16 @@ export function CloseWarningConfirm({
             <li key={warning}>{warning}</li>
           ))}
         </ul>
+      )}
+      {reason !== undefined && (
+        <label>
+          直さないまま進める理由（必須）
+          <textarea
+            ref={reasonRef}
+            value={reason.value}
+            onChange={(e) => reason.onChange(e.target.value)}
+          />
+        </label>
       )}
       <button type="button" ref={proceedRef} onClick={onProceed}>
         {proceedLabel}
