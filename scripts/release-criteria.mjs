@@ -212,7 +212,10 @@ export function complianceResult(file) {
   return [CLEAR, `満たさない行が0件（${file[0]}、${rows.length}行）`];
 }
 
-/** セキュリティは、全項目を満たすと確かめられた時だけクリアにする */
+/**
+ * セキュリティは、追加のトークンなしで確かめられる項目をすべて満たした時だけクリアにする
+ * secret scanning と push protection は SEC-08 の範囲の外で、記録の SEC-08 の行に名前が残る（オーナーの指示、2026-12-24 23:34）
+ */
 export function securityResult(file) {
   if (!file)
     return [
