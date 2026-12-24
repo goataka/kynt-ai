@@ -6,6 +6,7 @@ import {
 } from "../domain/premium-wage";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
+import { reopenConfirmedMonths } from "./monthly-close";
 import type { Dependencies } from "./dependencies";
 import { canManageClosing, payrollRowsOf } from "./payroll";
 
@@ -56,6 +57,15 @@ export function recordHourlyWage(
     throw new PremiumWageRuleError(`従業員 ${employeeId} が見つかりません。`);
   }
   employees.save({ ...employee, hourlyWage });
+  // 賃金が変わると、確定や承認をした月の給与向けの割増の金額が変わる。未確定に戻す（D-057）
+  if (employee.hourlyWage !== hourlyWage) {
+    reopenConfirmedMonths(
+      dependencies,
+      actor.id,
+      employee.id,
+      "1時間あたりの賃金が変わった",
+    );
+  }
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "employee.hourlyWage",
