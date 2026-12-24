@@ -5,7 +5,7 @@ import { groupByWorkDate } from "../domain/work-time";
 import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
-import { CloseAction } from "../domain/monthly-close";
+import { CloseAction, closeStageLabels } from "../domain/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import {
   changeCloseStage,
@@ -18,6 +18,8 @@ import {
   approveRequests,
   DecideResult,
   decideRequest,
+  isFirstOfTwoSteps,
+  monthsReopenedByApproval,
   type Decision,
 } from "../usecases/requests";
 import type { AppState } from "./useAppState";
@@ -73,6 +75,21 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       .map((p) => timeOnWorkDate(p.punchedAt, r.targetDate))
       .join("、");
     return `今の${punchKindLabels[corrected.kind]}の打刻：${times === "" ? "なし" : times}`;
+  };
+  /**
+   * 承認すると未確定に戻る月を、承認の前に知らせる。確定や承認をやり直すことを、承認する人が知ってから決められるようにする
+   * 機能候補 新-71、受け入れ基準 AC-G20
+   */
+  const reopenTextOf = (r: (typeof pending)[number]) => {
+    const months = monthsReopenedByApproval(state.dependencies, r);
+    if (months.length === 0) return undefined;
+    const listed = months
+      .map(({ month, stage }) => `${month}（${closeStageLabels[stage]}）`)
+      .join("、");
+    // 2段の承認の1段目では月は戻らず、2段目の承認で戻る
+    return isFirstOfTwoSteps(state.dependencies, r, user.id)
+      ? `2段目の承認で、${listed}が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`
+      : `承認すると、${listed}が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`;
   };
   const allRequests = state.dependencies.repositories.requests.list();
   const { leaveTypes } = state.dependencies.repositories.settings.get();
@@ -165,6 +182,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [bulkConfirming, setBulkConfirming] = useState(false);
   const chosen = selected.filter((id) => pending.some((r) => r.id === id));
+  const reopenCount = pending.filter(
+    (r) => chosen.includes(r.id) && reopenTextOf(r) !== undefined,
+  ).length;
   const toggle = (requestId: string, checked: boolean) => {
     setBulkConfirming(false);
     setSelected(
@@ -206,6 +226,11 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             {currentPunchText(r) && (
               <p className="hint">{currentPunchText(r)}</p>
             )}
+            {reopenTextOf(r) && (
+              <p className="warning" id={`reopen-${r.id}`}>
+                {reopenTextOf(r)}
+              </p>
+            )}
             <p className="hint">
               {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
               {r.proxyId !== undefined &&
@@ -238,6 +263,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               <p>
                 {nameOf(r.applicantId)}さんの{summaryOf(r)}
                 を承認します。承認すると本人の勤務表に反映されます。
+                {reopenTextOf(r)}
                 <button
                   type="button"
                   className="primary"
@@ -282,6 +308,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             <p>
               選んだ{chosen.length}
               件を承認します。承認すると、それぞれの本人の勤務表に反映されます。
+              {reopenCount > 0 &&
+                `うち${reopenCount}件は、確定か承認をした月が未確定に戻ります。`}
               <button type="button" className="primary" onClick={approveChosen}>
                 まとめての承認を確定
               </button>

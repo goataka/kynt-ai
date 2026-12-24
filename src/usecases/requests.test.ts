@@ -2,6 +2,7 @@ import { testEmployees, testMonthlyCloses } from "../demo/test-data";
 import {
   approveRequests,
   decideRequest,
+  isFirstOfTwoSteps,
   proxyTargetsOf,
   RequestRuleError,
   submitRequest,
@@ -839,6 +840,18 @@ describe("2段の承認 要件 D-07", () => {
         .filter((log) => log.targetId === id)
         .map((log) => log.action),
     ).toEqual(["request.submit", "request.firstApproved", "request.approved"]);
+  });
+
+  it("AC-G20 AC-D29 1段目の承認は勤務を変えないので、1段目かどうかを返す。2段目の人には返さない", () => {
+    const dependencies = twoStepSetup();
+    const request = submitRequest(dependencies, overtime);
+    expect(isFirstOfTwoSteps(dependencies, request, "E008")).toBe(true);
+
+    decideRequest(dependencies, decide(request.id, "E008", "approved"));
+    const afterFirst = statusOf(dependencies, request.id)!;
+    expect(isFirstOfTwoSteps(dependencies, afterFirst, "E001")).toBe(false);
+    // 2段の承認にしない種類は、どの人でも1段目にならない
+    expect(isFirstOfTwoSteps(twoStepSetup([]), request, "E008")).toBe(false);
   });
 
   it("AC-D31 2段目を上長の上長の代理承認者が決めると、上長の上長の代理と残る。同じ人が上長の代理でも誤らない", () => {
