@@ -252,7 +252,12 @@
           "manager"
         ],
         "hireDate": "2014-04-01",
-        "workStyleId": "W05"
+        "workStyleId": "W05",
+        "delegateId": "E029",
+        "delegatePeriod": {
+          "from": "2026-12-24",
+          "until": "2026-12-28"
+        }
       },
       {
         "id": "E022",
@@ -263,7 +268,14 @@
           "employee"
         ],
         "hireDate": "2019-04-01",
-        "workStyleId": "W01"
+        "workStyleId": "W01",
+        "absencePeriods": [
+          {
+            "kind": "childcare",
+            "from": "2027-01-04",
+            "until": "2027-06-30"
+          }
+        ]
       },
       {
         "id": "E023",
@@ -274,7 +286,13 @@
           "employee"
         ],
         "hireDate": "2021-04-01",
-        "workStyleId": "W01"
+        "workStyleId": "W01",
+        "workStyleChanges": [
+          {
+            "from": "2027-01-01",
+            "workStyleId": "W02"
+          }
+        ]
       },
       {
         "id": "E024",
@@ -307,7 +325,12 @@
           "employee"
         ],
         "hireDate": "2022-06-01",
-        "workStyleId": "W02"
+        "workStyleId": "W02",
+        "fixedTermContract": {
+          "since": "2023-06-01",
+          "until": "2027-01-31",
+          "renewals": 3
+        }
       },
       {
         "id": "E027",
@@ -318,7 +341,13 @@
           "employee"
         ],
         "hireDate": "2018-04-01",
-        "workStyleId": "W01"
+        "workStyleId": "W01",
+        "transfer": {
+          "effectiveDate": "2027-02-01",
+          "department": "管理",
+          "managerId": "E029"
+        },
+        "hourlyWage": 2100
       },
       {
         "id": "E028",
@@ -329,7 +358,14 @@
           "employee"
         ],
         "hireDate": "2025-04-01",
-        "workStyleId": "W01"
+        "workStyleId": "W01",
+        "retireDate": "2027-03-31",
+        "holidayWeekdays": {
+          "legalHolidayWeekday": 0,
+          "scheduledHolidayWeekdays": [
+            3
+          ]
+        }
       },
       {
         "id": "E029",
@@ -353,7 +389,8 @@
           "payroll"
         ],
         "hireDate": "2016-04-01",
-        "workStyleId": "W01"
+        "workStyleId": "W01",
+        "familyCareCount": 1
       },
       {
         "id": "E031",
@@ -375,7 +412,8 @@
           "employee"
         ],
         "hireDate": "2024-04-01",
-        "workStyleId": "W02"
+        "workStyleId": "W02",
+        "shortTimeUninsured": true
       },
       {
         "id": "E033",
@@ -409,7 +447,8 @@
           "employee"
         ],
         "hireDate": "2024-10-01",
-        "workStyleId": "W06"
+        "workStyleId": "W06",
+        "driver": true
       },
       {
         "id": "E036",
@@ -431,7 +470,8 @@
           "employee"
         ],
         "hireDate": "2025-10-01",
-        "workStyleId": "W02"
+        "workStyleId": "W02",
+        "adultDate": "2027-07-15"
       },
       {
         "id": "E038",
@@ -442,7 +482,17 @@
           "employee"
         ],
         "hireDate": "2021-04-01",
-        "workStyleId": "W03"
+        "workStyleId": "W03",
+        "otherEmployerHours": [
+          {
+            "month": "2026-11",
+            "minutes": 900
+          },
+          {
+            "month": "2026-12",
+            "minutes": 600
+          }
+        ]
       },
       {
         "id": "E039",
@@ -453,7 +503,14 @@
           "employee"
         ],
         "hireDate": "2023-10-01",
-        "workStyleId": "W01"
+        "workStyleId": "W01",
+        "secondJob": {
+          "order": "first",
+          "ownLimitHours": 30,
+          "otherLimitHours": 20,
+          "from": "2026-10-01"
+        },
+        "hourlyWage": 1800
       },
       {
         "id": "E040",
@@ -1524,6 +1581,20 @@
         "kind": "clockOut",
         "location": "office",
         "punchedAt": "2026-12-24T11:00:00.000Z"
+      },
+      {
+        "id": "T-E027-2026-12-12-clockIn",
+        "employeeId": "E027",
+        "kind": "clockIn",
+        "location": "office",
+        "punchedAt": "2026-12-12T01:00:00.000Z"
+      },
+      {
+        "id": "T-E027-2026-12-12-clockOut",
+        "employeeId": "E027",
+        "kind": "clockOut",
+        "location": "office",
+        "punchedAt": "2026-12-12T05:00:00.000Z"
       },
       {
         "id": "T-E022-2026-12-01-clockIn",
@@ -4018,39 +4089,11 @@
         "punchedAt": "2026-12-01T09:30:00.000Z"
       },
       {
-        "id": "T-E028-2026-12-02-clockIn",
-        "employeeId": "E028",
-        "kind": "clockIn",
-        "location": "office",
-        "punchedAt": "2026-12-01T23:50:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-02-breakStart",
-        "employeeId": "E028",
-        "kind": "breakStart",
-        "location": "office",
-        "punchedAt": "2026-12-02T03:00:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-02-breakEnd",
-        "employeeId": "E028",
-        "kind": "breakEnd",
-        "location": "office",
-        "punchedAt": "2026-12-02T04:00:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-02-clockOut",
-        "employeeId": "E028",
-        "kind": "clockOut",
-        "location": "office",
-        "punchedAt": "2026-12-02T08:50:00.000Z"
-      },
-      {
         "id": "T-E028-2026-12-03-clockIn",
         "employeeId": "E028",
         "kind": "clockIn",
         "location": "office",
-        "punchedAt": "2026-12-02T23:55:00.000Z"
+        "punchedAt": "2026-12-02T23:50:00.000Z"
       },
       {
         "id": "T-E028-2026-12-03-breakStart",
@@ -4071,14 +4114,14 @@
         "employeeId": "E028",
         "kind": "clockOut",
         "location": "office",
-        "punchedAt": "2026-12-03T10:25:00.000Z"
+        "punchedAt": "2026-12-03T08:50:00.000Z"
       },
       {
         "id": "T-E028-2026-12-04-clockIn",
         "employeeId": "E028",
         "kind": "clockIn",
         "location": "office",
-        "punchedAt": "2026-12-04T00:00:00.000Z"
+        "punchedAt": "2026-12-03T23:55:00.000Z"
       },
       {
         "id": "T-E028-2026-12-04-breakStart",
@@ -4099,7 +4142,35 @@
         "employeeId": "E028",
         "kind": "clockOut",
         "location": "office",
-        "punchedAt": "2026-12-04T09:45:00.000Z"
+        "punchedAt": "2026-12-04T10:25:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-05-clockIn",
+        "employeeId": "E028",
+        "kind": "clockIn",
+        "location": "office",
+        "punchedAt": "2026-12-05T00:00:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-05-breakStart",
+        "employeeId": "E028",
+        "kind": "breakStart",
+        "location": "office",
+        "punchedAt": "2026-12-05T03:00:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-05-breakEnd",
+        "employeeId": "E028",
+        "kind": "breakEnd",
+        "location": "office",
+        "punchedAt": "2026-12-05T04:00:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-05-clockOut",
+        "employeeId": "E028",
+        "kind": "clockOut",
+        "location": "office",
+        "punchedAt": "2026-12-05T09:45:00.000Z"
       },
       {
         "id": "T-E028-2026-12-07-clockIn",
@@ -4158,39 +4229,11 @@
         "punchedAt": "2026-12-08T10:30:00.000Z"
       },
       {
-        "id": "T-E028-2026-12-09-clockIn",
-        "employeeId": "E028",
-        "kind": "clockIn",
-        "location": "office",
-        "punchedAt": "2026-12-08T23:50:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-09-breakStart",
-        "employeeId": "E028",
-        "kind": "breakStart",
-        "location": "office",
-        "punchedAt": "2026-12-09T03:00:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-09-breakEnd",
-        "employeeId": "E028",
-        "kind": "breakEnd",
-        "location": "office",
-        "punchedAt": "2026-12-09T04:00:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-09-clockOut",
-        "employeeId": "E028",
-        "kind": "clockOut",
-        "location": "office",
-        "punchedAt": "2026-12-09T09:20:00.000Z"
-      },
-      {
         "id": "T-E028-2026-12-10-clockIn",
         "employeeId": "E028",
         "kind": "clockIn",
         "location": "office",
-        "punchedAt": "2026-12-09T23:45:00.000Z"
+        "punchedAt": "2026-12-09T23:50:00.000Z"
       },
       {
         "id": "T-E028-2026-12-10-breakStart",
@@ -4211,14 +4254,14 @@
         "employeeId": "E028",
         "kind": "clockOut",
         "location": "office",
-        "punchedAt": "2026-12-10T08:45:00.000Z"
+        "punchedAt": "2026-12-10T09:20:00.000Z"
       },
       {
         "id": "T-E028-2026-12-11-clockIn",
         "employeeId": "E028",
         "kind": "clockIn",
         "location": "office",
-        "punchedAt": "2026-12-10T23:50:00.000Z"
+        "punchedAt": "2026-12-10T23:45:00.000Z"
       },
       {
         "id": "T-E028-2026-12-11-breakStart",
@@ -4239,7 +4282,35 @@
         "employeeId": "E028",
         "kind": "clockOut",
         "location": "office",
-        "punchedAt": "2026-12-11T08:50:00.000Z"
+        "punchedAt": "2026-12-11T08:45:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-12-clockIn",
+        "employeeId": "E028",
+        "kind": "clockIn",
+        "location": "office",
+        "punchedAt": "2026-12-11T23:50:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-12-breakStart",
+        "employeeId": "E028",
+        "kind": "breakStart",
+        "location": "office",
+        "punchedAt": "2026-12-12T03:00:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-12-breakEnd",
+        "employeeId": "E028",
+        "kind": "breakEnd",
+        "location": "office",
+        "punchedAt": "2026-12-12T04:00:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-12-clockOut",
+        "employeeId": "E028",
+        "kind": "clockOut",
+        "location": "office",
+        "punchedAt": "2026-12-12T08:50:00.000Z"
       },
       {
         "id": "T-E028-2026-12-14-clockIn",
@@ -4298,39 +4369,11 @@
         "punchedAt": "2026-12-15T09:25:00.000Z"
       },
       {
-        "id": "T-E028-2026-12-16-clockIn",
-        "employeeId": "E028",
-        "kind": "clockIn",
-        "location": "office",
-        "punchedAt": "2026-12-15T23:55:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-16-breakStart",
-        "employeeId": "E028",
-        "kind": "breakStart",
-        "location": "office",
-        "punchedAt": "2026-12-16T03:00:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-16-breakEnd",
-        "employeeId": "E028",
-        "kind": "breakEnd",
-        "location": "office",
-        "punchedAt": "2026-12-16T04:00:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-16-clockOut",
-        "employeeId": "E028",
-        "kind": "clockOut",
-        "location": "office",
-        "punchedAt": "2026-12-16T09:25:00.000Z"
-      },
-      {
         "id": "T-E028-2026-12-17-clockIn",
         "employeeId": "E028",
         "kind": "clockIn",
         "location": "office",
-        "punchedAt": "2026-12-17T00:00:00.000Z"
+        "punchedAt": "2026-12-16T23:55:00.000Z"
       },
       {
         "id": "T-E028-2026-12-17-breakStart",
@@ -4351,14 +4394,14 @@
         "employeeId": "E028",
         "kind": "clockOut",
         "location": "office",
-        "punchedAt": "2026-12-17T09:30:00.000Z"
+        "punchedAt": "2026-12-17T09:25:00.000Z"
       },
       {
         "id": "T-E028-2026-12-18-clockIn",
         "employeeId": "E028",
         "kind": "clockIn",
         "location": "office",
-        "punchedAt": "2026-12-17T23:55:00.000Z"
+        "punchedAt": "2026-12-18T00:00:00.000Z"
       },
       {
         "id": "T-E028-2026-12-18-breakStart",
@@ -4379,7 +4422,35 @@
         "employeeId": "E028",
         "kind": "clockOut",
         "location": "office",
-        "punchedAt": "2026-12-18T08:55:00.000Z"
+        "punchedAt": "2026-12-18T09:30:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-19-clockIn",
+        "employeeId": "E028",
+        "kind": "clockIn",
+        "location": "office",
+        "punchedAt": "2026-12-18T23:55:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-19-breakStart",
+        "employeeId": "E028",
+        "kind": "breakStart",
+        "location": "office",
+        "punchedAt": "2026-12-19T03:00:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-19-breakEnd",
+        "employeeId": "E028",
+        "kind": "breakEnd",
+        "location": "office",
+        "punchedAt": "2026-12-19T04:00:00.000Z"
+      },
+      {
+        "id": "T-E028-2026-12-19-clockOut",
+        "employeeId": "E028",
+        "kind": "clockOut",
+        "location": "office",
+        "punchedAt": "2026-12-19T08:55:00.000Z"
       },
       {
         "id": "T-E028-2026-12-21-clockIn",
@@ -4438,39 +4509,11 @@
         "punchedAt": "2026-12-22T09:15:00.000Z"
       },
       {
-        "id": "T-E028-2026-12-23-clockIn",
-        "employeeId": "E028",
-        "kind": "clockIn",
-        "location": "office",
-        "punchedAt": "2026-12-22T23:50:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-23-breakStart",
-        "employeeId": "E028",
-        "kind": "breakStart",
-        "location": "office",
-        "punchedAt": "2026-12-23T03:00:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-23-breakEnd",
-        "employeeId": "E028",
-        "kind": "breakEnd",
-        "location": "office",
-        "punchedAt": "2026-12-23T04:00:00.000Z"
-      },
-      {
-        "id": "T-E028-2026-12-23-clockOut",
-        "employeeId": "E028",
-        "kind": "clockOut",
-        "location": "office",
-        "punchedAt": "2026-12-23T10:05:00.000Z"
-      },
-      {
         "id": "T-E028-2026-12-24-clockIn",
         "employeeId": "E028",
         "kind": "clockIn",
         "location": "office",
-        "punchedAt": "2026-12-24T00:00:00.000Z"
+        "punchedAt": "2026-12-23T23:50:00.000Z"
       },
       {
         "id": "T-E028-2026-12-24-breakStart",
@@ -4491,7 +4534,7 @@
         "employeeId": "E028",
         "kind": "clockOut",
         "location": "office",
-        "punchedAt": "2026-12-24T10:30:00.000Z"
+        "punchedAt": "2026-12-24T10:05:00.000Z"
       },
       {
         "id": "T-E029-2026-12-01-clockIn",
@@ -12326,6 +12369,61 @@
         },
         "deciderId": "E029",
         "decidedAt": "2026-12-11T03:00:00.000Z"
+      },
+      {
+        "id": "T-R401",
+        "applicantId": "E027",
+        "kind": "holidayWork",
+        "targetDate": "2026-12-12",
+        "reason": "展示会の準備",
+        "status": "approved",
+        "requestedAt": "2026-12-10T00:00:00.000Z",
+        "decisionComment": "",
+        "plannedMinutes": 240,
+        "deciderId": "E021",
+        "decidedAt": "2026-12-10T03:00:00.000Z"
+      },
+      {
+        "id": "T-R402",
+        "applicantId": "E027",
+        "kind": "compensatoryLeave",
+        "targetDate": "2026-12-25",
+        "reason": "12日の休日出勤の代休",
+        "status": "pending",
+        "requestedAt": "2026-12-14T00:00:00.000Z",
+        "decisionComment": "",
+        "sourceRequestId": "T-R401"
+      },
+      {
+        "id": "T-R403",
+        "applicantId": "E023",
+        "kind": "holidaySwap",
+        "targetDate": "2026-12-26",
+        "reason": "棚卸しのため",
+        "status": "pending",
+        "requestedAt": "2026-12-15T00:00:00.000Z",
+        "decisionComment": "",
+        "swapDate": "2026-12-28"
+      },
+      {
+        "id": "T-R404",
+        "applicantId": "E028",
+        "kind": "remote",
+        "targetDate": "2026-12-21",
+        "reason": "資料作りに集中するため",
+        "status": "pending",
+        "requestedAt": "2026-12-16T00:00:00.000Z",
+        "decisionComment": ""
+      },
+      {
+        "id": "T-R405",
+        "applicantId": "E039",
+        "kind": "direct",
+        "targetDate": "2026-12-22",
+        "reason": "お客さまの会社で打ち合わせ",
+        "status": "pending",
+        "requestedAt": "2026-12-19T00:00:00.000Z",
+        "decisionComment": ""
       },
       {
         "id": "T-R301",
