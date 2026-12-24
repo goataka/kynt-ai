@@ -7,7 +7,8 @@ import { planLeave } from "./leave-plan";
 import { changeCloseStage, closeStageOf } from "./monthly-close";
 import { recordPunch } from "./punch";
 import { saveEmployee } from "./employees";
-import { saveCalendar, saveClosingDay, saveLeaveTypes } from "./settings";
+import { recordHourlyWage } from "./premium-wage";
+import { saveCalendar, saveClosingDay } from "./settings";
 import { saveWorkStyle } from "./work-styles";
 import { saveShiftMonth } from "./shifts";
 import { createTestDependencies } from "./test-dependencies";
@@ -168,34 +169,16 @@ describe("L-20 確定した月を変える所ごとに、未確定に戻る（D-
     confirm(dependencies, "E004");
     saveEmployee(dependencies, find(dependencies, "E002"), {
       ...find(dependencies, "E004"),
-      hourlyWage: 1500,
+      retireDate: "2027-03-31",
     });
     expect(stageOf(dependencies, "E004")).toBe(CloseStage.open);
   });
 
-  it("D-057 休暇の種類の有給か無給かの変更", async () => {
+  it("D-057 1時間あたりの賃金の画面の入り口（割増の金額が変わる）", async () => {
     const dependencies = await setup();
-    const { requests, settings } = dependencies.repositories;
-    const other = settings.get().leaveTypes.find(({ id }) => id !== "annual")!;
-    const leave = requests.list().find((r) => r.leave !== undefined)!;
-    // 年休でない休暇を取った申請を1件足す
-    requests.save({
-      ...leave,
-      id: "leave-other",
-      applicantId: "E004",
-      leave: { ...leave.leave!, typeId: other.id },
-    });
-    const taker = { applicantId: "E004", leave: { typeId: other.id } };
-    confirm(dependencies, taker.applicantId);
-    const { leaveTypes } = dependencies.repositories.settings.get();
-    saveLeaveTypes(
-      dependencies,
-      find(dependencies, "E002"),
-      leaveTypes.map((type) =>
-        type.id === taker.leave!.typeId ? { ...type, paid: !type.paid } : type,
-      ),
-    );
-    expect(stageOf(dependencies, taker.applicantId)).toBe(CloseStage.open);
+    confirm(dependencies, "E004");
+    recordHourlyWage(dependencies, find(dependencies, "E002"), "E004", 1500);
+    expect(stageOf(dependencies, "E004")).toBe(CloseStage.open);
   });
 
   it("D-057 締め日の変更", async () => {

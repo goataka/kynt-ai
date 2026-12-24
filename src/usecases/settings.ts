@@ -501,32 +501,6 @@ export function saveLeaveTypes(
       .map(({ name, paid }) => `${name}（${paid ? "有給" : "無給"}）`)
       .join("、");
   settings.save({ ...settings.get(), leaveTypes: trimmed });
-  // 有給か無給かが変わると、その休暇を取った人の月の中身（給与向けの有給の日数）が変わる。未確定に戻す（D-057）
-  const paidChanged = trimmed
-    .filter((type) =>
-      before.some(({ id, paid }) => id === type.id && paid !== type.paid),
-    )
-    .map(({ id }) => id);
-  if (paidChanged.length > 0) {
-    const takers = new Set(
-      requests
-        .list()
-        .filter(
-          (request) =>
-            request.leave !== undefined &&
-            paidChanged.includes(request.leave.typeId),
-        )
-        .map(({ applicantId }) => applicantId),
-    );
-    takers.forEach((id) =>
-      reopenConfirmedMonths(
-        dependencies,
-        actor.id,
-        id,
-        "休暇の種類の有給か無給かが変わった",
-      ),
-    );
-  }
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "leaveTypesChanged",
