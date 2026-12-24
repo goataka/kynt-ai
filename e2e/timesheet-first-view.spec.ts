@@ -34,6 +34,8 @@ test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れ
     },
     { id: "E001", tab: "従業員" },
     { id: "E001", tab: "監査ログ" },
+    // 列が増えた年休の管理簿が枠に入っておらず、名前が縦に折れた（D-061）
+    { id: "E002", tab: "休暇" },
   ];
 
   for (const { id, tab, open } of screens) {
