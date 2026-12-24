@@ -1057,7 +1057,8 @@ table.dense th:nth-child(-n + 2) {
   color: var(--warn-text);
 }
 
-.notices .warning {
+.notices .warning,
+.request-cards .warning {
   color: var(--warn-text);
 }
 

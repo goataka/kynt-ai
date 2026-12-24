@@ -1,3 +1,4 @@
+import { monthlyCloseIdOf } from "../domain/monthly-close";
 import {
   act,
   cleanup,
@@ -3426,6 +3427,46 @@ describe("打刻を置き換える打刻修正の働く場所", () => {
       target: { value: "office" },
     });
     expect(location()).toBe("office");
+  });
+});
+
+describe("承認で未確定に戻る月の知らせ（新-71）", () => {
+  it("AC-G20 確定した月を変える申請は、承認の前に未確定に戻ることを知らせ、承認すると未確定に戻る", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const month = toBusinessDate(new Date()).slice(0, 7);
+    createCollectionRepositories(store).monthlyCloses.save({
+      id: monthlyCloseIdOf("E004", month),
+      employeeId: "E004",
+      month,
+      stage: "confirmed",
+      updatedAt: new Date().toISOString(),
+      updatedBy: "E004",
+    });
+    await loginAs("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("時間"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "締め" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認（/ }));
+    const mine = within(screen.getByRole("list", { name: "承認待ちの申請" }))
+      .getAllByRole("listitem")
+      .find((item) => item.textContent?.includes("田中 翔太"))!;
+    const notice = `承認すると、${month}（本人が確定）が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`;
+    expect(mine.textContent).toContain(notice);
+    fireEvent.click(within(mine).getByRole("button", { name: "承認する" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
+    expect(screen.getByText("承認しました。")).toBeTruthy();
+    expect(
+      createCollectionRepositories(store)
+        .monthlyCloses.list()
+        .find((c) => c.employeeId === "E004" && c.month === month)?.stage,
+    ).toBe("open");
   });
 });
 
