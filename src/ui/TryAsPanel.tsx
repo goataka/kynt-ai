@@ -73,6 +73,21 @@ export const trialWorkStyles = [
     check: "長い日と短い日の割り当てと、日、週、月の法定外",
   },
   {
+    id: "E025",
+    style: "1年単位の変形",
+    check: "1日10時間までの割り当てと、対象期間で数える法定外",
+  },
+  {
+    id: "E038",
+    style: "フレックス（3か月清算）",
+    check: "清算期間の総枠と、今までの総労働",
+  },
+  {
+    id: "E032",
+    style: "週3日の短時間",
+    check: "週3日の所定と、年次有給休暇の比例付与",
+  },
+  {
     id: "E034",
     style: "シフト",
     check: "早番と遅番の割り当てと、その日の所定",
@@ -157,7 +172,7 @@ export function TryAsPanel({ state, onLogin, onError }: Props) {
       </ul>
       {/* 働き方ごとの試しは畳み、役割を選ぶことを主にする（デザインの方針「1画面に置く量」）。T-11 */}
       <details className="try-as-styles">
-        <summary>働き方を選んで試す（{trialWorkStyles.length}つ）</summary>
+        <summary>働き方を選んで試す（{trialWorkStyles.length}種類）</summary>
         <p>
           その働き方の人として入り、12月の勤務表を開きます。計算が自社の働き方に合うかを確かめられます。
         </p>
