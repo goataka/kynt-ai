@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { addDays, DayType, dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
+import { minorShiftNoteOf, minorShiftProblemsOf } from "../domain/minor-worker";
 import { patternLabelOf } from "../domain/shift";
 import {
   plannedRestShortagesOf,
@@ -212,6 +213,16 @@ function ShiftMonthForm({
     restInterval,
   );
 
+  // 18歳未満の人の、深夜、法定休日、1週40時間を超える割り当て。保存は止めない。要件 F-08、新-47、AC-F38
+  const minorProblems = minorShiftProblemsOf(
+    employee,
+    days.map(({ date }) => ({
+      date,
+      pattern: patterns.find(({ id }) => id === patternIds[date]),
+      legalHoliday: dayTypeOf(date) === DayType.legalHoliday,
+    })),
+  );
+
   return (
     <form
       onSubmit={(event) => {
@@ -288,6 +299,15 @@ function ShiftMonthForm({
                         {legalHolidayAssignmentNote}
                       </p>
                     )}
+                  {minorProblems.has(date) && (
+                    <p
+                      className="hint"
+                      role="note"
+                      aria-label={`${date}の18歳未満の注意`}
+                    >
+                      {minorShiftNoteOf(minorProblems.get(date) ?? [])}
+                    </p>
+                  )}
                   {restShortages.has(date) && (
                     <p
                       className="hint"
