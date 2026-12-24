@@ -355,7 +355,7 @@ describe("App", () => {
   it("AC-K54 T-11 働き方を選ぶと、パスワードを入れずにその働き方の人で入り、勤務表が開く", async () => {
     render(<App store={createMemoryStore()} />);
     await loadDemo();
-    expect(screen.getByText(/^働き方を選んで試す（8つ）/)).toBeTruthy();
+    expect(screen.getByText(/^働き方を選んで試す（11種類）/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "フレックスで試す" }));
 
     await screen.findByRole("button", { name: "ログアウト" });
