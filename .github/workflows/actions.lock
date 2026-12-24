@@ -33,6 +33,10 @@ workflows:
     '.github/workflows/pr-record.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
+    '.github/workflows/release-criteria.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.2.0'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/security-check.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'

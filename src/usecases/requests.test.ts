@@ -727,6 +727,54 @@ describe("AC-D26 上長と人事による代理申請（D-11）", () => {
     expect(request.proxyId).toBeUndefined();
   });
 
+  it("AC-D14 上長が部下に代わって打刻修正を申請すると、申請した人は部下、代わりの人は上長と残り、上長は承認できない", () => {
+    const dependencies = setup();
+    const request = submitRequest(dependencies, {
+      ...correctionOf("2026-12-14", "2026-12-14T08:00"),
+      applicantId: "E009",
+      proxyId: "E008",
+    });
+
+    expect(request).toMatchObject({
+      applicantId: "E009",
+      proxyId: "E008",
+      kind: "punchCorrection",
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log).toMatchObject({ action: "request.submit", actorId: "E008" });
+    expect(log?.detail).toContain("E009の代わりに申請");
+    expect(() =>
+      decideRequest(dependencies, decide(request.id, "E008", "approved")),
+    ).toThrow(RequestRuleError);
+  });
+
+  it("AC-D15 人事が従業員に代わって休暇を申請すると、承認するのは従業員の上長で、代わりの人として人事が残り、本人の申請になる", () => {
+    const dependencies = setup();
+    const request = submitRequest(dependencies, {
+      applicantId: "E009",
+      kind: "leave",
+      targetDate: "2026-12-21",
+      reason: "",
+      correctedPunch: undefined,
+      leave: { typeId: "annual", unit: "full" },
+      proxyId: "E002",
+    });
+
+    // 本人の申請の一覧（申請の画面）は、申請した人の番号で選ぶ
+    expect(request).toMatchObject({
+      applicantId: "E009",
+      proxyId: "E002",
+      status: "pending",
+    });
+    expect(dependencies.repositories.auditLogs.list()[0]).toMatchObject({
+      actorId: "E002",
+    });
+    decideRequest(dependencies, decide(request.id, "E008", "approved"));
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id: request.id, status: "approved", deciderId: "E008" },
+    ]);
+  });
+
   it("AC-D26 代わりの人の一覧は、人事・労務は全員、上長は部下だけで、本人を入れない", () => {
     const dependencies = setup();
     const ids = (id: string) =>
