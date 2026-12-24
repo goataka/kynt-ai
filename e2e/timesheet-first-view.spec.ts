@@ -78,10 +78,16 @@ test(
   { tag: ["@UC-03", "@P-02"] },
   async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 820 });
-    await at(page, "2026-12-18T08:55");
+    await at(page, "2026-12-18T10:00");
     await openWithTestData(page);
     await login(page, "E004");
     await openTab(page, "申請");
+    // 紹介ページの従業員の手順と同じく、理由を付けて残業を申請し、承認待ちの行を作る
+    await page.getByLabel("申請の種類").selectOption({ label: "残業" });
+    await page.getByLabel("時間", { exact: true }).fill("1");
+    await page.getByLabel("理由").fill("月末の資料の準備");
+    await page.getByRole("button", { name: "申請する", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("申請しました。");
     const rows = page
       .getByRole("list", { name: "自分の申請" })
       .getByRole("listitem")
@@ -94,7 +100,10 @@ test(
           const button = row.querySelector(":scope > button");
           const before = button?.previousElementSibling;
           if (!button || !before) return false;
-          const text = before.getBoundingClientRect();
+          // 文が2行に折れると、枠は行の幅いっぱいになる。文の終わりの行の矩形で比べる
+          const rects = before.getClientRects();
+          const text = rects[rects.length - 1];
+          if (!text) return false;
           const box = button.getBoundingClientRect();
           const sameLine = box.top < text.bottom && text.top < box.bottom;
           return sameLine && box.left - text.right < 4;
