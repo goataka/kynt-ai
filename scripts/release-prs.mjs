@@ -4,6 +4,7 @@
 // 根拠：版 0.5.0 で、判断書のPRの数え方をレビューで直した（#390、版 0.5.0 の振り返りの RT-02）
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 
 /** コミットの件名の列から、末尾の (#番号) を古い順に取り出す */
 export function prNumbers(subjects) {
@@ -23,7 +24,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     process.exit(1);
   }
-  const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
+  const git = (...args) =>
+    execFileSync("git", args, { encoding: "utf8", maxBuffer: execMaxBuffer });
   const previous = git("rev-parse", `${released}^2`).trim();
   const numbers = prNumbers(
     git("log", "--first-parent", "--format=%s", `${previous}..${rc}`),
