@@ -72,6 +72,38 @@ test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れ
 });
 
 test(
+  "AC-K69 自分の申請の一覧で、理由の文と「取り消す」のボタンが重ならない",
+  { tag: ["@UC-03", "@P-02"] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 820 });
+    await at(page, "2026-12-18T08:55");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "申請");
+    const rows = page
+      .getByRole("list", { name: "自分の申請" })
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("button", { name: "取り消す" }) });
+    await expect(rows.first()).toBeVisible();
+    // ボタンのすぐ前の文と、同じ行なら間が空き、行が変わるなら下にある（D-062）
+    const touching = await rows.evaluateAll((list) =>
+      list
+        .filter((row) => {
+          const button = row.querySelector(":scope > button");
+          const before = button?.previousElementSibling;
+          if (!button || !before) return false;
+          const text = before.getBoundingClientRect();
+          const box = button.getBoundingClientRect();
+          const sameLine = box.top < text.bottom && text.top < box.bottom;
+          return sameLine && box.left - text.right < 4;
+        })
+        .map((row) => row.textContent),
+    );
+    expect(touching).toEqual([]);
+  },
+);
+
+test(
   "AC-G06 暗い配色の端末で印刷しても、勤務表は白地に黒の文字になる",
   { tag: ["@UC-10", "@P-02"] },
   async ({ page }) => {
