@@ -4,6 +4,7 @@ import {
   premiumAmountsOf,
   type PremiumAmounts,
 } from "../domain/premium-wage";
+import { CloseStage } from "../domain/monthly-close";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { reopenConfirmedMonths } from "./monthly-close";
@@ -92,10 +93,19 @@ export function premiumWageRowsOf(
   month: string,
 ): PremiumWageRow[] {
   const employees = dependencies.repositories.employees.list();
+  const closes = dependencies.repositories.monthlyCloses.list();
   return payrollRowsOf(dependencies, given, month).map((row) => {
-    const hourlyWage = employees.find(
-      ({ id }) => id === row.employeeId,
-    )?.hourlyWage;
+    // 締めた月は、締めた時の賃金で出す。後で賃金を変えても締めた月の金額は変わらない（D-059）
+    const closed = closes.find(
+      (close) =>
+        close.employeeId === row.employeeId &&
+        close.month === month &&
+        close.stage === CloseStage.closed,
+    );
+    const hourlyWage =
+      closed && "hourlyWage" in closed
+        ? closed.hourlyWage
+        : employees.find(({ id }) => id === row.employeeId)?.hourlyWage;
     return {
       employeeId: row.employeeId,
       name: row.name,

@@ -7,7 +7,11 @@ import {
   otherEmployerHoursProblemOf,
 } from "../domain/other-employer-hours";
 import { describePeriod, periodProblemOf } from "../domain/date-period";
-import { absenceProblemOf, describeAbsence } from "../domain/absence";
+import {
+  absenceProblemOf,
+  describeAbsence,
+  type AbsencePeriod,
+} from "../domain/absence";
 import { isDateText, toBusinessDate } from "../domain/business-date";
 import {
   addDays,
@@ -604,21 +608,127 @@ function checkClosedChanges(
   }
 }
 
-/** 月の計算に関わる従業員の情報。変わると、確定や承認をした月を未確定に戻す（D-057） */
+/** 日付の範囲。last が無い時は終わりが無い */
+type DayRange = Readonly<{ first: string; last: string | undefined }>;
+
+const earlier = (a: string, b: string) => (a < b ? a : b);
+
+/**
+ * 入社日、退職日、休業と休職の期間の変更で、計算が変わる日の範囲。
+ * 在籍していない日と休業の日は記録なしにしないため、勤務表と給与向けの集計が変わる（D-059）
+ */
+function employmentRangesOf(
+  before: Employee,
+  after: Employee,
+): { field: string; range: DayRange }[] {
+  const ranges: { field: string; range: DayRange }[] = [];
+  if (before.hireDate !== after.hireDate) {
+    const later =
+      before.hireDate < after.hireDate ? after.hireDate : before.hireDate;
+    ranges.push({
+      field: "hireDate",
+      range: {
+        first: earlier(before.hireDate, after.hireDate),
+        last: addDays(later, -1),
+      },
+    });
+  }
+  if (before.retireDate !== after.retireDate) {
+    const [first, last] = [before.retireDate, after.retireDate].toSorted(
+      (a, b) => (a ?? "9999").localeCompare(b ?? "9999"),
+    );
+    if (first !== undefined) {
+      ranges.push({
+        field: "retireDate",
+        range: { first: addDays(first, 1), last },
+      });
+    }
+  }
+  const key = (period: AbsencePeriod) => JSON.stringify(period);
+  const beforeKeys = (before.absencePeriods ?? []).map(key);
+  const afterKeys = (after.absencePeriods ?? []).map(key);
+  [
+    ...(before.absencePeriods ?? []).filter((p) => !afterKeys.includes(key(p))),
+    ...(after.absencePeriods ?? []).filter((p) => !beforeKeys.includes(key(p))),
+  ].forEach(({ from, until }) =>
+    ranges.push({
+      field: "absencePeriods",
+      range: { first: from, last: until },
+    }),
+  );
+  return ranges;
+}
+
+/**
+ * 入社日、退職日、休業と休職の期間の変更で、締めた月の計算が変わる時は断る。D-059、AC-G18
+ * 締めた月の期間に及ばない変更（締めた月より後の退職日など）は受け付ける。
+ * ほかの会社の時間、災害の復旧の期間、18歳になる日は、36協定と年少者の見張りの知らせにだけ使い、
+ * 締めた月の集計を変えないので、締めた後の申告や訂正を受け付ける
+ */
+function checkClosedEmployment(
+  dependencies: Dependencies,
+  before: Employee | undefined,
+  after: Employee,
+) {
+  if (!before) return;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const closedPeriods = dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      ({ employeeId, stage }) =>
+        employeeId === after.id && stage === CloseStage.closed,
+    )
+    .map(({ month }) => ({ month, ...closingPeriodOf(month, closingDay) }))
+    .toSorted((a, b) => a.month.localeCompare(b.month));
+  for (const { field, range } of employmentRangesOf(before, after)) {
+    const closed = closedPeriods.find(
+      (period) =>
+        period.last >= range.first &&
+        (range.last === undefined || period.first <= range.last),
+    );
+    if (closed) {
+      throw withField(
+        new EmployeeRuleError(
+          `この${employmentFieldLabels[field]}の変更は、締めた月（${closed.month}分）の計算を変えるので、できません。締めていない月に及ぶ日にするか、先に締めと出力のタブで、その月の締めを解除してください。`,
+        ),
+        field,
+      );
+    }
+  }
+}
+
+const employmentFieldLabels: Record<string, string> = {
+  hireDate: "入社日",
+  retireDate: "退職日",
+  absencePeriods: "休業や休職の期間",
+};
+
+/**
+ * 月の計算に関わる従業員の情報と、締めた月がある時の扱い。
+ * 変わると、確定や承認をした月を未確定に戻す（D-057）。情報を足す時は、締めた月の扱いも決めて書く（D-059）
+ */
+const calculationFields = {
+  hireDate: "締めた月に及ぶ変更を断る（checkClosedEmployment）",
+  retireDate: "締めた月に及ぶ変更を断る（checkClosedEmployment）",
+  adultDate: "年少者の見張りの知らせにだけ使うので、締めた後も受け付ける",
+  workStyleId: "締めた月があれば断る（checkClosedChanges）",
+  workStyleChanges: "締めた月に効く変更を断る（checkClosedChanges）",
+  secondJob: "締めた月の法定外が変わる変更を断る（checkClosedSecondJob）",
+  otherEmployerHours:
+    "36協定の見張りの知らせにだけ使うので、締めた後も受け付ける",
+  holidayWeekdays: "締めた月があれば断る（checkClosedHolidayWeekdays）",
+  hourlyWage: "締めた月は締めた時の賃金で出す（premiumWageRowsOf）",
+  disasterRecoveryPeriods:
+    "36協定の見張りの知らせにだけ使うので、締めた後も受け付ける",
+  absencePeriods: "締めた月に及ぶ変更を断る（checkClosedEmployment）",
+} as const satisfies Partial<Record<keyof Employee, string>>;
+
 const calculationKeyOf = (employee: Employee) =>
-  JSON.stringify([
-    employee.hireDate,
-    employee.retireDate,
-    employee.adultDate,
-    employee.workStyleId,
-    employee.workStyleChanges,
-    employee.secondJob,
-    employee.otherEmployerHours,
-    employee.holidayWeekdays,
-    employee.hourlyWage,
-    employee.disasterRecoveryPeriods,
-    employee.absencePeriods,
-  ]);
+  JSON.stringify(
+    (Object.keys(calculationFields) as (keyof typeof calculationFields)[]).map(
+      (field) => employee[field],
+    ),
+  );
 
 /** 従業員を登録するか、変える。監査ログに変更前と変更後を残す。要件 H-01、I-01 */
 export function saveEmployee(
@@ -677,6 +787,7 @@ function saveEmployees(
     checkClosedChanges(dependencies, before, employee);
     checkClosedSecondJob(dependencies, before, employee);
     checkClosedHolidayWeekdays(dependencies, before, employee);
+    checkClosedEmployment(dependencies, before, employee);
   });
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
