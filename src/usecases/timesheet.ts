@@ -6,6 +6,7 @@ import {
   restShortageLabel,
   restShortagesOf,
 } from "../domain/rest-interval";
+import { driverDayProblemsOf, isTruckDriver } from "../domain/driver-hours";
 import {
   flagsOf,
   isUnrecordedWorkday,
@@ -425,6 +426,10 @@ export function attentionByDateOf(
     punchesByDate,
     restIntervalOf(settings),
   );
+  // トラックの運転者の、拘束時間が15時間を超えた日と、休息期間が9時間に足りない日。改善基準告示、AC-F39、L-52
+  const driverProblems = isTruckDriver(employee)
+    ? driverDayProblemsOf(punchesByDate)
+    : new Map<string, string[]>();
   // パソコンの使用時間の記録と打刻の差。読み込んだ日だけを見る。AC-A10、L-32
   const pcLogs = new Map(
     dependencies.repositories.pcLogs
@@ -452,6 +457,7 @@ export function attentionByDateOf(
         : []),
       ...flagsOf(day, styleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
+      ...(driverProblems.get(day.date) ?? []),
       // 何分ずれたかを添え、パソコンの記録を別に見なくても確かめられるようにする
       ...(pcGap ? [`${pcGapLabel}（${pcGapText(pcGap)}）`] : []),
       // 18歳未満の人の時間外、休日労働、深夜は、法令でさせられないため要確認にする（AC-F25、AC-F26）
