@@ -20,6 +20,8 @@
   --warn-text: #7a5400;
   --danger: #b3261e;
   --danger-bg: #fdecea;
+  /* 差し色。飾りの線だけに使い、状態や知らせの意味は持たせない */
+  --brand: #e49a65;
   /* 文字 */
   --font:
     system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI",
@@ -66,6 +68,7 @@
     --warn-text: #ffcc66;
     --danger: #ff8a80;
     --danger-bg: #3b1714;
+    --brand: #e49a65;
   }
 }
 
@@ -97,12 +100,15 @@ h1 {
   line-height: 1.4;
 }
 
+/* 画面の名前の下線の左に、差し色の短い線を飾りで添える */
 h2 {
   margin: var(--space-4) 0 var(--space-3);
   padding-bottom: var(--space-2);
   font-size: var(--text-lg);
   line-height: 1.4;
   border-bottom: 1px solid var(--border);
+  background: linear-gradient(var(--brand), var(--brand)) left bottom / 2.5rem
+    3px no-repeat;
 }
 
 h3 {
@@ -951,7 +957,7 @@ table.dense th:nth-child(-n + 2) {
   align-items: center;
   justify-content: space-between;
   padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 2px solid var(--brand);
 }
 
 .app-bar h1 {
@@ -1471,6 +1477,8 @@ details summary {
     --warn-text: #7a5400;
     --danger: #b3261e;
     --danger-bg: #fdecea;
+    /* 紙では差し色の線を灰色にする */
+    --brand: #6b7b88;
   }
 
   body * {
