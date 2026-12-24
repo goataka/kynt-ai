@@ -8,6 +8,13 @@ async function passCloseWarningByKeyboard(
 ) {
   const button = page.getByRole("button", { name: proceed });
   if (!(await button.isVisible())) return;
+  // 要確認の日を残したまま承認や締めで進める時は、理由の欄に移るので、書いてからボタンへ移る（AC-G19）
+  const reason = page.getByLabel("直さないまま進める理由（必須）");
+  if (await reason.isVisible()) {
+    await expect(reason).toBeFocused();
+    await page.keyboard.type("要確認の日は別に確かめた");
+    await page.keyboard.press("Tab");
+  }
   await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
 }

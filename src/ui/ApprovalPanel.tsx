@@ -8,6 +8,7 @@ import { CloseAction } from "../domain/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import {
   changeCloseStage,
+  attentionDaysToPass,
   closeWarningsOf,
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
@@ -97,23 +98,29 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     id: string;
     warnings: readonly string[];
   }>();
+  // 要確認の日を残したまま承認する時の理由。新-46、AC-G19
+  const [passReason, setPassReason] = useState("");
   const decideClose = (
     employeeId: string,
     month: string,
     action: typeof CloseAction.approve | typeof CloseAction.sendBack,
     warningsAccepted = false,
+    reason = "",
   ) => {
-    setCloseWarning(undefined);
-    onError(
-      state.run(() =>
-        changeCloseStage(state.dependencies, user, {
-          action,
-          employeeId,
-          month,
-          warningsAccepted,
-        }),
-      ),
+    const error = state.run(() =>
+      changeCloseStage(state.dependencies, user, {
+        action,
+        employeeId,
+        month,
+        warningsAccepted,
+        reason,
+      }),
     );
+    onError(error);
+    if (error === undefined) {
+      setCloseWarning(undefined);
+      setPassReason("");
+    }
   };
   const approveClose = (id: string, employeeId: string, month: string) => {
     const warnings = closeWarningsOf(
@@ -310,9 +317,28 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 warnings={closeWarning.warnings}
                 proceedLabel="このまま承認する"
                 onProceed={() =>
-                  decideClose(c.employeeId, c.month, CloseAction.approve, true)
+                  decideClose(
+                    c.employeeId,
+                    c.month,
+                    CloseAction.approve,
+                    true,
+                    passReason,
+                  )
                 }
-                onCancel={() => setCloseWarning(undefined)}
+                onCancel={() => {
+                  // 閉じた時は理由も消し、別の人の月の承認に残さない
+                  setCloseWarning(undefined);
+                  setPassReason("");
+                }}
+                reason={
+                  attentionDaysToPass(state.dependencies, {
+                    action: CloseAction.approve,
+                    employeeId: c.employeeId,
+                    month: c.month,
+                  }) > 0
+                    ? { value: passReason, onChange: setPassReason }
+                    : undefined
+                }
               />
             )}
             <button

@@ -14,6 +14,9 @@ import {
   CloseRuleError,
 } from "./monthly-close";
 
+/** 要確認の日を残したまま承認や締めで進める時の理由（AC-G19） */
+const passReason = "要確認の日は別に確かめた";
+
 /*
  * 清算期間3か月のフレックス。要件 B-08
  * テストの中だけ、E005 の勤務形態を W92（2027年1月から3月を清算期間）にする
@@ -202,6 +205,7 @@ describe("清算期間3か月のフレックスの勤務表（B-08）", () => {
     const close = (month: string) =>
       changeCloseStage(dependencies, hr, {
         warningsAccepted: true,
+        reason: passReason,
         action: CloseAction.close,
         employeeId: "E005",
         month,
