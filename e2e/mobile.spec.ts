@@ -78,6 +78,8 @@ test("紹介ページに載せる、スマートフォンでの打刻の画像�
   await expect(
     page.getByRole("heading", { name: "打刻", exact: true }),
   ).toBeVisible();
+  // ログインの後に下へ動いていることがあるので、画面の上から撮る
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/about-images/punch-phone.png" });
   // 紹介ページの画像の大きさ（540×1099）は Pixel 7 の幅と高さで決めてあるため、iPhone の回はログに出さない
   if (test.info().project.name === "スマートフォン") {

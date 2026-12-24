@@ -1,5 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
+import {
+  at,
+  login,
+  logScreenshot,
+  openTab,
+  openWithTestData,
+  switchUser,
+} from "./helpers";
 
 /**
  * 紹介ページの「役割ごとに5分で試す」の手順を、書いてあるとおりに通す
@@ -21,10 +28,13 @@ async function shootFrom(
     window.scrollTo(0, Math.max(0, top - margin));
   }, above);
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
+  // 成果物を取り出せない所でも画像を戻せるよう、ログにも出す（scripts/extract-visual-images.mjs）
+  await logScreenshot(page, `about-${name}`, "png");
 }
 
 test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
-  test.use({ viewport: { width: 880, height: 820 } });
+  // 960px より狭いと、タブが画面の下に移る。紹介ページのほかの画像と同じパソコンの幅で撮る
+  test.use({ viewport: { width: 1024, height: 820 } });
 
   test(
     "従業員、上長、人事・労務の順に、手順のとおりに動く",
