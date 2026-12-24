@@ -57,9 +57,12 @@ import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
 import {
   assertNotClosed,
+  closeStageOf,
   isClosedOn,
   reopenChangedMonths,
 } from "./monthly-close";
+import { monthOfDate } from "../domain/closing";
+import { CloseStage } from "../domain/monthly-close";
 import {
   compensatoryLeaveProblemOf,
   holidaySwapApprovalProblemOf,
@@ -422,12 +425,8 @@ function workByDate(punches: ReturnType<typeof effectivePunches>) {
   );
 }
 
-/**
- * 打刻修正が承認された時に、計算が変わる勤務の日が締めた月に入れば断る
- * 日をまたぐ勤務の退勤は、時刻の日を対象の日にするが、勤務は出勤した日に付く。出勤した日が締めた月なら、締めた月の記録が変わる
- * 要件 G-02、受け入れ基準 AC-D17、法令と機能の対応表の L-21
- */
-function assertWorkDatesNotClosed(
+/** 打刻修正が承認された時に、計算が変わる勤務の日 */
+function changedWorkDatesOf(
   dependencies: Dependencies,
   request: Pick<AttendanceRequest, "id" | "applicantId" | "correctedPunch">,
 ) {
@@ -453,9 +452,21 @@ function assertWorkDatesNotClosed(
       },
     ]),
   );
-  const changed = [...new Set([...before.keys(), ...after.keys()])]
+  return [...new Set([...before.keys(), ...after.keys()])]
     .filter((date) => before.get(date) !== after.get(date))
     .sort();
+}
+
+/**
+ * 打刻修正が承認された時に、計算が変わる勤務の日が締めた月に入れば断る
+ * 日をまたぐ勤務の退勤は、時刻の日を対象の日にするが、勤務は出勤した日に付く。出勤した日が締めた月なら、締めた月の記録が変わる
+ * 要件 G-02、受け入れ基準 AC-D17、法令と機能の対応表の L-21
+ */
+function assertWorkDatesNotClosed(
+  dependencies: Dependencies,
+  request: Pick<AttendanceRequest, "id" | "applicantId" | "correctedPunch">,
+) {
+  const changed = changedWorkDatesOf(dependencies, request);
   const closed = changed.find((date) =>
     isClosedOn(dependencies, request.applicantId, date),
   );
@@ -465,6 +476,54 @@ function assertWorkDatesNotClosed(
     );
   }
   return changed;
+}
+
+/**
+ * この人の承認が、2段の承認の1段目か。1段目では申請は承認待ちのまま2段目に回り、勤務は変わらない。要件 D-07、AC-D29
+ */
+export function isFirstOfTwoSteps(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+  deciderId: EmployeeId,
+) {
+  const { repositories } = dependencies;
+  const twoStep = repositories.settings.get().twoStepApprovalKinds ?? [];
+  return (
+    request.firstDeciderId === undefined &&
+    twoStep.includes(request.kind) &&
+    secondApproverIdsFor(
+      request,
+      deciderId,
+      repositories.employees.list(),
+      toBusinessDate(dependencies.now()),
+    ).length > 0
+  );
+}
+
+/**
+ * 申請が承認されると、本人の確定か上長の承認が外れて未確定に戻る月。承認する前に知らせる（新-71、AC-G20）
+ * 承認の時に勤務が変わる日（decideRequest の changedDates）と同じ日で数える
+ */
+export function monthsReopenedByApproval(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+) {
+  const dates = [
+    request.targetDate,
+    ...(request.swapDate === undefined ? [] : [request.swapDate]),
+    ...(request.correctedPunch === undefined
+      ? []
+      : changedWorkDatesOf(dependencies, request)),
+  ];
+  const { closingDay } = dependencies.repositories.settings.get();
+  return [...new Set(dates.map((date) => monthOfDate(date, closingDay)))]
+    .toSorted()
+    .flatMap((month) => {
+      const stage = closeStageOf(dependencies, request.applicantId, month);
+      return stage === CloseStage.confirmed || stage === CloseStage.approved
+        ? [{ month, stage }]
+        : [];
+    });
 }
 
 /** まだ来ていない時刻への打刻修正を断る。受け入れ基準 AC-D16 */
@@ -805,17 +864,7 @@ export function decideRequest(
     }
     assertApprovable(dependencies, request);
     // 2段の承認にする種類で、1段目の承認なら、承認待ちのまま2段目に回す。要件 D-07、AC-D29
-    const twoStep = repositories.settings.get().twoStepApprovalKinds ?? [];
-    if (
-      request.firstDeciderId === undefined &&
-      twoStep.includes(request.kind) &&
-      secondApproverIdsFor(
-        request,
-        input.deciderId,
-        repositories.employees.list(),
-        today,
-      ).length > 0
-    ) {
+    if (isFirstOfTwoSteps(dependencies, request, input.deciderId)) {
       repositories.requests.save({
         ...request,
         firstDeciderId: input.deciderId,

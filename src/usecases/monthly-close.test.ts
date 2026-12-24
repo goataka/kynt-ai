@@ -11,7 +11,11 @@ import {
   closeWarningsOf,
 } from "./monthly-close";
 import { recordPunch } from "./punch";
-import { decideRequest, submitRequest } from "./requests";
+import {
+  decideRequest,
+  monthsReopenedByApproval,
+  submitRequest,
+} from "./requests";
 import { saveClosingDay } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
@@ -464,6 +468,25 @@ describe("確定や承認の後の変更 要件 G-01（D-047）", () => {
 
     const changed = submitRequest(dependencies, correction("2026-12-11"));
     approve(dependencies, changed.id);
+    expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(CloseStage.open);
+  });
+
+  it("AC-G20 承認すると未確定に戻る月を、承認の前に返す。確定していない月と、差し戻しでは返さない", async () => {
+    const { dependencies } = await setup();
+    const request = submitRequest(dependencies, correction("2026-12-10"));
+    expect(monthsReopenedByApproval(dependencies, request)).toEqual([]);
+
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    expect(monthsReopenedByApproval(dependencies, request)).toEqual([
+      { month: "2026-12", stage: CloseStage.confirmed },
+    ]);
+    step(dependencies, "E003", CloseAction.approve, "E004");
+    expect(monthsReopenedByApproval(dependencies, request)).toEqual([
+      { month: "2026-12", stage: CloseStage.approved },
+    ]);
+
+    // 知らせた月は、承認で実際に未確定に戻る
+    approve(dependencies, request.id);
     expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(CloseStage.open);
   });
 
