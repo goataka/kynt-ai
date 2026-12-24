@@ -74,6 +74,47 @@ test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れ
 });
 
 test(
+  "AC-K69 自分の申請の一覧で、理由の文と「取り消す」のボタンが重ならない",
+  { tag: ["@UC-03", "@P-02"] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 820 });
+    await at(page, "2026-12-18T10:00");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "申請");
+    // 紹介ページの従業員の手順と同じく、理由を付けて残業を申請し、承認待ちの行を作る
+    await page.getByLabel("申請の種類").selectOption({ label: "残業" });
+    await page.getByLabel("時間", { exact: true }).fill("1");
+    await page.getByLabel("理由").fill("月末の資料の準備");
+    await page.getByRole("button", { name: "申請する", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("申請しました。");
+    const rows = page
+      .getByRole("list", { name: "自分の申請" })
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("button", { name: "取り消す" }) });
+    await expect(rows.first()).toBeVisible();
+    // ボタンのすぐ前の文と、同じ行なら間が空き、行が変わるなら下にある（D-062）
+    const touching = await rows.evaluateAll((list) =>
+      list
+        .filter((row) => {
+          const button = row.querySelector(":scope > button");
+          const before = button?.previousElementSibling;
+          if (!button || !before) return false;
+          // 文が2行に折れると、枠は行の幅いっぱいになる。文の終わりの行の矩形で比べる
+          const rects = before.getClientRects();
+          const text = rects[rects.length - 1];
+          if (!text) return false;
+          const box = button.getBoundingClientRect();
+          const sameLine = box.top < text.bottom && text.top < box.bottom;
+          return sameLine && box.left - text.right < 4;
+        })
+        .map((row) => row.textContent),
+    );
+    expect(touching).toEqual([]);
+  },
+);
+
+test(
   "AC-G06 暗い配色の端末で印刷しても、勤務表は白地に黒の文字になる",
   { tag: ["@UC-10", "@P-02"] },
   async ({ page }) => {
