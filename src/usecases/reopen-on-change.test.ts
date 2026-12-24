@@ -6,7 +6,10 @@ import { designateLeave, withdrawDesignation } from "./leave-designation";
 import { planLeave } from "./leave-plan";
 import { changeCloseStage, closeStageOf } from "./monthly-close";
 import { recordPunch } from "./punch";
-import { saveCalendar } from "./settings";
+import { saveEmployee } from "./employees";
+import { recordHourlyWage } from "./premium-wage";
+import { saveCalendar, saveClosingDay } from "./settings";
+import { saveWorkStyle } from "./work-styles";
 import { saveShiftMonth } from "./shifts";
 import { createTestDependencies } from "./test-dependencies";
 
@@ -123,6 +126,72 @@ describe("L-20 確定した月を変える所ごとに、未確定に戻る（D-
       ...calendar,
       scheduledHolidayWeekdays: [],
     });
+    expect(stageOf(dependencies, "E004")).toBe(CloseStage.open);
+  });
+
+  it("D-057 勤務形態の決まりの変更", async () => {
+    const dependencies = await setup();
+    confirm(dependencies, "E004");
+    const style = dependencies.repositories.workStyles
+      .list()
+      .find(({ id }) => id === "W01")!;
+    saveWorkStyle(dependencies, find(dependencies, "E002"), {
+      ...style,
+      startTime: "09:30",
+      endTime: "18:30",
+    });
+    expect(stageOf(dependencies, "E004")).toBe(CloseStage.open);
+    const log = dependencies.repositories.auditLogs
+      .list()
+      .find(
+        (l) =>
+          l.action === "monthlyClose.changedAfterConfirm" &&
+          l.targetId.startsWith("E004"),
+      );
+    expect(log?.detail).toContain("勤務形態");
+  });
+
+  it("D-057 勤務形態の名前だけの変更では、未確定に戻さない", async () => {
+    const dependencies = await setup();
+    confirm(dependencies, "E004");
+    const style = dependencies.repositories.workStyles
+      .list()
+      .find(({ id }) => id === "W01")!;
+    saveWorkStyle(dependencies, find(dependencies, "E002"), {
+      ...style,
+      name: "固定時間（本社）",
+    });
+    expect(stageOf(dependencies, "E004")).toBe(CloseStage.confirmed);
+  });
+
+  it("D-057 従業員の計算に関わる情報の変更", async () => {
+    const dependencies = await setup();
+    confirm(dependencies, "E004");
+    saveEmployee(dependencies, find(dependencies, "E002"), {
+      ...find(dependencies, "E004"),
+      retireDate: "2027-03-31",
+    });
+    expect(stageOf(dependencies, "E004")).toBe(CloseStage.open);
+  });
+
+  it("D-057 1時間あたりの賃金の画面の入り口（割増の金額が変わる）", async () => {
+    const dependencies = await setup();
+    confirm(dependencies, "E004");
+    recordHourlyWage(dependencies, find(dependencies, "E002"), "E004", 1500);
+    expect(stageOf(dependencies, "E004")).toBe(CloseStage.open);
+  });
+
+  it("D-057 締め日の変更", async () => {
+    const dependencies = await setup();
+    // 締めた月があると締め日を変えられないので、試しのデータの締めを外す
+    const { monthlyCloses } = dependencies.repositories;
+    monthlyCloses
+      .list()
+      .forEach((close) =>
+        monthlyCloses.save({ ...close, stage: CloseStage.open }),
+      );
+    confirm(dependencies, "E004");
+    saveClosingDay(dependencies, find(dependencies, "E002"), 20);
     expect(stageOf(dependencies, "E004")).toBe(CloseStage.open);
   });
 });

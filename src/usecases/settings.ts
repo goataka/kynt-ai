@@ -33,7 +33,11 @@ import { recordAudit } from "./audit";
 import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { withField } from "./input-field";
-import { isClosedOn, reopenChangedMonths } from "./monthly-close";
+import {
+  isClosedOn,
+  reopenChangedMonths,
+  reopenConfirmedMonths,
+} from "./monthly-close";
 
 export class SettingsRuleError extends Error {}
 
@@ -124,6 +128,14 @@ export function saveClosingDay(
     day === undefined ? "月末" : `${day}日`;
   const before = settings.get().closingDay;
   settings.save({ ...settings.get(), closingDay });
+  // 締め日が変わると、確定や承認をした月の期間が変わる。未確定に戻す（D-057）
+  if (before !== closingDay) {
+    dependencies.repositories.employees
+      .list()
+      .forEach(({ id }) =>
+        reopenConfirmedMonths(dependencies, actor.id, id, "締め日が変わった"),
+      );
+  }
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "closingDayChanged",
