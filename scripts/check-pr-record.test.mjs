@@ -4,6 +4,7 @@ import {
   chosenKinds,
   parseReview,
   problems,
+  startReportProblem,
   stepLines,
 } from "./check-pr-record.mjs";
 
@@ -455,6 +456,31 @@ describe("S13 着手の報告", () => {
     expect(problems({ ...ok, body: featureBody("報告した") })).toContain(
       "S13：着手の報告をした時刻（日本時間の 時:分）が書いてありません",
     );
+  });
+
+  it("機能のPRは、着手の報告を対象外にできない", () => {
+    expect(
+      problems({ ...ok, body: featureBody("対象外（急ぎの直し）") }),
+    ).toContain("S13：機能と不具合のPRは、着手の報告を対象外にできません");
+  });
+
+  it("着手の報告が最初のコミットより後なら、作り終えてからの報告として落とす", () => {
+    // 最初のコミットは日本時間 2026-12-24 19:27
+    const firstCommitAt = "2026-12-24T10:27:00Z";
+    const run = (evidence) =>
+      startReportProblem(evidence, { mustReport: true, firstCommitAt });
+    expect(run("19:22 にスレッドで報告")).toBeUndefined();
+    expect(run("19:27 にスレッドで報告")).toBeUndefined();
+    expect(run("19:40 にスレッドで報告")).toBe(
+      "S13：着手の報告（2026-12-24 19:40）が、最初のコミット（2026-12-24 19:27）より後です。着手する時に報告します",
+    );
+    expect(run("2026-12-23 23:50 にスレッドで報告")).toBeUndefined();
+    expect(
+      startReportProblem("対象外（公開の記録）", {
+        mustReport: false,
+        firstCommitAt,
+      }),
+    ).toBeUndefined();
   });
 
   it("文書のPRは、画面か紹介サイトを変える時だけ要る", () => {
