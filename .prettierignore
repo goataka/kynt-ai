@@ -10,3 +10,5 @@ docs/records/decisions/
 src/demo/test-data.json
 playwright-report
 test-results
+# 締めた月の集計の控え。前の版の作りで書いたまま比べる（src/usecases/closed-months-compat.test.ts）
+src/usecases/fixtures/
