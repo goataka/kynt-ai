@@ -382,9 +382,15 @@ describe("不具合のPR", () => {
     ).toEqual([]);
   });
 
+  it("RT-16 1件1ファイルの不具合の記録へのリンクでも通る", () => {
+    expect(
+      problems({ ...ok, body: bugBody("docs/records/defects/D-057.md") }),
+    ).toEqual([]);
+  });
+
   it("不具合の記録へのリンクが無いと通らない", () => {
     expect(problems({ ...ok, body: bugBody("直した") })).toEqual([
-      "S12：不具合の記録（docs/records/defects.md）へのリンクがありません",
+      "S12：不具合の記録（docs/records/defects/D-番号.md）へのリンクがありません",
     ]);
   });
 });
