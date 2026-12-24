@@ -6,6 +6,7 @@ import { statusSummaryOf, todayStatusOf } from "../usecases/status-summary";
 import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
+import { MonthPicker } from "./MonthPicker";
 
 type Props = Readonly<{ state: AppState; user: Employee }>;
 
@@ -62,14 +63,7 @@ export function StatusPanel({ state, user }: Props) {
       <p className="hint">
         今日の打刻と、承認された休暇、育児休業や休職などの期間で分けます。未出勤には、始業の時刻の前の人も入ります。開いた時の状況なので、タブを開き直すと新しくなります。休日、シフトの割り当てが無い日、出勤する曜日の決まっていない短い日数の人は、打刻が無ければ未出勤に入れず休日に出します。
       </p>
-      <label>
-        月
-        <input
-          type="month"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-      </label>
+      <MonthPicker label="月" value={month} onChange={setMonth} />
       <TableScroll label={`${month}の、${scope}の気をつけること`}>
         <table>
           <caption>

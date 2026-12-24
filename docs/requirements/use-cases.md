@@ -73,6 +73,7 @@
 - `src/ui/ErrorBoundary.tsx`
 - `src/ui/StatusMessage.tsx`
 - `src/ui/TableScroll.tsx`
+- `src/ui/MonthPicker.tsx`
 - `src/ui/OutOfScope.tsx`
 - `src/ui/download.ts`
 - `src/ui/field-error.ts`

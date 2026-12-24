@@ -23,6 +23,7 @@ import {
   HealthInterviewInbox,
   HealthMeasureSection,
 } from "./HealthInterviewPanel";
+import { MonthPicker } from "./MonthPicker";
 
 type Props = Readonly<{
   state: AppState;
@@ -81,14 +82,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="overtime-heading">
       <h2 id="overtime-heading">36協定の状況</h2>
-      <label>
-        月
-        <input
-          type="month"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-      </label>
+      <MonthPicker label="月" value={month} onChange={setMonth} />
       <p>
         対象：{wideOvertime ? "全員" : "直属の部下"}（{employees.length}
         人）。見る人の役割で範囲が変わります。
