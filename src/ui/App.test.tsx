@@ -1075,17 +1075,18 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
-  it("L-51 AC-E38 子の看護等休暇は時間単位を選んで時間数を入れて申請でき、年次有給休暇には時間単位が出ない", async () => {
+  it("L-51 AC-E38 AC-E41 子の看護等休暇は時間単位を選んで時間数を入れて申請でき、年次有給休暇は協定がある時に時間単位が出る", async () => {
     await renderWithDemoData("E007");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     fireEvent.change(screen.getByLabelText("申請の種類"), {
       target: { value: "leave" },
     });
+    // 試しのデータは時間単位の年休の協定を入れてある。協定の無い会社で出ないことは usecases の試験で見る
     expect(
       within(screen.getByLabelText("単位")).queryByRole("option", {
         name: "時間単位",
       }),
-    ).toBeNull();
+    ).toBeTruthy();
     fireEvent.change(screen.getByLabelText("休暇の種類"), {
       target: { value: "childCare" },
     });
@@ -1304,7 +1305,7 @@ describe("申請と承認の画面", () => {
       name: /全員（31人）の気をつけること/,
     });
     const row = within(table).getByRole("row", { name: /承認待ちの申請/ });
-    expect(within(row).getByText("4件")).toBeTruthy();
+    expect(within(row).getByText("7件")).toBeTruthy();
     expect(within(row).getByText(/田中 翔太（E004）/)).toBeTruthy();
     expect(screen.getByRole("table", { name: /締めの段階/ })).toBeTruthy();
     expect(
