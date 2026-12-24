@@ -118,7 +118,13 @@ describe("試しのデータ", () => {
       addDays("2026-12-01", i),
     ).filter((date) => ![0, 6].includes(weekdayOf(date)));
     staff
-      .filter((e) => e.workStyleId !== "W06" && !e.roles.includes("manager"))
+      // 会社と違う曜日に休む人（E028）は、平日にも休みがあるので外す
+      .filter(
+        (e) =>
+          e.workStyleId !== "W06" &&
+          !e.roles.includes("manager") &&
+          e.holidayWeekdays === undefined,
+      )
       .forEach(({ id }) => {
         const worked = monthOf(id).days.filter(
           (d) => weekdays.includes(d.date) && d.actualMinutes > 0,

@@ -490,11 +490,23 @@ describe("従業員のCSV", () => {
     const csv = toEmployeeCsv(testEmployees);
 
     expect(parseEmployeeCsv(csv)).toEqual(
-      // CSVに無い対象の子の人数は、読み込みの時に今の値を残す（importEmployees）
+      // CSVに無い項目は、読み込みの時に今の値を残す（importEmployees）。試しのデータで入れている項目を外して比べる
       testEmployees.map((e) => ({
         ...e,
-        retireDate: undefined,
         childCareCount: undefined,
+        delegatePeriod: undefined,
+        absencePeriods: undefined,
+        workStyleChanges: undefined,
+        fixedTermContract: undefined,
+        transfer: undefined,
+        hourlyWage: undefined,
+        familyCareCount: undefined,
+        shortTimeUninsured: undefined,
+        driver: undefined,
+        adultDate: undefined,
+        otherEmployerHours: undefined,
+        secondJob: undefined,
+        holidayWeekdays: undefined,
       })),
     );
   });
