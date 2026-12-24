@@ -30,9 +30,10 @@ export type MonthlyClose = Readonly<{
   updatedBy: EmployeeId;
   /**
    * 締めた時の1時間あたりの賃金。締めた月の割増の分は、後で賃金を変えてもこの額で出す（D-059）
+   * 締めた時に賃金が無かった人は null。JSON で保存しても残るよう、undefined にしない
    * 締める前の段階と、この項目ができる前に締めた月には無い
    */
-  hourlyWage?: number | undefined;
+  hourlyWage?: number | null | undefined;
 }>;
 
 export const monthlyCloseIdOf = (employeeId: EmployeeId, month: string) =>

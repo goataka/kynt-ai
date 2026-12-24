@@ -399,8 +399,8 @@ export function changeCloseStage(
     updatedBy: actor.id,
     // 締めた月の割増の分が、後の賃金の変更で変わらないよう、締めた時の賃金を残す（D-059）
     ...(to === CloseStage.closed && {
-      hourlyWage: employees.find(({ id }) => id === input.employeeId)
-        ?.hourlyWage,
+      hourlyWage:
+        employees.find(({ id }) => id === input.employeeId)?.hourlyWage ?? null,
     }),
   });
   recordAudit(dependencies, {

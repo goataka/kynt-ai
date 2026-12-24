@@ -101,4 +101,40 @@ describe("C-06 締めた月の割増の分は、締めた時の賃金で出す�
     // 締めていない月は今の賃金で出す
     expect(wageOf("2027-01")).toBe(2000);
   });
+
+  it("AC-G18 締めた時に賃金が無かった月は、ブラウザの保存（JSON）を通した後に賃金を入れても、割増の分を出さない", async () => {
+    const dependencies = await setup();
+    const hr = find(dependencies, "E002");
+    const { monthlyCloses } = dependencies.repositories;
+    const december = monthlyCloses
+      .list()
+      .find((c) => c.employeeId === "E004" && c.month === "2026-12");
+    monthlyCloses.save({
+      id: "E004-2026-12",
+      employeeId: "E004",
+      month: "2026-12",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+      updatedBy: "E002",
+      ...december,
+      stage: CloseStage.approved,
+    });
+    changeCloseStage(dependencies, hr, {
+      action: CloseAction.close,
+      employeeId: "E004",
+      month: "2026-12",
+      warningsAccepted: true,
+    });
+    // ブラウザの保存は JSON なので、undefined の項目は消える。JSON を通して読み直す
+    monthlyCloses
+      .list()
+      .forEach((close) =>
+        monthlyCloses.save(JSON.parse(JSON.stringify(close)) as typeof close),
+      );
+    recordHourlyWage(dependencies, hr, "E004", 2000);
+    const row = premiumWageRowsOf(dependencies, hr, "2026-12").find(
+      (r) => r.employeeId === "E004",
+    );
+    expect(row?.hourlyWage).toBeUndefined();
+    expect(row?.amounts).toBeUndefined();
+  });
 });

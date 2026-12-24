@@ -103,9 +103,9 @@ export function premiumWageRowsOf(
         close.stage === CloseStage.closed,
     );
     const hourlyWage =
-      closed && "hourlyWage" in closed
-        ? closed.hourlyWage
-        : employees.find(({ id }) => id === row.employeeId)?.hourlyWage;
+      closed?.hourlyWage === undefined
+        ? employees.find(({ id }) => id === row.employeeId)?.hourlyWage
+        : (closed.hourlyWage ?? undefined);
     return {
       employeeId: row.employeeId,
       name: row.name,
