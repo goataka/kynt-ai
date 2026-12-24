@@ -4,6 +4,7 @@ import {
   chosenKinds,
   parseReview,
   problems,
+  startReportProblem,
   stepLines,
 } from "./check-pr-record.mjs";
 
@@ -372,6 +373,7 @@ describe("不具合のPR", () => {
         (id) => `- [x] ${id} 手順：対象外（試し）`,
       ),
       `- [x] S12 再発防止と水平展開：${s12}`,
+      "- [x] S13 着手の報告：19:30",
       "",
       "作ったセッション：session-a",
     ].join("\n");
@@ -421,5 +423,74 @@ describe("作業記録と使用量の記録（D-021）", () => {
     expect(run(["docs/a.md"])).toEqual([
       "S7：docs/records/work-log.md、docs/records/usage-log.md に行を足していません",
     ]);
+  });
+});
+
+describe("S13 着手の報告", () => {
+  const featureBody = (s13) =>
+    [
+      "## 変更の種類",
+      "",
+      "- [x] 機能",
+      "",
+      "## 手順の記録",
+      "",
+      ...["S1", "S2", "S3", "S4", "S5", "S6", "S7"].map(
+        (id) => `- [x] ${id} 手順：対象外（試し）`,
+      ),
+      ...(s13 === undefined ? [] : [`- [x] S13 着手の報告：${s13}`]),
+      "",
+      "作ったセッション：session-a",
+    ].join("\n");
+
+  it("機能のPRで、着手の報告の時刻があれば通る", () => {
+    expect(
+      problems({ ...ok, body: featureBody("19:30 にスレッドで報告") }),
+    ).toEqual([]);
+  });
+
+  it("機能のPRで、着手の報告の行が無いか、時刻が無いと通らない", () => {
+    expect(problems({ ...ok, body: featureBody(undefined) })).toContain(
+      "S13：手順の記録の行がありません",
+    );
+    expect(problems({ ...ok, body: featureBody("報告した") })).toContain(
+      "S13：着手の報告をした時刻（日本時間の 時:分）が書いてありません",
+    );
+  });
+
+  it("機能のPRは、着手の報告を対象外にできない", () => {
+    expect(
+      problems({ ...ok, body: featureBody("対象外（急ぎの直し）") }),
+    ).toContain("S13：機能と不具合のPRは、着手の報告を対象外にできません");
+  });
+
+  it("着手の報告が最初のコミットより後なら、作り終えてからの報告として落とす", () => {
+    // 最初のコミットは日本時間 2026-12-24 19:27
+    const firstCommitAt = "2026-12-24T10:27:00Z";
+    const run = (evidence) =>
+      startReportProblem(evidence, { mustReport: true, firstCommitAt });
+    expect(run("19:22 にスレッドで報告")).toBeUndefined();
+    expect(run("19:27 にスレッドで報告")).toBeUndefined();
+    expect(run("19:40 にスレッドで報告")).toBe(
+      "S13：着手の報告（2026-12-24 19:40）が、最初のコミット（2026-12-24 19:27）より後です。着手する時に報告します",
+    );
+    expect(run("2026-12-23 23:50 にスレッドで報告")).toBeUndefined();
+    expect(
+      startReportProblem("対象外（公開の記録）", {
+        mustReport: false,
+        firstCommitAt,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("文書のPRは、画面か紹介サイトを変える時だけ要る", () => {
+    expect(problems({ ...ok, body: body("文書", docSteps) })).toEqual([]);
+    expect(
+      problems({
+        ...ok,
+        prFiles: [...ok.prFiles, "public/index.html"],
+        body: body("文書", docSteps),
+      }),
+    ).toContain("S13：手順の記録の行がありません");
   });
 });
