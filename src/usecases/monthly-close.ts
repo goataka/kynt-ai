@@ -258,6 +258,27 @@ export function closeWarningsOf(
   return warnings;
 }
 
+/**
+ * 承認と締めで、直さないまま通る要確認の日の数。本人の確定は、知らせを見て進めるだけにする
+ * 上長と人事・労務が、なぜ直さずに進めたかを後で追えるようにする。新-46、AC-G19
+ */
+export function attentionDaysToPass(
+  dependencies: Dependencies,
+  input: Pick<CloseInput, "action" | "employeeId" | "month">,
+) {
+  if (
+    input.action !== CloseAction.approve &&
+    input.action !== CloseAction.close
+  ) {
+    return 0;
+  }
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === input.employeeId);
+  if (employee === undefined) return 0;
+  return attentionByDateOf(dependencies, employee, input.month).size;
+}
+
 /** 清算期間が1か月を超えるフレックスの人の、その月を含む清算期間の月。1か月の人は undefined */
 function settlementMonthsOf(dependencies: Dependencies, input: CloseInput) {
   const employee = dependencies.repositories.employees
@@ -377,6 +398,16 @@ export function changeCloseStage(
       `${actionLabels[input.action]}の前に、確かめてほしいことがあります。`,
     );
   }
+  // 要確認の日を残したまま承認や締めで進める時は、理由を書いてもらい、監査ログに残す。新-46、AC-G19
+  const attentionDays = attentionDaysToPass(dependencies, input);
+  if (attentionDays > 0 && reason === "") {
+    throw withField(
+      new CloseRuleError(
+        `勤務表に「要確認」の日が${attentionDays}日あります。直さないまま${actionLabels[input.action]}を進める理由を書いてください。`,
+      ),
+      "reason",
+    );
+  }
   const { from, to } = closeTransitions[input.action];
   const current = closeStageOf(dependencies, input.employeeId, input.month);
   if (current !== from) {
@@ -397,6 +428,11 @@ export function changeCloseStage(
     stage: to,
     updatedAt: dependencies.now().toISOString(),
     updatedBy: actor.id,
+    // 締めた月の割増の分が、後の賃金の変更で変わらないよう、締めた時の賃金を残す（D-059）
+    ...(to === CloseStage.closed && {
+      hourlyWage:
+        employees.find(({ id }) => id === input.employeeId)?.hourlyWage ?? null,
+    }),
   });
   recordAudit(dependencies, {
     actorId: actor.id,
@@ -408,7 +444,9 @@ export function changeCloseStage(
     // 代理承認者が月の確定を承認したなら、代理と分かるよう理由に添える。D-053
     reason:
       [
-        reason,
+        attentionDays > 0
+          ? `要確認の日が${attentionDays}日あるまま進めた：${reason}`
+          : reason,
         input.action === CloseAction.approve ||
         input.action === CloseAction.sendBack
           ? onBehalfText(

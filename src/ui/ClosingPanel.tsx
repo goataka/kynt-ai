@@ -24,6 +24,7 @@ import {
 } from "../domain/monthly-close";
 import {
   changeCloseStage,
+  attentionDaysToPass,
   closeWarningsOf,
   closeStageOf,
   currentMonthOf,
@@ -622,7 +623,6 @@ function CloseCells({
     else change(CloseAction.close);
   };
   const change = (action: CloseAction, warningsAccepted = false) => {
-    setCloseWarnings(undefined);
     const message = state.run(
       () =>
         changeCloseStage(state.dependencies, user, {
@@ -635,6 +635,10 @@ function CloseCells({
       record(),
     );
     onError(message);
+    if (message === undefined) {
+      setCloseWarnings(undefined);
+      setReason("");
+    }
     onDone(
       message === undefined
         ? action === CloseAction.close
@@ -657,7 +661,20 @@ function CloseCells({
             warnings={closeWarnings}
             proceedLabel="このまま締める"
             onProceed={() => change(CloseAction.close, true)}
-            onCancel={() => setCloseWarnings(undefined)}
+            onCancel={() => {
+              // 閉じた時は理由も消し、締めの解除の理由に残さない
+              setCloseWarnings(undefined);
+              setReason("");
+            }}
+            reason={
+              attentionDaysToPass(state.dependencies, {
+                action: CloseAction.close,
+                employeeId,
+                month,
+              }) > 0
+                ? { value: reason, onChange: setReason }
+                : undefined
+            }
           />
         )}
         {canChange && stage === CloseStage.closed && (
