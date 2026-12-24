@@ -150,7 +150,11 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
  */
 export async function passCloseWarning(page: Page, proceed: string | RegExp) {
   const button = page.getByRole("button", { name: proceed });
-  if (await button.isVisible()) await button.click();
+  if (!(await button.isVisible())) return;
+  // 要確認の日を残したまま承認や締めで進める時は、理由を書く（AC-G19）
+  const reason = page.getByLabel("直さないまま進める理由（必須）");
+  if (await reason.isVisible()) await reason.fill("要確認の日は別に確かめた");
+  await button.click();
 }
 
 /**

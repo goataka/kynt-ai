@@ -1680,6 +1680,17 @@ describe("申請と承認の画面", () => {
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
+    // 要確認の日が残るので、理由を書かないと承認できない（AC-G19）
+    fireEvent.click(
+      within(item).getByRole("button", { name: "このまま承認する" }),
+    );
+    expect(
+      screen.getByText(/直さないまま承認を進める理由を書いてください/),
+    ).toBeTruthy();
+    fireEvent.change(
+      within(item).getByLabelText("直さないまま進める理由（必須）"),
+      { target: { value: "打刻漏れは本人に確かめ、来月に直す" } },
+    );
     fireEvent.click(
       within(item).getByRole("button", { name: "このまま承認する" }),
     );
@@ -1687,6 +1698,9 @@ describe("申請と承認の画面", () => {
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
     fireEvent.click(screen.getByRole("button", { name: "E004を締める" }));
+    fireEvent.change(screen.getByLabelText("直さないまま進める理由（必須）"), {
+      target: { value: "上長が確かめた" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "このまま締める" }));
     const row = within(
       screen.getByRole("table", { name: /分の給与向けの集計/ }),
@@ -1713,6 +1727,10 @@ describe("申請と承認の画面", () => {
     const item = within(closes).getByText(/高橋 誠：2026-12分/).parentElement!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
+    );
+    fireEvent.change(
+      within(item).getByLabelText("直さないまま進める理由（必須）"),
+      { target: { value: "本人に確かめた" } },
     );
     fireEvent.click(
       within(item).getByRole("button", { name: "このまま承認する" }),
