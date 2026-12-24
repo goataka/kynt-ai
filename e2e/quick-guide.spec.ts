@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   at,
   login,
+  blurFocus,
+  japaneseBrowserLaunchOptions,
   logScreenshot,
   openTab,
   openWithTestData,
@@ -16,6 +18,9 @@ import {
  */
 const outputDirectory = "test-results/about-images";
 
+// 月や日付の欄を、日本語の利用者が見るのと同じ形で撮る
+test.use({ launchOptions: japaneseBrowserLaunchOptions });
+
 /** 画像の上の端を、見せたい見出しや表に合わせて撮る */
 async function shootFrom(
   page: Page,
@@ -27,6 +32,7 @@ async function shootFrom(
     const top = element.getBoundingClientRect().top + window.scrollY;
     window.scrollTo(0, Math.max(0, top - margin));
   }, above);
+  await blurFocus(page);
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
   // 成果物を取り出せない所でも画像を戻せるよう、ログにも出す（scripts/extract-visual-images.mjs）
   await logScreenshot(page, `about-${name}`, "png");

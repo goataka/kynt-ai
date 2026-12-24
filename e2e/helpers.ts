@@ -80,6 +80,32 @@ export async function punch(page: Page, dateTime: string, kind: string) {
  * 成果物を取り出せない所からでも、ログから画像に戻せるようにする。比べるだけなら小さな JPEG、紹介ページに載せる画像は PNG にする
  * 1行を短く区切り、「VISUAL 名前 番号 文字」の形にする。戻し方は docs/design/visual-guidelines.md
  */
+/**
+ * 紹介ページの画像を撮るブラウザの言葉を日本語にする。
+ * 月や日付の欄の表示（「December 2026」「12/18/2026」）は、locale ではなくブラウザ自体の言葉で決まる。
+ * Linux の Chrome は --lang を見ず、LANGUAGE と LANG の環境変数で決めるので、両方を渡す
+ */
+export const japaneseBrowserLaunchOptions = {
+  args: ["--lang=ja"],
+  env: {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        (entry): entry is [string, string] => entry[1] !== undefined,
+      ),
+    ),
+    LANGUAGE: "ja",
+    LANG: "ja_JP.UTF-8",
+  },
+};
+
+/** 画像に、キーボードの位置（選んだ状態の欄）が写らないようにする */
+export async function blurFocus(page: Page) {
+  await page.evaluate(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  });
+}
+
 export async function logScreenshot(
   page: Page,
   name: string,

@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, login, logScreenshot, openTab, openWithTestData } from "./helpers";
+import {
+  at,
+  blurFocus,
+  japaneseBrowserLaunchOptions,
+  login,
+  logScreenshot,
+  openTab,
+  openWithTestData,
+} from "./helpers";
 
 /**
  * 紹介ページに載せる画面の画像を、試しのデータ（架空の会社と人）で撮る
@@ -8,6 +16,9 @@ import { at, login, logScreenshot, openTab, openWithTestData } from "./helpers";
  * 時計を2026年12月18日に合わせ、毎回同じ画面になるようにする
  */
 const outputDirectory = "test-results/about-images";
+
+// 月や日付の欄を、日本語の利用者が見るのと同じ形で撮る
+test.use({ launchOptions: japaneseBrowserLaunchOptions });
 
 async function prepare(page: Page, id: string) {
   await at(page, "2026-12-18T18:30");
@@ -22,6 +33,7 @@ async function shoot(page: Page, name: string) {
     const top = nav ? nav.getBoundingClientRect().top + window.scrollY : 0;
     window.scrollTo(0, Math.max(0, top - 16));
   });
+  await blurFocus(page);
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
   await logScreenshot(page, `about-${name}`, "png");
 }
