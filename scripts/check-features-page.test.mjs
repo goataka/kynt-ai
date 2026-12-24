@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import {
+  mustListOf,
+  problemsOf,
+  requirementsOf,
+} from "./check-features-page.mjs";
+
+const markdown = [
+  "| ID | 要件 | 役割 | 範囲 | 法令 |",
+  "| A-01 | 打刻 | ユーザー | 年末 | 確認済み |",
+  "| B-10 | シフトのCSV | 人事 | 候補 | なし |",
+  "| E-06 | 時間単位の年休 | 人事 | 済み | 確認済み |",
+  "| K-01 | 性能 | 情シス | 年末 | なし |",
+].join("\n");
+
+describe("機能一覧のページの確かめ", () => {
+  it("作った機能の分野の要件だけを、載せる要件にする", () => {
+    const requirements = requirementsOf(markdown);
+    expect(requirements).toHaveLength(4);
+    expect(mustListOf(requirements)).toEqual(["A-01", "E-06"]);
+  });
+
+  it("載せ漏れ、知らない番号、いない人、トップからのリンクの無さを返す", () => {
+    const page = [
+      '<li data-requirements="A-01 Z-99">',
+      '<p class="feature-try">試すなら：E004 と E999 の「打刻」</p>',
+    ].join("\n");
+    expect(
+      problemsOf({
+        page,
+        requirements: requirementsOf(markdown),
+        employeeIds: ["E004"],
+        topPage: '<a href="about/releases/">',
+      }),
+    ).toEqual([
+      "機能一覧の Z-99 が、業務要件の一覧に無い",
+      "作った機能 E-06 が、機能一覧に無い",
+      "「試すなら」の E999 が、試しのデータにいない",
+      "トップページから機能一覧のページへのリンクが無い",
+    ]);
+  });
+
+  it("漏れが無ければ空を返す", () => {
+    const page = '<li data-requirements="A-01 E-06">';
+    expect(
+      problemsOf({
+        page,
+        requirements: requirementsOf(markdown),
+        employeeIds: [],
+        topPage: '<a href="about/features/">',
+      }),
+    ).toEqual([]);
+  });
+});

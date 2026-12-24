@@ -626,6 +626,69 @@ thead th {
   font-weight: 700;
 }
 
+/* 機能一覧のページ（features/）。分野ごとに、機能と試す人を一目で見渡せるように並べる */
+.feature-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-nav a {
+  display: inline-block;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.feature-group {
+  margin: 2.25rem 0 0;
+  font-size: 1.3rem;
+}
+
+.feature-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-list li {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--bg);
+}
+
+.feature-list h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.feature-list p {
+  margin: 0.35rem 0 0;
+}
+
+.feature-list .feature-who {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.feature-list .feature-try {
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
 .history div {
   display: grid;
   grid-template-columns: 10rem 1fr;
