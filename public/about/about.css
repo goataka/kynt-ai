@@ -124,9 +124,11 @@ code {
 }
 
 .logo {
+  flex: none;
   margin: 0;
   font-weight: 700;
   font-size: 1.2rem;
+  white-space: nowrap;
 }
 
 .logo-kana {
@@ -170,7 +172,7 @@ code {
 /* 最初の画面：左に文、右に製品の画面。狭い画面では画面を文の下に出す */
 .hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   gap: 2.5rem;
   align-items: center;
 }
@@ -205,6 +207,11 @@ code {
 .button-large {
   padding: 0.85rem 1.5rem;
   font-size: 1.05rem;
+}
+
+/* 「勤怠管理。」の途中で行を分けない */
+.nowrap {
+  white-space: nowrap;
 }
 
 .hero-note {
@@ -423,6 +430,10 @@ thead th {
 }
 
 @media (max-width: 600px) {
+  .logo-kana {
+    display: none;
+  }
+
   .hero {
     padding: 2.25rem 0 2rem;
   }
