@@ -15,6 +15,9 @@ import { decideRequest, submitRequest } from "./requests";
 import { saveClosingDay } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
+/** 要確認の日を残したまま承認や締めで進める時の理由（AC-G19） */
+const passReason = "要確認の日は別に確かめた";
+
 async function setup(now = "2026-12-25T03:00:00Z") {
   const { dependencies, store, setNow } = createTestDependencies(now);
   await loadTestData(store, new Date(now));
@@ -35,7 +38,11 @@ function step(
     action,
     employeeId,
     month: "2026-12",
-    reason,
+    reason:
+      reason ??
+      (action === CloseAction.approve || action === CloseAction.close
+        ? passReason
+        : undefined),
   });
 }
 
@@ -390,6 +397,7 @@ describe("確定、承認、締めの前の知らせ 要件 G-01（D-026）", ()
         employeeId: "E004",
         month: "2027-01",
         warningsAccepted: true,
+        reason: passReason,
       }),
     ).toThrow("まだ期間が始まっていない");
   });
@@ -482,6 +490,43 @@ describe("代理承認者による月の確定の承認 要件 D-14（D-053）",
       dependencies.repositories.auditLogs
         .list()
         .find((log) => log.action === "monthlyClose.approve")?.reason,
-    ).toBe("上長 E008 の代理として承認");
+    ).toBe(
+      "要確認の日が7日あるまま進めた：要確認の日は別に確かめた。上長 E008 の代理として承認",
+    );
+  });
+});
+
+describe("要確認の日を残したまま進める時の理由 要件 G-01（新-46）", () => {
+  it("L-20 AC-G19 要確認の日がある月は、理由を書かないと承認も締めもできず、本人の確定は知らせだけで進む", async () => {
+    const { dependencies } = await setup();
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    expect(() =>
+      changeCloseStage(dependencies, find(dependencies, "E003"), {
+        warningsAccepted: true,
+        action: CloseAction.approve,
+        employeeId: "E004",
+        month: "2026-12",
+        reason: " ",
+      }),
+    ).toThrow("直さないまま承認を進める理由を書いてください");
+    step(
+      dependencies,
+      "E003",
+      CloseAction.approve,
+      "E004",
+      "打刻漏れは本人に確かめ、来月に直す",
+    );
+    const log = dependencies.repositories.auditLogs.list().at(-1);
+    expect(log?.reason).toMatch(
+      /^要確認の日が\d+日あるまま進めた：打刻漏れは本人に確かめ、来月に直す$/,
+    );
+    expect(() =>
+      changeCloseStage(dependencies, find(dependencies, "E002"), {
+        warningsAccepted: true,
+        action: CloseAction.close,
+        employeeId: "E004",
+        month: "2026-12",
+      }),
+    ).toThrow("直さないまま締めを進める理由を書いてください");
   });
 });
