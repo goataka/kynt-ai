@@ -3,6 +3,7 @@ import {
   mustListOf,
   problemsOf,
   requirementsOf,
+  testedRequirementsOf,
 } from "./check-features-page.mjs";
 
 const markdown = [
@@ -18,6 +19,26 @@ describe("機能一覧のページの確かめ", () => {
     const requirements = requirementsOf(markdown);
     expect(requirements).toHaveLength(4);
     expect(mustListOf(requirements)).toEqual(["A-01", "E-06"]);
+  });
+
+  it("範囲が「候補」のまま作った機能も、テストのある受け入れ基準が付いていれば載せる要件にする", () => {
+    const criteria = [
+      "| AC-B30 | シフトのCSV | 読み込める | B-10 |",
+      "| AC-B31 | まだ作っていない | 何も | B-10 |",
+    ].join("\n");
+    const tested = testedRequirementsOf(criteria, new Set(["AC-B30"]));
+    expect([...tested]).toEqual(["B-10"]);
+    expect(mustListOf(requirementsOf(markdown), tested)).toEqual([
+      "A-01",
+      "B-10",
+      "E-06",
+    ]);
+    expect(
+      mustListOf(
+        requirementsOf(markdown),
+        testedRequirementsOf(criteria, new Set()),
+      ),
+    ).toEqual(["A-01", "E-06"]);
   });
 
   it("載せ漏れ、知らない番号、いない人、トップからのリンクの無さを返す", () => {

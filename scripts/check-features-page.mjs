@@ -3,11 +3,12 @@
 // 根拠：オーナーの質問（2026-12-24 12:31）「ちなみに、紹介に機能一覧はありますか？」を受けたマネージャーの判断。機能を足した時の載せ漏れを防ぐ
 // 確かめること：
 // - data-requirements の番号が、業務要件の一覧にある
-// - 業務要件のうち、機能の分野（A から I と M）で範囲が「年末」か「済み」のものが、どれかの項目に入っている
+// - 業務要件のうち、機能の分野（A から I と M）で、範囲が「年末」か「済み」のものと、テストのある受け入れ基準が付いたもの（範囲が「候補」のまま作った機能を含む）が、どれかの項目に入っている
 // - 「試すなら」の従業員番号が、試しのデータにいる
 // - トップページから機能一覧のページへ行ける
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { criteriaPath, testedCriteria } from "./check-compliance-tests.mjs";
 
 export const featuresPagePath = "public/about/features/index.html";
 export const requirementsPath = "docs/requirements/requirements-list.md";
@@ -21,18 +22,43 @@ export function requirementsOf(markdown) {
   ].map((m) => ({ id: m[1], scope: m[2].trim() }));
 }
 
+/** テストのある受け入れ基準が付いた要件の番号。作った機能の印にする */
+export function testedRequirementsOf(criteriaMarkdown, tested) {
+  const ids = new Set();
+  for (const line of criteriaMarkdown.split("\n")) {
+    const id = line.match(/^\| (AC-[A-Z]\d{2}) \|/)?.[1];
+    if (id === undefined || !tested.has(id)) continue;
+    for (const requirement of line
+      .split("|")
+      .at(-2)
+      .match(/\b[A-Z]+-\d{2}\b/g) ?? []) {
+      ids.add(requirement);
+    }
+  }
+  return ids;
+}
+
 /** 機能一覧に載せなければならない要件の番号 */
-export function mustListOf(requirements) {
+export function mustListOf(requirements, testedRequirements = new Set()) {
   return requirements
     .filter(
       (r) =>
-        /^[A-IM]-/.test(r.id) && (r.scope === "年末" || r.scope === "済み"),
+        /^[A-IM]-/.test(r.id) &&
+        (r.scope === "年末" ||
+          r.scope === "済み" ||
+          testedRequirements.has(r.id)),
     )
     .map((r) => r.id);
 }
 
 /** 見つけた食い違いを文で返す */
-export function problemsOf({ page, requirements, employeeIds, topPage }) {
+export function problemsOf({
+  page,
+  requirements,
+  employeeIds,
+  topPage,
+  testedRequirements = new Set(),
+}) {
   const problems = [];
   const known = new Set(requirements.map((r) => r.id));
   const listed = new Set(
@@ -44,7 +70,7 @@ export function problemsOf({ page, requirements, employeeIds, topPage }) {
     if (!known.has(id))
       problems.push(`機能一覧の ${id} が、業務要件の一覧に無い`);
   }
-  for (const id of mustListOf(requirements)) {
+  for (const id of mustListOf(requirements, testedRequirements)) {
     if (!listed.has(id)) problems.push(`作った機能 ${id} が、機能一覧に無い`);
   }
   const employees = new Set(employeeIds);
@@ -68,6 +94,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     requirements: requirementsOf(read(requirementsPath)),
     employeeIds: data.collections.employees.map((e) => e.id),
     topPage: read(topPagePath),
+    testedRequirements: testedRequirementsOf(
+      read(criteriaPath),
+      testedCriteria(),
+    ),
   });
   if (problems.length > 0) {
     for (const p of problems) console.error(p);
