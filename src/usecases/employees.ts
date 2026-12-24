@@ -682,15 +682,17 @@ function checkClosedEmployment(
     .map(({ month }) => ({ month, ...closingPeriodOf(month, closingDay) }))
     .toSorted((a, b) => a.month.localeCompare(b.month));
   for (const { field, range } of employmentRangesOf(before, after)) {
-    const closed = closedPeriods.find(
+    const closed = closedPeriods.filter(
       (period) =>
         period.last >= range.first &&
         (range.last === undefined || period.first <= range.last),
     );
-    if (closed) {
+    if (closed.length > 0) {
+      // 解除の要る月をすべて示す。入社日の直しは、早い方の日より後の締めた月をすべて解除する（D-064）
+      const months = closed.map(({ month }) => `${month}分`).join("、");
       throw withField(
         new EmployeeRuleError(
-          `この${employmentFieldLabels[field]}の変更は、締めた月（${closed.month}分）の計算を変えるので、できません。締めていない月に及ぶ日にするか、先に締めと出力のタブで、その月の締めを解除してください。`,
+          `この${employmentFieldLabels[field]}の変更は、締めた月（${months}）の計算を変えるので、できません。締めていない月に及ぶ日にするか、先に締めと出力のタブで、${closed.length === 1 ? "その月" : "これらの月"}の締めを解除してください。`,
         ),
         field,
       );
