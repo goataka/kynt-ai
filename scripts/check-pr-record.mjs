@@ -141,6 +141,36 @@ export function sameChangedLines(before, after) {
  * sameOwnChange(commit, file)：そのファイルの、このPRの変更（パッチの中身を、位置の番号のほかは順のまま）が、見たコミットの時と今とで同じか。
  * main を取り込んだだけで、PRの変更そのものが変わらないファイルは、もう一度のレビューを求めない（docs/process.md の機械の確かめ）
  */
+/** 日本時間の 年-月-日 と 時:分 */
+function japanTime(iso) {
+  const shifted = new Date(new Date(iso).getTime() + 9 * 3600000).toISOString();
+  return { date: shifted.slice(0, 10), time: shifted.slice(11, 16) };
+}
+
+/**
+ * 着手の報告（S13）の根拠を確かめる。オーナーの指摘（2026-12-24 19:27）
+ * 機能と不具合のPRは対象外にできない。報告した時刻（日本時間の 時:分、日付は省ける）が、PRの最初のコミットより後なら、作り終えてからの報告として落とす
+ */
+export function startReportProblem(evidence, { mustReport, firstCommitAt }) {
+  if (/^対象外（.+）/.test(evidence)) {
+    return mustReport
+      ? "S13：機能と不具合のPRは、着手の報告を対象外にできません"
+      : undefined;
+  }
+  const time = evidence.match(/(\d{1,2}):(\d{2})/);
+  if (!time) {
+    return "S13：着手の報告をした時刻（日本時間の 時:分）が書いてありません";
+  }
+  if (!firstCommitAt) return undefined;
+  const first = japanTime(firstCommitAt);
+  const date = evidence.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? first.date;
+  const reported = `${date} ${time[1].padStart(2, "0")}:${time[2]}`;
+  const committed = `${first.date} ${first.time}`;
+  return reported > committed
+    ? `S13：着手の報告（${reported}）が、最初のコミット（${committed}）より後です。着手する時に報告します`
+    : undefined;
+}
+
 export function problems({
   body,
   reviews,
@@ -148,6 +178,7 @@ export function problems({
   filesSince,
   sameOwnChange = () => false,
   baseRef = "main",
+  firstCommitAt,
 }) {
   const found = [];
   const chosen = chosenKinds(body);
@@ -155,9 +186,18 @@ export function problems({
     return ["変更の種類が選ばれていません（PRの本文の「変更の種類」）"];
   }
   found.push(...kindMismatches({ chosen, prFiles, baseRef }));
-  const needed = [...new Set(chosen.flatMap((k) => requiredSteps[k]))].sort(
-    (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
-  );
+  // 機能と不具合のほか、画面（src/）や紹介サイト（public/）を変えるPRは、着手の報告（S13）が要る。オーナーの指摘（2026-12-24 19:27）
+  // 記録、承認、リリースだけのPRは要らない
+  const startReport =
+    chosen.some((k) => k === "機能" || k === "不具合") ||
+    (chosen.some((k) => ["文書", "設定", "依存"].includes(k)) &&
+      prFiles.some((f) => /^(src|public)\//.test(f)));
+  const needed = [
+    ...new Set([
+      ...chosen.flatMap((k) => requiredSteps[k]),
+      ...(startReport ? ["S13"] : []),
+    ]),
+  ].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   const steps = stepLines(body);
   for (const id of needed.filter((s) => s !== "S10")) {
     const step = steps.get(id);
@@ -179,7 +219,13 @@ export function problems({
       found.push(
         `S7：${recordOnlyFiles.filter((f) => !prFiles.includes(f)).join("、")} に行を足していません`,
       );
-    else if (id === "S12") {
+    else if (id === "S13") {
+      const problem = startReportProblem(step.evidence, {
+        mustReport: chosen.some((k) => k === "機能" || k === "不具合"),
+        firstCommitAt,
+      });
+      if (problem) found.push(problem);
+    } else if (id === "S12") {
       const linked = [
         ...step.evidence.matchAll(
           /docs\/records\/defects(?:\.md|\/D-\d+\.md)/g,
@@ -264,13 +310,27 @@ function ghJson(path) {
   return JSON.parse(out).flat();
 }
 
+/**
+ * レビューの記録として数えてよい書き手。公開リポジトリでは GitHub のだれでもレビューを出せるため、
+ * リポジトリのオーナー、組織の人、共同作業者のレビューだけを数え、取り消された（DISMISSED）レビューは数えない（不具合の記録 D-063）
+ * 開発の役とレビューの役は同じ goabot で書くため、これで防げるのは外の人のなりすましだけ。役の分かれは、セッションの識別子（本人の申告）と内部監査で見る（docs/process.md）
+ */
+export const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
+export function isTrustedReview(review) {
+  return (
+    trustedAssociations.has(review.author_association) &&
+    review.state !== "DISMISSED"
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repo = process.env.GITHUB_REPOSITORY;
   const number = process.env.PR_NUMBER;
   const [pr] = ghJson(`repos/${repo}/pulls/${number}`);
-  // 取り消された（DISMISSED）レビューは数えない
+  // 取り消された（DISMISSED）レビューと、共同作業者などでない人のレビューは数えない（D-063）
   const reviews = ghJson(`repos/${repo}/pulls/${number}/reviews`)
-    .filter((r) => r.state !== "DISMISSED")
+    .filter(isTrustedReview)
     .map((r) => r.body);
   const prFiles = ghJson(
     `repos/${repo}/pulls/${number}/files?per_page=100`,
@@ -317,6 +377,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     filesSince,
     sameOwnChange,
     baseRef: pr.base.ref,
+    firstCommitAt: ghJson(
+      `repos/${repo}/pulls/${number}/commits?per_page=100`,
+    )[0]?.commit.committer.date,
   });
   if (found.length > 0) {
     console.error(
