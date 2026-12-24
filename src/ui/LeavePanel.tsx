@@ -5,6 +5,7 @@ import {
   attendancePercentOf,
   lastDayBefore,
   leaveLedgerOf,
+  type LeaveLedgerRow,
   leaveUnitLabels,
   leaveUnitText,
   type AnnualLeaveGrant,
@@ -158,6 +159,20 @@ function FamilyLeaveSummary({
 }
 
 /**
+ * 管理簿の日数の欄の文。時間単位の年休で端が出ると「19日と7時間」のように出す（AC-E41、D-058 のレビュー）
+ * 時効で消えた日数は、期限がまだ来ていなければ空にする
+ */
+export function ledgerAmountTexts(row: LeaveLedgerRow, dayHours?: number) {
+  const text = (days: number) => annualLeaveAmountText(days, dayHours);
+  return {
+    takenDays: text(row.takenDays),
+    usedDays: text(row.usedDays),
+    expiredDays: row.expiredDays === undefined ? "" : text(row.expiredDays),
+    remainingDays: text(row.remainingDays),
+  };
+}
+
+/**
  * 年次有給休暇の管理簿。基準日、付与日数、時季（取得日）、取得日数を出す。AC-E05、要件 E-04
  * 労働基準法施行規則第24条の7。期間の満了後3年までの付与を載せる。AC-E27
  */
@@ -167,9 +182,11 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
   const today = toBusinessDate(dependencies.now());
   const rows = employees.flatMap((employee) => {
     const summary = leaveSummaryOf(dependencies, employee, today);
+    const dayHours = familyLeaveDayHoursOn(dependencies, employee, today);
     return leaveLedgerOf(summary.grants, summary.taken, today).map((row) => ({
       employee,
       ...row,
+      amounts: ledgerAmountTexts(row, dayHours),
       takenDates: row.taken.map(
         (t) =>
           `${t.date}${t.unit === "full" ? "" : `（${leaveUnitLabels[t.unit]}）`}${
@@ -197,29 +214,19 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(
-            ({
-              employee,
-              grant,
-              takenDates,
-              takenDays,
-              usedDays,
-              expiredDays,
-              remainingDays,
-            }) => (
-              <tr key={`${employee.id}-${grant.grantDate}`}>
-                <td>{employee.id}</td>
-                <td>{employee.name}</td>
-                <td>{grant.grantDate}</td>
-                <td>{grantDaysLabel(grant)}</td>
-                <td>{takenDates.join("、")}</td>
-                <td>{`${takenDays}日`}</td>
-                <td>{`${usedDays}日`}</td>
-                <td>{expiredDays === undefined ? "" : `${expiredDays}日`}</td>
-                <td>{`${remainingDays}日`}</td>
-              </tr>
-            ),
-          )}
+          {rows.map(({ employee, grant, takenDates, amounts }) => (
+            <tr key={`${employee.id}-${grant.grantDate}`}>
+              <td>{employee.id}</td>
+              <td>{employee.name}</td>
+              <td>{grant.grantDate}</td>
+              <td>{grantDaysLabel(grant)}</td>
+              <td>{takenDates.join("、")}</td>
+              <td>{amounts.takenDays}</td>
+              <td>{amounts.usedDays}</td>
+              <td>{amounts.expiredDays}</td>
+              <td>{amounts.remainingDays}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
       <p className="hint">
