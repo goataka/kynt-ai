@@ -2610,6 +2610,25 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     await screen.findByText(/12のシフトを保存しました/);
   });
 
+  it("L-52 AC-F40 運転の業務の印がある人の勤務表に、改善基準告示の1か月の拘束時間が出て、印の無い人には出ない", async () => {
+    await renderWithDemoData("E035");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(
+      screen.getByRole("heading", { name: "改善基準告示（トラックの運転者）" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("改善基準告示の1か月の拘束時間").textContent,
+    ).toMatch(/1か月の拘束時間.*原則の284時間/);
+    fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
+    await loginAs("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(
+      screen.queryByRole("heading", {
+        name: "改善基準告示（トラックの運転者）",
+      }),
+    ).toBeNull();
+  });
+
   it("AC-B05 人事が勤務形態に勤務パターンを足すと、一覧に出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
