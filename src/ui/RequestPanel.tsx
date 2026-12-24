@@ -3,9 +3,11 @@ import { useState, type FormEvent } from "react";
 import {
   fromBusinessDateTime,
   isDateText,
+  timeOnWorkDate,
   toBusinessDate,
-  toBusinessTime,
 } from "../domain/business-date";
+import { addDays } from "../domain/calendar";
+import { groupByWorkDate } from "../domain/work-time";
 import type { Employee } from "../domain/employee";
 import {
   PunchKind,
@@ -58,6 +60,8 @@ type Props = Readonly<{
 type CorrectionForm = Readonly<{
   kind: PunchKind;
   time: string;
+  /** 次の日の打刻。0時を越えた退勤など、勤務の日の次の日の打刻を直す時（新-54） */
+  nextDay: boolean;
   location: WorkLocation;
   replacesPunchId: string;
 }>;
@@ -71,7 +75,9 @@ function toCorrectedPunch(
   return {
     kind: form.kind,
     location: form.location,
-    punchedAt: fromBusinessDateTime(`${targetDate}T${form.time}`),
+    punchedAt: fromBusinessDateTime(
+      `${form.nextDay ? addDays(targetDate, 1) : targetDate}T${form.time}`,
+    ),
     replacesPunchId: form.replacesPunchId || undefined,
   };
 }
@@ -90,6 +96,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const [correction, setCorrection] = useState<CorrectionForm>({
     kind: correctionDate === undefined ? PunchKind.clockIn : PunchKind.clockOut,
     time: defaultTime,
+    nextDay: false,
     location: WorkLocation.office,
     replacesPunchId: "",
   });
@@ -121,9 +128,11 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const applicant = proxyTargets.find(({ id }) => id === applicantId) ?? user;
   const isProxy = applicant.id !== user.id;
   const leaveSummary = leaveSummaryOf(dependencies, applicant);
-  const originals = dependencies.repositories.punches
-    .listByEmployee(applicant.id)
-    .filter((p) => toBusinessDate(p.punchedAt) === targetDate);
+  // 勤務の日（始業した日）の打刻。0時を越えた退勤も、始業した日の打刻として選べる（C-04、新-54）
+  const originals =
+    groupByWorkDate(
+      dependencies.repositories.punches.listByEmployee(applicant.id),
+    ).get(targetDate) ?? [];
   const nameOfEmployee = (id: string) =>
     dependencies.repositories.employees.list().find((e) => e.id === id)?.name ??
     id;
@@ -315,26 +324,42 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               />
             </label>
             <label>
+              <input
+                type="checkbox"
+                checked={correction.nextDay}
+                onChange={(e) =>
+                  setCorrection({ ...correction, nextDay: e.target.checked })
+                }
+              />
+              次の日の打刻（0時を越えた退勤など）
+            </label>
+            <label>
               置き換える打刻
               <select
                 value={correction.replacesPunchId}
                 onChange={(e) => {
-                  // 置き換える時は、元の打刻の場所を引き継ぐ。選び直せる
+                  // 置き換える時は、元の打刻の種類、場所、翌日かを引き継ぐ。選び直せる
                   const replaced = originals.find(
                     (p) => p.id === e.target.value,
                   );
                   setCorrection({
                     ...correction,
                     replacesPunchId: e.target.value,
+                    kind: replaced?.kind ?? correction.kind,
                     location: replaced?.location ?? correction.location,
+                    nextDay:
+                      replaced === undefined
+                        ? correction.nextDay
+                        : toBusinessDate(replaced.punchedAt) > targetDate,
                   });
                 }}
               >
                 <option value="">なし（打刻を足す）</option>
                 {originals.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {toBusinessTime(p.punchedAt)} {punchKindLabels[p.kind]}（
-                    {workLocationLabels[p.location]}）
+                    {timeOnWorkDate(p.punchedAt, targetDate)}{" "}
+                    {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}
+                    ）
                   </option>
                 ))}
               </select>

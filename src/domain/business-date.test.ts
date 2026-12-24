@@ -1,4 +1,5 @@
 import {
+  timeOnWorkDate,
   fromBusinessDateTime,
   isInstantText,
   isMonthText,
@@ -15,6 +16,17 @@ describe("日本の日付と時刻", () => {
   it("画面で入力した日本の日時を ISO 8601 にする", () => {
     expect(fromBusinessDateTime("2026-12-14T09:00")).toBe(
       "2026-12-14T00:00:00.000Z",
+    );
+  });
+});
+
+describe("勤務の日の行の時刻 AC-C41", () => {
+  it("勤務の日の次の日の打刻には「翌」を付ける", () => {
+    expect(timeOnWorkDate("2026-12-12T15:30:00.000Z", "2026-12-12")).toBe(
+      "翌00:30",
+    );
+    expect(timeOnWorkDate("2026-12-12T13:00:00.000Z", "2026-12-12")).toBe(
+      "22:00",
     );
   });
 });

@@ -1203,7 +1203,9 @@ describe("申請と承認の画面", () => {
       "付与日数",
       "取得日",
       "取得日数",
+      "この付与から使った日数",
       "時効で消えた日数",
+      "残り",
     ]);
     const cellsOf = (name: RegExp) =>
       within(within(ledger).getByRole("row", { name }))
@@ -1216,11 +1218,13 @@ describe("申請と承認の画面", () => {
       "10日",
       "2026-12-17（午前半休）、2026-12-18（午後半休）",
       "1日",
+      "1日",
       "",
+      "9日",
     ]);
+    // 2024-10-01の付与は、期間の取得6日のほかに、次の基準日の後の取得にも使われた（D-058）
     const expired = cellsOf(/E002.*2024-10-01/);
-    expect(expired[5]).toBe("6日");
-    expect(expired[6]).toBe("6日");
+    expect(expired.slice(5)).toEqual(["6日", "14日", "6日", "0日"]);
   });
 
   it("従業員の休暇の画面には管理簿が出ない", async () => {
@@ -1681,6 +1685,17 @@ describe("申請と承認の画面", () => {
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
+    // 要確認の日が残るので、理由を書かないと承認できない（AC-G19）
+    fireEvent.click(
+      within(item).getByRole("button", { name: "このまま承認する" }),
+    );
+    expect(
+      screen.getByText(/直さないまま承認を進める理由を書いてください/),
+    ).toBeTruthy();
+    fireEvent.change(
+      within(item).getByLabelText("直さないまま進める理由（必須）"),
+      { target: { value: "打刻漏れは本人に確かめ、来月に直す" } },
+    );
     fireEvent.click(
       within(item).getByRole("button", { name: "このまま承認する" }),
     );
@@ -1688,6 +1703,9 @@ describe("申請と承認の画面", () => {
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
     fireEvent.click(screen.getByRole("button", { name: "E004を締める" }));
+    fireEvent.change(screen.getByLabelText("直さないまま進める理由（必須）"), {
+      target: { value: "上長が確かめた" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "このまま締める" }));
     const row = within(
       screen.getByRole("table", { name: /分の給与向けの集計/ }),
@@ -1714,6 +1732,10 @@ describe("申請と承認の画面", () => {
     const item = within(closes).getByText(/高橋 誠：2026-12分/).parentElement!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
+    );
+    fireEvent.change(
+      within(item).getByLabelText("直さないまま進める理由（必須）"),
+      { target: { value: "本人に確かめた" } },
     );
     fireEvent.click(
       within(item).getByRole("button", { name: "このまま承認する" }),
@@ -3409,6 +3431,76 @@ describe("打刻を置き換える打刻修正の働く場所", () => {
       target: { value: "office" },
     });
     expect(location()).toBe("office");
+  });
+});
+
+describe("0時を越えた退勤（新-54）", () => {
+  it("AC-C41 0時を越えた退勤は、出勤した日の行と打刻修正と申請の一覧に「翌」を付けて出し、翌日の時刻で直せる", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const day = toBusinessDate(new Date(Date.now() - 3 * 24 * 60 * 60 * 1000));
+    const nextDay = toBusinessDate(
+      new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+    );
+    const punches = createCollectionRepositories(store).punches;
+    punches.append({
+      id: "night-clockIn",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: new Date(`${day}T22:00:00+09:00`).toISOString(),
+    });
+    punches.append({
+      id: "night-clockOut",
+      employeeId: "E010",
+      kind: "clockOut",
+      location: "office",
+      punchedAt: new Date(`${nextDay}T00:30:00+09:00`).toISOString(),
+    });
+    await loginAs("E010");
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: day.slice(0, 7) },
+    });
+    const row = screen
+      .getAllByRole("row")
+      .find((r) => r.textContent?.includes(day));
+    expect(row?.textContent).toContain("翌00:30");
+
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: day },
+    });
+    const replaced = screen.getByLabelText("置き換える打刻");
+    expect(
+      within(replaced).getByRole("option", { name: /翌00:30 退勤/ }),
+    ).toBeTruthy();
+    fireEvent.change(replaced, { target: { value: "night-clockOut" } });
+    const nextDayBox = screen.getByLabelText(
+      "次の日の打刻（0時を越えた退勤など）",
+    ) as HTMLInputElement;
+    expect(nextDayBox.checked).toBe(true);
+    fireEvent.change(screen.getByLabelText("時刻"), {
+      target: { value: "01:00" },
+    });
+    fireEvent.change(screen.getByLabelText("理由（必須）"), {
+      target: { value: "退勤の押し忘れ" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    const mine = screen.getByRole("list", { name: "自分の申請" });
+    expect(mine.textContent).toContain("退勤 翌01:00");
+    const request = createCollectionRepositories(store)
+      .requests.list()
+      .find((r) => r.applicantId === "E010" && r.kind === "punchCorrection");
+    expect(request?.correctedPunch?.punchedAt).toBe(
+      new Date(`${nextDay}T01:00:00+09:00`).toISOString(),
+    );
   });
 });
 

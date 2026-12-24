@@ -29,6 +29,9 @@ import {
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 
+/** 要確認の日を残したまま承認や締めで進める時の理由（AC-G19） */
+const passReason = "要確認の日は別に確かめた";
+
 async function setup(now = "2026-12-25T03:00:00Z") {
   const { dependencies, store } = createTestDependencies(now);
   // 2027年より後の時点を試す時も、2026年12月の日付のまま読み込む。D-014
@@ -279,6 +282,7 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
       const run = (actorId: string, action: CloseAction) =>
         changeCloseStage(dependencies, find(dependencies, actorId), {
           warningsAccepted: true,
+          reason: passReason,
           action,
           employeeId,
           month,
@@ -668,6 +672,7 @@ describe("給与の担当 要件 K-32", () => {
     expect(() =>
       changeCloseStage(dependencies, e030, {
         warningsAccepted: true,
+        reason: passReason,
         action: CloseAction.close,
         employeeId: "E004",
         month: "2026-12",

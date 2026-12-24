@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { canDecide } from "../domain/approval";
-import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import { timeOnWorkDate, toBusinessDate } from "../domain/business-date";
+import { groupByWorkDate } from "../domain/work-time";
 import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
@@ -8,6 +9,7 @@ import { CloseAction } from "../domain/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import {
   changeCloseStage,
+  attentionDaysToPass,
   closeWarningsOf,
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
@@ -61,13 +63,14 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const currentPunchText = (r: (typeof pending)[number]) => {
     const corrected = r.correctedPunch;
     if (!corrected) return undefined;
-    const times = effectivePunchesOf(state.dependencies, r.applicantId)
-      .filter(
-        (p) =>
-          p.kind === corrected.kind &&
-          toBusinessDate(p.punchedAt) === r.targetDate,
-      )
-      .map((p) => toBusinessTime(p.punchedAt))
+    // 勤務の日（始業した日）の打刻と比べる。0時を越えた退勤は「翌」を付ける（新-54）
+    const times = (
+      groupByWorkDate(
+        effectivePunchesOf(state.dependencies, r.applicantId),
+      ).get(r.targetDate) ?? []
+    )
+      .filter((p) => p.kind === corrected.kind)
+      .map((p) => timeOnWorkDate(p.punchedAt, r.targetDate))
       .join("、");
     return `今の${punchKindLabels[corrected.kind]}の打刻：${times === "" ? "なし" : times}`;
   };
@@ -97,23 +100,29 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     id: string;
     warnings: readonly string[];
   }>();
+  // 要確認の日を残したまま承認する時の理由。新-46、AC-G19
+  const [passReason, setPassReason] = useState("");
   const decideClose = (
     employeeId: string,
     month: string,
     action: typeof CloseAction.approve | typeof CloseAction.sendBack,
     warningsAccepted = false,
+    reason = "",
   ) => {
-    setCloseWarning(undefined);
-    onError(
-      state.run(() =>
-        changeCloseStage(state.dependencies, user, {
-          action,
-          employeeId,
-          month,
-          warningsAccepted,
-        }),
-      ),
+    const error = state.run(() =>
+      changeCloseStage(state.dependencies, user, {
+        action,
+        employeeId,
+        month,
+        warningsAccepted,
+        reason,
+      }),
     );
+    onError(error);
+    if (error === undefined) {
+      setCloseWarning(undefined);
+      setPassReason("");
+    }
   };
   const approveClose = (id: string, employeeId: string, month: string) => {
     const warnings = closeWarningsOf(
@@ -310,9 +319,28 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 warnings={closeWarning.warnings}
                 proceedLabel="このまま承認する"
                 onProceed={() =>
-                  decideClose(c.employeeId, c.month, CloseAction.approve, true)
+                  decideClose(
+                    c.employeeId,
+                    c.month,
+                    CloseAction.approve,
+                    true,
+                    passReason,
+                  )
                 }
-                onCancel={() => setCloseWarning(undefined)}
+                onCancel={() => {
+                  // 閉じた時は理由も消し、別の人の月の承認に残さない
+                  setCloseWarning(undefined);
+                  setPassReason("");
+                }}
+                reason={
+                  attentionDaysToPass(state.dependencies, {
+                    action: CloseAction.approve,
+                    employeeId: c.employeeId,
+                    month: c.month,
+                  }) > 0
+                    ? { value: passReason, onChange: setPassReason }
+                    : undefined
+                }
               />
             )}
             <button
