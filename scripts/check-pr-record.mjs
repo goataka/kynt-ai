@@ -155,9 +155,18 @@ export function problems({
     return ["変更の種類が選ばれていません（PRの本文の「変更の種類」）"];
   }
   found.push(...kindMismatches({ chosen, prFiles, baseRef }));
-  const needed = [...new Set(chosen.flatMap((k) => requiredSteps[k]))].sort(
-    (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
-  );
+  // 機能と不具合のほか、画面（src/）や紹介サイト（public/）を変えるPRは、着手の報告（S13）が要る。オーナーの指摘（2026-12-24 19:27）
+  // 記録、承認、リリースだけのPRは要らない
+  const startReport =
+    chosen.some((k) => k === "機能" || k === "不具合") ||
+    (chosen.some((k) => ["文書", "設定", "依存"].includes(k)) &&
+      prFiles.some((f) => /^(src|public)\//.test(f)));
+  const needed = [
+    ...new Set([
+      ...chosen.flatMap((k) => requiredSteps[k]),
+      ...(startReport ? ["S13"] : []),
+    ]),
+  ].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   const steps = stepLines(body);
   for (const id of needed.filter((s) => s !== "S10")) {
     const step = steps.get(id);
@@ -178,6 +187,15 @@ export function problems({
       // 印だけでは書き忘れが通るので、作業記録と使用量の記録の両方に行を足したかをファイルで確かめる（D-021）
       found.push(
         `S7：${recordOnlyFiles.filter((f) => !prFiles.includes(f)).join("、")} に行を足していません`,
+      );
+    else if (
+      id === "S13" &&
+      !/^対象外（.+）/.test(step.evidence) &&
+      !/\d{1,2}:\d{2}/.test(step.evidence)
+    )
+      // 着手の報告をした時刻（日本時間）を書く。作り終えてからの報告を防ぐため
+      found.push(
+        "S13：着手の報告をした時刻（日本時間の 時:分）が書いてありません",
       );
     else if (id === "S12") {
       const linked = [
