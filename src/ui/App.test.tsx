@@ -2576,6 +2576,40 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     await screen.findByText(/12のシフトを保存しました/);
   });
 
+  it("L-54 AC-F38 上長が18歳未満の人に夜勤を割り当てると、組む時点で注意が出て、保存はできる", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { employees } = createCollectionRepositories(store);
+    const target = employees.list().find(({ id }) => id === "E009");
+    if (!target) throw new Error("E009 がいません");
+    employees.save({ ...target, adultDate: "2027-07-15" });
+    await loginAs("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    const options = within(
+      screen.getByLabelText("2026-12-08の勤務パターン"),
+    ).getAllByRole("option");
+    const nightValue =
+      options
+        .find((o) => o.textContent?.startsWith("夜勤"))
+        ?.getAttribute("value") ?? "";
+    expect(
+      screen.queryByRole("note", { name: "2026-12-08の18歳未満の注意" }),
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText("2026-12-08の勤務パターン"), {
+      target: { value: nightValue },
+    });
+    expect(
+      screen.getByRole("note", { name: "2026-12-08の18歳未満の注意" })
+        .textContent,
+    ).toMatch(/深夜の労働はさせられません（労働基準法第60条、第61条）/);
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+    await screen.findByText(/12のシフトを保存しました/);
+  });
+
   it("AC-B05 人事が勤務形態に勤務パターンを足すと、一覧に出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));
