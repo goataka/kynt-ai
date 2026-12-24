@@ -381,26 +381,43 @@ function assertInTargetWork(
 ) {
   if (toBusinessDate(corrected.punchedAt) === request.targetDate) return;
   const { punches, requests } = dependencies.repositories;
-  const lastClockIn = effectivePunches(
+  const marker = "corrected-punch";
+  const others = effectivePunches(
     request.applicantId,
     punches.listByEmployee(request.applicantId),
     requests.list(),
-  )
-    .filter(
-      (p) =>
-        p.id !== corrected.replacesPunchId &&
-        p.kind === PunchKind.clockIn &&
-        p.punchedAt <= corrected.punchedAt,
-    )
-    .map((p) => p.punchedAt)
-    .sort()
-    .at(-1);
-  const workDate =
-    lastClockIn === undefined ? undefined : toBusinessDate(lastClockIn);
+  ).filter((p) => p.id !== corrected.replacesPunchId);
+  // 勤務の日の分け方（groupByWorkDate）と同じ決まりで、直した打刻がどの勤務の日に入るかを見る。D-065
+  const workDate = [
+    ...groupByWorkDate([
+      ...others,
+      {
+        id: marker,
+        employeeId: request.applicantId,
+        kind: corrected.kind,
+        location: corrected.location,
+        punchedAt: corrected.punchedAt,
+      },
+    ]),
+  ].find(([, list]) => list.some((p) => p.id === marker))?.[0];
   if (workDate !== request.targetDate) {
+    const lastClockIn = others
+      .filter(
+        (p) =>
+          p.kind === PunchKind.clockIn && p.punchedAt <= corrected.punchedAt,
+      )
+      .map((p) => p.punchedAt)
+      .sort()
+      .at(-1);
+    const reason =
+      lastClockIn === undefined
+        ? "対象の日の出勤より前"
+        : toBusinessDate(lastClockIn) === request.targetDate
+          ? `${request.targetDate}の勤務が退勤で終わった後`
+          : `${toBusinessDate(lastClockIn)}の出勤の後`;
     throw withField(
       new RequestRuleError(
-        `次の日の${toBusinessTime(corrected.punchedAt)}の打刻は、${workDate === undefined ? "対象の日の出勤より前" : `${workDate}の出勤の後`}になるため、${request.targetDate}の勤務に入りません。その時刻の日を対象の日にして申請してください。`,
+        `次の日の${toBusinessTime(corrected.punchedAt)}の打刻は、${reason}になるため、${request.targetDate}の勤務に入りません。その時刻の日を対象の日にして申請するか、退勤を直す時は今の退勤を置き換えてください。`,
       ),
       "correctedPunch",
     );

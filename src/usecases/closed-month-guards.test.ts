@@ -33,6 +33,16 @@ describe("L-20 締めた月の計算を変える従業員の情報の変更を�
     );
   });
 
+  it("AC-G18 D-064 入社日を締めた月の初日に変えても、年休の付与日が変わるので断る", async () => {
+    const dependencies = await setup();
+    expect(() => save(dependencies, { hireDate: "2026-11-01" })).toThrow(
+      "締めた月（2026-11分）",
+    );
+    expect(() => save(dependencies, { hireDate: "2023-04-01" })).toThrow(
+      "締めた月（2026-11分）",
+    );
+  });
+
   it("AC-G18 退職日を締めた月の中の日にすると断り、締めた月より後の日なら受け付ける", async () => {
     const dependencies = await setup();
     expect(() => save(dependencies, { retireDate: "2026-11-20" })).toThrow(
