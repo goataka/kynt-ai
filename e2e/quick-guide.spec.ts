@@ -188,8 +188,6 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await expect(
           ledger.getByRole("row").filter({ hasText: "E007" }),
         ).toContainText("5日（比例付与）");
-        // 管理簿は列が多く、1024px では名前が縦に折れる。この画像だけ広い幅で撮る
-        await page.setViewportSize({ width: 1280, height: 820 });
         // 比例付与に変わった山本 さくらさんの行が、画像の中ほどに入るようにする
         await shootFrom(
           page,
