@@ -13,6 +13,7 @@ import {
 } from "../domain/family-leave";
 import { familyLeaveCountOf, familyLeaveDayHoursOn } from "./family-leave";
 import {
+  instantText,
   isDateText,
   isInstantText,
   toBusinessDate,
@@ -434,7 +435,14 @@ function assertNotFuture(
 }
 
 /** 監査ログに残す、申請の中身 */
-function describeRequest(request: AttendanceRequest) {
+/**
+ * 監査ログに残す申請の中身。時刻は業務日付と時刻で、休暇の種類は名前で、元の休日出勤はその日付で出す。
+ * 英語の値や内部の番号を出さない（D-060、D-034 と同じ形）
+ */
+function describeRequest(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+) {
   const parts = [requestKindLabels[request.kind], request.targetDate];
   if (request.timing !== undefined) {
     parts.push(requestTimingLabels[request.timing]);
@@ -442,17 +450,27 @@ function describeRequest(request: AttendanceRequest) {
   if (request.correctedPunch) {
     parts.push(
       punchKindLabels[request.correctedPunch.kind],
-      request.correctedPunch.punchedAt,
+      instantText(request.correctedPunch.punchedAt),
     );
   }
   if (request.plannedMinutes !== undefined) {
     parts.push(`予定${request.plannedMinutes}分`);
   }
-  if (request.leave)
-    parts.push(request.leave.typeId, leaveUnitText(request.leave));
+  if (request.leave) {
+    const { leaveTypes } = dependencies.repositories.settings.get();
+    const typeId = request.leave.typeId;
+    parts.push(
+      leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId,
+      leaveUnitText(request.leave),
+    );
+  }
   if (request.swapDate) parts.push(`休みにする日${request.swapDate}`);
   if (request.sourceRequestId) {
-    parts.push(`元の休日出勤${request.sourceRequestId}`);
+    const sourceId = request.sourceRequestId;
+    const source = dependencies.repositories.requests
+      .list()
+      .find(({ id }) => id === sourceId);
+    parts.push(`元の休日出勤${source?.targetDate ?? sourceId}`);
   }
   if (request.proxyId) parts.push(`代わりに申請${request.proxyId}`);
   return parts.join(" ");
@@ -601,7 +619,7 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
     action: "request.submit",
     targetId: request.id,
     detail: `${requestKindLabels[input.kind]} ${input.targetDate} ${input.reason}${proxyId === undefined ? "" : `（${input.applicantId}の代わりに申請）`}`,
-    after: describeRequest(request),
+    after: describeRequest(dependencies, request),
     reason: input.reason,
   });
   return request;
@@ -758,7 +776,7 @@ export function decideRequest(
         action: "request.firstApproved",
         targetId: request.id,
         detail: input.comment,
-        before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
+        before: `${describeRequest(dependencies, request)} ${requestStatusLabels.pending}`,
         after: "1段目の承認（2段目の承認待ち）",
         reason: decisionReason,
       });
@@ -784,7 +802,7 @@ export function decideRequest(
     action: `request.${input.decision}`,
     targetId: request.id,
     detail: input.comment,
-    before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
+    before: `${describeRequest(dependencies, request)} ${requestStatusLabels.pending}`,
     after: requestStatusLabels[input.decision],
     reason: decisionReason,
   });
@@ -826,7 +844,7 @@ export function approveRequests(
       const what =
         request === undefined
           ? "選んだ申請"
-          : `${repositories.employees.list().find(({ id }) => id === request.applicantId)?.name ?? request.applicantId}さんの${describeRequest(request)}`;
+          : `${repositories.employees.list().find(({ id }) => id === request.applicantId)?.name ?? request.applicantId}さんの${describeRequest(dependencies, request)}`;
       throw new RequestRuleError(
         `${what}は承認できないので、どれも承認していません。理由：${error.message}`,
       );

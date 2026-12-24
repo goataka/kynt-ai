@@ -1,7 +1,12 @@
 import { absenceKindLabels, absenceOn } from "../domain/absence";
 import { useState } from "react";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
-import { dayTypeLabels } from "../domain/calendar";
+import {
+  DayType,
+  dayTypeLabels,
+  weekdayNames,
+  weekdayOf,
+} from "../domain/calendar";
 import { dayNoteLabels, dayNoteOf } from "../domain/substitute-holiday";
 import type { Employee } from "../domain/employee";
 import {
@@ -46,6 +51,7 @@ import {
   attentionGuidesOf,
   type AttentionGuide,
 } from "../domain/attention-guide";
+import { MonthPicker } from "./MonthPicker";
 
 type Props = Readonly<{
   state: AppState;
@@ -228,14 +234,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
             </select>
           </label>
         )}
-        <label>
-          月
-          <input
-            type="month"
-            value={month}
-            onChange={(event) => setMonth(event.target.value)}
-          />
-        </label>
+        <MonthPicker label="月" value={month} onChange={setMonth} />
         <p className="hint">
           <span>
             集計期間：{period.first}から{period.last}
@@ -318,11 +317,19 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                 <tr
                   key={day.date}
                   className={
-                    attention.length > 0 ? "needs-attention" : undefined
+                    [
+                      attention.length > 0 ? "needs-attention" : "",
+                      day.dayType === DayType.workday ? "" : "holiday-row",
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
                   }
                 >
                   <td>
                     {day.date}
+                    <span className="weekday" aria-hidden="true">
+                      （{weekdayNames[weekdayOf(day.date)]}）
+                    </span>
                     {attention.length > 0 && " "}
                     {attention.length > 0 && (
                       <span className="day-flag">要確認</span>

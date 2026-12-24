@@ -517,11 +517,13 @@ describe("App", () => {
         /記録なし|打刻漏れ|休憩不足|長時間|申請なし|申請との違い/,
       );
     }
-    // 印の無い行の日付の欄は、日付だけ
+    // 印の無い行の日付の欄は、日付と曜日だけ
     const plain = document.querySelector(
       "table.dense tbody tr:not(.needs-attention) td",
     );
-    expect(plain?.textContent).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(plain?.textContent).toMatch(
+      /^\d{4}-\d{2}-\d{2}（[日月火水木金土]）$/,
+    );
   });
 
   it("AC-K48 打刻の画面で、今日と今月の働いた時間が見え、今月の分は勤務表の合計と同じ", async () => {
