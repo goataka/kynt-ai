@@ -47,7 +47,7 @@ import {
   leaveUnitText,
 } from "../domain/leave";
 import { splitIntervals } from "../domain/work-intervals";
-import { groupByWorkDate } from "../domain/work-time";
+import { workDateGroupsOf } from "./work-dates";
 import { addDays } from "../domain/calendar";
 import { withField } from "./input-field";
 import { actorOf } from "./actor";
@@ -389,7 +389,7 @@ function assertInTargetWork(
   ).filter((p) => p.id !== corrected.replacesPunchId);
   // 勤務の日の分け方（groupByWorkDate）と同じ決まりで、直した打刻がどの勤務の日に入るかを見る。D-065
   const workDate = [
-    ...groupByWorkDate([
+    ...workDateGroupsOf(dependencies, request.applicantId, [
       ...others,
       {
         id: marker,
@@ -428,17 +428,23 @@ function assertInTargetWork(
  * 勤務の日ごとに、計算に使うもの（働いた区間、休憩の区間、退勤で終わっているか、最後の出勤）を比べられる文字にする
  * 退勤の後に続くだけの打刻は計算を変えないので、比べない
  */
-function workByDate(punches: ReturnType<typeof effectivePunches>) {
+function workByDate(
+  dependencies: Dependencies,
+  employeeId: string,
+  punches: ReturnType<typeof effectivePunches>,
+) {
   return new Map(
-    [...groupByWorkDate(punches)].map(([date, list]) => [
-      date,
-      JSON.stringify({
-        ...splitIntervals(list),
-        endsWithClockOut: list.at(-1)?.kind === PunchKind.clockOut,
-        lastClockIn: list.findLast((p) => p.kind === PunchKind.clockIn)
-          ?.punchedAt,
-      }),
-    ]),
+    [...workDateGroupsOf(dependencies, employeeId, punches)].map(
+      ([date, list]) => [
+        date,
+        JSON.stringify({
+          ...splitIntervals(list),
+          endsWithClockOut: list.at(-1)?.kind === PunchKind.clockOut,
+          lastClockIn: list.findLast((p) => p.kind === PunchKind.clockIn)
+            ?.punchedAt,
+        }),
+      ],
+    ),
   );
 }
 
@@ -451,9 +457,13 @@ function changedWorkDatesOf(
   const original = punches.listByEmployee(request.applicantId);
   const others = requests.list().filter(({ id }) => id !== request.id);
   const before = workByDate(
+    dependencies,
+    request.applicantId,
     effectivePunches(request.applicantId, original, others),
   );
   const after = workByDate(
+    dependencies,
+    request.applicantId,
     effectivePunches(request.applicantId, original, [
       ...others,
       {
@@ -632,7 +642,9 @@ function timingAtSubmit(
     return RequestTiming.after;
   }
   const { punches, requests } = dependencies.repositories;
-  const worked = groupByWorkDate(
+  const worked = workDateGroupsOf(
+    dependencies,
+    input.applicantId,
     effectivePunches(
       input.applicantId,
       punches.listByEmployee(input.applicantId),
