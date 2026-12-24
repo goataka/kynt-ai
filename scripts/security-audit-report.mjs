@@ -54,8 +54,8 @@ export function buildReport(env, now) {
     ],
     [
       "SEC-08",
-      "確かめられない",
-      "設定は admin の権限でしか見られない。オーナーが確かめる",
+      env.SEC08_RESULT || "確かめられない",
+      env.SEC08_NOTE || "check-github-security.mjs が動いていない",
     ],
     ["SEC-09", "確かめられない", "作業記録を見てAIが確かめる"],
     ["SEC-10", "確かめられない", "作業記録とPRを見てAIが確かめる"],

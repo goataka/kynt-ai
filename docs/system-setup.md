@@ -17,6 +17,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - [5-2. PRの記録を必須にする](#5-2-prの記録を必須にする)
 - [6. Pages](#6-pages)
 - [7. Advanced Security](#7-advanced-security)
+- [7-2. セキュリティの設定を読むトークン](#7-2-セキュリティの設定を読むトークン)
 - [8. Discussions のカテゴリ](#8-discussions-のカテゴリ)
 - [9. claude.ai の接続](#9-claudeai-の接続)
 - [10. 読み直し](#10-読み直し)
@@ -36,7 +37,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 4. goabot を共同作業者に足し、Actions の設定をする
 5. ルールセットを取り込む（`release` のルールセットは、`release` ブランチがある時だけ）
 6. Pages の公開元を決める（`release` ブランチがある時は、公開してよいブランチも）
-7. Advanced Security を有効にする
+7. Advanced Security を有効にし、その設定を読むトークンを Secret に置く
 8. Discussions のカテゴリを作る
 9. claude.ai の GitHub の接続を goabot にする
 10. AI が読み直して、作業記録に残す
@@ -176,6 +177,28 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 理由：秘密情報の push を GitHub の側でも止める。根拠は[情報セキュリティ規定](security/README.md)
   - 状態：済（2026-12-14 21:43 にオーナーが設定した）
 
+## 7-2. セキュリティの設定を読むトークン
+
+7 の設定が有効なままかを、毎月の [Security check](../.github/workflows/security-check.yml) が確かめる（チェックリストの SEC-08）ために置きます。リポジトリの設定は管理者の権限でしか読めず、ワークフローの GITHUB_TOKEN では読めないためです。出どころはオーナーの「GHAなどでチェックできるようにならないですか？」（2026-12-24 21:01）です。
+
+1. オーナーのアカウントの Settings → Developer settings → Personal access tokens → Fine-grained tokens →「Generate new token」
+   - **Token name**：`kynt-ai-security-settings`
+   - **Resource owner**：`goataka`
+   - **Expiration**：90 days
+   - **Repository access**：「Only select repositories」で `goataka/kynt-ai` だけ
+   - **Permissions**：Repository permissions の「Administration」を「Read-only」。ほかは足さない（Metadata の Read-only は自動で付く）
+2. リポジトリの Settings → Secrets and variables → Actions →「New repository secret」
+   - **Name**：`SECURITY_SETTINGS_TOKEN`
+   - **Secret**：1 で作ったトークン
+3. Actions →「Security check」→「Run workflow」で、main のまま動かす（main 以外では SEC-08 のジョブは動かない）
+
+- **使う所**：Security check の SEC-08 のジョブだけ。このジョブは main の上の毎月1日の実行と手動の実行だけで動き、PR やフォークからは動かない。依存の導入（pnpm install）をしない別のジョブにして、依存の処理からトークンを離している。書き込みの権限は無い
+- **出すもの**：項目ごとの有効、無効、読めないと、トークンの期限までの日数だけ。トークンの値と応答の中身は出さない
+- **期限**：残りが30日以下になると、Security check の実行に警告と、監査の記録に「期限が近いので作り直す」が出る。その時は 1 から作り直し、2 の値を置き換える
+- **権限が足りない時**：最初の実行の後、AI が結果を読む。読めない項目が残れば、その項目に要る権限だけを、画面の場所と値で頼む
+- **トークンが無い時**：Security check は失敗にせず、読めない項目を「確かめられない」にする
+- **状態**：未済（トークンの作成と Secret の登録はオーナーの操作）
+
 ## 8. Discussions のカテゴリ
 
 場所は <https://github.com/goataka/kynt-ai/discussions/categories> です。
@@ -201,4 +224,4 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **AI が確かめる**：リポジトリの設定（マージコミットを含む）、ルールセット（main と release）、Private vulnerability reporting、goabot の権限、Pages のデプロイ、CodeQL の動き
 - **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう。あわせて、main で `check` が通った後に、`release` の上で「Deploy：確認用の更新」が動き、確認用の場所が出ることを見る
 - **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
-- **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効を確かめる。チェックリストの SEC-08 で GitHub のセキュリティの設定を見る
+- **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効と、7-2 のトークンで Advanced Security の設定（チェックリストの SEC-08）を確かめる
