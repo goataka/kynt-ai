@@ -17,6 +17,7 @@ import {
   approveRequests,
   DecideResult,
   decideRequest,
+  isFirstOfTwoSteps,
   monthsReopenedByApproval,
   type Decision,
 } from "../usecases/requests";
@@ -83,7 +84,10 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     const listed = months
       .map(({ month, stage }) => `${month}（${closeStageLabels[stage]}）`)
       .join("、");
-    return `承認すると、${listed}が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`;
+    // 2段の承認の1段目では月は戻らず、2段目の承認で戻る
+    return isFirstOfTwoSteps(state.dependencies, r, user.id)
+      ? `2段目の承認で、${listed}が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`
+      : `承認すると、${listed}が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`;
   };
   const allRequests = state.dependencies.repositories.requests.list();
   const { leaveTypes } = state.dependencies.repositories.settings.get();

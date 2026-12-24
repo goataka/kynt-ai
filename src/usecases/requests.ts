@@ -431,6 +431,28 @@ function assertWorkDatesNotClosed(
 }
 
 /**
+ * この人の承認が、2段の承認の1段目か。1段目では申請は承認待ちのまま2段目に回り、勤務は変わらない。要件 D-07、AC-D29
+ */
+export function isFirstOfTwoSteps(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+  deciderId: EmployeeId,
+) {
+  const { repositories } = dependencies;
+  const twoStep = repositories.settings.get().twoStepApprovalKinds ?? [];
+  return (
+    request.firstDeciderId === undefined &&
+    twoStep.includes(request.kind) &&
+    secondApproverIdsFor(
+      request,
+      deciderId,
+      repositories.employees.list(),
+      toBusinessDate(dependencies.now()),
+    ).length > 0
+  );
+}
+
+/**
  * 申請が承認されると、本人の確定か上長の承認が外れて未確定に戻る月。承認する前に知らせる（新-71、AC-G20）
  * 承認の時に勤務が変わる日（decideRequest の changedDates）と同じ日で数える
  */
@@ -792,17 +814,7 @@ export function decideRequest(
     }
     assertApprovable(dependencies, request);
     // 2段の承認にする種類で、1段目の承認なら、承認待ちのまま2段目に回す。要件 D-07、AC-D29
-    const twoStep = repositories.settings.get().twoStepApprovalKinds ?? [];
-    if (
-      request.firstDeciderId === undefined &&
-      twoStep.includes(request.kind) &&
-      secondApproverIdsFor(
-        request,
-        input.deciderId,
-        repositories.employees.list(),
-        today,
-      ).length > 0
-    ) {
+    if (isFirstOfTwoSteps(dependencies, request, input.deciderId)) {
       repositories.requests.save({
         ...request,
         firstDeciderId: input.deciderId,
