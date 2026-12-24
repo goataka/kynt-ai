@@ -661,7 +661,11 @@ function CloseCells({
             warnings={closeWarnings}
             proceedLabel="このまま締める"
             onProceed={() => change(CloseAction.close, true)}
-            onCancel={() => setCloseWarnings(undefined)}
+            onCancel={() => {
+              // 閉じた時は理由も消し、締めの解除の理由に残さない
+              setCloseWarnings(undefined);
+              setReason("");
+            }}
             reason={
               attentionDaysToPass(state.dependencies, {
                 action: CloseAction.close,

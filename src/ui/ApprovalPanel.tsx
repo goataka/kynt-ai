@@ -325,7 +325,11 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                     passReason,
                   )
                 }
-                onCancel={() => setCloseWarning(undefined)}
+                onCancel={() => {
+                  // 閉じた時は理由も消し、別の人の月の承認に残さない
+                  setCloseWarning(undefined);
+                  setPassReason("");
+                }}
                 reason={
                   attentionDaysToPass(state.dependencies, {
                     action: CloseAction.approve,
