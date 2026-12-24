@@ -127,12 +127,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # 日本語の文字を出すため。無いと画面の画像の日本語が四角になる
       - name: 日本語のフォントを入れる
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       # 対応するブラウザ（NF-01）の確かめに使う。Chrome は Ubuntu に入っているものを使う
+      # 入れる手順が止まったまま仕事の時間切れになったことがある（版 0.7.0 の振り返りの RT-15）。1回を4分で切り、3回まで試す
       - name: Firefox と Safari（WebKit）を入れる
-        run: pnpm exec playwright install --with-deps firefox webkit
+        timeout-minutes: 15
+        run: |
+          for attempt in 1 2 3; do
+            if timeout 240 pnpm exec playwright install --with-deps firefox webkit; then
+              exit 0
+            fi
+            echo "ブラウザを入れられませんでした（${attempt}回目）。もう一度試します。"
+            sleep 10
+          done
+          exit 1
       # 確認用の版も dist/preview に作り、公開版とデータが分かれることを確かめる（e2e/preview.spec.ts）
       - if: github.event_name == 'pull_request'
         run: |

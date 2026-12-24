@@ -2,6 +2,7 @@ import { testEmployees, testMonthlyCloses } from "../demo/test-data";
 import {
   approveRequests,
   decideRequest,
+  isFirstOfTwoSteps,
   proxyTargetsOf,
   RequestRuleError,
   submitRequest,
@@ -363,6 +364,63 @@ describe("打刻修正の時刻 要件 D-02、G-02", () => {
     ).toBe("2026-12-13");
   });
 
+  it("AC-C41 0時を越えた退勤は、出勤した日を対象の日にしても直せる。次の日の出勤は対象の日の打刻にできない", () => {
+    const dependencies = setup();
+    // 土曜の22時に出勤した（試しのデータの E004 は土曜に打刻が無い）
+    dependencies.repositories.punches.append({
+      id: "in-1212",
+      employeeId: "E004",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: "2026-12-12T13:00:00.000Z",
+    });
+    const base = correctionOf("2026-12-12", "2026-12-13T01:30");
+
+    expect(
+      submitRequest(dependencies, {
+        ...base,
+        correctedPunch: { ...base.correctedPunch!, kind: "clockOut" },
+      }).targetDate,
+    ).toBe("2026-12-12");
+    expect(() =>
+      submitRequest(dependencies, {
+        ...base,
+        correctedPunch: { ...base.correctedPunch!, kind: "clockIn" },
+      }),
+    ).toThrow("「次の日の打刻」を選ぶか");
+  });
+
+  it("AC-C41 次の日の打刻が、次の日の出勤の後か、対象の日に出勤が無い時は、対象の日の勤務に入らないので断る", () => {
+    const dependencies = setup();
+    // 12-10 と 12-11 の朝に出勤した
+    for (const date of ["2026-12-10", "2026-12-11"]) {
+      dependencies.repositories.punches.append({
+        id: `in-${date}`,
+        employeeId: "E004",
+        kind: "clockIn",
+        location: "office",
+        punchedAt: new Date(`${date}T09:00:00+09:00`).toISOString(),
+      });
+    }
+    const late = correctionOf("2026-12-10", "2026-12-11T20:00");
+    expect(() =>
+      submitRequest(dependencies, {
+        ...late,
+        correctedPunch: { ...late.correctedPunch!, kind: "clockOut" },
+      }),
+    ).toThrow("2026-12-11の出勤の後になるため、2026-12-10の勤務に入りません");
+
+    // 土曜の 12-12 は出勤が無い
+    const noWork = correctionOf("2026-12-12", "2026-12-13T01:30");
+    expect(() =>
+      submitRequest(dependencies, {
+        ...noWork,
+        correctedPunch: { ...noWork.correctedPunch!, kind: "clockOut" },
+      }),
+    ).toThrow("2026-12-12の勤務に入りません");
+    expect(dependencies.repositories.requests.list()).toEqual([]);
+  });
+
   describe("L-21 L-32 AC-D17 AC-G02 日をまたぐ勤務の出勤の日が締めた月にある", () => {
     // 試しのデータで、E004 の2026年11月は締めてある。11/30 22:00 に出勤し、12/1 6:00 に退勤した
     const nightShift = () => {
@@ -393,6 +451,19 @@ describe("打刻修正の時刻 要件 D-02、G-02", () => {
         correctedPunch: { ...base.correctedPunch!, kind: "clockOut" },
       };
     };
+
+    it("AC-C41 AC-G02 出勤した日を対象の日にして翌日の時刻で直す時も、出勤した日の月を締めていれば直せない", () => {
+      const dependencies = nightShift();
+      const base = correctionOf("2026-11-30", "2026-12-01T07:00", "out-1201");
+
+      expect(() =>
+        submitRequest(dependencies, {
+          ...base,
+          correctedPunch: { ...base.correctedPunch!, kind: "clockOut" },
+        }),
+      ).toThrow("締め");
+      expect(dependencies.repositories.requests.list()).toEqual([]);
+    });
 
     it("L-21 AC-D17 締めた月の日に付く退勤は、締めていない日を対象にしても直せず、何も残さない", () => {
       const dependencies = nightShift();
@@ -769,6 +840,18 @@ describe("2段の承認 要件 D-07", () => {
         .filter((log) => log.targetId === id)
         .map((log) => log.action),
     ).toEqual(["request.submit", "request.firstApproved", "request.approved"]);
+  });
+
+  it("AC-G20 AC-D29 1段目の承認は勤務を変えないので、1段目かどうかを返す。2段目の人には返さない", () => {
+    const dependencies = twoStepSetup();
+    const request = submitRequest(dependencies, overtime);
+    expect(isFirstOfTwoSteps(dependencies, request, "E008")).toBe(true);
+
+    decideRequest(dependencies, decide(request.id, "E008", "approved"));
+    const afterFirst = statusOf(dependencies, request.id)!;
+    expect(isFirstOfTwoSteps(dependencies, afterFirst, "E001")).toBe(false);
+    // 2段の承認にしない種類は、どの人でも1段目にならない
+    expect(isFirstOfTwoSteps(twoStepSetup([]), request, "E008")).toBe(false);
   });
 
   it("AC-D31 2段目を上長の上長の代理承認者が決めると、上長の上長の代理と残る。同じ人が上長の代理でも誤らない", () => {

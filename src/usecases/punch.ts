@@ -1,5 +1,9 @@
 import { absenceOn, describeAbsence } from "../domain/absence";
-import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import {
+  instantText,
+  toBusinessDate,
+  toBusinessTime,
+} from "../domain/business-date";
 import type { EmployeeId } from "../domain/employee";
 import {
   PunchKind,
@@ -138,7 +142,8 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
     action: "punch",
     targetId: punch.id,
     detail: described,
-    after: `${described} ${punch.punchedAt}`,
+    // 時刻は業務日付と時刻で出し、打刻の画面のボタンで入れたことを残す（D-060）
+    after: `${described} ${instantText(punch.punchedAt)}（打刻のボタン）`,
   });
   return punch;
 }

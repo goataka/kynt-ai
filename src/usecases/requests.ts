@@ -13,9 +13,11 @@ import {
 } from "../domain/family-leave";
 import { familyLeaveCountOf, familyLeaveDayHoursOn } from "./family-leave";
 import {
+  instantText,
   isDateText,
   isInstantText,
   toBusinessDate,
+  toBusinessTime,
 } from "../domain/business-date";
 import { effectivePunches } from "../domain/effective-punches";
 import {
@@ -46,6 +48,7 @@ import {
 } from "../domain/leave";
 import { splitIntervals } from "../domain/work-intervals";
 import { groupByWorkDate } from "../domain/work-time";
+import { addDays } from "../domain/calendar";
 import { withField } from "./input-field";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
@@ -54,9 +57,12 @@ import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
 import {
   assertNotClosed,
+  closeStageOf,
   isClosedOn,
   reopenChangedMonths,
 } from "./monthly-close";
+import { monthOfDate } from "../domain/closing";
+import { CloseStage } from "../domain/monthly-close";
 import {
   compensatoryLeaveProblemOf,
   holidaySwapApprovalProblemOf,
@@ -316,6 +322,8 @@ function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
  * 打刻修正の時刻と、置き換える打刻が、対象の日のものか。まだ来ていない時刻に直していないか
  * 対象の日だけで締めを確かめるため、ほかの日の打刻を直せないようにする。要件 D-02、G-02、受け入れ基準 AC-D17
  * 先の時刻の打刻は、働いた記録にならず、今日の打刻を止める。要件 A-02、受け入れ基準 AC-D16
+ * 0時を越えた勤務は、出勤した日を対象の日にして、次の日の出勤のほかの打刻も直せる（C-04、新-54、AC-C41）
+ * 締めは、計算が変わる勤務の日で確かめる（assertWorkDatesNotClosed）
  */
 function validateCorrectedPunch(
   dependencies: Dependencies,
@@ -330,15 +338,21 @@ function validateCorrectedPunch(
     );
   }
   const punchedOn = toBusinessDate(punchedAt);
-  if (punchedOn !== input.targetDate) {
+  const nextOfTarget = addDays(input.targetDate, 1);
+  // 次の日の出勤は、次の日の勤務になるため、対象の日の打刻にはできない
+  const onTargetWork = (date: string, kind: PunchKind) =>
+    date === input.targetDate ||
+    (date === nextOfTarget && kind !== PunchKind.clockIn);
+  if (!onTargetWork(punchedOn, corrected.kind)) {
     throw withField(
       new RequestRuleError(
-        `直す時刻の日（${punchedOn}）が、対象の日（${input.targetDate}）と違います。日をまたぐ勤務の退勤は、その時刻の日を対象の日にしてください。`,
+        `直す時刻の日（${punchedOn}）が、対象の日（${input.targetDate}）と違います。0時を越えた退勤は、出勤した日を対象の日にして「次の日の打刻」を選ぶか、その時刻の日を対象の日にしてください。`,
       ),
       "targetDate",
     );
   }
   assertNotFuture(dependencies, corrected);
+  assertInTargetWork(dependencies, input, corrected);
   const replacesId = corrected.replacesPunchId;
   if (replacesId === undefined) return;
   const replaced = dependencies.repositories.punches
@@ -348,9 +362,47 @@ function validateCorrectedPunch(
     throw new RequestRuleError("置き換える打刻が見つかりません。");
   }
   const replacedOn = toBusinessDate(replaced.punchedAt);
-  if (replacedOn !== input.targetDate) {
+  if (!onTargetWork(replacedOn, replaced.kind)) {
     throw new RequestRuleError(
       `置き換える打刻の日（${replacedOn}）が、対象の日（${input.targetDate}）と違います。`,
+    );
+  }
+}
+
+/**
+ * 次の日の時刻の打刻が、対象の日の勤務に入るかを確かめる。勤務は直前の出勤の日に付くため（groupByWorkDate）、
+ * 次の日にも出勤があり、その後の時刻なら、次の日の勤務に入ってしまう。申請と承認の画面で対象の日の直しに見えないよう断る
+ * 新-54、受け入れ基準 AC-C41
+ */
+function assertInTargetWork(
+  dependencies: Dependencies,
+  request: Pick<SubmitInput, "applicantId" | "targetDate">,
+  corrected: CorrectedPunch,
+) {
+  if (toBusinessDate(corrected.punchedAt) === request.targetDate) return;
+  const { punches, requests } = dependencies.repositories;
+  const lastClockIn = effectivePunches(
+    request.applicantId,
+    punches.listByEmployee(request.applicantId),
+    requests.list(),
+  )
+    .filter(
+      (p) =>
+        p.id !== corrected.replacesPunchId &&
+        p.kind === PunchKind.clockIn &&
+        p.punchedAt <= corrected.punchedAt,
+    )
+    .map((p) => p.punchedAt)
+    .sort()
+    .at(-1);
+  const workDate =
+    lastClockIn === undefined ? undefined : toBusinessDate(lastClockIn);
+  if (workDate !== request.targetDate) {
+    throw withField(
+      new RequestRuleError(
+        `次の日の${toBusinessTime(corrected.punchedAt)}の打刻は、${workDate === undefined ? "対象の日の出勤より前" : `${workDate}の出勤の後`}になるため、${request.targetDate}の勤務に入りません。その時刻の日を対象の日にして申請してください。`,
+      ),
+      "correctedPunch",
     );
   }
 }
@@ -373,12 +425,8 @@ function workByDate(punches: ReturnType<typeof effectivePunches>) {
   );
 }
 
-/**
- * 打刻修正が承認された時に、計算が変わる勤務の日が締めた月に入れば断る
- * 日をまたぐ勤務の退勤は、時刻の日を対象の日にするが、勤務は出勤した日に付く。出勤した日が締めた月なら、締めた月の記録が変わる
- * 要件 G-02、受け入れ基準 AC-D17、法令と機能の対応表の L-21
- */
-function assertWorkDatesNotClosed(
+/** 打刻修正が承認された時に、計算が変わる勤務の日 */
+function changedWorkDatesOf(
   dependencies: Dependencies,
   request: Pick<AttendanceRequest, "id" | "applicantId" | "correctedPunch">,
 ) {
@@ -404,9 +452,21 @@ function assertWorkDatesNotClosed(
       },
     ]),
   );
-  const changed = [...new Set([...before.keys(), ...after.keys()])]
+  return [...new Set([...before.keys(), ...after.keys()])]
     .filter((date) => before.get(date) !== after.get(date))
     .sort();
+}
+
+/**
+ * 打刻修正が承認された時に、計算が変わる勤務の日が締めた月に入れば断る
+ * 日をまたぐ勤務の退勤は、時刻の日を対象の日にするが、勤務は出勤した日に付く。出勤した日が締めた月なら、締めた月の記録が変わる
+ * 要件 G-02、受け入れ基準 AC-D17、法令と機能の対応表の L-21
+ */
+function assertWorkDatesNotClosed(
+  dependencies: Dependencies,
+  request: Pick<AttendanceRequest, "id" | "applicantId" | "correctedPunch">,
+) {
+  const changed = changedWorkDatesOf(dependencies, request);
   const closed = changed.find((date) =>
     isClosedOn(dependencies, request.applicantId, date),
   );
@@ -416,6 +476,54 @@ function assertWorkDatesNotClosed(
     );
   }
   return changed;
+}
+
+/**
+ * この人の承認が、2段の承認の1段目か。1段目では申請は承認待ちのまま2段目に回り、勤務は変わらない。要件 D-07、AC-D29
+ */
+export function isFirstOfTwoSteps(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+  deciderId: EmployeeId,
+) {
+  const { repositories } = dependencies;
+  const twoStep = repositories.settings.get().twoStepApprovalKinds ?? [];
+  return (
+    request.firstDeciderId === undefined &&
+    twoStep.includes(request.kind) &&
+    secondApproverIdsFor(
+      request,
+      deciderId,
+      repositories.employees.list(),
+      toBusinessDate(dependencies.now()),
+    ).length > 0
+  );
+}
+
+/**
+ * 申請が承認されると、本人の確定か上長の承認が外れて未確定に戻る月。承認する前に知らせる（新-71、AC-G20）
+ * 承認の時に勤務が変わる日（decideRequest の changedDates）と同じ日で数える
+ */
+export function monthsReopenedByApproval(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+) {
+  const dates = [
+    request.targetDate,
+    ...(request.swapDate === undefined ? [] : [request.swapDate]),
+    ...(request.correctedPunch === undefined
+      ? []
+      : changedWorkDatesOf(dependencies, request)),
+  ];
+  const { closingDay } = dependencies.repositories.settings.get();
+  return [...new Set(dates.map((date) => monthOfDate(date, closingDay)))]
+    .toSorted()
+    .flatMap((month) => {
+      const stage = closeStageOf(dependencies, request.applicantId, month);
+      return stage === CloseStage.confirmed || stage === CloseStage.approved
+        ? [{ month, stage }]
+        : [];
+    });
 }
 
 /** まだ来ていない時刻への打刻修正を断る。受け入れ基準 AC-D16 */
@@ -434,7 +542,14 @@ function assertNotFuture(
 }
 
 /** 監査ログに残す、申請の中身 */
-function describeRequest(request: AttendanceRequest) {
+/**
+ * 監査ログに残す申請の中身。時刻は業務日付と時刻で、休暇の種類は名前で、元の休日出勤はその日付で出す。
+ * 英語の値や内部の番号を出さない（D-060、D-034 と同じ形）
+ */
+function describeRequest(
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+) {
   const parts = [requestKindLabels[request.kind], request.targetDate];
   if (request.timing !== undefined) {
     parts.push(requestTimingLabels[request.timing]);
@@ -442,17 +557,27 @@ function describeRequest(request: AttendanceRequest) {
   if (request.correctedPunch) {
     parts.push(
       punchKindLabels[request.correctedPunch.kind],
-      request.correctedPunch.punchedAt,
+      instantText(request.correctedPunch.punchedAt),
     );
   }
   if (request.plannedMinutes !== undefined) {
     parts.push(`予定${request.plannedMinutes}分`);
   }
-  if (request.leave)
-    parts.push(request.leave.typeId, leaveUnitText(request.leave));
+  if (request.leave) {
+    const { leaveTypes } = dependencies.repositories.settings.get();
+    const typeId = request.leave.typeId;
+    parts.push(
+      leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId,
+      leaveUnitText(request.leave),
+    );
+  }
   if (request.swapDate) parts.push(`休みにする日${request.swapDate}`);
   if (request.sourceRequestId) {
-    parts.push(`元の休日出勤${request.sourceRequestId}`);
+    const sourceId = request.sourceRequestId;
+    const source = dependencies.repositories.requests
+      .list()
+      .find(({ id }) => id === sourceId);
+    parts.push(`元の休日出勤${source?.targetDate ?? sourceId}`);
   }
   if (request.proxyId) parts.push(`代わりに申請${request.proxyId}`);
   return parts.join(" ");
@@ -601,7 +726,7 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
     action: "request.submit",
     targetId: request.id,
     detail: `${requestKindLabels[input.kind]} ${input.targetDate} ${input.reason}${proxyId === undefined ? "" : `（${input.applicantId}の代わりに申請）`}`,
-    after: describeRequest(request),
+    after: describeRequest(dependencies, request),
     reason: input.reason,
   });
   return request;
@@ -733,21 +858,13 @@ export function decideRequest(
     if (request.swapDate !== undefined) changedDates.push(request.swapDate);
     if (request.correctedPunch) {
       assertNotFuture(dependencies, request.correctedPunch);
+      // 申請の後に次の日の出勤が入ると、打刻が次の日の勤務に入る。承認の時にも確かめる（AC-C41）
+      assertInTargetWork(dependencies, request, request.correctedPunch);
       changedDates.push(...assertWorkDatesNotClosed(dependencies, request));
     }
     assertApprovable(dependencies, request);
     // 2段の承認にする種類で、1段目の承認なら、承認待ちのまま2段目に回す。要件 D-07、AC-D29
-    const twoStep = repositories.settings.get().twoStepApprovalKinds ?? [];
-    if (
-      request.firstDeciderId === undefined &&
-      twoStep.includes(request.kind) &&
-      secondApproverIdsFor(
-        request,
-        input.deciderId,
-        repositories.employees.list(),
-        today,
-      ).length > 0
-    ) {
+    if (isFirstOfTwoSteps(dependencies, request, input.deciderId)) {
       repositories.requests.save({
         ...request,
         firstDeciderId: input.deciderId,
@@ -758,7 +875,7 @@ export function decideRequest(
         action: "request.firstApproved",
         targetId: request.id,
         detail: input.comment,
-        before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
+        before: `${describeRequest(dependencies, request)} ${requestStatusLabels.pending}`,
         after: "1段目の承認（2段目の承認待ち）",
         reason: decisionReason,
       });
@@ -784,7 +901,7 @@ export function decideRequest(
     action: `request.${input.decision}`,
     targetId: request.id,
     detail: input.comment,
-    before: `${describeRequest(request)} ${requestStatusLabels.pending}`,
+    before: `${describeRequest(dependencies, request)} ${requestStatusLabels.pending}`,
     after: requestStatusLabels[input.decision],
     reason: decisionReason,
   });
@@ -826,7 +943,7 @@ export function approveRequests(
       const what =
         request === undefined
           ? "選んだ申請"
-          : `${repositories.employees.list().find(({ id }) => id === request.applicantId)?.name ?? request.applicantId}さんの${describeRequest(request)}`;
+          : `${repositories.employees.list().find(({ id }) => id === request.applicantId)?.name ?? request.applicantId}さんの${describeRequest(dependencies, request)}`;
       throw new RequestRuleError(
         `${what}は承認できないので、どれも承認していません。理由：${error.message}`,
       );

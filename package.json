@@ -1,7 +1,7 @@
 {
   "name": "kynt-ai",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "packageManager": "pnpm@12.27.0",
   "engines": {
@@ -15,8 +15,11 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "format": "prettier --write .",
-    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets && pnpm run lint:personal-info && pnpm run lint:release-info && pnpm run lint:doc-links && pnpm run lint:compliance && pnpm run lint:use-cases && pnpm run lint:style-tokens && pnpm run lint:table-scroll && pnpm run lint:site-links && pnpm run lint:unique-ids && pnpm run lint:limits",
+    "lint": "pnpm run lint:format && pnpm run lint:markdown && pnpm run lint:actionlint && pnpm run lint:secrets && pnpm run lint:personal-info && pnpm run lint:release-info && pnpm run lint:doc-links && pnpm run lint:compliance && pnpm run lint:use-cases && pnpm run lint:style-tokens && pnpm run lint:table-scroll && pnpm run lint:site-links && pnpm run lint:unique-ids && pnpm run lint:limits && pnpm run lint:ac-matrix && pnpm run lint:test-data && pnpm run lint:features-page",
     "lint:limits": "node scripts/check-limits.mjs",
+    "lint:ac-matrix": "node scripts/check-ac-matrix.mjs",
+    "lint:test-data": "node scripts/check-test-data.mjs",
+    "lint:features-page": "node scripts/check-features-page.mjs",
     "lint:format": "prettier --check .",
     "lint:markdown": "markdownlint \"**/*.md\" --ignore node_modules --ignore dist",
     "lint:actionlint": "node-actionlint",

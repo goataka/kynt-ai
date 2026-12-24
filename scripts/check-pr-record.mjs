@@ -179,10 +179,22 @@ export function problems({
       found.push(
         `S7：${recordOnlyFiles.filter((f) => !prFiles.includes(f)).join("、")} に行を足していません`,
       );
-    else if (id === "S12" && !/docs\/records\/defects\.md/.test(step.evidence))
-      found.push(
-        "S12：不具合の記録（docs/records/defects.md）へのリンクがありません",
-      );
+    else if (id === "S12") {
+      const linked = [
+        ...step.evidence.matchAll(
+          /docs\/records\/defects(?:\.md|\/D-\d+\.md)/g,
+        ),
+      ].map((m) => m[0]);
+      if (linked.length === 0)
+        found.push(
+          "S12：不具合の記録（docs/records/defects/D-番号.md）へのリンクがありません",
+        );
+      // 1件1ファイルにしたので、リンクの先をこのPRで足したか直したかを確かめる（RT-16 のレビューの気づき）
+      else if (!linked.some((f) => prFiles.includes(f)))
+        found.push(
+          `S12：リンクの先（${linked.join("、")}）を、このPRで足していません`,
+        );
+    }
   }
   if (!needed.includes("S10")) return found;
 

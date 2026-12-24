@@ -57,6 +57,7 @@
           </span>
           <a href="#guide">5分で試す</a>
           <a href="#decide">導入を考える</a>
+          <a href="about/features/">機能一覧</a>
           <a href="about/releases/">リリース情報</a>
           <a class="button button-small" href="app/">使ってみる</a>
         </nav>
@@ -65,37 +66,60 @@
 
     <main id="main" tabindex="-1">
       <section class="hero" aria-labelledby="hero-heading">
-        <div class="wrap">
-          <p class="eyebrow">従業員1000名までの会社のための勤怠管理</p>
-          <h1 id="hero-heading">
-            AIが運用し、<br />
-            自社に合わせて変える勤怠管理。
-          </h1>
-          <p class="lead">
-            kynt-ai（キンタイ）は、打刻、申請と承認、36協定の見張り、年次有給休暇、月の締め、給与向けのCSVまでを1つにまとめた勤怠管理です。法改正への対応や、設定では表せないルール、使っていて困ったことは、伝えればAIが引き受けて製品を変えます。何をなぜ変えたかは、根拠の条項と承認とともに記録でたどれます。登録も費用も要らず、ブラウザで開けば架空の会社のデータですぐに試せます。
-          </p>
-          <div class="actions">
-            <a class="button" href="app/">使ってみる</a>
-            <a class="button button-ghost" href="#guide">役割ごとに5分で試す</a>
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">従業員1000名までの会社のための勤怠管理</p>
+            <h1 id="hero-heading">
+              AIが運用し、<br />
+              自社に合わせて変える<span class="nowrap">勤怠管理。</span>
+            </h1>
+            <p class="lead">
+              打刻、申請と承認、36協定の見張り、年次有給休暇、月の締め、給与向けのCSVまでを1つに。法改正への対応や、設定では表せないルールは、伝えればAIが引き受けて製品を変えます。何をなぜ変えたかは、根拠の条項と承認とともに記録に残ります。
+            </p>
+            <div class="actions">
+              <a class="button button-highlight button-large" href="app/"
+                >使ってみる</a
+              >
+              <a class="button button-ghost button-large" href="#guide"
+                >役割ごとに5分で試す</a
+              >
+            </div>
+            <ul class="quick-facts" aria-label="試す前に知っておくこと">
+              <li>
+                <strong>登録なし、無料<span class="sr-only">：</span></strong
+                >ブラウザで開くだけ
+              </li>
+              <li>
+                <strong>架空の31人分<span class="sr-only">：</span></strong
+                >読み込んだ月の勤怠で試せる
+              </li>
+              <li>
+                <strong
+                  >法令との対応表つき<span class="sr-only">：</span></strong
+                >条項ごとに出典と確認日を公開
+              </li>
+            </ul>
+            <p class="hero-note">
+              <strong>実証版です。</strong
+              >本番の勤怠にはまだ使えません。自社に合わせて変える仕組みとサーバー版は、これからの形です。
+            </p>
           </div>
-          <ul class="quick-facts" aria-label="試す前に知っておくこと">
-            <li>
-              <strong>登録なし、無料<span class="sr-only">：</span></strong
-              >ブラウザで開くだけ
-            </li>
-            <li>
-              <strong>架空の31人分<span class="sr-only">：</span></strong
-              >読み込んだ月の勤怠が入ったデータで試せる
-            </li>
-            <li>
-              <strong>法令との対応表つき<span class="sr-only">：</span></strong
-              >条項ごとに出典と確認日を公開
-            </li>
-            <li>
-              <strong>実証版<span class="sr-only">：</span></strong
-              >本番の勤怠にはまだ使えません。自社に合わせて変える仕組みとサーバー版はこれからの形です
-            </li>
-          </ul>
+          <div class="hero-visual">
+            <img
+              class="hero-desktop"
+              src="about/images/timesheet.webp"
+              width="1024"
+              height="820"
+              alt="パソコンの勤務表の画面。日ごとの出勤、退勤、実労働、法定外が並ぶ"
+            />
+            <img
+              class="hero-phone"
+              src="about/images/punch-phone.webp"
+              width="540"
+              height="1099"
+              alt="スマートフォンの打刻の画面。今の時刻と大きな出勤のボタンがある"
+            />
+          </div>
         </div>
       </section>
 
@@ -223,7 +247,10 @@
         <div class="wrap">
           <h2 id="features-heading">できること</h2>
           <p class="section-lead">
-            第3版に入っている機能です。どれも試しのデータですぐに確かめられます。
+            今の版に入っている主な機能です。どれも試しのデータですぐに確かめられます。すべての機能は<a
+              href="about/features/"
+              >機能一覧</a
+            >にあります。
           </p>
           <dl class="features">
             <div class="feature">
@@ -252,7 +279,7 @@
             <div class="feature">
               <dt>年次有給休暇</dt>
               <dd>
-                入社日と勤続年数からの付与、全日と半日の取得、2年の時効、年5日の取得の知らせ、管理簿まで扱います。
+                入社日と勤続年数からの付与、全日と半日と時間単位の取得、2年の時効、年5日の取得の知らせ、計画的付与、管理簿まで扱います。
                 <span class="for">役立つ人：人事・労務、従業員</span>
               </dd>
             </div>
@@ -266,7 +293,7 @@
             <div class="feature">
               <dt>いろいろな働き方</dt>
               <dd>
-                固定時間、短時間、シフト（夜勤を含む）、フレックス（清算期間1か月）、裁量労働、管理監督者に対応します。
+                固定時間、短時間、シフト（夜勤を含む）、フレックス（清算期間3か月まで）、1か月単位と1年単位の変形労働時間制、裁量労働、管理監督者に対応します。
                 <span class="for">役立つ人：経営者、人事・労務</span>
               </dd>
             </div>
@@ -286,8 +313,8 @@
             </div>
           </dl>
           <p class="more-link">
-            <a href="about/releases/"
-              >すべての機能と、誰の困りごとがどう楽になるか（リリース情報）</a
+            <a href="about/features/"
+              >すべての機能と、試しのデータで試せる人（機能一覧）</a
             >
           </p>
         </div>
@@ -316,7 +343,7 @@
             <figure class="screen">
               <img
                 src="about/images/timesheet.webp"
-                width="880"
+                width="1024"
                 height="820"
                 loading="lazy"
                 alt="勤務表の画面。日ごとに出勤、退勤、休憩、実労働、法定外、深夜の時間と、残業の申請が無いことの印が並ぶ"
@@ -329,7 +356,7 @@
             <figure class="screen">
               <img
                 src="about/images/approval.webp"
-                width="880"
+                width="1024"
                 height="820"
                 loading="lazy"
                 alt="上長の承認の画面。部下の打刻修正の申請と月の確定が並び、承認と差し戻しのボタンがある。上に打刻漏れと36協定の上限に近い知らせが出ている"
@@ -342,7 +369,7 @@
             <figure class="screen">
               <img
                 src="about/images/overtime.webp"
-                width="880"
+                width="1024"
                 height="820"
                 loading="lazy"
                 alt="36協定の状況の画面。従業員ごとに月の法定外、対象期間の法定外、2から6か月の平均、月の上限を超えた回数が並ぶ"
@@ -355,7 +382,7 @@
             <figure class="screen">
               <img
                 src="about/images/closing.webp"
-                width="880"
+                width="1024"
                 height="820"
                 loading="lazy"
                 alt="月の締めと給与向けの出力の画面。締め日、対象月、給与向けのCSVを書き出すボタンと、従業員ごとの集計の表がある"
@@ -382,7 +409,7 @@
             <li class="point">
               <h3>法令と照らし合わせて作る</h3>
               <p>
-                労働基準法と、労働時間の把握の指針などの条項ごとに、機能との対応表を作っています。厚生労働省の資料を出典にし、確かめた日を書いて、毎月と各リリースの前に見直します。まだ扱わない制度（勤務間インターバル、子の看護等休暇と介護休暇など）は、画面と文書に「範囲の外」と書いています。
+                労働基準法と、労働時間の把握の指針などの条項ごとに、機能との対応表を作っています。厚生労働省の資料を出典にし、確かめた日を書いて、毎月と各リリースの前に見直します。まだ扱わない決まり（自動車の運転の業務の改善基準告示など）は、画面と文書に「範囲の外」と書いています。
               </p>
               <p>
                 <a href="manual/legal-matrix/">法令と機能の対応表を見る</a>
@@ -479,7 +506,7 @@
             >の手順に沿って進めてください。
           </p>
           <div class="actions">
-            <a class="button" href="app/">使ってみる</a>
+            <a class="button button-highlight" href="app/">使ってみる</a>
           </div>
         </div>
       </section>
@@ -528,7 +555,7 @@
               <figure class="screen">
                 <img
                   src="about/images/guide-employee.webp"
-                  width="880"
+                  width="1024"
                   height="820"
                   loading="lazy"
                   alt="申請の画面。残業の申請を出した後で、下の自分の申請の一覧に、今出した残業の申請が承認待ちで載っている"
@@ -564,8 +591,8 @@
               <figure class="screen">
                 <img
                   src="about/images/guide-manager.webp"
-                  width="880"
-                  height="785"
+                  width="1024"
+                  height="820"
                   loading="lazy"
                   alt="上長の状況の一覧の画面。2026年12月の、承認する部下の気をつけることが、項目ごとの件数と当てはまる人の表で並ぶ"
                 />
@@ -600,8 +627,8 @@
               <figure class="screen">
                 <img
                   src="about/images/guide-hr.webp"
-                  width="880"
-                  height="334"
+                  width="1024"
+                  height="820"
                   loading="lazy"
                   alt="年次有給休暇の管理簿の一部。山本 さくらさんの基準日2026-10-01の付与日数が「5日（比例付与）」になり、半休2回の取得日が並ぶ。前後に渡辺 拓也さんと中村 浩二さんの20日の付与の行がある"
                 />
@@ -831,7 +858,7 @@
                 労働基準法と労働時間の把握の指針などを条項ごとに機能と結び付けた<a
                   href="manual/legal-matrix/"
                   >法令と機能の対応表</a
-                >を作り、毎月とリリースの前に確かめています。ただし、実証版では満たせない項目や、後に回した制度（子の看護等休暇と介護休暇の時間単位の取得、時間単位の年次有給休暇など）もあり、対応表にそう書いています。会社ごとの就業規則や労使協定への当てはめは、社会保険労務士などの専門家に確かめてください。
+                >を作り、毎月とリリースの前に確かめています。ただし、実証版では満たせない項目や、後に回した制度（自動車の運転の業務の改善基準告示の拘束時間と休息期間、労働者名簿の作成、子を育てる人の所定外労働の制限など）もあり、対応表にそう書いています。会社ごとの就業規則や労使協定への当てはめは、社会保険労務士などの専門家に確かめてください。
               </p>
             </details>
             <details>

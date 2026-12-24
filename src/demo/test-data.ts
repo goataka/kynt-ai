@@ -84,6 +84,10 @@ export const testWorkSites: readonly string[] = [
 /** 試しのデータの全員のパスワード。公開してよい試し用の値で、ほかでは使わない */
 export const testPassword = "kynt-demo";
 
+/** 試しのデータの、時間単位の年休の労使協定。架空 */
+export const testHourlyLeaveAgreement =
+  "時間単位の年次有給休暇に関する協定（2026-04-01締結）";
+
 /** 試しのデータで、システムを使い始めた日とする日。2026年12月に読み込んだ時の日で、後の月では読み込む月の1日になる */
 export const testStartedOn = "2026-12-01";
 
@@ -242,6 +246,8 @@ export async function loadTestData(store: CollectionStore, now: Date) {
         demoData: true,
         demoDataVersion: testDataVersion,
         workSites: testWorkSites,
+        // 時間単位の年休を申請で試せるよう、労使協定を入れておく（E-06、AC-E41）
+        hourlyAnnualLeaveAgreement: testHourlyLeaveAgreement,
         startedOn: upToNow.startedOn,
         overtimeAgreement: {
           ...defaultCompanySettings.overtimeAgreement,

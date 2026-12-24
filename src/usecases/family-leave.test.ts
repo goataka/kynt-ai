@@ -13,6 +13,9 @@ async function setup() {
   const now = "2026-12-20T00:00:00Z";
   const { dependencies, store } = createTestDependencies(now);
   await loadTestData(store, new Date(now));
+  // 試しのデータは時間単位の年休の協定を入れてあるので、協定の無い会社から始める
+  const { settings } = dependencies.repositories;
+  settings.save({ ...settings.get(), hourlyAnnualLeaveAgreement: undefined });
   return dependencies;
 }
 

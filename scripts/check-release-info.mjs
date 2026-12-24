@@ -3,6 +3,7 @@
 // リリースノートの機能（- **名前**：）ごとに、ページに data-feature="名前" の項目が要る。逆も同じ
 // 更新の履歴の、2026-12-23 以後の項目には、試すときの番号（「試すなら、E002 でログインし…」）が要る。版を公開した知らせの項目は除く（D-039）
 // 更新の履歴の2つの項目が1つにつながっていないかも確かめる（D-043）
+// 版ごとの変化（data-release）に、リリースノートの版（## 実証版 第N版、## 次の版（準備中））が漏れなくあるかも確かめる。リリース情報を版ごとの変化に絞った時に足した
 // package.json の版が、リリースノートの最初の版（- **版**：）と、ページの data-version と合うことも確かめる（NF-02）
 // 根拠：Agent.md の「利用者向けの文書」
 import { readFileSync } from "node:fs";
@@ -93,6 +94,37 @@ export function mergedHistoryProblems(html) {
   return [...entries, ...blocks];
 }
 
+/** 日本時間の今日（YYYY-MM-DD） */
+export function todayInJapan(now = Date.now()) {
+  return new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+}
+
+/**
+ * 更新の履歴の日付の誤り。前の項目より前の日付と、今日より後の日付を返す。
+ * 版 0.5.0 で、日付の誤りをレビューで直した（#387、版 0.5.0 の振り返りの RT-02）
+ */
+export function historyDateProblems(entries, today) {
+  return entries.flatMap(({ date, text }, i) => {
+    const label = `${date} の「${text.slice(0, 30)}…」`;
+    if (date > today) return [`${label}が今日（${today}）より後`];
+    if (i > 0 && date < entries[i - 1].date)
+      return [`${label}が前の項目（${entries[i - 1].date}）より前`];
+    return [];
+  });
+}
+
+/** リリースノートの版の名前（第N版、次の版） */
+export function releasesInNotes(markdown) {
+  return [
+    ...markdown.matchAll(/^## (?:実証版 (第\d+版)|(次の版)（準備中）)$/gm),
+  ].map((m) => m[1] ?? m[2]);
+}
+
+/** ページの版ごとの変化（data-release）の名前 */
+export function releasesInPage(html) {
+  return [...html.matchAll(/data-release="([^"]+)"/g)].map((m) => m[1]);
+}
+
 /** 食い違いを返す。両方に同じ名前があれば空 */
 export function compareFeatures(notes, page) {
   const pageSet = new Set(page);
@@ -137,6 +169,29 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       `${releasesPagePath}: 更新の履歴の ${date} の「${text.slice(0, 30)}…」に、試すときの番号がありません。「試すなら、E002 でログインし、（タブ）で…」の形で書き足してください`,
     );
   }
+  const dateProblems = historyDateProblems(
+    historyEntriesInPage(pageText),
+    todayInJapan(),
+  );
+  for (const problem of dateProblems) {
+    console.error(
+      `${releasesPagePath}: 更新の履歴の日付の誤りです。${problem}。書いた日の日付にし、古い順に並べてください`,
+    );
+  }
+  const releases = compareFeatures(
+    releasesInNotes(notesText),
+    releasesInPage(pageText),
+  );
+  for (const name of releases.missingInPage) {
+    console.error(
+      `${releasesPagePath}: 版ごとの変化に「${name}」がありません。何が変わったかを1から2行で、data-release="${name}" の項目に書いてください`,
+    );
+  }
+  for (const name of releases.missingInNotes) {
+    console.error(
+      `${releasesPagePath}: 版ごとの変化の「${name}」が、リリースノートにありません`,
+    );
+  }
   const merged = mergedHistoryProblems(pageText);
   for (const problem of merged) {
     console.error(
@@ -146,8 +201,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (
     notes.length === 0 ||
     merged.length +
+      dateProblems.length +
       missingInPage.length +
       missingInNotes.length +
+      releases.missingInPage.length +
+      releases.missingInNotes.length +
       versionProblems.length +
       withoutTrySteps.length >
       0

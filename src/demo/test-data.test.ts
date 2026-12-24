@@ -118,7 +118,13 @@ describe("試しのデータ", () => {
       addDays("2026-12-01", i),
     ).filter((date) => ![0, 6].includes(weekdayOf(date)));
     staff
-      .filter((e) => e.workStyleId !== "W06" && !e.roles.includes("manager"))
+      // 会社と違う曜日に休む人（E028）は、平日にも休みがあるので外す
+      .filter(
+        (e) =>
+          e.workStyleId !== "W06" &&
+          !e.roles.includes("manager") &&
+          e.holidayWeekdays === undefined,
+      )
       .forEach(({ id }) => {
         const worked = monthOf(id).days.filter(
           (d) => weekdays.includes(d.date) && d.actualMinutes > 0,
@@ -311,5 +317,26 @@ describe("最初から入っている勤務形態の始業、終業、休憩（�
       expect(style.breakMinutes, style.id).toBeGreaterThan(0);
       expect(workStyleProblemsOf(style), style.id).toEqual([]);
     });
+  });
+});
+
+describe("代理承認者の期間の試し（AC-D28）", () => {
+  it("読み込んだ月のどの日でも、E021 の代理承認者の期間の中にある", () => {
+    for (const now of [
+      "2026-12-01T00:00:00Z",
+      "2026-12-29T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-01-31T03:00:00Z",
+      "2027-02-28T03:00:00Z",
+      "2027-07-15T03:00:00Z",
+    ]) {
+      const today = toBusinessDate(new Date(now));
+      const period = testDataFor(new Date(now)).employees.find(
+        (e) => e.id === "E021",
+      )?.delegatePeriod;
+      expect(period, now).toBeDefined();
+      expect(period!.from <= today, now).toBe(true);
+      expect(today <= period!.until!, now).toBe(true);
+    }
   });
 });

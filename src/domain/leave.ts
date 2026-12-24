@@ -409,6 +409,13 @@ export type LeaveLedgerRow = Readonly<{
   takenDays: number;
   /** 時効で消えた日数。まだ期限が来ていなければ undefined */
   expiredDays: number | undefined;
+  /**
+   * この付与から使った日数。古い付与から先に使うので、期間の取得日数と違うことがある（D-058）
+   * 付与日数＝この付与から使った日数＋時効で消えた日数＋残り
+   */
+  usedDays: number;
+  /** 今日の残り。期限が来た付与は0 */
+  remainingDays: number;
 }>;
 
 /**
@@ -441,12 +448,21 @@ export function leaveLedgerOf(
             isTakenBy(t, today),
         )
         .toSorted((a, b) => a.date.localeCompare(b.date));
+      const expiredDays = expiredDaysOf(grant, grants, taken, today);
+      const remainingDays =
+        expiredDays === undefined
+          ? (annualLeaveBalance(grants, taken, today).grants.find(
+              (g) => g.grantDate === grant.grantDate,
+            )?.remaining ?? 0)
+          : 0;
       return {
         grant,
         periodEndsOn,
         taken: inPeriod,
         takenDays: inPeriod.reduce((sum, t) => sum + leaveDaysOf(t.unit), 0),
-        expiredDays: expiredDaysOf(grant, grants, taken, today),
+        expiredDays,
+        usedDays: grant.days - (expiredDays ?? 0) - remainingDays,
+        remainingDays,
       };
     });
 }

@@ -131,6 +131,8 @@ describe("監査ログ 要件 I-01 から I-03", () => {
       "request.submit",
       "request.approved",
       "monthlyClose.reopen",
+      // 締め日を変えると、確定した月が未確定に戻る（D-057）
+      "monthlyClose.changedAfterConfirm",
       "closingDayChanged",
     ]);
     logs.forEach((log) => {
@@ -155,7 +157,8 @@ describe("監査ログ 要件 I-01 から I-03", () => {
       after: "未確定",
       reason: "直し漏れ",
     });
-    expect(logs[4]).toMatchObject({ before: "月末", after: "20日" });
+    expect(logs[4]).toMatchObject({ before: "本人が確定", after: "未確定" });
+    expect(logs[5]).toMatchObject({ before: "月末", after: "20日" });
   });
 
   it("AC-I02 監査は期間と人で検索でき、CSVで出せる", async () => {

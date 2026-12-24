@@ -23,6 +23,19 @@ export function toBusinessTime(instant: string) {
   return timeFormat.format(new Date(instant));
 }
 
+/** 記録の時刻を、業務日付と時刻の「YYYY-MM-DD HH:mm」にする。画面と監査ログに ISO 8601 の値を出さない（D-060） */
+export const instantText = (instant: string) =>
+  `${toBusinessDate(instant)} ${toBusinessTime(instant)}`;
+
+/**
+ * 勤務の日の行に出す時刻。日をまたいだ打刻は「翌」を付けて、次の日の時刻と分かるようにする（新-54）
+ * 勤務の日は始業した日（C-04）。退勤が0時を越えても、その行に「翌00:30」と出す
+ */
+export const timeOnWorkDate = (instant: string, workDate: string) =>
+  toBusinessDate(instant) > workDate
+    ? `翌${toBusinessTime(instant)}`
+    : toBusinessTime(instant);
+
 const businessOffset = "+09:00";
 
 /** 画面で入力した日本の日時「YYYY-MM-DDTHH:mm」を ISO 8601 にする */

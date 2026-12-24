@@ -84,7 +84,7 @@ export function WelcomePanel() {
           <strong>記録で確かめる：</strong>
           何をなぜ変えたかを、
           <a href={`${base}about/releases/`}>
-            できるようになったこと（リリース情報）
+            版ごとに変わったこと（リリース情報）
           </a>
           と変更の記録で見られます
         </li>
@@ -111,6 +111,7 @@ export function WelcomePanel() {
           <a href={`${base}#guide`}>役割ごとに5分で試す</a>
           にあります。
         </p>
+        {/* TableScroll の外：列が3つの短い表で、ログインの前の狭い枠でも折れない */}
         <table>
           <caption>役割ごとの番号（人と会社はすべて架空です）</caption>
           <thead>

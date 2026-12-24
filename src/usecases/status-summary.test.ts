@@ -72,12 +72,16 @@ describe("L-04 L-12 L-32 AC-M01 人事と経営者は全員の状況を見る", 
     );
     const item = (kind: string) => summary.items.find((i) => i.kind === kind)!;
 
-    expect(item("pendingRequests").count).toBe(4);
+    expect(item("pendingRequests").count).toBe(8);
     expect(idsOf(item("pendingRequests").people)).toEqual([
       "E004",
       "E022",
+      "E023",
       "E025",
+      "E027",
+      "E028",
       "E030",
+      "E039",
     ]);
     // 退勤の打刻漏れ（E004、E030）と、出勤日に打刻も休暇も無い日（記録なし）は分けて数える。D-025、AC-M07
     expect(idsOf(item("missingClockOut").people)).toEqual(["E004", "E030"]);

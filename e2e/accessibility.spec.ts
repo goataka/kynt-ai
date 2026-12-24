@@ -10,6 +10,7 @@ const pages = [
   { name: "ログインの前の画面", path: "./app/" },
   { name: "紹介ページ", path: "./" },
   { name: "リリース情報", path: "./about/releases/" },
+  { name: "機能一覧", path: "./about/features/" },
   { name: "使い方（機能リファレンス）", path: "./manual/feature-reference/" },
 ] as const;
 

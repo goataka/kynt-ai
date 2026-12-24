@@ -5,6 +5,7 @@ import {
   attendancePercentOf,
   lastDayBefore,
   leaveLedgerOf,
+  type LeaveLedgerRow,
   leaveUnitLabels,
   leaveUnitText,
   type AnnualLeaveGrant,
@@ -25,6 +26,7 @@ import {
 } from "../usecases/attendance-rate";
 import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
+import { TableScroll } from "./TableScroll";
 import { LeaveDesignationForm } from "./LeaveDesignationForm";
 import { LeavePlanForm } from "./LeavePlanForm";
 
@@ -60,35 +62,37 @@ export function LeavePanel({ state, user, onError }: Props) {
     <section aria-labelledby="leave-heading">
       <h2 id="leave-heading">休暇</h2>
       <AnnualLeaveRemaining summary={summary} dayHours={dayHours} />
-      <table>
-        <caption>年次有給休暇の付与</caption>
-        <thead>
-          <tr>
-            <th>付与の日</th>
-            <th>日数</th>
-            <th>今日の時点の残り</th>
-            <th>承認済みの予定を引いた残り</th>
-            <th>使える最後の日</th>
-          </tr>
-        </thead>
-        <tbody>
-          {summary.balance.grants.map((grant) => (
-            <tr key={grant.grantDate}>
-              <td>{grant.grantDate}</td>
-              <td>{grantDaysLabel(grant)}</td>
-              <td>{text(grant.remaining)}</td>
-              <td>
-                {text(
-                  summary.planned.grants.find(
-                    (g) => g.grantDate === grant.grantDate,
-                  )?.remaining ?? grant.remaining,
-                )}
-              </td>
-              <td>{lastDayBefore(grant.expiresOn)}</td>
+      <TableScroll label="年次有給休暇の付与">
+        <table>
+          <caption>年次有給休暇の付与</caption>
+          <thead>
+            <tr>
+              <th>付与の日</th>
+              <th>日数</th>
+              <th>今日の時点の残り</th>
+              <th>承認済みの予定を引いた残り</th>
+              <th>使える最後の日</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {summary.balance.grants.map((grant) => (
+              <tr key={grant.grantDate}>
+                <td>{grant.grantDate}</td>
+                <td>{grantDaysLabel(grant)}</td>
+                <td>{text(grant.remaining)}</td>
+                <td>
+                  {text(
+                    summary.planned.grants.find(
+                      (g) => g.grantDate === grant.grantDate,
+                    )?.remaining ?? grant.remaining,
+                  )}
+                </td>
+                <td>{lastDayBefore(grant.expiresOn)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
       <h3>年5日の取得</h3>
       <ul aria-label="年5日の取得">
         {summary.fiveDays.map((status) => (
@@ -158,6 +162,20 @@ function FamilyLeaveSummary({
 }
 
 /**
+ * 管理簿の日数の欄の文。時間単位の年休で端が出ると「19日と7時間」のように出す（AC-E41、D-058 のレビュー）
+ * 時効で消えた日数は、期限がまだ来ていなければ空にする
+ */
+export function ledgerAmountTexts(row: LeaveLedgerRow, dayHours?: number) {
+  const text = (days: number) => annualLeaveAmountText(days, dayHours);
+  return {
+    takenDays: text(row.takenDays),
+    usedDays: text(row.usedDays),
+    expiredDays: row.expiredDays === undefined ? "" : text(row.expiredDays),
+    remainingDays: text(row.remainingDays),
+  };
+}
+
+/**
  * 年次有給休暇の管理簿。基準日、付与日数、時季（取得日）、取得日数を出す。AC-E05、要件 E-04
  * 労働基準法施行規則第24条の7。期間の満了後3年までの付与を載せる。AC-E27
  */
@@ -167,9 +185,11 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
   const today = toBusinessDate(dependencies.now());
   const rows = employees.flatMap((employee) => {
     const summary = leaveSummaryOf(dependencies, employee, today);
+    const dayHours = familyLeaveDayHoursOn(dependencies, employee, today);
     return leaveLedgerOf(summary.grants, summary.taken, today).map((row) => ({
       employee,
       ...row,
+      amounts: ledgerAmountTexts(row, dayHours),
       takenDates: row.taken.map(
         (t) =>
           `${t.date}${t.unit === "full" ? "" : `（${leaveUnitLabels[t.unit]}）`}${
@@ -180,33 +200,44 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
   });
 
   return (
-    <table>
-      <caption>年次有給休暇の管理簿</caption>
-      <thead>
-        <tr>
-          <th>番号</th>
-          <th>氏名</th>
-          <th>基準日</th>
-          <th>付与日数</th>
-          <th>取得日</th>
-          <th>取得日数</th>
-          <th>時効で消えた日数</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ employee, grant, takenDates, takenDays, expiredDays }) => (
-          <tr key={`${employee.id}-${grant.grantDate}`}>
-            <td>{employee.id}</td>
-            <td>{employee.name}</td>
-            <td>{grant.grantDate}</td>
-            <td>{grantDaysLabel(grant)}</td>
-            <td>{takenDates.join("、")}</td>
-            <td>{`${takenDays}日`}</td>
-            <td>{expiredDays === undefined ? "" : `${expiredDays}日`}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      <TableScroll label="年次有給休暇の管理簿">
+        <table>
+          <caption>年次有給休暇の管理簿</caption>
+          <thead>
+            <tr>
+              <th>番号</th>
+              <th>氏名</th>
+              <th>基準日</th>
+              <th>付与日数</th>
+              <th>取得日</th>
+              <th>取得日数</th>
+              <th>この付与から使った日数</th>
+              <th>時効で消えた日数</th>
+              <th>残り</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ employee, grant, takenDates, amounts }) => (
+              <tr key={`${employee.id}-${grant.grantDate}`}>
+                <td>{employee.id}</td>
+                <td>{employee.name}</td>
+                <td>{grant.grantDate}</td>
+                <td>{grantDaysLabel(grant)}</td>
+                <td>{takenDates.join("、")}</td>
+                <td>{amounts.takenDays}</td>
+                <td>{amounts.usedDays}</td>
+                <td>{amounts.expiredDays}</td>
+                <td>{amounts.remainingDays}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
+      <p className="hint">
+        取得日数は、基準日から1年の間に取った日数です。年次有給休暇は古い付与から先に使うので、取った日が次の基準日の後でも、前の付与から引くことがあります。付与日数は、この付与から使った日数と、時効で消えた日数と、残りを足した数です。
+      </p>
+    </>
   );
 }
 

@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <!-- 外部の読み込みと送信を止める。根拠：docs/security/README.md -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="description"
+      content="kynt-ai（キンタイ）の機能を分野ごとに一覧にし、試しのデータのどの人で試せるかを添えています。"
+    />
+    <!-- SNSなどで共有した時の表示。画像は試しのデータ（架空の会社と人）で撮った画面から作る -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="kynt-ai（キンタイ）" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta
+      property="og:title"
+      content="機能一覧 | kynt-ai（キンタイ） 勤怠管理"
+    />
+    <meta
+      property="og:description"
+      content="kynt-ai（キンタイ）の機能を分野ごとに一覧にし、試しのデータのどの人で試せるかを添えています。"
+    />
+    <meta
+      property="og:url"
+      content="https://goataka.github.io/kynt-ai/about/features/"
+    />
+    <meta
+      property="og:image"
+      content="https://goataka.github.io/kynt-ai/about/images/og.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="kynt-ai の紹介の画像。「AIが運用し、自社に合わせて変える勤怠管理」の文と、勤務表の画面の例"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>機能一覧 | kynt-ai（キンタイ） 勤怠管理</title>
+    <link rel="stylesheet" href="../about.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">本文へ移る</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <p class="logo">
+          <a href="../../">kynt-ai <span class="logo-kana">キンタイ</span></a>
+        </p>
+        <nav class="header-nav" aria-label="ページ">
+          <span class="site-switch" role="group" aria-label="版の切り替え">
+            <a href="/kynt-ai/" data-site="release" aria-current="page"
+              >リリース版</a
+            >
+            <a href="/kynt-ai/preview/" data-site="preview">開発版</a>
+          </span>
+          <a href="../../">紹介</a>
+          <a href="../../#guide">5分で試す</a>
+          <a href="../releases/">リリース情報</a>
+          <a class="button button-small" href="../../app/">使ってみる</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="wrap">
+          <p class="eyebrow">機能一覧</p>
+          <h1 id="hero-heading">今の版でできること</h1>
+          <p class="lead">
+            kynt-ai（キンタイ）の機能を、分野ごとに54項目にまとめています。どれも試しのデータで確かめられ、「試すなら」に入る人の従業員番号と画面のタブを書いています。版ごとに何が変わったかは<a
+              href="../releases/"
+              >リリース情報</a
+            >にあります。
+          </p>
+          <div class="actions">
+            <a class="button button-highlight" href="../../app/">使ってみる</a>
+            <a class="button button-ghost" href="../releases/#first"
+              >初めての試し方</a
+            >
+          </div>
+          <nav aria-label="分野">
+            <ul class="feature-nav">
+              <li><a href="#daily">毎日の勤怠</a></li>
+              <li><a href="#styles">働き方</a></li>
+              <li><a href="#requests">申請と承認</a></li>
+              <li><a href="#leave">休暇</a></li>
+              <li><a href="#law">法令の見張り</a></li>
+              <li><a href="#closing">締めと給与</a></li>
+              <li><a href="#admin">管理と記録</a></li>
+            </ul>
+          </nav>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-label="分野ごとの機能">
+        <div class="wrap">
+          <p class="small">
+            番号で入る時は、全員共通の試し用のパスワード「<code>kynt-demo</code>」を使います。「従業員」のタブで人を開く項目は、E002（人事・労務）で入ります。
+          </p>
+          <h2 id="daily" class="feature-group">毎日の勤怠</h2>
+          <ul class="feature-list" aria-labelledby="daily">
+            <li data-requirements="A-01 A-02 A-03 A-06">
+              <h3>打刻</h3>
+              <p class="feature-who">従業員</p>
+              <p>
+                出勤、休憩、退勤を大きなボタンで残す。元の打刻は消さず、直しは追記になる
+              </p>
+              <p class="feature-try">試すなら：E004 の「打刻」</p>
+            </li>
+            <li data-requirements="A-04 A-11 A-13">
+              <h3>働く場所と勤務先</h3>
+              <p class="feature-who">従業員、人事・労務</p>
+              <p>
+                出社、テレワーク、直行直帰と、店舗や訪問先の名前を打刻に残す
+              </p>
+              <p class="feature-try">試すなら：E004 の「打刻」</p>
+            </li>
+            <li data-requirements="A-12">
+              <h3>中抜け</h3>
+              <p class="feature-who">従業員</p>
+              <p>
+                中抜けを休憩と同じく労働時間から外し、月の合計に回数と時間を出す
+              </p>
+              <p class="feature-try">試すなら：E004 の「打刻」</p>
+            </li>
+            <li data-requirements="C-01 C-02 C-04 C-05">
+              <h3>勤務表と自動の計算</h3>
+              <p class="feature-who">従業員、人事・労務</p>
+              <p>
+                実労働、所定外、法定外、深夜、休日、月60時間超を1分単位で分ける。日をまたぐ勤務は始業した日に数える
+              </p>
+              <p class="feature-try">試すなら：E004 の「勤務表」</p>
+            </li>
+            <li data-requirements="A-05 C-03">
+              <h3>要確認の印</h3>
+              <p class="feature-who">従業員、上長、人事・労務</p>
+              <p>
+                打刻漏れ、休憩不足、申請との違い、記録なしの日に印を付け、することを並べる
+              </p>
+              <p class="feature-try">試すなら：E004 の「勤務表」</p>
+            </li>
+            <li data-requirements="A-10">
+              <h3>遅刻、早退、欠勤</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>
+                固定時間とシフトの人の遅刻、早退、欠勤を数え、給与向けのCSVに足す
+              </p>
+              <p class="feature-try">試すなら：E004 の「勤務表」</p>
+            </li>
+            <li data-requirements="C-07 C-12">
+              <h3>勤務間インターバル</h3>
+              <p class="feature-who">人事・労務、シフトを組む人</p>
+              <p>
+                前の終業から次の始業までが会社の決めた時間に足りない日に印を付ける
+              </p>
+              <p class="feature-try">試すなら：E009 の「勤務表」</p>
+            </li>
+            <li data-requirements="A-08">
+              <h3>パソコンのログとの照合</h3>
+              <p class="feature-who">人事・労務、監査</p>
+              <p>
+                パソコンのログオンとログオフを読み込み、打刻と30分以上違う日に印を付ける
+              </p>
+              <p class="feature-try">試すなら：E002 の「締めと出力」</p>
+            </li>
+            <li data-requirements="G-07">
+              <h3>印刷できる勤務表</h3>
+              <p class="feature-who">従業員、人事・労務</p>
+              <p>個人の月の勤務表を、印刷できる形で出す</p>
+              <p class="feature-try">試すなら：E004 の「勤務表」</p>
+            </li>
+          </ul>
+          <h2 id="styles" class="feature-group">働き方</h2>
+          <ul class="feature-list" aria-labelledby="styles">
+            <li data-requirements="B-01 B-06">
+              <h3>固定時間と短時間</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>
+                始業、終業、休憩と所定労働時間を決め、所定を超えた時間と法定外を分ける
+              </p>
+              <p class="feature-try">試すなら：E004 と E026 の「勤務表」</p>
+            </li>
+            <li data-requirements="B-02">
+              <h3>シフトと夜勤</h3>
+              <p class="feature-who">人事・労務、上長</p>
+              <p>
+                早番、遅番、夜勤の勤務パターンを日ごとに割り当てる。CSVで一括でも入れられる
+              </p>
+              <p class="feature-try">試すなら：E002 の「シフト」</p>
+            </li>
+            <li data-requirements="B-11">
+              <h3>オンコールの待機</h3>
+              <p class="feature-who">人事・労務、上長</p>
+              <p>待機の日に印を付け、日数を勤務表と給与向けのCSVに出す</p>
+              <p class="feature-try">試すなら：E002 の「シフト」</p>
+            </li>
+            <li data-requirements="B-03 C-08">
+              <h3>フレックス</h3>
+              <p class="feature-who">フレックスで働く人、人事・労務</p>
+              <p>
+                コアタイムを決め、日では法定外を付けず、清算期間の総枠と比べる
+              </p>
+              <p class="feature-try">試すなら：E024 の「勤務表」</p>
+            </li>
+            <li data-requirements="B-08">
+              <h3>フレックス（3か月清算）</h3>
+              <p class="feature-who">フレックスで働く人、人事・労務</p>
+              <p>
+                清算期間を3か月までにし、各月の週50時間を超えた分と、総枠を超えた分を数える
+              </p>
+              <p class="feature-try">試すなら：E038 の「勤務表」</p>
+            </li>
+            <li data-requirements="B-07">
+              <h3>1か月単位の変形</h3>
+              <p class="feature-who">人事・労務、シフトを組む人</p>
+              <p>
+                期間の前に長い日と短い日を割り当て、日、週、期間の3段で法定外を数える
+              </p>
+              <p class="feature-try">試すなら：E036 の「勤務表」</p>
+            </li>
+            <li data-requirements="B-08">
+              <h3>1年単位の変形</h3>
+              <p class="feature-who">人事・労務、シフトを組む人</p>
+              <p>
+                対象期間を2から12か月にし、1日10時間、週52時間などの上限の中で割り当てる
+              </p>
+              <p class="feature-try">試すなら：E025 の「勤務表」</p>
+            </li>
+            <li data-requirements="B-04 C-13">
+              <h3>裁量労働</h3>
+              <p class="feature-who">裁量で働く人、人事・労務</p>
+              <p>
+                働いた日をみなし時間で数え、実際の時間も残す。健康・福祉確保措置の記録を残す
+              </p>
+              <p class="feature-try">試すなら：E040 の「勤務表」</p>
+            </li>
+            <li data-requirements="B-05">
+              <h3>管理監督者</h3>
+              <p class="feature-who">管理職、人事・労務</p>
+              <p>
+                時間外は付けず、深夜の時間だけを数える。年次有給休暇は付与する
+              </p>
+              <p class="feature-try">試すなら：E021 の「勤務表」</p>
+            </li>
+            <li data-requirements="B-09">
+              <h3>勤務形態の変更</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>適用日を付けて勤務形態を変える。締めた月に効く変更は断る</p>
+              <p class="feature-try">
+                試すなら：E002 の「従業員」で E023 を開く
+              </p>
+            </li>
+            <li data-requirements="F-11">
+              <h3>人ごとの休日の曜日</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>
+                拠点や職種で会社と違う曜日に休む人の、法定休日と所定休日を決める
+              </p>
+              <p class="feature-try">
+                試すなら：E002 の「従業員」で E028 を開く
+              </p>
+            </li>
+            <li data-requirements="C-09 C-10 C-11">
+              <h3>副業・兼業</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>
+                管理モデルの先か後かと月の上限、またはほかの会社の時間の申告を持ち、通算して見張る
+              </p>
+              <p class="feature-try">
+                試すなら：E002 の「従業員」で E039 と E038 を開く
+              </p>
+            </li>
+          </ul>
+          <h2 id="requests" class="feature-group">申請と承認</h2>
+          <ul class="feature-list" aria-labelledby="requests">
+            <li data-requirements="D-01 D-02 D-03 D-12">
+              <h3>申請</h3>
+              <p class="feature-who">従業員</p>
+              <p>
+                残業、休日出勤、打刻修正、休暇、在宅勤務、直行直帰を出す。事前か事後かも残す
+              </p>
+              <p class="feature-try">試すなら：E004 の「申請」</p>
+            </li>
+            <li data-requirements="D-04 D-05 D-06 D-14">
+              <h3>承認と代理承認</h3>
+              <p class="feature-who">上長</p>
+              <p>
+                直属の上長が承認し、不在の間は期間を決めた代理承認者が承認する。試しのデータでは期間がいつも今の月を覆うので、期間の終わりを今日より前に変えると、代理承認者が承認できなくなることも試せる
+              </p>
+              <p class="feature-try">試すなら：E003 の「承認」</p>
+            </li>
+            <li data-requirements="D-07">
+              <h3>2段の承認</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>選んだ種類の申請を、上長の後に人事・労務も承認する</p>
+              <p class="feature-try">試すなら：E002 の「休日と休暇」</p>
+            </li>
+            <li data-requirements="D-10">
+              <h3>まとめて承認</h3>
+              <p class="feature-who">上長</p>
+              <p>承認待ちの申請を選んで、確かめてからまとめて承認する</p>
+              <p class="feature-try">試すなら：E003 の「承認」</p>
+            </li>
+            <li data-requirements="D-11 D-13">
+              <h3>代わりに申請</h3>
+              <p class="feature-who">上長、人事・労務</p>
+              <p>本人に代わって申請し、代わりに出したことを本人に知らせる</p>
+              <p class="feature-try">試すなら：E003 の「申請」</p>
+            </li>
+            <li data-requirements="D-09">
+              <h3>振替休日と代休</h3>
+              <p class="feature-who">従業員、上長</p>
+              <p>
+                休日と労働日を入れ替える振替と、休日出勤の後の代休を申請する
+              </p>
+              <p class="feature-try">試すなら：E021 の「承認」</p>
+            </li>
+            <li data-requirements="G-01">
+              <h3>要確認の日を残す理由</h3>
+              <p class="feature-who">上長、人事・労務、監査</p>
+              <p>
+                要確認の日が残る月を承認や締めで進める時に、理由を書いて監査ログに残す
+              </p>
+              <p class="feature-try">試すなら：E003 の「承認」</p>
+            </li>
+          </ul>
+          <h2 id="leave" class="feature-group">休暇</h2>
+          <ul class="feature-list" aria-labelledby="leave">
+            <li data-requirements="E-01 E-02 E-04">
+              <h3>年次有給休暇</h3>
+              <p class="feature-who">人事・労務、従業員</p>
+              <p>
+                入社日からの付与、全日と半日、2年の時効、管理簿（付与ごとの使った日数と残り）
+              </p>
+              <p class="feature-try">試すなら：E002 の「休暇」</p>
+            </li>
+            <li data-requirements="E-03 E-12">
+              <h3>年5日と時季指定</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>年5日に足りない人を知らせ、本人の意見を聞いて時季を指定する</p>
+              <p class="feature-try">試すなら：E002 の「休暇」</p>
+            </li>
+            <li data-requirements="E-06">
+              <h3>時間単位の年休</h3>
+              <p class="feature-who">従業員、人事・労務</p>
+              <p>労使協定のある会社で、年5日まで1時間単位で取る</p>
+              <p class="feature-try">試すなら：E004 の「申請」</p>
+            </li>
+            <li data-requirements="E-07">
+              <h3>比例付与</h3>
+              <p class="feature-who">週の日数が少ない人、人事・労務</p>
+              <p>週の所定労働日数が少ない人に、表で日数を付与する</p>
+              <p class="feature-try">試すなら：E002 の「休暇」で E032 を見る</p>
+            </li>
+            <li data-requirements="E-15">
+              <h3>計画的付与</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>労使協定で決めた日を、選んだ人の年次有給休暇として入れる</p>
+              <p class="feature-try">試すなら：E002 の「休暇」</p>
+            </li>
+            <li data-requirements="E-11">
+              <h3>出勤率</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>基準日の前の1年の出勤率が8割に届かない時は付与しない</p>
+              <p class="feature-try">試すなら：E002 の「休暇」</p>
+            </li>
+            <li data-requirements="E-05 H-03">
+              <h3>休暇の種類と休日</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>特別休暇などの種類と、祝日と会社の休日を決める</p>
+              <p class="feature-try">試すなら：E002 の「休日と休暇」</p>
+            </li>
+            <li data-requirements="E-10 E-13">
+              <h3>子の看護等休暇と介護休暇</h3>
+              <p class="feature-who">子や家族のいる人、人事・労務</p>
+              <p>対象の人数で年度の日数を決め、時間単位でも取る</p>
+              <p class="feature-try">試すなら：E007 と E030 の「申請」</p>
+            </li>
+            <li data-requirements="E-09">
+              <h3>育児休業と休職</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>休業の期間の日を、欠勤や打刻漏れにしない</p>
+              <p class="feature-try">
+                試すなら：E002 の「従業員」で E022 を開く
+              </p>
+            </li>
+            <li data-requirements="E-14">
+              <h3>有期の契約</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>満了日と更新の回数を持ち、雇止めの予告が要る人を知らせる</p>
+              <p class="feature-try">
+                試すなら：E002 の「従業員」で E026 を開く
+              </p>
+            </li>
+          </ul>
+          <h2 id="law" class="feature-group">法令の見張り</h2>
+          <ul class="feature-list" aria-labelledby="law">
+            <li data-requirements="F-01 F-02 F-03 F-04 F-05 F-07 F-12">
+              <h3>36協定</h3>
+              <p class="feature-who">人事・労務、上長、経営者</p>
+              <p>
+                月45時間、年360時間、特別条項の上限、月末の見込み、協定の有効期間を見張って知らせる
+              </p>
+              <p class="feature-try">試すなら：E002 の「36協定」</p>
+            </li>
+            <li data-requirements="F-06 F-13">
+              <h3>月80時間と面接指導</h3>
+              <p class="feature-who">人事・労務、従業員</p>
+              <p>月80時間を超えた人を知らせ、面接指導の申出と受け付けを残す</p>
+              <p class="feature-try">試すなら：E002 の「状況」</p>
+            </li>
+            <li data-requirements="F-09 F-15">
+              <h3>自動車の運転の業務</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>運転の業務の人の特別条項の年の上限を960時間で見る</p>
+              <p class="feature-try">
+                試すなら：E002 の「従業員」で E035 を開く
+              </p>
+            </li>
+            <li data-requirements="F-14">
+              <h3>災害の復旧の業務</h3>
+              <p class="feature-who">建設の会社の人事・労務</p>
+              <p>
+                災害の復旧と復興の業務の期間の月に、月100時間未満と平均80時間を当てはめない
+              </p>
+              <p class="feature-try">試すなら：E002 の「従業員」</p>
+            </li>
+            <li data-requirements="F-08">
+              <h3>18歳未満</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>18歳になる日だけを持ち、時間外、休日、深夜を知らせる</p>
+              <p class="feature-try">
+                試すなら：E002 の「従業員」で E037 を開く
+              </p>
+            </li>
+            <li data-requirements="F-10">
+              <h3>深夜の勤務の回数</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>
+                深夜を含む勤務の日数を数え、深夜業の健康診断の対象を知らせる
+              </p>
+              <p class="feature-try">試すなら：E009 の「勤務表」</p>
+            </li>
+            <li data-requirements="F-16">
+              <h3>社会保険の加入の見込み</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>
+                入っていない短時間の人が2か月続けて週20時間以上になったら知らせる
+              </p>
+              <p class="feature-try">
+                試すなら：E002 の「従業員」で E032 を開く
+              </p>
+            </li>
+          </ul>
+          <h2 id="closing" class="feature-group">締めと給与</h2>
+          <ul class="feature-list" aria-labelledby="closing">
+            <li data-requirements="G-01 G-02 G-04 G-09">
+              <h3>月の締め</h3>
+              <p class="feature-who">人事・労務、上長</p>
+              <p>
+                本人の確定、上長の承認、人事の締めの3段。締めた月は変えられず、解除には理由が要る
+              </p>
+              <p class="feature-try">試すなら：E002 の「締めと出力」</p>
+            </li>
+            <li data-requirements="G-03 G-05 G-08">
+              <h3>給与向けのCSV</h3>
+              <p class="feature-who">人事・労務、給与の担当</p>
+              <p>
+                給与ソフトに合わせて列と見出しを決め、所属や勤務形態の列も出す
+              </p>
+              <p class="feature-try">試すなら：E030 の「締めと出力」</p>
+            </li>
+            <li data-requirements="C-06">
+              <h3>割増賃金の割増の分</h3>
+              <p class="feature-who">人事・労務、給与の担当</p>
+              <p>
+                1時間あたりの賃金から、時間外、60時間超、法定休日、深夜の割増の分を出す
+              </p>
+              <p class="feature-try">試すなら：E002 の「締めと出力」</p>
+            </li>
+            <li data-requirements="M-01 M-02 M-03 M-04">
+              <h3>状況の一覧と今日の出勤</h3>
+              <p class="feature-who">経営者、人事・労務、上長</p>
+              <p>
+                承認待ち、打刻漏れ、36協定、締めの進みと、今日の出勤の状況を一覧で見る
+              </p>
+              <p class="feature-try">試すなら：E002 の「状況」</p>
+            </li>
+          </ul>
+          <h2 id="admin" class="feature-group">管理と記録</h2>
+          <ul class="feature-list" aria-labelledby="admin">
+            <li data-requirements="H-01 H-02 H-06">
+              <h3>従業員の管理</h3>
+              <p class="feature-who">人事・労務</p>
+              <p>従業員の登録とCSVの一括登録、前もって入れる異動</p>
+              <p class="feature-try">試すなら：E002 の「従業員」</p>
+            </li>
+            <li data-requirements="I-01 I-02 I-03 I-04 I-06 I-07">
+              <h3>監査ログ</h3>
+              <p class="feature-who">監査</p>
+              <p>
+                誰がいつ何をしたかを残し、検索とCSVの書き出し、書き換えの確かめができる
+              </p>
+              <p class="feature-try">試すなら：E010 の「監査ログ」</p>
+            </li>
+            <li data-requirements="I-05">
+              <h3>修正と違いの多い人</h3>
+              <p class="feature-who">監査</p>
+              <p>
+                打刻修正、申請との違い、パソコンとの差の多い人を月ごとに数える
+              </p>
+              <p class="feature-try">試すなら：E010 の「監査ログ」</p>
+            </li>
+            <li data-requirements="J-01 J-02 J-03 K-29 K-32">
+              <h3>権限とログイン</h3>
+              <p class="feature-who">全員</p>
+              <p>
+                従業員、上長、人事・労務、給与の担当、監査、システム管理者で見える画面を分ける
+              </p>
+              <p class="feature-try">試すなら：E001 の「パスワード」</p>
+            </li>
+            <li data-requirements="K-04 K-13 K-30 K-31">
+              <h3>データの書き出しと読み込み</h3>
+              <p class="feature-who">システム管理者</p>
+              <p>
+                データを書き出して控え、読み込みで戻す。自動ログアウトも決める
+              </p>
+              <p class="feature-try">試すなら：E001 の「データ管理」</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>
+          kynt-ai（キンタイ）は、勤怠管理システムをAIが自律的に構築・運用するプロジェクトです。
+        </p>
+        <p>ソースコードは GitHub で公開しています（MIT License）</p>
+      </div>
+    </footer>
+  </body>
+</html>

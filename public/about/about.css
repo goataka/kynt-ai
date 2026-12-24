@@ -7,11 +7,16 @@
   --accent: #0b6b62;
   --accent-text: #ffffff;
   --accent-soft: #e2f2ef;
+  /* 差し色。主の行動（使ってみる）と見どころだけに使う。緑を主役のまま残す */
+  --highlight: #b43c0c;
+  --highlight-text: #ffffff;
   --border: #d5dde3;
   --warn-bg: #fff6dc;
   --warn-border: #b98900;
   /* 画面の画像の下地。画像は明るい配色で撮るので、暗い配色でも白にする */
   --image-bg: #ffffff;
+  /* 最初の画面の、製品の画面の画像の影 */
+  --shadow-screen: 0 18px 40px rgb(11 50 46 / 16%);
   font-family:
     system-ui,
     -apple-system,
@@ -34,9 +39,12 @@
     --accent: #5cc7b8;
     --accent-text: #0b1a18;
     --accent-soft: #173a36;
+    --highlight: #fb923c;
+    --highlight-text: #1f1206;
     --border: #33414b;
     --warn-bg: #3a3010;
     --warn-border: #e0b84a;
+    --shadow-screen: 0 18px 40px rgb(0 0 0 / 45%);
   }
 }
 
@@ -121,9 +129,11 @@ code {
 }
 
 .logo {
+  flex: none;
   margin: 0;
   font-weight: 700;
   font-size: 1.2rem;
+  white-space: nowrap;
 }
 
 .logo-kana {
@@ -149,6 +159,13 @@ code {
   filter: brightness(1.08);
 }
 
+/* 主の行動のボタン。1つの画面に1つだけ使う */
+.button-highlight {
+  border-color: var(--highlight);
+  background: var(--highlight);
+  color: var(--highlight-text);
+}
+
 .button-ghost {
   background: transparent;
   color: var(--accent);
@@ -164,9 +181,74 @@ code {
   background: linear-gradient(180deg, var(--accent-soft), var(--bg));
 }
 
+/* 最初の画面：左に文、右に製品の画面。狭い画面では画面を文の下に出す */
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 2.5rem;
+  align-items: center;
+}
+
+.hero-visual {
+  position: relative;
+  padding: 0 0 2.5rem 2.5rem;
+}
+
+.hero-visual img {
+  display: block;
+  height: auto;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.hero-desktop {
+  width: 100%;
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-screen);
+}
+
+.hero-phone {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-screen);
+}
+
+.button-large {
+  padding: 0.85rem 1.5rem;
+  font-size: 1.05rem;
+}
+
+/* 「勤怠管理。」の途中で行を分けない */
+.nowrap {
+  white-space: nowrap;
+}
+
+.hero-note {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.hero-note strong {
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-visual {
+    max-width: 34rem;
+  }
+}
+
 .eyebrow {
   margin: 0 0 0.5rem;
-  color: var(--accent);
+  color: var(--highlight);
   font-weight: 700;
 }
 
@@ -360,6 +442,10 @@ thead th {
 }
 
 @media (max-width: 600px) {
+  .logo-kana {
+    display: none;
+  }
+
   .hero {
     padding: 2.25rem 0 2rem;
   }
@@ -381,27 +467,33 @@ thead th {
 }
 
 .quick-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-  gap: 0.75rem;
-  margin: 1.5rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 1.25rem 0 0;
   padding: 0;
   list-style: none;
 }
 
 .quick-facts li {
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--bg);
+  position: relative;
+  padding-left: 1.5rem;
   color: var(--muted);
   font-size: 0.9rem;
 }
 
+/* 先頭の印は飾り。content の代わりの文字を空にして、読み上げには出さない */
+.quick-facts li::before {
+  content: "✓" / "";
+  position: absolute;
+  left: 0;
+  color: var(--highlight);
+  font-weight: 700;
+}
+
 .quick-facts strong {
-  display: block;
   color: var(--text);
-  font-size: 1rem;
+  margin-right: 0.35rem;
 }
 
 .faq details {
@@ -532,6 +624,69 @@ thead th {
   display: inline-block;
   margin-left: 0.25rem;
   font-weight: 700;
+}
+
+/* 機能一覧のページ（features/）。分野ごとに、機能と試す人を一目で見渡せるように並べる */
+.feature-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-nav a {
+  display: inline-block;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.feature-group {
+  margin: 2.25rem 0 0;
+  font-size: 1.3rem;
+}
+
+.feature-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-list li {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--bg);
+}
+
+.feature-list h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.feature-list p {
+  margin: 0.35rem 0 0;
+}
+
+.feature-list .feature-who {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.feature-list .feature-try {
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
 }
 
 .history div {

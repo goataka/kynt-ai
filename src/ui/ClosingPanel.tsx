@@ -24,6 +24,7 @@ import {
 } from "../domain/monthly-close";
 import {
   changeCloseStage,
+  attentionDaysToPass,
   closeWarningsOf,
   closeStageOf,
   currentMonthOf,
@@ -42,6 +43,7 @@ import { TableScroll } from "./TableScroll";
 import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { ChangeNote } from "../domain/rule-change";
 import { PremiumWageSection } from "./PremiumWageSection";
+import { MonthPicker } from "./MonthPicker";
 
 type Props = Readonly<{
   state: AppState;
@@ -160,14 +162,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
           onDone={setStatus}
         />
       )}
-      <label>
-        対象月
-        <input
-          type="month"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-      </label>
+      <MonthPicker label="対象月" value={month} onChange={setMonth} />
       <p>
         集計期間：{period.first}から{period.last}
       </p>
@@ -628,7 +623,6 @@ function CloseCells({
     else change(CloseAction.close);
   };
   const change = (action: CloseAction, warningsAccepted = false) => {
-    setCloseWarnings(undefined);
     const message = state.run(
       () =>
         changeCloseStage(state.dependencies, user, {
@@ -641,6 +635,10 @@ function CloseCells({
       record(),
     );
     onError(message);
+    if (message === undefined) {
+      setCloseWarnings(undefined);
+      setReason("");
+    }
     onDone(
       message === undefined
         ? action === CloseAction.close
@@ -663,7 +661,20 @@ function CloseCells({
             warnings={closeWarnings}
             proceedLabel="このまま締める"
             onProceed={() => change(CloseAction.close, true)}
-            onCancel={() => setCloseWarnings(undefined)}
+            onCancel={() => {
+              // 閉じた時は理由も消し、締めの解除の理由に残さない
+              setCloseWarnings(undefined);
+              setReason("");
+            }}
+            reason={
+              attentionDaysToPass(state.dependencies, {
+                action: CloseAction.close,
+                employeeId,
+                month,
+              }) > 0
+                ? { value: reason, onChange: setReason }
+                : undefined
+            }
           />
         )}
         {canChange && stage === CloseStage.closed && (

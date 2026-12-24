@@ -66,7 +66,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          # 記録の行を足したコミットの時刻を git blame で調べるため、PRの先頭から前の100件の履歴を取る（RT-09）
+          git fetch --no-tags --depth=100 origin "$HEAD_SHA"
           node scripts/check-append-only.mjs "$BASE_SHA"
           node scripts/check-record-times.mjs "$BASE_SHA" "$HEAD_SHA"
       - run: pnpm typecheck
