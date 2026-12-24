@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import {
+  CLEAR,
+  FAILED,
+  UNKNOWN,
+  acceptanceResult,
+  auditFor,
+  auditResult,
+  checkRunResult,
+  complianceResult,
+  pullsResult,
+  report,
+  reviewResult,
+  schemaResult,
+  securityResult,
+} from "./release-criteria.mjs";
+
+describe("checkRunResult", () => {
+  const run = (name, conclusion, started_at = "2026-12-24T10:00:00Z") => ({
+    name,
+    status: "completed",
+    conclusion,
+    started_at,
+    html_url: "u",
+  });
+
+  it("公開の基準 最新の実行で決め、成功ならクリア、失敗なら未達", () => {
+    expect(
+      checkRunResult(
+        [
+          run("check", "failure"),
+          run("check", "success", "2026-12-24T11:00:00Z"),
+        ],
+        "check",
+      )[0],
+    ).toBe(CLEAR);
+    expect(checkRunResult([run("e2e", "failure")], "e2e")[0]).toBe(FAILED);
+  });
+
+  it("公開の基準 実行が無い、終わっていない時は確かめられない", () => {
+    expect(checkRunResult([], "check")[0]).toBe(UNKNOWN);
+    expect(
+      checkRunResult([{ name: "check", status: "in_progress" }], "check")[0],
+    ).toBe(UNKNOWN);
+  });
+});
+
+describe("auditResult と schemaResult", () => {
+  it("公開の基準 依存の脆弱性の確かめを動かしていない時はクリアにしない", () => {
+    expect(auditResult("success")[0]).toBe(CLEAR);
+    expect(auditResult("failure")[0]).toBe(FAILED);
+    expect(auditResult(undefined)[0]).toBe(UNKNOWN);
+  });
+
+  it("公開の基準 保存の形の版が変わった時は、移し替えを確かめるまでクリアにしない", () => {
+    const v = (n) => `export const schemaVersion = ${n};`;
+    expect(schemaResult(v(3), v(3))[0]).toBe(CLEAR);
+    expect(schemaResult(v(3), v(4))[0]).toBe(UNKNOWN);
+    expect(schemaResult("", v(4))[0]).toBe(UNKNOWN);
+  });
+});
+
+describe("acceptanceResult", () => {
+  const criteriaText = [
+    "| ID | 場面 | 結果 | 要件 |",
+    "| AC-A01 | 打刻 | 残る | A-01 |",
+    "| AC-B01 | 読み込み | 入る | B-10 |",
+  ].join("\n");
+  const matrixText = "| L-01 | 打刻 | AC-A01 |";
+  const requirementsText = [
+    "| ID | 要件 | 役割 | 範囲 | 法令 |",
+    "| A-01 | 打刻 | ユーザー | 済み | あり |",
+    "| B-10 | 読み込み | ユーザー | 候補 | なし |",
+  ].join("\n");
+
+  it("公開の基準 作った要件の基準にテストが無ければ未達、まだ作っていない要件の基準は問わない", () => {
+    const base = {
+      criteriaText,
+      matrixText,
+      requirementsText,
+      exemptions: new Map(),
+    };
+    expect(acceptanceResult({ ...base, tested: new Set(["AC-A01"]) })[0]).toBe(
+      CLEAR,
+    );
+    const [status, evidence] = acceptanceResult({ ...base, tested: new Set() });
+    expect(status).toBe(FAILED);
+    expect(evidence).toContain("AC-A01");
+    expect(evidence).not.toContain("AC-B01");
+  });
+});
+
+describe("pullsResult", () => {
+  it("公開の基準 PRの記録が1件でも失敗なら未達、無ければ確かめられない", () => {
+    expect(pullsResult([[1, CLEAR, ""]])[0]).toBe(CLEAR);
+    expect(
+      pullsResult([
+        [1, CLEAR, ""],
+        [2, FAILED, ""],
+      ]),
+    ).toEqual([FAILED, "PRの記録が成功していない：#2"]);
+    expect(pullsResult([[1, UNKNOWN, ""]])[0]).toBe(UNKNOWN);
+    expect(pullsResult([])[0]).toBe(UNKNOWN);
+  });
+});
+
+describe("監査の記録", () => {
+  const compliance = (rows) =>
+    `- 対象の版：abc1234（候補）\n\n| ID | 結果 | 見つけたこと | Issue |\n| --- | --- | --- | --- |\n${rows}`;
+
+  it("公開の基準 対象の版がリリース候補の先頭の記録を選ぶ", () => {
+    const files = [
+      ["2026-12-20.md", "- 対象の版：0000000"],
+      ["2026-12-24.md", compliance("")],
+    ];
+    expect(auditFor(files, "abc1234ffff")?.[0]).toBe("2026-12-24.md");
+    expect(auditFor(files, "1111111")).toBeUndefined();
+  });
+
+  it("公開の基準 法令は満たさない行が0件ならクリア", () => {
+    expect(
+      complianceResult(["a.md", compliance("| L-01 | 満たす | x | |")])[0],
+    ).toBe(CLEAR);
+    expect(
+      complianceResult(["a.md", compliance("| L-01 | 満たさない | x | |")])[0],
+    ).toBe(FAILED);
+    expect(complianceResult(undefined)[0]).toBe(UNKNOWN);
+  });
+
+  it("公開の基準 セキュリティは全項目を満たす時だけクリアで、確かめられない項目があればクリアにしない", () => {
+    const sec = (rows) => ["a.md", compliance(rows)];
+    expect(securityResult(sec("| SEC-01 | 満たす | x | |"))[0]).toBe(CLEAR);
+    expect(
+      securityResult(
+        sec("| SEC-01 | 満たす | x | |\n| SEC-08 | 確かめられない | x | |"),
+      ),
+    ).toEqual([UNKNOWN, "確かめられない項目：SEC-08（a.md）"]);
+    expect(securityResult(sec("| SEC-02 | 満たさない | x | |"))[0]).toBe(
+      FAILED,
+    );
+    expect(securityResult(sec(""))[0]).toBe(UNKNOWN);
+  });
+});
+
+describe("reviewResult", () => {
+  const review = (sha, session, result) => ({
+    body: `## レビューの記録\n- レビューしたセッション：${session}\n- 見たコミット：${sha}\n- 結果：${result}`,
+  });
+
+  it("公開の基準 先頭のコミットを見た、別のセッションの最新のレビューで決める", () => {
+    const opts = { headSha: "abc1234ffff", author: "me" };
+    expect(
+      reviewResult([review("abc1234", "other", "問題なし")], opts)[0],
+    ).toBe(CLEAR);
+    expect(
+      reviewResult(
+        [
+          review("abc1234", "other", "問題なし"),
+          review("abc1234", "other", "直してほしい"),
+        ],
+        opts,
+      )[0],
+    ).toBe(FAILED);
+  });
+
+  it("公開の基準 前のコミットのレビューと、作ったセッションのレビューは数えない", () => {
+    const opts = { headSha: "abc1234ffff", author: "me" };
+    expect(
+      reviewResult([review("0000000", "other", "問題なし")], opts)[0],
+    ).toBe(UNKNOWN);
+    expect(reviewResult([review("abc1234", "me", "問題なし")], opts)[0]).toBe(
+      UNKNOWN,
+    );
+  });
+});
+
+describe("report", () => {
+  it("公開の基準 14項目を並べ、機械で判定した項目のクリアの数を出す", () => {
+    const text = report({
+      version: "0.9.0",
+      pr: "1",
+      headSha: "abc1234ffff",
+      results: { 1: [CLEAR, "a"], 2: [FAILED, "b|c"], 10: [UNKNOWN, "d"] },
+    });
+    expect(text.split("\n").filter((l) => /^\| \d+ \|/.test(l))).toHaveLength(
+      14,
+    );
+    expect(text).toContain("| 2 | 画面の自動確認 | 未達 | b／c |");
+    expect(text).toContain("| 11 | 重い不具合 | AIが確かめる |");
+    expect(text).toContain("機械で判定した11項目中1項目クリア");
+  });
+});

@@ -1,0 +1,108 @@
+name: 公開の基準
+
+# リリースPR（rc/版 から release へ）について、公開の基準14項目のうち機械で判定できる項目の合否を出す（docs/pre-release.md の RP-12）
+# - リリースPRの CI、E2E、Leaks、PRの記録が終わるたびと、手動で動く。公開リポジトリの GitHub Actions は無料で、費用はかからない
+# - 結果は実行の要約と成果物「release-criteria」に出す。AIがリリース判断書の「1. 公開の基準」に写す
+# - 判定のスクリプトは main の版で動かす。リリース候補のファイルは読むだけで、そこにあるスクリプトは動かさない
+# - 書き込みの権限は持たない。落ちる項目があっても、この実行は失敗にしない（合否は判断書でオーナーに示す）
+# 出どころは、オーナーの指示（2026-12-24 19:26）「判断は曖昧なので、基準をクリアしているかを次からはお願いします。」と、
+# 14項目の案（AIが作った）へのオーナーの👍（2026-12-24 20:59）
+
+on:
+  workflow_run:
+    workflows: [CI, E2E, Leaks, PRの記録]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: リリースPRの番号
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-criteria-${{ github.event.workflow_run.head_branch || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  criteria:
+    # このリポジトリの rc/ のブランチから出たPRの実行だけを受ける
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'rc/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    steps:
+      - id: pr
+        name: リリースPRを決める
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PR: ${{ inputs.pr }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_PR" ]; then
+            number="$INPUT_PR"
+          else
+            number=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=release&head=${GITHUB_REPOSITORY%%/*}:$HEAD_BRANCH" --jq '.[0].number // empty')
+          fi
+          if [ -z "$number" ]; then
+            echo "開いているリリースPRが無い"
+            exit 0
+          fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.base.ref + " " + .head.sha')
+          test "${sha%% *}" = "release"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha#* }" >> "$GITHUB_OUTPUT"
+      - if: steps.pr.outputs.number
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          path: main
+      - if: steps.pr.outputs.number
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.pr.outputs.sha }}
+          path: rc
+          fetch-depth: 0
+      - if: steps.pr.outputs.number
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: main/.nvmrc
+      - id: audit
+        if: steps.pr.outputs.number
+        name: 4 依存の脆弱性を確かめる（リリース候補の依存）
+        continue-on-error: true
+        working-directory: rc
+        run: |
+          corepack enable
+          pnpm audit --audit-level=high
+      - if: steps.pr.outputs.number
+        name: 公開の基準の合否を出す
+        working-directory: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          AUDIT: ${{ steps.audit.outcome }}
+        # 成果物を取れない環境からも読めるよう、ログにも出す
+        run: |
+          set -euo pipefail
+          git -C ../rc fetch --no-tags origin release:refs/remotes/origin/release
+          node scripts/release-criteria.mjs --pr "$PR" --rc ../rc --audit "$AUDIT" > ../release-criteria.md
+          cat ../release-criteria.md >> "$GITHUB_STEP_SUMMARY"
+          cat ../release-criteria.md
+      - if: steps.pr.outputs.number
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-criteria
+          path: release-criteria.md
+          retention-days: 90
