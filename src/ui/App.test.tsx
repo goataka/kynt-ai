@@ -2610,6 +2610,52 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     await screen.findByText(/12のシフトを保存しました/);
   });
 
+  it("L-52 AC-F40 運転の業務の印がある人の勤務表に、改善基準告示の1か月の拘束時間が出て、印の無い人には出ない", async () => {
+    await renderWithDemoData("E035");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(
+      screen.getByRole("heading", { name: "改善基準告示（トラックの運転者）" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("改善基準告示の1か月の拘束時間").textContent,
+    ).toMatch(/1か月の拘束時間.*原則の284時間/);
+    fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
+    await loginAs("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(
+      screen.queryByRole("heading", {
+        name: "改善基準告示（トラックの運転者）",
+      }),
+    ).toBeNull();
+  });
+
+  it("L-52 AC-F41 人事が運転する車をバスにすると、勤務表にトラックの基準は出ず、まだ対応していないと出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E035を変える" }));
+    fireEvent.change(screen.getByLabelText("運転する車"), {
+      target: { value: "bus" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await screen.findByText("E035を変えました。");
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E035" },
+    });
+    expect(
+      screen.queryByRole("heading", {
+        name: "改善基準告示（トラックの運転者）",
+      }),
+    ).toBeNull();
+    expect(screen.queryByLabelText("改善基準告示の1か月の拘束時間")).toBeNull();
+    expect(
+      screen.getByText(
+        /まだ対応していません。トラックの運転者とは上限が違うため、ここでは比べません/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("AC-B05 人事が勤務形態に勤務パターンを足すと、一覧に出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "勤務形態" }));

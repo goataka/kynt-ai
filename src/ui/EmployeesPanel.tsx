@@ -9,9 +9,11 @@ import {
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
+  driverVehicleLabels,
   employeeOn,
   SecondJobOrder,
   workStyleIdOn,
+  type DriverVehicle,
   type Employee,
   type SecondJob,
   type ScheduledTransfer,
@@ -473,12 +475,47 @@ function EmployeeForm({
             type="checkbox"
             checked={employee.driver === true}
             onChange={(event) =>
-              update({ driver: event.target.checked || undefined })
+              update(
+                event.target.checked
+                  ? { driver: true }
+                  : { driver: undefined, driverVehicle: undefined },
+              )
             }
             aria-describedby="driver-hint"
           />
           自動車の運転の業務
         </label>
+        {employee.driver === true && (
+          <label>
+            運転する車
+            <select
+              value={employee.driverVehicle ?? ""}
+              onChange={(event) =>
+                update({
+                  driverVehicle:
+                    event.target.value === ""
+                      ? undefined
+                      : (event.target.value as DriverVehicle),
+                })
+              }
+              aria-describedby="driver-vehicle-hint"
+            >
+              <option value="">選ばない</option>
+              {(Object.keys(driverVehicleLabels) as DriverVehicle[]).map(
+                (vehicle) => (
+                  <option key={vehicle} value={vehicle}>
+                    {driverVehicleLabels[vehicle]}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+        )}
+        {employee.driver === true && (
+          <p id="driver-vehicle-hint" className="hint">
+            改善基準告示は車の種類で基準が違います。トラックを選ぶと、勤務表で1日の拘束時間、休息期間、1か月の拘束時間を見ます。バスとタクシーの運転者の基準には、まだ対応していません。
+          </p>
+        )}
         <p id="driver-hint" className="hint">
           トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を、運転の業務の上限（960時間まで）で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。年の上限は、36協定のタブの「運転の業務の人の、特別条項の年の上限」で見ます。初めは法令の上限の960時間です。
         </p>

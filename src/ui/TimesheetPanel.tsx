@@ -43,6 +43,11 @@ import { monthlyTardinessOf } from "../usecases/tardiness";
 import { noTardiness, tardinessLabelsOf } from "../domain/tardiness";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import {
+  isTruckDriver,
+  monthlyBindingMinutesOf,
+  monthlyBindingStatusOf,
+} from "../domain/driver-hours";
 import { awayDaysOf } from "../domain/away-time";
 import { effectivePunchesOf } from "../usecases/attendance";
 import { CalculationBasisList } from "./CalculationBasisList";
@@ -110,6 +115,13 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     flexFrame,
     variablePeriod,
   } = timesheet;
+  // トラックの運転者の1か月の拘束時間。改善基準告示、AC-F40
+  const monthlyBinding = isTruckDriver(target)
+    ? monthlyBindingMinutesOf(
+        punchesByDate,
+        (date) => period.first <= date && date <= period.last,
+      )
+    : 0;
   // 遅刻、早退、欠勤。要件 A-10
   const tardiness = monthlyTardinessOf(
     state.dependencies,
@@ -446,6 +458,31 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           </>
         )}
       </dl>
+      {target.driver === true && !isTruckDriver(target) && (
+        <>
+          <h3>改善基準告示（自動車の運転者）</h3>
+          <p className="hint">
+            {target.driverVehicle === undefined
+              ? "運転する車の種類が選ばれていないため、拘束時間と休息期間は見ていません。社員の画面で、運転する車にトラックを選ぶと見ます。"
+              : "バスとタクシーの運転者の拘束時間と休息期間の基準には、まだ対応していません。トラックの運転者とは上限が違うため、ここでは比べません。"}
+          </p>
+        </>
+      )}
+      {isTruckDriver(target) && (
+        <>
+          <h3>改善基準告示（トラックの運転者）</h3>
+          <p className="hint">
+            出勤から退勤まで（休憩を含む）の拘束時間と、退勤から次の出勤までの休息期間を、打刻から見ます。1日の拘束時間が15時間を超えた日と、休息期間が9時間に足りない日は、要確認になります。運転時間と連続運転時間は運行の記録が要るため見ません。長距離の特例、休息期間の分割、2人乗務などの特例も見ません。
+          </p>
+          <dl className="totals" aria-label="改善基準告示の1か月の拘束時間">
+            <dt>1か月の拘束時間</dt>
+            <dd>
+              {formatMinutes(monthlyBinding)}（
+              {monthlyBindingStatusOf(monthlyBinding)}）
+            </dd>
+          </dl>
+        </>
+      )}
       {flexFrame && (
         <>
           <h3>フレックスの総枠までの残り</h3>
