@@ -767,6 +767,47 @@ thead th {
   text-align: center;
 }
 
+/* 勤務表の帯の中では、帯の間隔に任せる */
+.month-bar .month-picker {
+  margin: 0;
+}
+
+.month-steps button {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+/*
+ * スマートフォンでは、月の欄と前後のボタンを1行に収め、勤務表の1画面目に日の行を残す（使いやすさの目標 T-3）
+ * ボタンは矢印だけを見せ、名前は読み上げに残す。日本語の月は、月の欄と重なるので出さない
+ */
+@media (max-width: 600px) {
+  .month-picker {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+
+  .month-step-text,
+  .month-current {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .month-steps button {
+    min-width: 2.75rem;
+    justify-content: center;
+  }
+
+  .summary-tiles dd {
+    font-size: var(--text-lg);
+  }
+}
+
 .month-bar > p {
   display: flex;
   flex-wrap: wrap;

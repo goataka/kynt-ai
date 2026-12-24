@@ -36,7 +36,8 @@ export function MonthPicker({ label, value, onChange }: Props) {
           disabled={value === ""}
           onClick={() => onChange(addMonthsTo(value, -1))}
         >
-          <span aria-hidden="true">‹ </span>前の月
+          <span aria-hidden="true">‹</span>
+          <span className="month-step-text">前の月</span>
         </button>
         <span className="month-current" aria-live="polite">
           {value === "" ? "" : monthLabelOf(value)}
@@ -47,7 +48,8 @@ export function MonthPicker({ label, value, onChange }: Props) {
           disabled={value === ""}
           onClick={() => onChange(addMonthsTo(value, 1))}
         >
-          次の月<span aria-hidden="true"> ›</span>
+          <span className="month-step-text">次の月</span>
+          <span aria-hidden="true">›</span>
         </button>
       </div>
     </div>
