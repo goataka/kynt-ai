@@ -319,3 +319,24 @@ describe("最初から入っている勤務形態の始業、終業、休憩（�
     });
   });
 });
+
+describe("代理承認者の期間の試し（AC-D28）", () => {
+  it("読み込んだ月のどの日でも、E021 の代理承認者の期間の中にある", () => {
+    for (const now of [
+      "2026-12-01T00:00:00Z",
+      "2026-12-29T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-01-31T03:00:00Z",
+      "2027-02-28T03:00:00Z",
+      "2027-07-15T03:00:00Z",
+    ]) {
+      const today = toBusinessDate(new Date(now));
+      const period = testDataFor(new Date(now)).employees.find(
+        (e) => e.id === "E021",
+      )?.delegatePeriod;
+      expect(period, now).toBeDefined();
+      expect(period!.from <= today, now).toBe(true);
+      expect(today <= period!.until!, now).toBe(true);
+    }
+  });
+});
