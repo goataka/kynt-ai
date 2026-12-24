@@ -29,9 +29,10 @@ describe("AC-K54 T-11 働き方ごとの試し", () => {
     for (const { id } of trialWorkStyles) {
       const { style, result } = sheetOf(id);
       kinds.add(style.kind);
+      // 週3日の人は、月、水、金の10日ほど
       expect(
         result.days.filter((d) => d.actualMinutes > 0).length,
-      ).toBeGreaterThanOrEqual(11);
+      ).toBeGreaterThanOrEqual(style.weeklyWorkDays === 3 ? 9 : 11);
     }
     expect([...kinds].sort()).toEqual(
       [
@@ -41,6 +42,7 @@ describe("AC-K54 T-11 働き方ごとの試し", () => {
         "manager",
         "shift",
         "variableMonthly",
+        "variableYearly",
       ].sort(),
     );
   });
@@ -79,6 +81,36 @@ describe("AC-K54 T-11 働き方ごとの試し", () => {
     const assigned =
       dependencies.repositories.shiftAssignments.listByEmployee("E036");
     expect(assigned.length).toBeGreaterThan(20);
+  });
+
+  it("AC-K54 T-11 1年単位の変形は、割り当てた所定を超えた日に法定外が付き、対象期間の前に割り当てがある", async () => {
+    const { sheetOf, dependencies } = await setup();
+    const sheet = sheetOf("E025");
+    expect(sheet.style.kind).toBe("variableYearly");
+    // 長い日（所定9時間）を1時間30分延ばした
+    expect(dayOf(sheet, "2026-12-17").legalOvertimeMinutes).toBe(90);
+    expect(dayOf(sheet, "2026-12-16").legalOvertimeMinutes).toBe(0);
+    expect(
+      dependencies.repositories.shiftAssignments.listByEmployee("E025").length,
+    ).toBeGreaterThan(20);
+  });
+
+  it("AC-K54 T-11 フレックス（3か月清算）は、清算期間の総枠を出す", async () => {
+    const { sheetOf } = await setup();
+    const sheet = sheetOf("E038");
+    expect(sheet.style.flexSettlementMonths).toBe(3);
+    expect(sheet.flexSettlement).toBeDefined();
+  });
+
+  it("AC-K54 T-11 週3日の短時間は、月、水、金だけ働き、ほかの曜日は休み", async () => {
+    const { sheetOf } = await setup();
+    const sheet = sheetOf("E032");
+    expect(sheet.style.weeklyWorkDays).toBe(3);
+    const worked = sheet.result.days.filter((d) => d.actualMinutes > 0);
+    expect(worked.length).toBeGreaterThanOrEqual(9);
+    expect(
+      sheet.result.days.filter((d) => d.dayType === "workday").length,
+    ).toBeLessThan(15);
   });
 
   it("AC-K54 T-11 裁量労働は、働いた日をみなし9時間で数える", async () => {

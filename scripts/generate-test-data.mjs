@@ -9,6 +9,7 @@ const output = new URL("../src/demo/test-data.json", import.meta.url);
 const fixedTimes = {
   W01: ["09:00", "18:00"],
   W02: ["10:00", "17:00"],
+  W30: ["10:00", "17:00"],
   W04: ["09:00", "18:00"],
   W05: ["09:00", "18:00"],
 };
@@ -21,6 +22,9 @@ const workStyles = [
   ["W05", "管理監督者", "manager", 480, 0],
   ["W06", "シフト", "shift", 480, 0],
   ["W07", "1か月単位の変形", "variableMonthly", 480, 0],
+  ["W08", "1年単位の変形", "variableYearly", 480, 0],
+  ["W09", "フレックス（3か月清算）", "flex", 480, 0],
+  ["W30", "週3日の短時間", "fixed", 360, 0],
 ].map(([id, name, kind, scheduledMinutes, deemedMinutes]) => ({
   id,
   name,
@@ -61,8 +65,31 @@ const workStyles = [
       breakMinutes: 60,
     })),
   }),
+  // 1年単位の変形の勤務パターン。1日10時間まで。対象期間は12月から3か月。test-data.md の W08
+  ...(kind === "variableYearly" && {
+    patterns: [
+      ["Y1", "長い日", "09:00", "19:00"],
+      ["Y2", "短い日", "09:00", "16:00"],
+      ["Y3", "ふつうの日", "09:00", "18:00"],
+    ].map(([patternId, patternName, startTime, endTime]) => ({
+      id: patternId,
+      name: patternName,
+      startTime,
+      endTime,
+      breakMinutes: 60,
+    })),
+    variablePeriodMonths: 3,
+    variablePeriodStartMonth: "2026-12",
+  }),
   // AC-B06：フレックスのコアタイム
   ...(kind === "flex" && { coreStartTime: "11:00", coreEndTime: "15:00" }),
+  // AC-B29：清算期間3か月のフレックス。12月から2月まで
+  ...(id === "W09" && {
+    flexSettlementMonths: 3,
+    flexSettlementStartMonth: "2026-12",
+  }),
+  // AC-E18：週3日の短時間。年次有給休暇は比例付与になる
+  ...(id === "W30" && { weeklyWorkDays: 3 }),
 }));
 
 // 番号、氏名、所属、上長、代理承認者、勤務形態、権限、入社日
@@ -368,7 +395,7 @@ const staff = [
   ["E022", "井上 美穂", "営業", "E021", "W01", [], "2019-04-01"],
   ["E023", "木村 拓真", "営業", "E021", "W01", [], "2021-04-01"],
   ["E024", "林 千尋", "営業", "E021", "W03", [], "2020-10-01"],
-  ["E025", "斎藤 健太", "営業", "E021", "W01", [], "2023-04-01"],
+  ["E025", "斎藤 健太", "営業", "E021", "W08", [], "2023-04-01"],
   ["E026", "清水 彩", "営業", "E021", "W02", [], "2022-06-01"],
   ["E027", "山口 直樹", "営業", "E021", "W01", [], "2018-04-01"],
   ["E028", "森 優子", "営業", "E021", "W01", [], "2025-04-01"],
@@ -376,7 +403,7 @@ const staff = [
   ["E029", "池田 和也", "管理", "E001", "W05", ["manager"], "2012-04-01"],
   ["E030", "橋本 真理子", "管理", "E029", "W01", ["payroll"], "2016-04-01"],
   ["E031", "阿部 修", "管理", "E029", "W01", [], "2019-10-01"],
-  ["E032", "石川 葵", "管理", "E029", "W02", [], "2024-04-01"],
+  ["E032", "石川 葵", "管理", "E029", "W30", [], "2024-04-01"],
   // 店舗（2つ目の店）
   ["E033", "山崎 剛", "店舗", "E001", "W05", ["manager"], "2013-04-01"],
   ["E034", "中島 結衣", "店舗", "E033", "W06", [], "2023-04-01"],
@@ -384,7 +411,7 @@ const staff = [
   ["E036", "藤田 舞", "店舗", "E033", "W07", [], "2022-04-01"],
   ["E037", "後藤 涼", "店舗", "E033", "W02", [], "2025-10-01"],
   // 開発
-  ["E038", "岡田 智也", "開発", "E003", "W03", [], "2021-04-01"],
+  ["E038", "岡田 智也", "開発", "E003", "W09", [], "2021-04-01"],
   ["E039", "長谷川 香織", "開発", "E003", "W01", [], "2023-10-01"],
   ["E040", "村上 大樹", "開発", "E003", "W04", [], "2019-04-01"],
 ];
@@ -448,8 +475,14 @@ const staffDetails = {
   },
   // 介護休暇の対象の家族（AC-E33）。人数だけで、家族の情報は持たない
   E030: { familyCareCount: 1 },
-  // 社会保険に入っていない短時間の人（AC-F36）
-  E032: { shortTimeUninsured: true },
+  // 社会保険に入っていない短時間の人（AC-F36）。週3日（月、水、金）に働き、ほかの曜日は休み
+  E032: {
+    shortTimeUninsured: true,
+    holidayWeekdays: {
+      legalHolidayWeekday: 0,
+      scheduledHolidayWeekdays: [2, 4, 6],
+    },
+  },
   // 自動車の運転の業務（AC-F22）：店の配送を受け持つ
   E035: { driver: true },
   // 18歳未満のアルバイト（AC-F25）：高校生。18歳になる日は来年の夏
@@ -570,16 +603,19 @@ const officeDays = dates("2026-12-01", "2026-12-24").filter(isWeekday);
 // 働き方ごとに1か月の勤怠を見せる人（test-data.md の「働き方ごとの試し」）は、下で別に作る
 const styleShowcase = ["E021", "E024", "E031", "E040"];
 for (const [id, , , , workStyleId] of staff) {
-  if (workStyleId === "W06" || workStyleId === "W07") continue;
+  if (["W06", "W07", "W08"].includes(workStyleId)) continue;
   if (styleShowcase.includes(id)) continue;
   const random = seeded(id);
   // E028 は水曜と日曜に休み、土曜に働く（人ごとの休日の曜日）
+  // E032 は月、水、金だけ働く（週3日の短時間）
   const workDays =
     id === "E028"
       ? dates("2026-12-01", "2026-12-24").filter((d) =>
           [1, 2, 4, 5, 6].includes(weekday(d)),
         )
-      : officeDays;
+      : id === "E032"
+        ? officeDays.filter((d) => [1, 3, 5].includes(weekday(d)))
+        : officeDays;
   for (const date of workDays) {
     if (onLeave(id, date)) continue;
     // E030 の12月10日は退勤の打ち忘れ。直す申請が上長の承認を待つ
@@ -588,7 +624,7 @@ for (const [id, , , , workStyleId] of staff) {
       continue;
     }
     const r = random();
-    if (workStyleId === "W02") {
+    if (workStyleId === "W02" || workStyleId === "W30") {
       const start = 9 * 60 + 30 + Math.floor(random() * 3) * 5;
       // 短時間勤務（E026）は、所定6時間を超える日を入れる。9日は所定外だけ、16日は8時間を超えて法定外も付く
       const extra =
@@ -601,7 +637,7 @@ for (const [id, , , , workStyleId] of staff) {
       continue;
     }
     const base =
-      workStyleId === "W03"
+      workStyleId === "W03" || workStyleId === "W09"
         ? 8 * 60 + 30 + Math.floor(random() * 10) * 10
         : workStyleId === "W04"
           ? 9 * 60 + 30 + Math.floor(random() * 6) * 10
@@ -683,6 +719,30 @@ for (const date of officeDays) {
     const actualEnd =
       date === "2026-12-10" ? "21:30" : date === "2026-12-08" ? "19:00" : end;
     shift("E036", date, start, actualEnd, lunch);
+  }
+}
+
+// 1年単位の変形（E025）：対象期間（12月から3か月）の前に、月と木に長い日、火と金に短い日、水にふつうの日を割り当てる
+// 週38時間で、1日10時間と週52時間の上限の中。17日は長い日を延ばして法定外が付く
+{
+  const plan = { 1: "Y1", 2: "Y2", 3: "Y3", 4: "Y1", 5: "Y2" };
+  const times = {
+    Y1: ["09:00", "19:00"],
+    Y2: ["09:00", "16:00"],
+    Y3: ["09:00", "18:00"],
+  };
+  for (const date of dates("2026-12-01", "2026-12-31")) {
+    const patternId = plan[weekday(date)];
+    if (!patternId) continue;
+    shiftAssignments.push({
+      id: `E025:${date}`,
+      employeeId: "E025",
+      date,
+      patternId,
+    });
+    if (date > "2026-12-24") continue;
+    const [start, end] = times[patternId];
+    shift("E025", date, start, date === "2026-12-17" ? "20:30" : end, lunch);
   }
 }
 
