@@ -13,6 +13,9 @@ import { submitRequest } from "./requests";
 import { saveClosingDay } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
+/** 要確認の日を残したまま承認や締めで進める時の理由（AC-G19） */
+const passReason = "要確認の日は別に確かめた";
+
 /** 試しのデータを読み込んだ状態。now は UTC */
 async function setup(now = "2026-12-25T03:00:00Z") {
   const { dependencies, store, setNow } = createTestDependencies(now);
@@ -169,6 +172,7 @@ describe("L-04 L-05 L-41 AC-F17 締めていない前の月の36協定の知ら�
     const close = (actorId: string, action: CloseAction) =>
       changeCloseStage(dependencies, find(dependencies, actorId), {
         warningsAccepted: true,
+        reason: passReason,
         action,
         employeeId: "E011",
         month: "2026-12",
@@ -217,6 +221,7 @@ describe("L-41 AC-F17 前の期間の月80時間の知らせは、期間が終�
     const close = (actorId: string, action: CloseAction) =>
       changeCloseStage(dependencies, find(dependencies, actorId), {
         warningsAccepted: true,
+        reason: passReason,
         action,
         employeeId: "E003",
         month: "2026-10",
