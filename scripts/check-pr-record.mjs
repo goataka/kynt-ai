@@ -310,13 +310,27 @@ function ghJson(path) {
   return JSON.parse(out).flat();
 }
 
+/**
+ * レビューの記録として数えてよい書き手。公開リポジトリでは GitHub のだれでもレビューを出せるため、
+ * リポジトリのオーナー、組織の人、共同作業者のレビューだけを数え、取り消された（DISMISSED）レビューは数えない（不具合の記録 D-063）
+ * 開発の役とレビューの役は同じ goabot で書くため、これで防げるのは外の人のなりすましだけ。役の分かれは、セッションの識別子（本人の申告）と内部監査で見る（docs/process.md）
+ */
+export const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
+export function isTrustedReview(review) {
+  return (
+    trustedAssociations.has(review.author_association) &&
+    review.state !== "DISMISSED"
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repo = process.env.GITHUB_REPOSITORY;
   const number = process.env.PR_NUMBER;
   const [pr] = ghJson(`repos/${repo}/pulls/${number}`);
-  // 取り消された（DISMISSED）レビューは数えない
+  // 取り消された（DISMISSED）レビューと、共同作業者などでない人のレビューは数えない（D-063）
   const reviews = ghJson(`repos/${repo}/pulls/${number}/reviews`)
-    .filter((r) => r.state !== "DISMISSED")
+    .filter(isTrustedReview)
     .map((r) => r.body);
   const prFiles = ghJson(
     `repos/${repo}/pulls/${number}/files?per_page=100`,

@@ -4,10 +4,12 @@
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { fileURLToPath } from "node:url";
+import { isTrustedReview } from "./check-pr-record.mjs";
 
-/** レビューの一覧から、日本時間でその日に付いたレビューの記録の結果を返す */
+/** レビューの一覧から、日本時間でその日に付いたレビューの記録の結果を返す。共同作業者などでない人のレビューは数えない（D-063） */
 export function reviewsOn(day, reviews) {
   return reviews
+    .filter(isTrustedReview)
     .filter((r) => r.body?.startsWith("## レビューの記録"))
     .filter((r) => {
       const jst = new Date(Date.parse(r.submitted_at) + 9 * 3600 * 1000);
