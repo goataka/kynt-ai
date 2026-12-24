@@ -1,4 +1,6 @@
 import {
+  historyDateProblems,
+  todayInJapan,
   mergedHistoryProblems,
   compareFeatures,
   entriesWithoutTrySteps,
@@ -145,5 +147,35 @@ describe("つながった更新の履歴（D-043）", () => {
         ),
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe("更新の履歴の日付（RT-02）", () => {
+  const entry = (date) => ({ date, text: "入れました。" });
+
+  it("古い順で、今日より後でなければ通る", () => {
+    expect(
+      historyDateProblems(
+        [entry("2026-12-23"), entry("2026-12-23"), entry("2026-12-24")],
+        "2026-12-24",
+      ),
+    ).toEqual([]);
+  });
+
+  it("前の項目より前の日付と、今日より後の日付を見つける", () => {
+    expect(
+      historyDateProblems(
+        [entry("2026-12-23"), entry("2026-12-22"), entry("2026-12-25")],
+        "2026-12-24",
+      ),
+    ).toEqual([
+      "2026-12-22 の「入れました。…」が前の項目（2026-12-23）より前",
+      "2026-12-25 の「入れました。…」が今日（2026-12-24）より後",
+    ]);
+  });
+
+  it("日本時間の今日を出す", () => {
+    expect(todayInJapan(Date.parse("2026-12-23T15:00:00Z"))).toBe("2026-12-24");
+    expect(todayInJapan(Date.parse("2026-12-23T14:59:00Z"))).toBe("2026-12-23");
   });
 });
