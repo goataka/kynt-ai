@@ -503,6 +503,7 @@ describe("従業員のCSV", () => {
         familyCareCount: undefined,
         shortTimeUninsured: undefined,
         driver: undefined,
+        driverVehicle: undefined,
         adultDate: undefined,
         otherEmployerHours: undefined,
         secondJob: undefined,

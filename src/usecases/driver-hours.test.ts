@@ -40,7 +40,12 @@ const work = (
 describe("L-52 F-17 トラックの運転者の拘束時間と休息期間の要確認", () => {
   it("L-52 AC-F39 運転の業務の印がある人は、拘束15時間超と休息9時間未満の日が要確認になり、対処の案内がある", async () => {
     const dependencies = await setup();
-    const driver = { ...find(dependencies, "E002"), id: "E099", driver: true };
+    const driver = {
+      ...find(dependencies, "E002"),
+      id: "E099",
+      driver: true,
+      driverVehicle: "truck" as const,
+    };
     dependencies.repositories.employees.save(driver);
     work(dependencies, "E099", "2026-12-14T05:00", "2026-12-14T21:00");
     work(dependencies, "E099", "2026-12-15T05:00", "2026-12-15T14:00");
@@ -68,4 +73,26 @@ describe("L-52 F-17 トラックの運転者の拘束時間と休息期間の要
     expect(flags).not.toContain(driverBindingLabel);
     expect(flags).not.toContain(driverRestLabel);
   });
+
+  it.each(["bus", "taxi", undefined] as const)(
+    "L-52 AC-F41 運転する車が %s の運転者には、トラックの基準で出さない",
+    async (driverVehicle) => {
+      const dependencies = await setup();
+      const other = {
+        ...find(dependencies, "E002"),
+        id: "E099",
+        driver: true,
+        driverVehicle,
+      };
+      dependencies.repositories.employees.save(other);
+      work(dependencies, "E099", "2026-12-14T05:00", "2026-12-14T21:00");
+      work(dependencies, "E099", "2026-12-15T05:00", "2026-12-15T14:00");
+
+      const flags = [
+        ...attentionByDateOf(dependencies, other, "2026-12").values(),
+      ].flat();
+      expect(flags).not.toContain(driverBindingLabel);
+      expect(flags).not.toContain(driverRestLabel);
+    },
+  );
 });

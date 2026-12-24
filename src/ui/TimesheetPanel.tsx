@@ -44,6 +44,7 @@ import { noTardiness, tardinessLabelsOf } from "../domain/tardiness";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
 import {
+  isTruckDriver,
   monthlyBindingMinutesOf,
   monthlyBindingStatusOf,
 } from "../domain/driver-hours";
@@ -115,7 +116,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     variablePeriod,
   } = timesheet;
   // トラックの運転者の1か月の拘束時間。改善基準告示、AC-F40
-  const monthlyBinding = target.driver
+  const monthlyBinding = isTruckDriver(target)
     ? monthlyBindingMinutesOf(
         punchesByDate,
         (date) => period.first <= date && date <= period.last,
@@ -457,7 +458,17 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           </>
         )}
       </dl>
-      {target.driver && (
+      {target.driver === true && !isTruckDriver(target) && (
+        <>
+          <h3>改善基準告示（自動車の運転者）</h3>
+          <p className="hint">
+            {target.driverVehicle === undefined
+              ? "運転する車の種類が選ばれていないため、拘束時間と休息期間は見ていません。社員の画面で、運転する車にトラックを選ぶと見ます。"
+              : "バスとタクシーの運転者の拘束時間と休息期間の基準には、まだ対応していません。トラックの運転者とは上限が違うため、ここでは比べません。"}
+          </p>
+        </>
+      )}
+      {isTruckDriver(target) && (
         <>
           <h3>改善基準告示（トラックの運転者）</h3>
           <p className="hint">

@@ -6,7 +6,7 @@ import {
   restShortageLabel,
   restShortagesOf,
 } from "../domain/rest-interval";
-import { driverDayProblemsOf } from "../domain/driver-hours";
+import { driverDayProblemsOf, isTruckDriver } from "../domain/driver-hours";
 import {
   flagsOf,
   isUnrecordedWorkday,
@@ -427,7 +427,7 @@ export function attentionByDateOf(
     restIntervalOf(settings),
   );
   // トラックの運転者の、拘束時間が15時間を超えた日と、休息期間が9時間に足りない日。改善基準告示、AC-F39、L-52
-  const driverProblems = employee.driver
+  const driverProblems = isTruckDriver(employee)
     ? driverDayProblemsOf(punchesByDate)
     : new Map<string, string[]>();
   // パソコンの使用時間の記録と打刻の差。読み込んだ日だけを見る。AC-A10、L-32

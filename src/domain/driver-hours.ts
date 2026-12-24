@@ -1,3 +1,4 @@
+import type { Employee } from "./employee";
 import { PunchKind, type Punch } from "./punch";
 
 /**
@@ -83,4 +84,14 @@ export function monthlyBindingStatusOf(minutes: number) {
   if (minutes > driverMonthlyBindingMinutes)
     return "原則の284時間を超えています。労使協定で310時間まで延ばせるのは年6か月までです";
   return "原則の284時間の中です";
+}
+
+/**
+ * 拘束時間と休息期間を見る人か。トラックの運転者だけ。
+ * バスとタクシーは1か月の拘束時間などの基準が違うため、トラックの基準で比べない。AC-F41
+ */
+export function isTruckDriver(
+  employee: Pick<Employee, "driver" | "driverVehicle">,
+): boolean {
+  return employee.driver === true && employee.driverVehicle === "truck";
 }
