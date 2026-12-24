@@ -8,8 +8,10 @@
   --accent-text: #ffffff;
   --accent-soft: #e2f2ef;
   /* 差し色。主の行動（使ってみる）と見どころだけに使う。緑を主役のまま残す */
-  --highlight: #b43c0c;
-  --highlight-text: #ffffff;
+  --highlight: #e49a65;
+  --highlight-text: #1f1206;
+  /* 差し色と同じ色合いで、文字に使えるよう濃くした色 */
+  --highlight-strong: #9c511b;
   --border: #d5dde3;
   --warn-bg: #fff6dc;
   --warn-border: #b98900;
@@ -39,8 +41,9 @@
     --accent: #5cc7b8;
     --accent-text: #0b1a18;
     --accent-soft: #173a36;
-    --highlight: #fb923c;
+    --highlight: #e49a65;
     --highlight-text: #1f1206;
+    --highlight-strong: #edbb97;
     --border: #33414b;
     --warn-bg: #3a3010;
     --warn-border: #e0b84a;
@@ -248,7 +251,9 @@ code {
 
 .eyebrow {
   margin: 0 0 0.5rem;
-  color: var(--highlight);
+  padding-left: 0.625rem;
+  border-left: 4px solid var(--highlight);
+  color: var(--highlight-strong);
   font-weight: 700;
 }
 
