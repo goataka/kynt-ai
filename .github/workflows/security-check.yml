@@ -5,6 +5,7 @@ name: Security check
 # - 結果は実行の要約と成果物「security-audit」に、監査の記録の形で出す
 #   AIが月の確認でそれを docs/security/audits/ に取り込み、作業記録に残す
 # - 書き込みの権限は持たない。PRの本文とコメントは読むだけ
+# - SEC-08 は、Secret の SECURITY_SETTINGS_TOKEN（このリポジトリの Administration を読むだけの fine-grained トークン）があれば、設定まで読む
 # - 見つけたことは場所だけを出し、中身はログに出さない
 
 on:
@@ -17,6 +18,8 @@ permissions:
   issues: read
   pull-requests: read
   discussions: read
+  # SEC-08：コードの検査の結果を読む（読み取りだけ）
+  security-events: read
 
 jobs:
   check:
@@ -155,6 +158,16 @@ jobs:
           node scripts/check-security.mjs dist
           pnpm exec secretlint "dist/**/*"
 
+      # SEC-08：GitHub のセキュリティ機能の設定。設定を読むトークン（Secret）は、定期実行と手動の時だけ渡る（このワークフローはPRでは動かない）
+      # Secret が無い時も失敗にせず、読めない項目を「確かめられない」にする。トークンの値と応答の中身は出さない
+      - id: sec08
+        name: SEC-08 GitHub のセキュリティ機能が有効
+        continue-on-error: true
+        env:
+          DEFAULT_TOKEN: ${{ github.token }}
+          SETTINGS_TOKEN: ${{ secrets.SECURITY_SETTINGS_TOKEN }}
+        run: node scripts/check-github-security.mjs
+
       - name: 結果を監査の記録の形にまとめる
         env:
           SEC01_FILES: ${{ steps.sec01_files.outcome }}
@@ -165,6 +178,8 @@ jobs:
           SEC06_CODEOWNERS: ${{ steps.sec06_codeowners.outcome }}
           SEC06_RULESET: ${{ steps.sec06_ruleset.outcome }}
           SEC07: ${{ steps.sec07.outcome }}
+          SEC08_RESULT: ${{ steps.sec08.outputs.result }}
+          SEC08_NOTE: ${{ steps.sec08.outputs.note }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # 成果物を取れない環境からも読めるよう、ログにも出す
         run: |
