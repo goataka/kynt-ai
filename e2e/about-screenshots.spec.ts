@@ -27,7 +27,8 @@ async function shoot(page: Page, name: string) {
 }
 
 test.describe("紹介ページの画面の画像", () => {
-  test.use({ viewport: { width: 880, height: 820 } });
+  // 960px より狭いと、タブが画面の下に移り、上のタブから撮れない。パソコンの幅で撮る
+  test.use({ viewport: { width: 1024, height: 820 } });
 
   test("従業員の勤務表", async ({ page }) => {
     await prepare(page, "E004");
