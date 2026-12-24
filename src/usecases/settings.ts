@@ -33,7 +33,11 @@ import { recordAudit } from "./audit";
 import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { withField } from "./input-field";
-import { isClosedOn, reopenChangedMonths } from "./monthly-close";
+import {
+  isClosedOn,
+  reopenChangedMonths,
+  reopenConfirmedMonths,
+} from "./monthly-close";
 
 export class SettingsRuleError extends Error {}
 
@@ -124,6 +128,14 @@ export function saveClosingDay(
     day === undefined ? "月末" : `${day}日`;
   const before = settings.get().closingDay;
   settings.save({ ...settings.get(), closingDay });
+  // 締め日が変わると、確定や承認をした月の期間が変わる。未確定に戻す（D-057）
+  if (before !== closingDay) {
+    dependencies.repositories.employees
+      .list()
+      .forEach(({ id }) =>
+        reopenConfirmedMonths(dependencies, actor.id, id, "締め日が変わった"),
+      );
+  }
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "closingDayChanged",
@@ -489,6 +501,32 @@ export function saveLeaveTypes(
       .map(({ name, paid }) => `${name}（${paid ? "有給" : "無給"}）`)
       .join("、");
   settings.save({ ...settings.get(), leaveTypes: trimmed });
+  // 有給か無給かが変わると、その休暇を取った人の月の中身（給与向けの有給の日数）が変わる。未確定に戻す（D-057）
+  const paidChanged = trimmed
+    .filter((type) =>
+      before.some(({ id, paid }) => id === type.id && paid !== type.paid),
+    )
+    .map(({ id }) => id);
+  if (paidChanged.length > 0) {
+    const takers = new Set(
+      requests
+        .list()
+        .filter(
+          (request) =>
+            request.leave !== undefined &&
+            paidChanged.includes(request.leave.typeId),
+        )
+        .map(({ applicantId }) => applicantId),
+    );
+    takers.forEach((id) =>
+      reopenConfirmedMonths(
+        dependencies,
+        actor.id,
+        id,
+        "休暇の種類の有給か無給かが変わった",
+      ),
+    );
+  }
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "leaveTypesChanged",

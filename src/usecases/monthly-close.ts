@@ -119,6 +119,30 @@ export function reopenChangedMonths(
   });
 }
 
+/**
+ * 確定や承認をした、その人のすべての月を未確定に戻す。勤務形態や従業員の情報など、月を問わず計算に関わる決まりが変わった時に使う
+ * 締めた月は、それぞれの変更の側で断るので、ここには来ない。不具合 D-057、受け入れ基準 AC-G17
+ */
+export function reopenConfirmedMonths(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+  employeeId: EmployeeId,
+  detail: string,
+) {
+  const { repositories } = dependencies;
+  const { closingDay } = repositories.settings.get();
+  const dates = repositories.monthlyCloses
+    .list()
+    .filter(
+      (close) =>
+        close.employeeId === employeeId &&
+        (close.stage === CloseStage.confirmed ||
+          close.stage === CloseStage.approved),
+    )
+    .map(({ month }) => closingPeriodOf(month, closingDay).first);
+  reopenChangedMonths(dependencies, actorId, employeeId, dates, detail);
+}
+
 const isHr = (actor: Employee) =>
   actor.roles.includes("hr") || actor.roles.includes("admin");
 

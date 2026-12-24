@@ -20,6 +20,7 @@ import {
 } from "../domain/work-style";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
+import { reopenConfirmedMonths } from "./monthly-close";
 import { changeNoteText, type ChangeNote } from "../domain/rule-change";
 import type { Dependencies } from "./dependencies";
 import { problemsError, withField } from "./input-field";
@@ -236,6 +237,11 @@ function assertYearlySchedulesKept(
   });
 }
 
+/** 名前のほかが変わったか。始業と終業も、遅刻と早退の計算に使う */
+const changesOtherThanName = (before: WorkStyle, after: WorkStyle) =>
+  JSON.stringify({ ...before, name: "" }) !==
+  JSON.stringify({ ...after, name: "" });
+
 const affectsCalculation = (before: WorkStyle, after: WorkStyle) =>
   before.kind !== after.kind ||
   before.scheduledMinutes !== after.scheduledMinutes ||
@@ -344,6 +350,17 @@ export function saveWorkStyle(
   }
   assertVariableSchedulesKept(dependencies, before, next, userEmployees);
   workStyles.save(next);
+  // 名前のほかが変わると、遅刻や早退、コア時間、所定の計算が変わる。確定や承認をした月は未確定に戻す（D-057）
+  if (before && changesOtherThanName(before, next)) {
+    users.forEach((id) =>
+      reopenConfirmedMonths(
+        dependencies,
+        actor.id,
+        id,
+        `勤務形態「${next.name}」の決まりが変わった`,
+      ),
+    );
+  }
   recordAudit(dependencies, {
     actorId: actor.id,
     action: before ? "workStyle.update" : "workStyle.create",

@@ -28,6 +28,7 @@ import {
 } from "../domain/employee";
 import { inputProblem, type InputProblem } from "../domain/input-problem";
 import { CloseStage } from "../domain/monthly-close";
+import { reopenConfirmedMonths } from "./monthly-close";
 import { Role, roleLabels } from "../domain/role";
 import type { WorkStyle } from "../domain/work-style";
 import { actorOf } from "./actor";
@@ -603,6 +604,22 @@ function checkClosedChanges(
   }
 }
 
+/** 月の計算に関わる従業員の情報。変わると、確定や承認をした月を未確定に戻す（D-057） */
+const calculationKeyOf = (employee: Employee) =>
+  JSON.stringify([
+    employee.hireDate,
+    employee.retireDate,
+    employee.adultDate,
+    employee.workStyleId,
+    employee.workStyleChanges,
+    employee.secondJob,
+    employee.otherEmployerHours,
+    employee.holidayWeekdays,
+    employee.hourlyWage,
+    employee.disasterRecoveryPeriods,
+    employee.absencePeriods,
+  ]);
+
 /** 従業員を登録するか、変える。監査ログに変更前と変更後を残す。要件 H-01、I-01 */
 export function saveEmployee(
   dependencies: Dependencies,
@@ -664,6 +681,15 @@ function saveEmployees(
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     employees.save(employee);
+    // 計算に関わる情報が変わると、確定や承認をした月の中身が変わる。未確定に戻す（D-057）
+    if (before && calculationKeyOf(before) !== calculationKeyOf(employee)) {
+      reopenConfirmedMonths(
+        dependencies,
+        actor.id,
+        employee.id,
+        "従業員の勤務形態や休日など、計算に関わる情報が変わった",
+      );
+    }
     recordAudit(dependencies, {
       actorId: actor.id,
       actorRoles: actor.roles,
