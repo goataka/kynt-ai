@@ -179,9 +179,12 @@ export function problems({
       found.push(
         `S7：${recordOnlyFiles.filter((f) => !prFiles.includes(f)).join("、")} に行を足していません`,
       );
-    else if (id === "S12" && !/docs\/records\/defects\.md/.test(step.evidence))
+    else if (
+      id === "S12" &&
+      !/docs\/records\/defects(\.md|\/D-\d+\.md)/.test(step.evidence)
+    )
       found.push(
-        "S12：不具合の記録（docs/records/defects.md）へのリンクがありません",
+        "S12：不具合の記録（docs/records/defects/D-番号.md）へのリンクがありません",
       );
   }
   if (!needed.includes("S10")) return found;
