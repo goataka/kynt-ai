@@ -180,33 +180,52 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
   });
 
   return (
-    <table>
-      <caption>年次有給休暇の管理簿</caption>
-      <thead>
-        <tr>
-          <th>番号</th>
-          <th>氏名</th>
-          <th>基準日</th>
-          <th>付与日数</th>
-          <th>取得日</th>
-          <th>取得日数</th>
-          <th>時効で消えた日数</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ employee, grant, takenDates, takenDays, expiredDays }) => (
-          <tr key={`${employee.id}-${grant.grantDate}`}>
-            <td>{employee.id}</td>
-            <td>{employee.name}</td>
-            <td>{grant.grantDate}</td>
-            <td>{grantDaysLabel(grant)}</td>
-            <td>{takenDates.join("、")}</td>
-            <td>{`${takenDays}日`}</td>
-            <td>{expiredDays === undefined ? "" : `${expiredDays}日`}</td>
+    <>
+      <table>
+        <caption>年次有給休暇の管理簿</caption>
+        <thead>
+          <tr>
+            <th>番号</th>
+            <th>氏名</th>
+            <th>基準日</th>
+            <th>付与日数</th>
+            <th>取得日</th>
+            <th>取得日数</th>
+            <th>この付与から使った日数</th>
+            <th>時効で消えた日数</th>
+            <th>残り</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map(
+            ({
+              employee,
+              grant,
+              takenDates,
+              takenDays,
+              usedDays,
+              expiredDays,
+              remainingDays,
+            }) => (
+              <tr key={`${employee.id}-${grant.grantDate}`}>
+                <td>{employee.id}</td>
+                <td>{employee.name}</td>
+                <td>{grant.grantDate}</td>
+                <td>{grantDaysLabel(grant)}</td>
+                <td>{takenDates.join("、")}</td>
+                <td>{`${takenDays}日`}</td>
+                <td>{`${usedDays}日`}</td>
+                <td>{expiredDays === undefined ? "" : `${expiredDays}日`}</td>
+                <td>{`${remainingDays}日`}</td>
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+      <p className="hint">
+        取得日数は、基準日から1年の間に取った日数です。年次有給休暇は古い付与から先に使うので、取った日が次の基準日の後でも、前の付与から引くことがあります。付与日数は、この付与から使った日数と、時効で消えた日数と、残りを足した数です。
+      </p>
+    </>
   );
 }
 
