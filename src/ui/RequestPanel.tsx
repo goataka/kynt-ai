@@ -60,7 +60,7 @@ type Props = Readonly<{
 type CorrectionForm = Readonly<{
   kind: PunchKind;
   time: string;
-  /** 翌日の時刻。0時を越えた退勤など、勤務の日の次の日の打刻を直す時（新-54） */
+  /** 次の日の打刻。0時を越えた退勤など、勤務の日の次の日の打刻を直す時（新-54） */
   nextDay: boolean;
   location: WorkLocation;
   replacesPunchId: string;
@@ -331,7 +331,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
                   setCorrection({ ...correction, nextDay: e.target.checked })
                 }
               />
-              翌日の時刻（0時を越えた退勤など）
+              次の日の打刻（0時を越えた退勤など）
             </label>
             <label>
               置き換える打刻

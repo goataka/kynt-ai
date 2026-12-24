@@ -17,6 +17,7 @@ import {
   isDateText,
   isInstantText,
   toBusinessDate,
+  toBusinessTime,
 } from "../domain/business-date";
 import { effectivePunches } from "../domain/effective-punches";
 import {
@@ -342,12 +343,13 @@ function validateCorrectedPunch(
   if (!onTargetWork(punchedOn, corrected.kind)) {
     throw withField(
       new RequestRuleError(
-        `直す時刻の日（${punchedOn}）が、対象の日（${input.targetDate}）と違います。0時を越えた退勤は、出勤した日を対象の日にして「翌日の時刻」を選ぶか、その時刻の日を対象の日にしてください。`,
+        `直す時刻の日（${punchedOn}）が、対象の日（${input.targetDate}）と違います。0時を越えた退勤は、出勤した日を対象の日にして「次の日の打刻」を選ぶか、その時刻の日を対象の日にしてください。`,
       ),
       "targetDate",
     );
   }
   assertNotFuture(dependencies, corrected);
+  assertInTargetWork(dependencies, input, corrected);
   const replacesId = corrected.replacesPunchId;
   if (replacesId === undefined) return;
   const replaced = dependencies.repositories.punches
@@ -360,6 +362,44 @@ function validateCorrectedPunch(
   if (!onTargetWork(replacedOn, replaced.kind)) {
     throw new RequestRuleError(
       `置き換える打刻の日（${replacedOn}）が、対象の日（${input.targetDate}）と違います。`,
+    );
+  }
+}
+
+/**
+ * 次の日の時刻の打刻が、対象の日の勤務に入るかを確かめる。勤務は直前の出勤の日に付くため（groupByWorkDate）、
+ * 次の日にも出勤があり、その後の時刻なら、次の日の勤務に入ってしまう。申請と承認の画面で対象の日の直しに見えないよう断る
+ * 新-54、受け入れ基準 AC-C41
+ */
+function assertInTargetWork(
+  dependencies: Dependencies,
+  request: Pick<SubmitInput, "applicantId" | "targetDate">,
+  corrected: CorrectedPunch,
+) {
+  if (toBusinessDate(corrected.punchedAt) === request.targetDate) return;
+  const { punches, requests } = dependencies.repositories;
+  const lastClockIn = effectivePunches(
+    request.applicantId,
+    punches.listByEmployee(request.applicantId),
+    requests.list(),
+  )
+    .filter(
+      (p) =>
+        p.id !== corrected.replacesPunchId &&
+        p.kind === PunchKind.clockIn &&
+        p.punchedAt <= corrected.punchedAt,
+    )
+    .map((p) => p.punchedAt)
+    .sort()
+    .at(-1);
+  const workDate =
+    lastClockIn === undefined ? undefined : toBusinessDate(lastClockIn);
+  if (workDate !== request.targetDate) {
+    throw withField(
+      new RequestRuleError(
+        `次の日の${toBusinessTime(corrected.punchedAt)}の打刻は、${workDate === undefined ? "対象の日の出勤より前" : `${workDate}の出勤の後`}になるため、${request.targetDate}の勤務に入りません。その時刻の日を対象の日にして申請してください。`,
+      ),
+      "correctedPunch",
     );
   }
 }
@@ -759,6 +799,8 @@ export function decideRequest(
     if (request.swapDate !== undefined) changedDates.push(request.swapDate);
     if (request.correctedPunch) {
       assertNotFuture(dependencies, request.correctedPunch);
+      // 申請の後に次の日の出勤が入ると、打刻が次の日の勤務に入る。承認の時にも確かめる（AC-C41）
+      assertInTargetWork(dependencies, request, request.correctedPunch);
       changedDates.push(...assertWorkDatesNotClosed(dependencies, request));
     }
     assertApprovable(dependencies, request);

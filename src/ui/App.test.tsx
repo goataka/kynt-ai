@@ -3459,7 +3459,7 @@ describe("0時を越えた退勤（新-54）", () => {
     ).toBeTruthy();
     fireEvent.change(replaced, { target: { value: "night-clockOut" } });
     const nextDayBox = screen.getByLabelText(
-      "翌日の時刻（0時を越えた退勤など）",
+      "次の日の打刻（0時を越えた退勤など）",
     ) as HTMLInputElement;
     expect(nextDayBox.checked).toBe(true);
     fireEvent.change(screen.getByLabelText("時刻"), {
