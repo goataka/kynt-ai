@@ -1,5 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
+import {
+  at,
+  login,
+  blurFocus,
+  japaneseBrowserLaunchOptions,
+  logScreenshot,
+  openTab,
+  openWithTestData,
+  switchUser,
+} from "./helpers";
 
 /**
  * 紹介ページの「役割ごとに5分で試す」の手順を、書いてあるとおりに通す
@@ -8,6 +17,9 @@ import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
  * 時計は、ほかの画像と同じ2026年12月18日に合わせる
  */
 const outputDirectory = "test-results/about-images";
+
+// 月や日付の欄を、日本語の利用者が見るのと同じ形で撮る
+test.use({ launchOptions: japaneseBrowserLaunchOptions });
 
 /** 画像の上の端を、見せたい見出しや表に合わせて撮る */
 async function shootFrom(
@@ -20,11 +32,18 @@ async function shootFrom(
     const top = element.getBoundingClientRect().top + window.scrollY;
     window.scrollTo(0, Math.max(0, top - margin));
   }, above);
+  await blurFocus(page);
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
+  // 成果物を取り出せない所でも画像を戻せるよう、ログにも出す（scripts/extract-visual-images.mjs）
+  // この試験は Firefox と Safari でも動く。紹介ページの画像はパソコンの Chrome の分だけをログに出す
+  if (test.info().project.name === "パソコン") {
+    await logScreenshot(page, `about-${name}`, "png");
+  }
 }
 
 test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
-  test.use({ viewport: { width: 880, height: 820 } });
+  // 960px より狭いと、タブが画面の下に移る。紹介ページのほかの画像と同じパソコンの幅で撮る
+  test.use({ viewport: { width: 1024, height: 820 } });
 
   test(
     "従業員、上長、人事・労務の順に、手順のとおりに動く",
