@@ -18,6 +18,7 @@ import {
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
+import { MonthPicker } from "./MonthPicker";
 
 type Props = Readonly<{
   state: AppState;
@@ -188,14 +189,7 @@ function CorrectionRanking({ state }: Readonly<{ state: AppState }>) {
       <p className="hint">
         その月の分に、承認された打刻修正の件数、残業や休日出勤の申請と打刻が30分以上違う日（申請なしを含む）、パソコンの記録と打刻が30分以上違う日を、人ごとに数えます。多い人から並べます。多いことは不正を意味しません。本人と上長に実態を確かめる手がかりにします。
       </p>
-      <label>
-        対象月
-        <input
-          type="month"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-      </label>
+      <MonthPicker label="対象月" value={month} onChange={setMonth} />
       {rows.length === 0 ? (
         <p>{month}分に、修正や違いのある人はいません。</p>
       ) : (
