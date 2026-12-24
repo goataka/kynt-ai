@@ -71,7 +71,7 @@ const minorWeeklyLimitMinutes = 40 * 60;
 /**
  * 18歳未満の人のシフトを組む時点で、法令でさせられない日を返す。要件 F-08、新-47、受け入れ基準 AC-F38
  * 深夜（22時から翌5時、第61条第1項）にかかる勤務パターン、法定休日の割り当て（第60条第1項）、
- * 日曜から土曜の1週の所定の合計が40時間を超える週（第60条第1項）の、超えた日。週は渡した日の割り当てだけで数える
+ * 日曜から土曜の1週の所定の合計が40時間を超えた日と、その週の後の日（第60条第1項）。週は渡した日の割り当てだけで数える
  * 保存は止めない。第61条の交替制の例外などは扱わないため、組む人が確かめて直す
  * 暫定：1日8時間はシフトの勤務パターンの上限（patternMaxMinutesOf）で守られる
  */
@@ -92,12 +92,11 @@ export function minorShiftProblemsOf(
     if (patternNightMinutesOf(pattern) > 0) add(date, "深夜");
     if (legalHoliday) add(date, "法定休日");
     const week = weekStartOf(date);
-    const before = weekTotals.get(week) ?? 0;
-    const after = before + patternScheduledMinutesOf(pattern);
+    const after =
+      (weekTotals.get(week) ?? 0) + patternScheduledMinutesOf(pattern);
     weekTotals.set(week, after);
-    if (before <= minorWeeklyLimitMinutes && after > minorWeeklyLimitMinutes) {
-      add(date, "1週40時間を超える時間外");
-    }
+    // 超えた日と、その週の後の日は、どれも40時間を超える分の労働になる
+    if (after > minorWeeklyLimitMinutes) add(date, "1週40時間を超える時間外");
   }
   return problems;
 }
