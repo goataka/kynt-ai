@@ -739,6 +739,75 @@ thead th {
   margin: 0;
 }
 
+/* 月を選ぶ欄。月の欄の横に、前の月と次の月のボタンと、日本語の月を並べる */
+.month-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  margin: 0 0 var(--space-2);
+}
+
+.month-picker label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+.month-steps {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.month-current {
+  min-width: 6.5em;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* 勤務表の帯の中では、帯の間隔に任せる */
+.month-bar .month-picker {
+  margin: 0;
+}
+
+.month-steps button {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+/*
+ * スマートフォンでは、月の欄と前後のボタンを短くして1行に収め、勤務表の1画面目に日の行を残す（使いやすさの目標 T-3）
+ * 320ピクセルの幅では折り返し、横にはみ出さない（AC-K06）
+ * ボタンは矢印だけを見せ、名前は読み上げに残す。日本語の月は、月の欄と重なるので出さない
+ */
+@media (max-width: 600px) {
+  .month-picker {
+    gap: var(--space-2);
+  }
+
+  .month-step-text,
+  .month-current {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .month-steps button {
+    min-width: 2.75rem;
+    justify-content: center;
+  }
+
+  .summary-tiles dd {
+    font-size: var(--text-lg);
+  }
+}
+
 .month-bar > p {
   display: flex;
   flex-wrap: wrap;
@@ -768,8 +837,10 @@ thead th {
 
 .summary-tiles dd {
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
   font-weight: bold;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 日ごとの行が多い表は、行の上下の余白を詰め、1画面目に入る行を増やす（使いやすさの目標 T-3） */
@@ -784,6 +855,17 @@ table.dense td {
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: normal;
+}
+
+/* 休日の行は淡い面にし、週の区切りを目で追えるようにする。手を打つ要る日の色が後の決まりで勝つ */
+table.dense tr.holiday-row > td {
+  background: var(--bg-alt);
+}
+
+/* 日付の横の曜日は、日付より控えめに出す */
+.weekday {
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 /* 手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、行に色を付け、日付の横に印を出す（AC-K57） */

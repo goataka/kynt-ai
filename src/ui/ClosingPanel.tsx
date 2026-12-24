@@ -42,6 +42,7 @@ import { TableScroll } from "./TableScroll";
 import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { ChangeNote } from "../domain/rule-change";
 import { PremiumWageSection } from "./PremiumWageSection";
+import { MonthPicker } from "./MonthPicker";
 
 type Props = Readonly<{
   state: AppState;
@@ -160,14 +161,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
           onDone={setStatus}
         />
       )}
-      <label>
-        対象月
-        <input
-          type="month"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-      </label>
+      <MonthPicker label="対象月" value={month} onChange={setMonth} />
       <p>
         集計期間：{period.first}から{period.last}
       </p>
