@@ -93,6 +93,25 @@ export function mergedHistoryProblems(html) {
   return [...entries, ...blocks];
 }
 
+/** 日本時間の今日（YYYY-MM-DD） */
+export function todayInJapan(now = Date.now()) {
+  return new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+}
+
+/**
+ * 更新の履歴の日付の誤り。前の項目より前の日付と、今日より後の日付を返す。
+ * 版 0.5.0 で、日付の誤りをレビューで直した（#387、版 0.5.0 の振り返りの RT-02）
+ */
+export function historyDateProblems(entries, today) {
+  return entries.flatMap(({ date, text }, i) => {
+    const label = `${date} の「${text.slice(0, 30)}…」`;
+    if (date > today) return [`${label}が今日（${today}）より後`];
+    if (i > 0 && date < entries[i - 1].date)
+      return [`${label}が前の項目（${entries[i - 1].date}）より前`];
+    return [];
+  });
+}
+
 /** 食い違いを返す。両方に同じ名前があれば空 */
 export function compareFeatures(notes, page) {
   const pageSet = new Set(page);
@@ -137,6 +156,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       `${releasesPagePath}: 更新の履歴の ${date} の「${text.slice(0, 30)}…」に、試すときの番号がありません。「試すなら、E002 でログインし、（タブ）で…」の形で書き足してください`,
     );
   }
+  const dateProblems = historyDateProblems(
+    historyEntriesInPage(pageText),
+    todayInJapan(),
+  );
+  for (const problem of dateProblems) {
+    console.error(
+      `${releasesPagePath}: 更新の履歴の日付の誤りです。${problem}。書いた日の日付にし、古い順に並べてください`,
+    );
+  }
   const merged = mergedHistoryProblems(pageText);
   for (const problem of merged) {
     console.error(
@@ -146,6 +174,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (
     notes.length === 0 ||
     merged.length +
+      dateProblems.length +
       missingInPage.length +
       missingInNotes.length +
       versionProblems.length +
