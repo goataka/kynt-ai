@@ -84,7 +84,7 @@ export function WelcomePanel() {
           <strong>記録で確かめる：</strong>
           何をなぜ変えたかを、
           <a href={`${base}about/releases/`}>
-            できるようになったこと（リリース情報）
+            版ごとに変わったこと（リリース情報）
           </a>
           と変更の記録で見られます
         </li>

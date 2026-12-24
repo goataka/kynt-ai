@@ -9,6 +9,8 @@ import {
   featuresInReleaseNotes,
   versionInPage,
   versionInReleaseNotes,
+  releasesInNotes,
+  releasesInPage,
 } from "./check-release-info.mjs";
 
 describe("featuresInReleaseNotes", () => {
@@ -177,5 +179,24 @@ describe("更新の履歴の日付（RT-02）", () => {
   it("日本時間の今日を出す", () => {
     expect(todayInJapan(Date.parse("2026-12-23T15:00:00Z"))).toBe("2026-12-24");
     expect(todayInJapan(Date.parse("2026-12-23T14:59:00Z"))).toBe("2026-12-23");
+  });
+});
+
+describe("版ごとの変化", () => {
+  it("リリースノートの版と次の版を読み、ページの data-release と比べられる", () => {
+    const notes = [
+      "## 次の版（準備中）",
+      "## 実証版 第2版",
+      "### 第2版で足したこと",
+      "## 実証版 第1版",
+    ].join("\n");
+    expect(releasesInNotes(notes)).toEqual(["次の版", "第2版", "第1版"]);
+    const page =
+      '<div data-release="第2版"></div><div data-release="第1版"></div>';
+    expect(releasesInPage(page)).toEqual(["第2版", "第1版"]);
+    expect(
+      compareFeatures(releasesInNotes(notes), releasesInPage(page))
+        .missingInPage,
+    ).toEqual(["次の版"]);
   });
 });
