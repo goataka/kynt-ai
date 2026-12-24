@@ -1,4 +1,8 @@
-import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import {
+  timeOnWorkDate,
+  toBusinessDate,
+  toBusinessTime,
+} from "../domain/business-date";
 import { leaveUnitText, type LeaveType } from "../domain/leave";
 import { punchKindLabels } from "../domain/punch";
 import {
@@ -36,7 +40,7 @@ export function requestSummary(
   const corrected = request.correctedPunch;
   if (corrected) {
     parts.push(
-      `${punchKindLabels[corrected.kind]} ${toBusinessTime(corrected.punchedAt)}`,
+      `${punchKindLabels[corrected.kind]} ${timeOnWorkDate(corrected.punchedAt, request.targetDate)}`,
     );
   }
   if (request.plannedMinutes !== undefined) {

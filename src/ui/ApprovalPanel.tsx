@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { canDecide } from "../domain/approval";
-import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import { timeOnWorkDate, toBusinessDate } from "../domain/business-date";
+import { groupByWorkDate } from "../domain/work-time";
 import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
@@ -62,13 +63,14 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const currentPunchText = (r: (typeof pending)[number]) => {
     const corrected = r.correctedPunch;
     if (!corrected) return undefined;
-    const times = effectivePunchesOf(state.dependencies, r.applicantId)
-      .filter(
-        (p) =>
-          p.kind === corrected.kind &&
-          toBusinessDate(p.punchedAt) === r.targetDate,
-      )
-      .map((p) => toBusinessTime(p.punchedAt))
+    // 勤務の日（始業した日）の打刻と比べる。0時を越えた退勤は「翌」を付ける（新-54）
+    const times = (
+      groupByWorkDate(
+        effectivePunchesOf(state.dependencies, r.applicantId),
+      ).get(r.targetDate) ?? []
+    )
+      .filter((p) => p.kind === corrected.kind)
+      .map((p) => timeOnWorkDate(p.punchedAt, r.targetDate))
       .join("、");
     return `今の${punchKindLabels[corrected.kind]}の打刻：${times === "" ? "なし" : times}`;
   };

@@ -1,6 +1,10 @@
 import { absenceKindLabels, absenceOn } from "../domain/absence";
 import { useState } from "react";
-import { toBusinessDate, toBusinessTime } from "../domain/business-date";
+import {
+  timeOnWorkDate,
+  toBusinessDate,
+  toBusinessTime,
+} from "../domain/business-date";
 import {
   DayType,
   dayTypeLabels,
@@ -151,7 +155,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
       (punch) => punch.kind === kind,
     );
     const punch = pick === "first" ? matched[0] : matched.at(-1);
-    return punch === undefined ? "" : toBusinessTime(punch.punchedAt);
+    return punch === undefined ? "" : timeOnWorkDate(punch.punchedAt, date);
   };
 
   const { leaveTypes } = state.dependencies.repositories.settings.get();
