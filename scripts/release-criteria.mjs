@@ -25,6 +25,7 @@ import {
 } from "./check-compliance-tests.mjs";
 import { scopesOf } from "./check-limits.mjs";
 import { prNumbers } from "./release-prs.mjs";
+import { isTrustedReview } from "./check-pr-record.mjs";
 
 export const CLEAR = "クリア";
 export const FAILED = "未達";
@@ -235,6 +236,7 @@ export function securityResult(file) {
 /** リリースPRのレビュー。先頭のコミットを見た、作ったのと別のセッションの最新のレビューの記録で決める */
 export function reviewResult(reviews, { headSha, author }) {
   const records = reviews
+    .filter(isTrustedReview)
     .filter((r) => r.body?.startsWith("## レビューの記録"))
     .map((r) => ({
       sha: r.body.match(/^- 見たコミット：\s*([0-9a-f]{7,40})/m)?.[1],

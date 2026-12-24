@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isTrustedReview,
   sameChangedLines,
   chosenKinds,
   parseReview,
@@ -492,5 +493,21 @@ describe("S13 着手の報告", () => {
         body: body("文書", docSteps),
       }),
     ).toContain("S13：手順の記録の行がありません");
+  });
+});
+
+describe("レビューの書き手", () => {
+  it("D-063 共同作業者、オーナー、組織の人のレビューだけを数え、ほかの人と取り消されたレビューは数えない", () => {
+    const review = (author_association, state = "COMMENTED") => ({
+      author_association,
+      state,
+    });
+    expect(isTrustedReview(review("COLLABORATOR"))).toBe(true);
+    expect(isTrustedReview(review("OWNER"))).toBe(true);
+    expect(isTrustedReview(review("MEMBER"))).toBe(true);
+    expect(isTrustedReview(review("NONE"))).toBe(false);
+    expect(isTrustedReview(review("CONTRIBUTOR"))).toBe(false);
+    expect(isTrustedReview(review("FIRST_TIME_CONTRIBUTOR"))).toBe(false);
+    expect(isTrustedReview(review("COLLABORATOR", "DISMISSED"))).toBe(false);
   });
 });

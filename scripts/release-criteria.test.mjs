@@ -149,7 +149,15 @@ describe("監査の記録", () => {
 });
 
 describe("reviewResult", () => {
-  const review = (sha, session, result) => ({
+  const review = (
+    sha,
+    session,
+    result,
+    author_association = "COLLABORATOR",
+    state = "COMMENTED",
+  ) => ({
+    author_association,
+    state,
     body: `## レビューの記録\n- レビューしたセッション：${session}\n- 見たコミット：${sha}\n- 結果：${result}`,
   });
 
@@ -163,6 +171,34 @@ describe("reviewResult", () => {
         [
           review("abc1234", "other", "問題なし"),
           review("abc1234", "other", "直してほしい"),
+        ],
+        opts,
+      )[0],
+    ).toBe(FAILED);
+  });
+
+  it("D-063 公開の基準 共同作業者でない人のレビューと、取り消されたレビューは数えない", () => {
+    const opts = { headSha: "abc1234ffff", author: "me" };
+    expect(
+      reviewResult([review("abc1234", "other", "問題なし", "NONE")], opts)[0],
+    ).toBe(UNKNOWN);
+    expect(
+      reviewResult(
+        [review("abc1234", "other", "問題なし", "CONTRIBUTOR")],
+        opts,
+      )[0],
+    ).toBe(UNKNOWN);
+    expect(
+      reviewResult(
+        [review("abc1234", "other", "問題なし", "COLLABORATOR", "DISMISSED")],
+        opts,
+      )[0],
+    ).toBe(UNKNOWN);
+    expect(
+      reviewResult(
+        [
+          review("abc1234", "other", "直してほしい"),
+          review("abc1234", "other", "問題なし", "NONE"),
         ],
         opts,
       )[0],
