@@ -125,6 +125,21 @@ jobs:
         env:
           SITE_SHA: ${{ needs.decide.outputs.site_sha }}
         run: echo "$SITE_SHA" > dist/version.txt
+      # リリース情報のページの「公開の判断待ち」を、公開する版のコミット（release のマージ）の日本時間の日付にする
+      # オーナーの Approve でマージされた日が公開の日になる。切り戻しの時は、戻した版のマージの日になる
+      # 確認用の版（/preview/）は公開の前なので、置き換えない。版 0.8.0 の振り返りの RT-21
+      - name: 公開した日をリリース情報のページに入れる
+        env:
+          SITE_SHA: ${{ needs.decide.outputs.site_sha }}
+        run: |
+          set -euo pipefail
+          page=dist/about/releases/index.html
+          if [ ! -f "$page" ]; then
+            exit 0
+          fi
+          day=$(TZ=Asia/Tokyo git show -s --date=format-local:'%Y年%-m月%-d日' --format=%cd "$SITE_SHA")
+          sed -i "s/（公開の判断待ち）/（${day}）/g" "$page"
+          echo "公開した日：$day"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: site
