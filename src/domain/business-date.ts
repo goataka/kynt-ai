@@ -23,6 +23,10 @@ export function toBusinessTime(instant: string) {
   return timeFormat.format(new Date(instant));
 }
 
+/** 記録の時刻を、業務日付と時刻の「YYYY-MM-DD HH:mm」にする。画面と監査ログに ISO 8601 の値を出さない（D-060） */
+export const instantText = (instant: string) =>
+  `${toBusinessDate(instant)} ${toBusinessTime(instant)}`;
+
 const businessOffset = "+09:00";
 
 /** 画面で入力した日本の日時「YYYY-MM-DDTHH:mm」を ISO 8601 にする */
