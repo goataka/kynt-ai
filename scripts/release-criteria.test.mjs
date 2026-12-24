@@ -46,9 +46,15 @@ describe("checkRunResult", () => {
 });
 
 describe("auditResult と schemaResult", () => {
-  it("公開の基準 依存の脆弱性の確かめを動かしていない時はクリアにしない", () => {
-    expect(auditResult("success")[0]).toBe(CLEAR);
-    expect(auditResult("failure")[0]).toBe(FAILED);
+  it("公開の基準 依存の脆弱性は check の段の結果で決め、段が無い時はクリアにしない", () => {
+    const job = (conclusion) => ({
+      steps: [
+        { name: "依存の脆弱性を確かめる", status: "completed", conclusion },
+      ],
+    });
+    expect(auditResult(job("success"))[0]).toBe(CLEAR);
+    expect(auditResult(job("failure"))[0]).toBe(FAILED);
+    expect(auditResult({ steps: [] })[0]).toBe(UNKNOWN);
     expect(auditResult(undefined)[0]).toBe(UNKNOWN);
   });
 

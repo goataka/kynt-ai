@@ -1,5 +1,5 @@
 // 公開の基準（14項目）のうち、機械で判定できる項目の合否を出す。リリース判断書の「1. 公開の基準」に使う
-// 使い方：node scripts/release-criteria.mjs --pr <リリースPRの番号> [--rc <リリース候補を出した場所>] [--audit <success|failure>]
+// 使い方：node scripts/release-criteria.mjs --pr <リリースPRの番号> [--rc <リリース候補を出した場所>]
 // - リリース候補のファイルは --rc の場所から読むだけで、そこにあるスクリプトは動かさない（このスクリプトは main の版で動く）
 // - 準拠の確認とセキュリティの確認の記録は、このスクリプトを動かす場所（main）から、対象の版がリリース候補の先頭のものを読む
 // - 結果は「クリア」「未達」「確かめられない」。確かめられない項目はクリアに数えない。11、12、14 はAIが判断書に書く
@@ -67,13 +67,21 @@ export function checkRunResult(runs, name) {
   ];
 }
 
-/** 依存の脆弱性の確かめ（pnpm audit --audit-level=high）の結果 */
-export function auditResult(outcome) {
-  if (outcome === "success")
-    return [CLEAR, "pnpm audit --audit-level=high で high 以上が0件"];
-  if (outcome === "failure")
-    return [FAILED, "pnpm audit --audit-level=high で high 以上がある"];
-  return [UNKNOWN, "依存の脆弱性の確かめを動かしていません"];
+/**
+ * 依存の脆弱性。リリースPRの check の「依存の脆弱性を確かめる」の段（pnpm audit --audit-level=high）の結果で決める
+ * リリース候補の依存をここで動かすと、リリース候補のコードを権限のある実行で動かすことになるため、check の結果を読む
+ */
+export const auditStepName = "依存の脆弱性を確かめる";
+
+export function auditResult(job) {
+  const step = job?.steps?.find((s) => s.name === auditStepName);
+  if (!step)
+    return [UNKNOWN, `check に「${auditStepName}」の段が無いか、読めません`];
+  if (step.status !== "completed")
+    return [UNKNOWN, `「${auditStepName}」がまだ終わっていません`];
+  if (step.conclusion === "success")
+    return [CLEAR, "check の pnpm audit --audit-level=high で high 以上が0件"];
+  return [FAILED, `check の「${auditStepName}」が ${step.conclusion}`];
 }
 
 /** package.json、リリースノート、リリース情報のページの版と、機能の名前が合うか */
@@ -283,7 +291,7 @@ function main() {
   const pr = arg("--pr");
   if (!/^\d+$/.test(pr ?? "")) {
     console.error(
-      "使い方：node scripts/release-criteria.mjs --pr <リリースPRの番号> [--rc <場所>] [--audit <success|failure>]",
+      "使い方：node scripts/release-criteria.mjs --pr <リリースPRの番号> [--rc <場所>]",
     );
     process.exit(2);
   }
@@ -307,8 +315,15 @@ function main() {
     1: checkRunResult(runs, "check"),
     2: checkRunResult(runs, "e2e"),
     3: checkRunResult(runs, "gitleaks"),
-    4: auditResult(arg("--audit")),
   };
+  const checkRun = runs
+    .filter((r) => r.name === "check")
+    .sort((x, y) =>
+      String(y.started_at ?? "").localeCompare(String(x.started_at ?? "")),
+    )[0];
+  results[4] = auditResult(
+    checkRun ? gh(`repos/${repo}/actions/jobs/${checkRun.id}`) : undefined,
+  );
   const packageJson = rcFile("package.json");
   results[5] = versionResult({
     packageJson,
