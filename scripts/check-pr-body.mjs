@@ -10,13 +10,19 @@ import { fileURLToPath } from "node:url";
 import { problems } from "./check-pr-record.mjs";
 
 /** レビューの前に分かる欠け。空なら、レビューの記録が付けば通る */
-export function bodyProblems({ body, prFiles, baseRef = "main" }) {
+export function bodyProblems({
+  body,
+  prFiles,
+  baseRef = "main",
+  firstCommitAt,
+}) {
   return problems({
     body,
     reviews: [],
     prFiles,
     filesSince: () => [],
     baseRef,
+    firstCommitAt,
   }).filter((found) => !found.startsWith("S10："));
 }
 
@@ -35,7 +41,13 @@ function fromPullRequest(number) {
   const prFiles = ghJson(
     `repos/${repo}/pulls/${number}/files?per_page=100`,
   ).map((f) => f.filename);
-  return { body: pr.body ?? "", prFiles, baseRef: pr.base.ref };
+  const [first] = ghJson(`repos/${repo}/pulls/${number}/commits?per_page=100`);
+  return {
+    body: pr.body ?? "",
+    prFiles,
+    baseRef: pr.base.ref,
+    firstCommitAt: first?.commit.committer.date,
+  };
 }
 
 function fromFile(file, baseRef) {
@@ -46,7 +58,20 @@ function fromFile(file, baseRef) {
   )
     .split("\n")
     .filter(Boolean);
-  return { body: readFileSync(file, "utf8"), prFiles, baseRef };
+  const [firstCommitAt] = execFileSync(
+    "git",
+    [
+      "log",
+      "--reverse",
+      "--no-merges",
+      "--format=%cI",
+      `origin/${baseRef}..HEAD`,
+    ],
+    { encoding: "utf8", maxBuffer: execMaxBuffer },
+  )
+    .split("\n")
+    .filter(Boolean);
+  return { body: readFileSync(file, "utf8"), prFiles, baseRef, firstCommitAt };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
