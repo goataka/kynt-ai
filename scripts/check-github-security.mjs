@@ -4,7 +4,9 @@
 // - 確かめる：Dependabot の知らせ、コードの検査、脆弱性の非公開の報告（GITHUB_TOKEN の security-events: read で読む）
 // - 範囲の外：secret scanning と push protection。設定は管理者の権限でしか読めず、画面でしか分からない
 //   秘密情報の混入は SEC-02（secretlint、gitleaks）で別に確かめる
-// - Dependabot の知らせが読めない時は、範囲の外にする。依存の脆弱性は SEC-04（pnpm audit）で別に確かめる
+// - Dependabot の知らせは、GITHUB_TOKEN に読む権限が無い時（403 と「Resource not accessible by integration」）だけ範囲の外にする。
+//   2026-12-24 にこのブランチで動かし、この応答だった。依存の脆弱性は SEC-04（pnpm audit）で別に確かめる
+//   ほかの読めない時（ほかの 403、404、500、通信の失敗）は「読めない」にし、SEC-08 を「確かめられない」にする
 // - 応答の中身は出さない。出すのは項目ごとの有効、無効、読めない、範囲の外だけ
 // - 読めない項目を有効と推測しない
 // 出どころはオーナーの「GHAなどでチェックできるようにならないですか？」（2026-12-24 21:01）
@@ -30,6 +32,9 @@ export const outOfScope = ["secret scanning", "push protection"];
 export const substitutes =
   "秘密情報の混入は SEC-02（secretlint、gitleaks）、依存の脆弱性は SEC-04（pnpm audit）で確かめる";
 
+/** GITHUB_TOKEN に Dependabot の知らせを読む権限が無い時の応答 */
+export const noPermissionMessage = "Resource not accessible by integration";
+
 /** コードの検査の結果を、動いていると見なす日数 */
 export const recentDays = 35;
 
@@ -44,10 +49,12 @@ export function evaluate({ dependabot, analyses, privateReporting }, now) {
     dependabotAlerts = [ON, "知らせの一覧を読めた"];
   else if (dependabot?.status === 403 && /disabled/i.test(message))
     dependabotAlerts = [OFF, "知らせが無効と返った"];
+  else if (dependabot?.status === 403 && message === noPermissionMessage)
+    dependabotAlerts = [OUT, `GITHUB_TOKEN では読めない（403 ${message}）`];
   else
     dependabotAlerts = [
-      OUT,
-      `GITHUB_TOKEN では読めない（${dependabot?.status ?? "応答なし"}）`,
+      UNREAD,
+      `読めない（${dependabot?.status ?? "応答なし"}${message ? ` ${message}` : ""}）`,
     ];
 
   let codeScanning;
