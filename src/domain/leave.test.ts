@@ -396,6 +396,44 @@ describe("L-22 leaveLedgerOf 施行規則第24条の7、第71条", () => {
   });
 });
 
+describe("管理簿の付与ごとの使った日数と残り（D-058）", () => {
+  const grants = annualLeaveGrants("2018-04-01", "2026-12-24");
+  const days = (from: string, count: number) =>
+    Array.from({ length: count }, (_, i) => annual(addDays(from, i)));
+  // 2025年3月の6日は、まだ残っていた2023-10-01の付与から引く。2026年8月の8日は、次の基準日の後でも2024-10-01の付与から引く
+  const taken = [...days("2025-03-03", 6), ...days("2026-08-03", 8)];
+  const rows = leaveLedgerOf(grants, taken, "2026-12-24");
+  const rowOf = (date: string) => rows.find((r) => r.grant.grantDate === date);
+
+  it("L-22 AC-E05 古い付与から使った日数と、時効で消えた日数と、残りを出す", () => {
+    expect(rowOf("2023-10-01")).toMatchObject({
+      takenDays: 0,
+      usedDays: 6,
+      expiredDays: 12,
+      remainingDays: 0,
+    });
+    expect(rowOf("2024-10-01")).toMatchObject({
+      takenDays: 6,
+      usedDays: 8,
+      expiredDays: 12,
+      remainingDays: 0,
+    });
+    expect(rowOf("2025-10-01")).toMatchObject({
+      takenDays: 8,
+      usedDays: 0,
+      remainingDays: 20,
+    });
+  });
+
+  it("L-22 AC-E05 どの付与も、付与日数＝使った日数＋時効で消えた日数＋残り", () => {
+    rows.forEach((row) => {
+      expect(row.usedDays + (row.expiredDays ?? 0) + row.remainingDays).toBe(
+        row.grant.days,
+      );
+    });
+  });
+});
+
 describe("先の日付の休暇を取得に数えない（D-024）", () => {
   const grants = annualLeaveGrants(
     "2020-04-01",
