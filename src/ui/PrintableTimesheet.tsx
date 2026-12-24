@@ -57,6 +57,7 @@ export function PrintableTimesheet({
         <dt>印刷した日</dt>
         <dd>{printedOn}</dd>
       </dl>
+      {/* TableScroll の外：印刷する表で、紙の幅に収めるため折り返す */}
       <table>
         <caption>{`${target.name}さんの${month}の日ごとの時間`}</caption>
         <thead>
