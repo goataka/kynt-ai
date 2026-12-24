@@ -376,16 +376,32 @@ describe("不具合のPR", () => {
       "作ったセッション：session-a",
     ].join("\n");
 
-  it("不具合の記録へのリンクがあれば通る", () => {
+  it("不具合の記録へのリンクがあり、そのファイルをPRで直していれば通る", () => {
     expect(
-      problems({ ...ok, body: bugBody("docs/records/defects.md の D-001") }),
+      problems({
+        ...ok,
+        prFiles: [...ok.prFiles, "docs/records/defects.md"],
+        body: bugBody("docs/records/defects.md の D-001"),
+      }),
     ).toEqual([]);
   });
 
   it("RT-16 1件1ファイルの不具合の記録へのリンクでも通る", () => {
     expect(
-      problems({ ...ok, body: bugBody("docs/records/defects/D-057.md") }),
+      problems({
+        ...ok,
+        prFiles: [...ok.prFiles, "docs/records/defects/D-057.md"],
+        body: bugBody("docs/records/defects/D-057.md"),
+      }),
     ).toEqual([]);
+  });
+
+  it("RT-16 リンクの先の記録をPRで足していないと通らない", () => {
+    expect(
+      problems({ ...ok, body: bugBody("docs/records/defects/D-057.md") }),
+    ).toEqual([
+      "S12：リンクの先（docs/records/defects/D-057.md）を、このPRで足していません",
+    ]);
   });
 
   it("不具合の記録へのリンクが無いと通らない", () => {
