@@ -5,7 +5,7 @@ name: Security check
 # - 結果は実行の要約と成果物「security-audit」に、監査の記録の形で出す
 #   AIが月の確認でそれを docs/security/audits/ に取り込み、作業記録に残す
 # - 書き込みの権限は持たない。PRの本文とコメントは読むだけ
-# - SEC-08 は、Secret の SECURITY_SETTINGS_TOKEN（このリポジトリの Administration を読むだけの fine-grained トークン）があれば、設定まで読む
+# - SEC-08 は、追加のトークンを使わず GITHUB_TOKEN で読める項目だけを確かめる。secret scanning と push protection は範囲の外
 # - 見つけたことは場所だけを出し、中身はログに出さない
 
 on:
@@ -20,17 +20,15 @@ permissions:
   discussions: read
 
 jobs:
-  # SEC-08：GitHub のセキュリティ機能の設定。設定を読むトークン（Secret）は、この別のジョブにだけ渡す
-  # - 依存の導入（pnpm install）をしないジョブにし、Secret を依存の導入の処理から離す（#493 のレビューの気づき）
-  # - main の上の定期実行と手動の時だけ動く。このワークフローはPRでは動かない
-  # - Secret が無い時も失敗にせず、読めない項目を「確かめられない」にする。トークンの値と応答の中身は出さない
+  # SEC-08：GitHub のセキュリティ機能。追加のトークンは使わない（オーナーの指示、2026-12-24 23:34）
+  # - security-events: read を、依存の導入（pnpm install）をしないこのジョブにだけ付ける
+  # - 応答の中身は出さない
   sec08:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      # コードの検査の結果を読む（読み取りだけ）
+      # コードの検査の結果と Dependabot の知らせを読む（読み取りだけ）
       security-events: read
     outputs:
       result: ${{ steps.sec08.outputs.result }}
@@ -47,12 +45,11 @@ jobs:
         continue-on-error: true
         env:
           DEFAULT_TOKEN: ${{ github.token }}
-          SETTINGS_TOKEN: ${{ secrets.SECURITY_SETTINGS_TOKEN }}
         run: node scripts/check-github-security.mjs
 
   check:
     needs: sec08
-    # main の外で動かした時は sec08 が飛ぶので、それでも動く。SEC-08 は「確かめられない」になる
+    # sec08 が失敗しても動く。その時 SEC-08 は「確かめられない」になる
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20

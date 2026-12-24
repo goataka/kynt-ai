@@ -1,35 +1,26 @@
 import {
   OFF,
   ON,
+  OUT,
   UNREAD,
-  daysLeft,
   evaluate,
   noteOf,
   sec08Result,
 } from "./check-github-security.mjs";
 
 const now = Date.parse("2026-12-24T12:00:00Z");
-const sa = (secret, push) => ({
-  status: 200,
-  json: {
-    security_and_analysis: {
-      secret_scanning: { status: secret },
-      secret_scanning_push_protection: { status: push },
-    },
-  },
-});
 const all = {
-  repo: sa("enabled", "enabled"),
-  vulnerabilityAlerts: { status: 204 },
-  defaultSetup: { status: 200, json: { state: "configured" } },
-  analyses: { status: 200, json: [] },
+  dependabot: { status: 200, json: [] },
+  analyses: { status: 200, json: [{ created_at: "2026-12-20T00:00:00Z" }] },
   privateReporting: { status: 200, json: { enabled: true } },
 };
 
 describe("evaluate と sec08Result", () => {
-  it("SEC-08 設定を読むトークンで5項目すべて有効なら満たす", () => {
+  it("SEC-08 追加のトークンなしで読める3項目がすべて有効なら満たす", () => {
     const states = evaluate(all, now);
-    expect(Object.values(states).map(([s]) => s)).toEqual([ON, ON, ON, ON, ON]);
+    expect(states.dependabotAlerts[0]).toBe(ON);
+    expect(states.codeScanning[0]).toBe(ON);
+    expect(states.privateReporting[0]).toBe(ON);
     expect(sec08Result(states)).toBe("満たす");
   });
 
@@ -37,55 +28,50 @@ describe("evaluate と sec08Result", () => {
     const states = evaluate(
       {
         ...all,
-        repo: sa("enabled", "disabled"),
-        vulnerabilityAlerts: { status: 404 },
+        privateReporting: { status: 200, json: { enabled: false } },
       },
       now,
     );
-    expect(states.pushProtection[0]).toBe(OFF);
+    expect(states.privateReporting[0]).toBe(OFF);
+    expect(sec08Result(states)).toBe("満たさない");
+  });
+
+  it("SEC-08 Dependabot の知らせが無効と返れば、無効にする", () => {
+    const states = evaluate(
+      {
+        ...all,
+        dependabot: {
+          status: 403,
+          json: {
+            message: "Dependabot alerts are disabled for this repository.",
+          },
+        },
+      },
+      now,
+    );
     expect(states.dependabotAlerts[0]).toBe(OFF);
     expect(sec08Result(states)).toBe("満たさない");
   });
 
-  it("SEC-08 設定を読むトークンが無い時は、読めない項目を有効と推測せず、確かめられないにする", () => {
+  it("SEC-08 Dependabot の知らせを GITHUB_TOKEN で読めない時は範囲の外にし、ほかが有効なら満たす", () => {
     const states = evaluate(
       {
-        repo: undefined,
-        vulnerabilityAlerts: undefined,
-        defaultSetup: undefined,
-        analyses: {
-          status: 200,
-          json: [{ created_at: "2026-12-20T00:00:00Z" }],
+        ...all,
+        dependabot: {
+          status: 403,
+          json: { message: "Resource not accessible by integration" },
         },
-        privateReporting: { status: 200, json: { enabled: true } },
       },
       now,
     );
-    expect(states.secretScanning[0]).toBe(UNREAD);
-    expect(states.pushProtection[0]).toBe(UNREAD);
-    expect(states.dependabotAlerts[0]).toBe(UNREAD);
-    expect(states.codeScanning).toEqual([ON, "直近の検査の結果が 4 日前"]);
-    expect(states.privateReporting[0]).toBe(ON);
-    expect(sec08Result(states)).toBe("確かめられない");
+    expect(states.dependabotAlerts[0]).toBe(OUT);
+    expect(sec08Result(states)).toBe("満たす");
   });
 
-  it("SEC-08 権限の無いトークンの 404 は、無効と見なさない", () => {
-    const states = evaluate(
+  it("SEC-08 コードの検査の結果が古ければ無効、読めなければ確かめられない", () => {
+    const old = evaluate(
       {
         ...all,
-        repo: { status: 200, json: {} },
-        vulnerabilityAlerts: { status: 404 },
-      },
-      now,
-    );
-    expect(states.dependabotAlerts[0]).toBe(UNREAD);
-  });
-
-  it("SEC-08 コードの検査は、古い結果だけで設定も読めない時は確かめられない", () => {
-    const states = evaluate(
-      {
-        ...all,
-        defaultSetup: { status: 403 },
         analyses: {
           status: 200,
           json: [{ created_at: "2026-10-01T00:00:00Z" }],
@@ -93,30 +79,20 @@ describe("evaluate と sec08Result", () => {
       },
       now,
     );
-    expect(states.codeScanning[0]).toBe(UNREAD);
-    expect(
-      evaluate(
-        {
-          ...all,
-          defaultSetup: { status: 200, json: { state: "not-configured" } },
-        },
-        now,
-      ).codeScanning[0],
-    ).toBe(OFF);
+    expect(old.codeScanning[0]).toBe(OFF);
+    const unread = evaluate({ ...all, analyses: { status: 403 } }, now);
+    expect(unread.codeScanning[0]).toBe(UNREAD);
+    expect(sec08Result(unread)).toBe("確かめられない");
   });
 });
 
-describe("トークンの期限", () => {
-  it("SEC-08 期限の残りの日数を出し、近い時は作り直しを書く", () => {
-    const left = daysLeft("2027-01-10 00:00:00 UTC", now);
-    expect(left).toBe(16);
-    const states = evaluate(all, now);
-    expect(noteOf(states, { hasSettingsToken: true, left })).toContain(
-      "期限が近いので作り直す",
+describe("noteOf", () => {
+  it("SEC-08 範囲の外の設定の名前と、代わりの根拠を書き、有効とは書かない", () => {
+    const note = noteOf(evaluate({ ...all, dependabot: { status: 403 } }, now));
+    expect(note).toContain(
+      "範囲の外（画面でしか分からない）：Dependabot の知らせ（GITHUB_TOKEN では読めない（403））、secret scanning、push protection",
     );
-    expect(noteOf(states, { hasSettingsToken: false })).toContain(
-      "SECURITY_SETTINGS_TOKEN が無い",
-    );
-    expect(daysLeft(undefined, now)).toBeUndefined();
+    expect(note).toContain("代わりの根拠：秘密情報の混入は SEC-02");
+    expect(note).not.toContain("secret scanning：有効");
   });
 });
