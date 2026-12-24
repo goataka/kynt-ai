@@ -91,6 +91,8 @@ describe("C-06 締めた月の割増の分は、締めた時の賃金で出す�
       employeeId: "E004",
       month: "2026-12",
       warningsAccepted: true,
+      // 試しのデータの12月には要確認の日が残るので、締めに理由が要る（AC-G19）
+      reason: "要確認の日は別に確かめた",
     });
     recordHourlyWage(dependencies, hr, "E004", 2000);
     const wageOf = (month: string) =>
@@ -123,6 +125,8 @@ describe("C-06 締めた月の割増の分は、締めた時の賃金で出す�
       employeeId: "E004",
       month: "2026-12",
       warningsAccepted: true,
+      // 試しのデータの12月には要確認の日が残るので、締めに理由が要る（AC-G19）
+      reason: "要確認の日は別に確かめた",
     });
     // ブラウザの保存は JSON なので、undefined の項目は消える。JSON を通して読み直す
     monthlyCloses
