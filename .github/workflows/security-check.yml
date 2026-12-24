@@ -18,11 +18,42 @@ permissions:
   issues: read
   pull-requests: read
   discussions: read
-  # SEC-08：コードの検査の結果を読む（読み取りだけ）
-  security-events: read
 
 jobs:
+  # SEC-08：GitHub のセキュリティ機能の設定。設定を読むトークン（Secret）は、この別のジョブにだけ渡す
+  # - 依存の導入（pnpm install）をしないジョブにし、Secret を依存の導入の処理から離す（#493 のレビューの気づき）
+  # - main の上の定期実行と手動の時だけ動く。このワークフローはPRでは動かない
+  # - Secret が無い時も失敗にせず、読めない項目を「確かめられない」にする。トークンの値と応答の中身は出さない
+  sec08:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # コードの検査の結果を読む（読み取りだけ）
+      security-events: read
+    outputs:
+      result: ${{ steps.sec08.outputs.result }}
+      note: ${{ steps.sec08.outputs.note }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - id: sec08
+        name: SEC-08 GitHub のセキュリティ機能が有効
+        continue-on-error: true
+        env:
+          DEFAULT_TOKEN: ${{ github.token }}
+          SETTINGS_TOKEN: ${{ secrets.SECURITY_SETTINGS_TOKEN }}
+        run: node scripts/check-github-security.mjs
+
   check:
+    needs: sec08
+    # main の外で動かした時は sec08 が飛ぶので、それでも動く。SEC-08 は「確かめられない」になる
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -158,16 +189,6 @@ jobs:
           node scripts/check-security.mjs dist
           pnpm exec secretlint "dist/**/*"
 
-      # SEC-08：GitHub のセキュリティ機能の設定。設定を読むトークン（Secret）は、定期実行と手動の時だけ渡る（このワークフローはPRでは動かない）
-      # Secret が無い時も失敗にせず、読めない項目を「確かめられない」にする。トークンの値と応答の中身は出さない
-      - id: sec08
-        name: SEC-08 GitHub のセキュリティ機能が有効
-        continue-on-error: true
-        env:
-          DEFAULT_TOKEN: ${{ github.token }}
-          SETTINGS_TOKEN: ${{ secrets.SECURITY_SETTINGS_TOKEN }}
-        run: node scripts/check-github-security.mjs
-
       - name: 結果を監査の記録の形にまとめる
         env:
           SEC01_FILES: ${{ steps.sec01_files.outcome }}
@@ -178,8 +199,8 @@ jobs:
           SEC06_CODEOWNERS: ${{ steps.sec06_codeowners.outcome }}
           SEC06_RULESET: ${{ steps.sec06_ruleset.outcome }}
           SEC07: ${{ steps.sec07.outcome }}
-          SEC08_RESULT: ${{ steps.sec08.outputs.result }}
-          SEC08_NOTE: ${{ steps.sec08.outputs.note }}
+          SEC08_RESULT: ${{ needs.sec08.outputs.result }}
+          SEC08_NOTE: ${{ needs.sec08.outputs.note }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # 成果物を取れない環境からも読めるよう、ログにも出す
         run: |

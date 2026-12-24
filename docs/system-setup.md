@@ -190,9 +190,9 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 2. リポジトリの Settings → Secrets and variables → Actions →「New repository secret」
    - **Name**：`SECURITY_SETTINGS_TOKEN`
    - **Secret**：1 で作ったトークン
-3. Actions →「Security check」→「Run workflow」で、main のまま動かす
+3. Actions →「Security check」→「Run workflow」で、main のまま動かす（main 以外では SEC-08 のジョブは動かない）
 
-- **使う所**：Security check だけ。このワークフローは毎月1日と手動だけで動き、PR やフォークからは動かないので、トークンは渡らない。書き込みの権限は無い
+- **使う所**：Security check の SEC-08 のジョブだけ。このジョブは main の上の毎月1日の実行と手動の実行だけで動き、PR やフォークからは動かない。依存の導入（pnpm install）をしない別のジョブにして、依存の処理からトークンを離している。書き込みの権限は無い
 - **出すもの**：項目ごとの有効、無効、読めないと、トークンの期限までの日数だけ。トークンの値と応答の中身は出さない
 - **期限**：残りが30日以下になると、Security check の実行に警告と、監査の記録に「期限が近いので作り直す」が出る。その時は 1 から作り直し、2 の値を置き換える
 - **権限が足りない時**：最初の実行の後、AI が結果を読む。読めない項目が残れば、その項目に要る権限だけを、画面の場所と値で頼む
