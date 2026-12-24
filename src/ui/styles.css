@@ -803,8 +803,14 @@ thead th {
     justify-content: center;
   }
 
+  /* 4つの枠を1行に並べたまま、数字の途中で行を分けない（「89:00」が「89:0」と「0」に分かれていた） */
+  .summary-tiles div {
+    padding: var(--space-2);
+  }
+
   .summary-tiles dd {
     font-size: var(--text-lg);
+    white-space: nowrap;
   }
 }
 

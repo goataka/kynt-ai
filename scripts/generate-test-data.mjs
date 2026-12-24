@@ -374,7 +374,7 @@ const staff = [
   ["E028", "森 優子", "営業", "E021", "W01", [], "2025-04-01"],
   // 管理（総務と経理）
   ["E029", "池田 和也", "管理", "E001", "W05", ["manager"], "2012-04-01"],
-  ["E030", "橋本 真理子", "管理", "E029", "W01", [], "2016-04-01"],
+  ["E030", "橋本 真理子", "管理", "E029", "W01", ["payroll"], "2016-04-01"],
   ["E031", "阿部 修", "管理", "E029", "W01", [], "2019-10-01"],
   ["E032", "石川 葵", "管理", "E029", "W02", [], "2024-04-01"],
   // 店舗（2つ目の店）
@@ -406,6 +406,77 @@ for (const [
     hireDate,
     workStyleId,
   });
+}
+
+// 従業員の画面の項目を、どれかの人で試せるようにする（test-data.md の「機能ごとの試し」）。
+// 受け入れ基準の場面（E001 から E011）には触れない。日付は読み込む月に合わせてずれる
+const staffDetails = {
+  // 代理承認者の期間（AC-D28）：営業の上長が年末に休む間だけ、管理の上長が代わりに承認する
+  E021: {
+    delegateId: "E029",
+    delegatePeriod: { from: "2026-12-24", until: "2026-12-28" },
+  },
+  // 育児休業（AC-E24）：来月から休む。休業の期間の日は記録なしにならない
+  E022: {
+    absencePeriods: [
+      { kind: "childcare", from: "2027-01-04", until: "2027-06-30" },
+    ],
+  },
+  // 勤務形態の変更（AC-B11）：来月から短時間に変わる
+  E023: { workStyleChanges: [{ from: "2027-01-01", workStyleId: "W02" }] },
+  // 有期の契約（AC-E39）：今の契約は来月末まで。3回更新しているので、満了の前に予告が要る
+  E026: {
+    fixedTermContract: {
+      since: "2023-06-01",
+      until: "2027-01-31",
+      renewals: 3,
+    },
+  },
+  // 前もって入れた異動（AC-H21。再来月から管理へ）と、割増賃金の元の1時間あたりの賃金（AC-C31）。金額は架空
+  E027: {
+    transfer: {
+      effectiveDate: "2027-02-01",
+      department: "管理",
+      managerId: "E029",
+    },
+    hourlyWage: 2100,
+  },
+  // 退職の予定（AC-H03）：年度末で退職する。人ごとの休日の曜日（AC-H19）：水曜と日曜に休み、土曜に働く
+  E028: {
+    retireDate: "2027-03-31",
+    holidayWeekdays: { legalHolidayWeekday: 0, scheduledHolidayWeekdays: [3] },
+  },
+  // 介護休暇の対象の家族（AC-E33）。人数だけで、家族の情報は持たない
+  E030: { familyCareCount: 1 },
+  // 社会保険に入っていない短時間の人（AC-F36）
+  E032: { shortTimeUninsured: true },
+  // 自動車の運転の業務（AC-F22）：店の配送を受け持つ
+  E035: { driver: true },
+  // 18歳未満のアルバイト（AC-F25）：高校生。18歳になる日は来年の夏
+  E037: { adultDate: "2027-07-15" },
+  // ほかの会社の時間の申告（AC-C37）：管理モデルを使わない副業の人
+  E038: {
+    otherEmployerHours: [
+      { month: "2026-11", minutes: 900 },
+      { month: "2026-12", minutes: 600 },
+    ],
+  },
+  // 副業・兼業の管理モデル（AC-H16）：自社が先に契約し、週末にほかの会社でも働く。金額は架空
+  E039: {
+    secondJob: {
+      order: "first",
+      ownLimitHours: 30,
+      otherLimitHours: 20,
+      from: "2026-10-01",
+    },
+    hourlyWage: 1800,
+  },
+};
+for (const [id, details] of Object.entries(staffDetails)) {
+  Object.assign(
+    employees.find((e) => e.id === id),
+    details,
+  );
 }
 
 /** 毎回同じ並びになる、0 以上 1 未満の数 */
@@ -449,6 +520,51 @@ staffLeaves.forEach(([id, date, unit], i) => {
   });
 });
 
+// 申請の種類ごとに、どれかの人で試せるようにする（test-data.md の「機能ごとの試し」）
+// 休日出勤（承認済み、土曜の12日に働いた）と、その代休の申請（承認待ち）
+requests.push(
+  {
+    ...request("T-R401", "E027", "holidayWork", "2026-12-12", "展示会の準備", {
+      plannedMinutes: 240,
+      requestedAt: instant("2026-12-10", "09:00"),
+    }),
+    status: "approved",
+    deciderId: "E021",
+    decidedAt: instant("2026-12-10", "12:00"),
+  },
+  request(
+    "T-R402",
+    "E027",
+    "compensatoryLeave",
+    "2026-12-25",
+    "12日の休日出勤の代休",
+    {
+      sourceRequestId: "T-R401",
+      requestedAt: instant("2026-12-14", "09:00"),
+    },
+  ),
+  // 振替（承認待ち）：土曜の26日に働き、月曜の28日を休みにする
+  request("T-R403", "E023", "holidaySwap", "2026-12-26", "棚卸しのため", {
+    swapDate: "2026-12-28",
+    requestedAt: instant("2026-12-15", "09:00"),
+  }),
+  // 在宅勤務と直行直帰（承認待ち）
+  request("T-R404", "E028", "remote", "2026-12-21", "資料作りに集中するため", {
+    requestedAt: instant("2026-12-16", "09:00"),
+  }),
+  request(
+    "T-R405",
+    "E039",
+    "direct",
+    "2026-12-22",
+    "お客さまの会社で打ち合わせ",
+    {
+      requestedAt: instant("2026-12-19", "09:00"),
+    },
+  ),
+);
+shift("E027", "2026-12-12", "10:00", "14:00");
+
 // 平日の打刻。出勤と退勤は人ごとに少しずつずれ、残業は月に十数時間まで
 const officeDays = dates("2026-12-01", "2026-12-24").filter(isWeekday);
 // 働き方ごとに1か月の勤怠を見せる人（test-data.md の「働き方ごとの試し」）は、下で別に作る
@@ -457,7 +573,14 @@ for (const [id, , , , workStyleId] of staff) {
   if (workStyleId === "W06" || workStyleId === "W07") continue;
   if (styleShowcase.includes(id)) continue;
   const random = seeded(id);
-  for (const date of officeDays) {
+  // E028 は水曜と日曜に休み、土曜に働く（人ごとの休日の曜日）
+  const workDays =
+    id === "E028"
+      ? dates("2026-12-01", "2026-12-24").filter((d) =>
+          [1, 2, 4, 5, 6].includes(weekday(d)),
+        )
+      : officeDays;
+  for (const date of workDays) {
     if (onLeave(id, date)) continue;
     // E030 の12月10日は退勤の打ち忘れ。直す申請が上長の承認を待つ
     if (id === "E030" && date === "2026-12-10") {
