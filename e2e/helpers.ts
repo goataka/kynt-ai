@@ -83,10 +83,10 @@ export async function punch(page: Page, dateTime: string, kind: string) {
 /**
  * 紹介ページの画像を撮るブラウザの言葉を日本語にする。
  * 月や日付の欄の表示（「December 2026」「12/18/2026」）は、locale ではなくブラウザ自体の言葉で決まる。
- * Linux の Chrome は --lang を見ず、LANGUAGE と LANG の環境変数で決めるので、両方を渡す
+ * Linux の Chrome は --lang を見ず、LANGUAGE と LANG の環境変数で決めるので、環境変数で渡す
+ * （--lang は WebKit が起動できなくなるので渡さない）
  */
 export const japaneseBrowserLaunchOptions = {
-  args: ["--lang=ja"],
   env: {
     ...Object.fromEntries(
       Object.entries(process.env).filter(

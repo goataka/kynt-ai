@@ -35,7 +35,10 @@ async function shootFrom(
   await blurFocus(page);
   await page.screenshot({ path: `${outputDirectory}/${name}.png` });
   // 成果物を取り出せない所でも画像を戻せるよう、ログにも出す（scripts/extract-visual-images.mjs）
-  await logScreenshot(page, `about-${name}`, "png");
+  // この試験は Firefox と Safari でも動く。紹介ページの画像はパソコンの Chrome の分だけをログに出す
+  if (test.info().project.name === "パソコン") {
+    await logScreenshot(page, `about-${name}`, "png");
+  }
 }
 
 test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
