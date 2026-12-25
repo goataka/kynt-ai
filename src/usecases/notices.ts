@@ -545,6 +545,7 @@ type LabeledNotice = Notice &
 /**
  * 36協定の有効期間の知らせ。会社に1つで、人事・労務、システム管理者、経営者に出す。要件 F-12、AC-F29
  * 切れる30日前から予告し、切れた後は上限超過と同じ重さで出す（協定の無い時間外と休日労働は違反になる）
+ * 有効期間が入っていない時は、入れるよう予告する（D-068、AC-F42）
  */
 function agreementValidityNotices(
   dependencies: Dependencies,
@@ -559,15 +560,21 @@ function agreementValidityNotices(
   const validity = agreementValidityOf(overtimeAgreement, today);
   if (validity === undefined) return [];
   const notice =
-    validity.kind === "expired"
+    validity.kind === "missing"
       ? {
-          level: "violation" as const,
-          message: `36協定の有効期間が${validity.validTo}で切れています。新しい協定を結んで届け出るまで、時間外と休日の労働はさせられません。届け出た協定を36協定のタブで登録してください。`,
-        }
-      : {
           level: "warning" as const,
-          message: `36協定の有効期間が${validity.validTo}で切れます（あと${validity.daysLeft}日）。新しい協定を結び、届け出てください。`,
-        };
+          message:
+            "36協定の有効期間が入っていません。協定に定めた有効期間を、36協定のタブで入れてください。入れると、切れる30日前から知らせます。労働協約による協定で期間の定めが無い時は、労働協約の有効期間を入れます。",
+        }
+      : validity.kind === "expired"
+        ? {
+            level: "violation" as const,
+            message: `36協定の有効期間が${validity.validTo}で切れています。新しい協定を結んで届け出るまで、時間外と休日の労働はさせられません。届け出た協定を36協定のタブで登録してください。`,
+          }
+        : {
+            level: "warning" as const,
+            message: `36協定の有効期間が${validity.validTo}で切れます（あと${validity.daysLeft}日）。新しい協定を結び、届け出てください。`,
+          };
   return [
     {
       employeeId: "company",
