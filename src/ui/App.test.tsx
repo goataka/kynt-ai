@@ -4814,3 +4814,49 @@ describe("この端末でログインしたままにする（PURE の P-1）", (
     ).toBeTruthy();
   });
 });
+
+describe("36協定の状況の並びと絞り込み（PURE の P-12）", () => {
+  it("AC-F43 知らせの重い順、時間の長い順に並び、人数が出て、知らせのある人だけに絞れ、番号順にも戻せる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    const table = screen.getByRole("table", { name: /の時間外と休日労働$/ });
+    const rows = () =>
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getAllByRole("cell")
+            .map((cell) => cell.textContent ?? ""),
+        );
+    const level = (cells: string[]) => {
+      const alert = cells.at(-1) ?? "";
+      return alert.includes("上限超過") ? 2 : alert === "なし" ? 0 : 1;
+    };
+    const levels = rows().map(level);
+    // 試しのデータには、予告か上限超過の人と、知らせの無い人の両方がいる
+    expect(levels).toContain(0);
+    expect(levels.some((l) => l > 0)).toBe(true);
+    expect([...levels].sort((a, b) => b - a)).toEqual(levels);
+    const summary = screen.getByText(
+      /^上限超過 \d+人、予告などほかの知らせ \d+人$/,
+    );
+    expect(summary.textContent).toBe(
+      `上限超過 ${levels.filter((l) => l === 2).length}人、予告などほかの知らせ ${levels.filter((l) => l === 1).length}人`,
+    );
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "知らせのある人だけ" }),
+    );
+    expect(rows().every((cells) => level(cells) > 0)).toBe(true);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "知らせのある人だけ" }),
+    );
+
+    fireEvent.change(screen.getByLabelText("並び"), {
+      target: { value: "id" },
+    });
+    const ids = rows().map((cells) => cells[0] ?? "");
+    expect([...ids].sort()).toEqual(ids);
+  });
+});

@@ -1436,7 +1436,8 @@ details summary {
 }
 
 /* 承認の絞り込みと、表示中をすべて選ぶ欄は、1行に並べる（PURE の P-7） */
-.approval-filters {
+.approval-filters,
+.list-filters {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
