@@ -96,6 +96,21 @@ export function workLogEntries(text) {
 }
 
 /** 使用量の記録の追記の行 */
+/** PRごとの追記の、ブランチを表す印。集める時と日次レポートで、PR の番号を引くのに使う */
+export const branchMark = "ブランチ ";
+
+/** 追記のファイル名から、ブランチの名前（/ を - にしたもの）を返す */
+export const branchOfChangeFile = (path) =>
+  path.replace(/^.*\//, "").replace(/\.usage-log\.md$/, "");
+
+/** PR の欄が空の行に、ブランチの印を入れる */
+export function markBranch(row, branch) {
+  const cells = row.split("|");
+  if (cells.length > 9 && ["", "-"].includes(cells[8].trim()))
+    cells[8] = ` ${branchMark}${branch} `;
+  return cells.join("|");
+}
+
 export const usageRows = (text) =>
   text.split(/\r?\n/).filter((l) => /^\| \d{4}-\d{2}-\d{2} \|/.test(l));
 
@@ -281,7 +296,12 @@ function assemble() {
   );
   const rows = files
     .filter((f) => kindOfChangeFile(f) === "usage-log")
-    .flatMap((f) => usageRows(readFileSync(f, "utf8")))
+    // PR の欄が空なら、ブランチの印を入れる。日次レポートが PR の番号とマージの状態を引く
+    .flatMap((f) =>
+      usageRows(readFileSync(f, "utf8")).map((row) =>
+        markBranch(row, branchOfChangeFile(f)),
+      ),
+    )
     .sort();
   if (rows.length > 0)
     writeFileSync(

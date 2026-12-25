@@ -22,6 +22,17 @@ describe("planRows", () => {
     });
   });
 
+  it("使わないと書いた行は、今日の行にも遅れにも出さない", () => {
+    const unused = [
+      "| 12/25 | （使わない。年末の凍結はしない）予備 | 条件 |",
+      "| 12/26 | （使わない。年末の凍結はしない）凍結 | 条件 |",
+    ].join("\n");
+    expect(planRows(unused, { month: 12, day: 26 })).toEqual({
+      today: [],
+      overdue: [],
+    });
+  });
+
   it("期間の行は、その間ずっと今日の行にする", () => {
     expect(planRows(plan, { month: 12, day: 28 }).today).toEqual([
       "12/27から12/28：受け入れと切り替え",
