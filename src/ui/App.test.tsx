@@ -2937,6 +2937,52 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     );
   });
 
+  it("AC-B42 上長が繰り返す日数を選んで周期を月に入れ、次の月は前の月の終わりの続きから繰り返す", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-01" },
+    });
+    const selects = () =>
+      screen.getAllByLabelText(
+        /^\d{4}-\d{2}-\d{2}の勤務パターン$/,
+      ) as HTMLSelectElement[];
+    const first = selects();
+    // 4日の周期（早番、遅番、休み、休み）を最初の4日に入れる
+    const cycle = ["P1", "P2", "", ""];
+    cycle.forEach((value, index) =>
+      fireEvent.change(first[index] as HTMLSelectElement, {
+        target: { value },
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("繰り返す日数"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "最初の4日を、残りの日に繰り返す" }),
+    );
+    const january = selects().map((select) => select.value);
+    january.forEach((value, index) => expect(value).toBe(cycle[index % 4]));
+    fireEvent.click(screen.getByRole("button", { name: "シフトを保存する" }));
+
+    // 次の月は、前の月の終わりの4日の続きから繰り返す
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-02" },
+    });
+    fireEvent.change(screen.getByLabelText("繰り返す日数"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "前の月の終わりの4日の続きで、この月を繰り返す",
+      }),
+    );
+    const february = selects().map((select) => select.value);
+    february.forEach((value, index) =>
+      expect(value).toBe(cycle[(january.length + index) % 4]),
+    );
+  });
+
   it("AC-B05 上長がシフトの部下に日ごとの勤務パターンを割り当て、勤務表に出る", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "シフト" }));
