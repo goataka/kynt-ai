@@ -1566,6 +1566,21 @@ describe("申請と承認の画面", () => {
     expect((detail?.closest("details") as HTMLDetailsElement).open).toBe(false);
   });
 
+  it("AC-F44 協定の内容を変えられない上長には、協定の内容の欄をたたんで出し、開けば見られる。人事・労務には開いて出す", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    const start = screen.getByLabelText("起算月");
+    const details = start.closest("details") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    expect(within(details).getByText("36協定の内容を見る")).toBeTruthy();
+    cleanup();
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(screen.getByLabelText("起算月").closest("details")).toBeNull();
+    expect(screen.queryByText("36協定の内容を見る")).toBeNull();
+  });
+
   it("L-04 上長は36協定の画面で部下の状況を見られ、月を選んで前の月も見られる", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
