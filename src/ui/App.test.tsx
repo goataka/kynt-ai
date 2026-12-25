@@ -1723,8 +1723,9 @@ describe("申請と承認の画面", () => {
       });
       const e004 = within(table).getByRole("row", { name: /E004/ });
       const cells = within(e004).getAllByRole("cell");
-      expect(cells[4]?.textContent).toMatch(/^\d+:\d{2}$/);
-      expect(cells[3]?.textContent).toMatch(/^\d+$/);
+      // 締めの状態と締めの2列は、氏名の隣にある（AC-G22）
+      expect(cells[6]?.textContent).toMatch(/^\d+:\d{2}$/);
+      expect(cells[5]?.textContent).toMatch(/^\d+$/);
 
       fireEvent.change(format, { target: { value: "decimalHours" } });
       expect(screen.getByText(/端数は切り上げます/)).toBeTruthy();
@@ -1815,7 +1816,26 @@ describe("申請と承認の画面", () => {
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    // 知らせのある人は、まとめて締められず、表で1人ずつ確かめる（AC-G22）
+    const bulk = screen.getByRole("group", { name: "まとめて締める" });
+    expect(bulk.textContent).toContain(
+      "知らせのある1人は、表で1人ずつ確かめて締めます",
+    );
+    expect(
+      (
+        within(bulk).getByRole("button", {
+          name: "知らせの無い0人をまとめて締める",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "E004を締める" }));
+    // 締める前の確かめは、セルの中ではなく、その人の下の行に出る（AC-G22）
+    expect(
+      screen
+        .getByRole("button", { name: "このまま締める" })
+        .closest("tr")
+        ?.classList.contains("close-warning-row"),
+    ).toBe(true);
     fireEvent.change(screen.getByLabelText("直さないまま進める理由（必須）"), {
       target: { value: "上長が確かめた" },
     });
@@ -1824,6 +1844,46 @@ describe("申請と承認の画面", () => {
       screen.getByRole("table", { name: /分の給与向けの集計/ }),
     ).getByRole("row", { name: /E004/ });
     expect(within(row).getByText("締め済み")).toBeTruthy();
+  });
+
+  it("AC-G22 人事が、上長の承認した人のうち締める前の知らせの無い人を、確かめてからまとめて締める", async () => {
+    // 試しのデータで、E005 は 2026-11 分を確定している。上長の E003 が承認する
+    await renderWithDemoData("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
+    const item = within(closes).getByText(/2026-11分/).parentElement!;
+    fireEvent.click(
+      within(item).getByRole("button", { name: "月の確定を承認する" }),
+    );
+    const proceed = within(item).queryByRole("button", {
+      name: "このまま承認する",
+    });
+    if (proceed) {
+      const reason =
+        within(item).queryByLabelText("直さないまま進める理由（必須）");
+      if (reason) {
+        fireEvent.change(reason, { target: { value: "本人に確かめた" } });
+      }
+      fireEvent.click(proceed);
+    }
+
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    const bulk = screen.getByRole("group", { name: "まとめて締める" });
+    expect(bulk.textContent).toContain("上長が承認した人が1人います");
+    fireEvent.click(
+      within(bulk).getByRole("button", {
+        name: "知らせの無い1人をまとめて締める",
+      }),
+    );
+    expect(bulk.textContent).toContain("E005の2026-11分を締めます");
+    fireEvent.click(
+      within(bulk).getByRole("button", { name: "まとめての締めを確定" }),
+    );
+    expect(screen.getByText("1人の2026-11分を締めました。")).toBeTruthy();
   });
 
   it("L-20 AC-G01 上長がいない E001 が確定すると、人事の E002 の承認のタブに件数が出て、承認できる", async () => {
