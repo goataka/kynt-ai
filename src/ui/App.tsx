@@ -9,6 +9,8 @@ import {
   logout,
   logoutUnrecordedMessage,
   mustChangePassword,
+  rememberedLoginProblemOf,
+  type RememberedLogin,
 } from "../usecases/auth";
 import {
   canApproveAnyClose,
@@ -189,10 +191,14 @@ export function App({
       panel.removeEventListener("focusin", remember);
     };
   }, [signedIn]);
-  const signIn = (employeeId: string, startTab: Tab = Tab.punch) => {
+  const signIn = (
+    employeeId: string,
+    startTab: Tab = Tab.punch,
+    remembered?: RememberedLogin,
+  ) => {
     showStart(undefined);
     clearCorrection();
-    session.set(employeeId);
+    session.set(employeeId, remembered);
     setUserId(employeeId);
     setTab(startTab);
   };
@@ -247,6 +253,43 @@ export function App({
       events.forEach((name) => window.removeEventListener(name, restart));
     };
   }, [signedInId, autoLogoutMinutes]);
+  // 端末に残したログインは、開いた時に確かめる。自動ログアウトの時間より長く操作が無かった時は、理由を出してログアウトする
+  // 期限切れ、パスワードの変更、上長や管理の役割が付いた時は、何も出さずに切る（AC-K78）
+  const checkedRemembered = useRef(false);
+  useEffect(() => {
+    if (checkedRemembered.current || user === undefined) return;
+    checkedRemembered.current = true;
+    const remembered = session.remembered();
+    if (remembered === undefined) return;
+    const problem = rememberedLoginProblemOf(
+      state.dependencies,
+      user.id,
+      remembered,
+    );
+    if (problem === "idle" && autoLogoutMinutes !== undefined)
+      signOut(user, autoLogoutMinutes);
+    else if (problem === "ended") {
+      session.clear();
+      setUserId(undefined);
+    }
+  });
+  // 端末に残したログインの、最後に操作した時を進める。書き込みは1分に1回まで
+  useEffect(() => {
+    if (signedInId === undefined || session.remembered() === undefined) return;
+    let last = 0;
+    const touch = () => {
+      const now = state.dependencies.now().getTime();
+      if (now - last < 60_000) return;
+      last = now;
+      session.touch(now);
+    };
+    const events = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
+    events.forEach((name) =>
+      window.addEventListener(name, touch, { passive: true }),
+    );
+    return () =>
+      events.forEach((name) => window.removeEventListener(name, touch));
+  }, [signedInId, session, state.dependencies]);
   const demoLoaded = () => {
     showStart(
       `試しのデータを読み込みました。下の「役割を選んで試す」で役割を選ぶと、その人で入れます。番号で入る時は、従業員番号（E001 から E011 と、E021 から E040）とパスワード「${testPassword}」を入れます。`,
@@ -328,7 +371,11 @@ export function App({
             )}
             {/* 従業員がまだいない時は、誰も入れないため、ログインの欄は出さない（使いやすさの採点 X-05） */}
             {employees.length > 0 && (
-              <LoginPanel state={state} onLogin={signIn} onError={setError} />
+              <LoginPanel
+                state={state}
+                onLogin={(id, remembered) => signIn(id, Tab.punch, remembered)}
+                onError={setError}
+              />
             )}
           </div>
           <WelcomePanel />

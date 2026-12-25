@@ -48,7 +48,61 @@ export type LoginResult = Readonly<{
   employee: Employee;
   /** 監査ログに残せたか。保存の容量がいっぱいの時は false で、ログインは通す。AC-K14 */
   recorded: boolean;
+  /** この端末でログインしたままにする時の中身。選ばなかった時と、選べない人の時は無い。AC-K78 */
+  remembered?: RememberedLogin | undefined;
 }>;
+
+/**
+ * この端末でログインしたままにする時に、端末に残す中身。従業員番号のほかは、秘密を含まない
+ * - credentialChangedAt：残した時のパスワードの変更の日時。変わったら（変更、再発行）切る
+ * - expiresAt、lastActiveAt：残す期限と、最後に操作した時（どちらもミリ秒）
+ */
+export type RememberedLogin = Readonly<{
+  credentialChangedAt: string;
+  expiresAt: number;
+  lastActiveAt: number;
+}>;
+
+/** ログインしたままにできる長さ */
+export const rememberedLoginDays = 30;
+
+/**
+ * この端末でログインしたままにできる人か。従業員の役割だけで、上長、代理承認者でない人だけ
+ * 管理者、人事・労務、上長などはほかの人のデータの変更や承認ができ、端末に残ったログインを使われた時の影響が大きいため（AC-K78）
+ */
+export function canStayLoggedIn(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+) {
+  return !isPrivilegedEmployee(
+    dependencies.repositories.employees.list(),
+    employeeId,
+  );
+}
+
+/**
+ * 端末に残したログインを、開いた時に使ってよいかを確かめる。使えない時は理由を返す（AC-K78）
+ * - idle：会社が決めた自動ログアウトの時間より長く、操作が無かった
+ * - ended：期限が過ぎた。パスワードが変わった。退職した。上長や管理などの役割が付いた
+ */
+export function rememberedLoginProblemOf(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  remembered: RememberedLogin,
+): "idle" | "ended" | undefined {
+  const now = dependencies.now().getTime();
+  const credential = dependencies.repositories.credentials.find(employeeId);
+  if (
+    now > remembered.expiresAt ||
+    credential?.changedAt !== remembered.credentialChangedAt ||
+    !canStayLoggedIn(dependencies, employeeId)
+  )
+    return "ended";
+  const minutes = dependencies.repositories.settings.get().autoLogoutMinutes;
+  if (minutes !== undefined && now - remembered.lastActiveAt > minutes * 60_000)
+    return "idle";
+  return undefined;
+}
 
 export class PasswordRuleError extends Error {}
 
@@ -127,6 +181,7 @@ export async function login(
   dependencies: Dependencies,
   employeeId: EmployeeId,
   password: string,
+  remember = false,
 ): Promise<LoginResult> {
   const { employees, credentials } = dependencies.repositories;
   const employee = employees.list().find(({ id }) => id === employeeId);
@@ -156,14 +211,23 @@ export async function login(
     throw new LoginLockedError(lockedUntil);
   }
   const ok = (await matches(credential, password)) && employee !== undefined;
+  const remembered =
+    ok && remember && credential && canStayLoggedIn(dependencies, employeeId)
+      ? {
+          credentialChangedAt: credential.changedAt,
+          expiresAt:
+            dependencies.now().getTime() + rememberedLoginDays * 86_400_000,
+          lastActiveAt: dependencies.now().getTime(),
+        }
+      : undefined;
   const recorded = recordAuditIfRoom(dependencies, {
     actorId: loggedId,
     action: ok ? "login" : "loginFailed",
     targetId: loggedId,
-    detail: "",
+    detail: remembered ? "この端末でログインしたままにする" : "",
   });
   if (!ok || !employee) throw new LoginFailedError(recorded);
-  return { employee, recorded };
+  return { employee, recorded, remembered };
 }
 
 /**

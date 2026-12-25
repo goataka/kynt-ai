@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { login, loginUnrecordedMessage } from "../usecases/auth";
+import {
+  canStayLoggedIn,
+  login,
+  loginUnrecordedMessage,
+  rememberedLoginDays,
+  type RememberedLogin,
+} from "../usecases/auth";
 import type { AppState } from "./useAppState";
 
 /** 従業員番号の欄。試しのデータを読み込んだ時とログアウトした時に、ここへ移る */
@@ -7,13 +13,22 @@ export const loginIdFieldId = "login-employee-id";
 
 type Props = Readonly<{
   state: AppState;
-  onLogin: (employeeId: string) => void;
+  onLogin: (employeeId: string, remembered?: RememberedLogin) => void;
   onError: (message: string | undefined) => void;
 }>;
 
 export function LoginPanel({ state, onLogin, onError }: Props) {
   const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
+  // 上長、人事・労務、管理などの役割の人には出さない。入れた番号で決める（AC-K78）
+  const known =
+    employeeId.trim() !== "" &&
+    state.dependencies.repositories.employees
+      .list()
+      .some(({ id }) => id === employeeId.trim());
+  const offerRemember =
+    !known || canStayLoggedIn(state.dependencies, employeeId.trim());
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -22,10 +37,15 @@ export function LoginPanel({ state, onLogin, onError }: Props) {
     onError(undefined);
     let recorded = true;
     const failure = await state.runAsync(async () => {
-      const result = await login(state.dependencies, id, password);
+      const result = await login(
+        state.dependencies,
+        id,
+        password,
+        remember && offerRemember,
+      );
       recorded = result.recorded;
       setPassword("");
-      onLogin(result.employee.id);
+      onLogin(result.employee.id, result.remembered);
     });
     // 保存の容量がいっぱいでも、ログインは通し、記録を残せなかったことと次にすることを出す。AC-K14
     onError(failure ?? (recorded ? undefined : loginUnrecordedMessage));
@@ -53,6 +73,24 @@ export function LoginPanel({ state, onLogin, onError }: Props) {
             onChange={(event) => setPassword(event.target.value)}
           />
         </label>
+        {offerRemember && (
+          <label>
+            <input
+              type="checkbox"
+              checked={remember}
+              aria-describedby="remember-hint"
+              onChange={(event) => setRemember(event.target.checked)}
+            />
+            この端末でログインしたままにする
+          </label>
+        )}
+        {offerRemember && (
+          <p id="remember-hint" className="hint">
+            自分だけが使うスマートフォンなどで選んでください。
+            {rememberedLoginDays}
+            日まで、タブを閉じても次からログインせずに使えます。ログアウトすると切れます。上長、人事・労務、管理の役割の人は選べません。
+          </p>
+        )}
         <button type="submit">ログイン</button>
       </form>
       <p className="hint">
