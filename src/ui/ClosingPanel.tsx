@@ -129,6 +129,11 @@ export function ClosingPanel({ state, user, onError }: Props) {
       closeWarningsOf(state.dependencies, id, month, CloseAction.close)
         .length === 0,
   );
+  // 記録なしの日が残る人。記録なしは欠勤に数えないので、本当に休んだ日を欠勤と決めずに締めると、控除しないまま払う。
+  // 記録なしは締める前の知らせになるので、まとめての締めからは外れる（新-77、AC-A18）
+  const noRecordCount = approvedIds.filter(
+    (id) => (rows.find((row) => row.employeeId === id)?.noRecordDays ?? 0) > 0,
+  ).length;
   const [bulkClosing, setBulkClosing] = useState(false);
   const closeQuiet = () => {
     setBulkClosing(false);
@@ -318,7 +323,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
       {canManage && approvedIds.length > 0 && (
         <div className="bulk-close" role="group" aria-label="まとめて締める">
           <p className="hint">
-            {`上長が承認した人が${approvedIds.length}人います。締める前の知らせの無い人は${quietIds.length}人で、まとめて締められます。${approvedIds.length - quietIds.length > 0 ? `知らせのある${approvedIds.length - quietIds.length}人は、表で1人ずつ確かめて締めます。` : ""}`}
+            {`上長が承認した人が${approvedIds.length}人います。締める前の知らせの無い人は${quietIds.length}人で、まとめて締められます。${approvedIds.length - quietIds.length > 0 ? `知らせのある${approvedIds.length - quietIds.length}人は、表で1人ずつ確かめて締めます。` : ""}${noRecordCount > 0 ? `うち記録なしの日が残る人が${noRecordCount}人います。記録なしの日は欠勤に数えないので、休んだ日は勤務表で欠勤と決め、打刻を忘れた日は打刻修正で直してから締めます。` : ""}`}
           </p>
           {bulkClosing ? (
             <p>
