@@ -562,6 +562,44 @@ describe("App", () => {
     }
   });
 
+  it("AC-K77 勤務表は、この月に時間の無い詳しい列を最初は隠し、「すべての列を出す」で出し、もう一度押すと隠す", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const table = screen.getByRole("table", {
+      name: /さんの\d{4}-\d{2}の勤務表/,
+    });
+    const headers = () =>
+      within(table)
+        .getAllByRole("columnheader")
+        .map((th) => th.textContent);
+    // いつも出す列
+    for (const name of ["出勤", "退勤", "休憩", "実労働", "法定外", "状態"]) {
+      expect(headers()).toContain(name);
+    }
+    const detail = ["所定外", "深夜", "法定休日", "所定休日"];
+    const hiddenAtFirst = detail.filter((name) => !headers().includes(name));
+    expect(hiddenAtFirst.length).toBeGreaterThan(0);
+    // 時間のある詳しい列は、隠さない
+    for (const name of detail.filter((n) => headers().includes(n))) {
+      const index = headers().indexOf(name);
+      const values = within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[index]?.textContent);
+      expect(values.some((value) => value !== "")).toBe(true);
+    }
+    const toggle = screen.getByRole("button", { name: "すべての列を出す" });
+    expect(toggle.closest("p")?.textContent).toContain(
+      hiddenAtFirst.join("、"),
+    );
+    fireEvent.click(toggle);
+    expect(headers()).toEqual(expect.arrayContaining(detail));
+    fireEvent.click(screen.getByRole("button", { name: "時間の無い列を隠す" }));
+    for (const name of hiddenAtFirst) {
+      expect(headers()).not.toContain(name);
+    }
+  });
+
   it("AC-K73 打刻修正の時刻は空で始まり、空のまま出すと、実際に働いた時刻が要ると欄のそばに出る。休憩は両方を申請する注意が出る", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
