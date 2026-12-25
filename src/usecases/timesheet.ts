@@ -495,3 +495,26 @@ export function leaveWorkdayOf(
     personalDayTypeFor(dependencies, employee.id)(date) === DayType.workday
   );
 }
+
+/**
+ * その月の要確認の要約。要確認のある日の数と、印ごとの日の数（多い順）
+ * 上長が月の確定を承認する前に、勤務表へ行かずに中身の当たりを付けられるようにする（PURE の P-8、AC-G21）
+ * 印の後ろの括弧の中（ずれた分など）は、同じ印にまとめるために外す
+ */
+export function attentionSummaryOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+) {
+  const byDate = attentionByDateOf(dependencies, employee, month);
+  const counts = new Map<string, number>();
+  for (const labels of byDate.values()) {
+    for (const label of new Set(labels.map((l) => l.replace(/（.*$/, "")))) {
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  }
+  return {
+    days: byDate.size,
+    labels: [...counts.entries()].toSorted((a, b) => b[1] - a[1]),
+  };
+}

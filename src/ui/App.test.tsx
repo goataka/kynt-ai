@@ -868,6 +868,44 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
   });
 
+  it("AC-D32 上長が申請の種類と人で絞り、表示中の申請をすべて選んでまとめて承認する", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    for (const date of ["2026-12-10", "2026-12-11"]) {
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    }
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（2件）" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "overtime" },
+    });
+    const applicant = screen.getByLabelText("申請した人") as HTMLSelectElement;
+    fireEvent.change(applicant, {
+      target: { value: applicant.options[1]?.value },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "表示中の2件をすべて選ぶ" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "選んだ2件をまとめて承認" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "まとめての承認を確定" }),
+    );
+
+    expect(screen.getByText("2件の申請を承認しました。")).toBeTruthy();
+  });
+
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
@@ -1683,6 +1721,8 @@ describe("申請と承認の画面", () => {
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
     const item =
       within(closes).getByText(/田中 翔太：2026-12分/).parentElement!;
+    // 承認の前に、要確認の日の数と中身がカードに出る（AC-G21）
+    expect(item.textContent).toMatch(/要確認の日が\d+日あります（.+\d+日/);
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
