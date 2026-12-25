@@ -560,7 +560,7 @@ describe("App", () => {
     });
     expect(time.value).toBe("");
     expect(screen.getByLabelText("休憩の打刻修正の注意").textContent).toContain(
-      "もう一方も申請してください",
+      "1つの申請で両方を直せます",
     );
     fireEvent.change(screen.getByLabelText("理由（必須）"), {
       target: { value: "打刻を忘れたため" },
@@ -570,6 +570,41 @@ describe("App", () => {
     expect(document.body.textContent).toContain(
       "打刻修正には、正しい打刻の種類と、実際に働いた時刻が必要です。",
     );
+  });
+
+  it("AC-D33 休憩開始を選ぶと休憩の終わりの時刻の欄が出て、始まりと終わりを1つの申請で出せる。休憩終了を選ぶと、休憩開始にすれば両方を直せると出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    fireEvent.change(screen.getByLabelText("打刻の種類"), {
+      target: { value: "breakEnd" },
+    });
+    expect(screen.queryByLabelText("休憩の終わりの時刻")).toBeNull();
+    expect(screen.getByLabelText("休憩の打刻修正の注意").textContent).toContain(
+      "打刻の種類を「休憩開始」にすると",
+    );
+    fireEvent.change(screen.getByLabelText("打刻の種類"), {
+      target: { value: "breakStart" },
+    });
+    const date = screen.getByLabelText("対象の日") as HTMLInputElement;
+    const yesterday = addDays(date.value, -1);
+    fireEvent.change(date, { target: { value: yesterday } });
+    fireEvent.change(screen.getByLabelText("時刻"), {
+      target: { value: "12:00" },
+    });
+    fireEvent.change(screen.getByLabelText("休憩の終わりの時刻"), {
+      target: { value: "13:00" },
+    });
+    fireEvent.change(screen.getByLabelText("理由（必須）"), {
+      target: { value: "休憩の打刻を忘れたため" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    expect(document.body.textContent).toContain("申請しました。");
+    const mine = screen.getByRole("list", { name: "自分の申請" });
+    expect(mine.textContent).toContain("休憩の開始 12:00 休憩の終了 13:00");
   });
 
   it("AC-K74 18歳未満の印を付けて18歳になる日を空のまま保存すると、断って日の欄に誤りの印を付ける", async () => {

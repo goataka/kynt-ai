@@ -127,6 +127,8 @@ export function RequestPanel({
     location: WorkLocation.office,
     replacesPunchId: "",
   });
+  // 休憩の始まりと一緒に直す、休憩の終わりの時刻。空なら始まりだけを直す（AC-D33）
+  const [breakEndTime, setBreakEndTime] = useState("");
   const [leave, setLeave] = useState<LeaveDetail>({
     typeId: annualLeaveTypeId,
     unit: LeaveUnit.full,
@@ -198,6 +200,20 @@ export function RequestPanel({
               ? toCorrectedPunch(targetDate, correction)
               : undefined
             : undefined,
+          breakEndPunch:
+            isCorrection &&
+            correction.kind === PunchKind.breakStart &&
+            isDateText(targetDate) &&
+            breakEndTime !== ""
+              ? {
+                  ...toCorrectedPunch(targetDate, {
+                    ...correction,
+                    time: breakEndTime,
+                  }),
+                  kind: PunchKind.breakEnd,
+                  replacesPunchId: undefined,
+                }
+              : undefined,
           leave: isLeave ? leave : undefined,
           plannedMinutes: isWork
             ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
@@ -362,10 +378,32 @@ export function RequestPanel({
                 prefill.date === targetDate &&
                 `決まった時刻は ${prefill.scheduledTime} です（参考）。`}
             </p>
-            {(correction.kind === PunchKind.breakStart ||
-              correction.kind === PunchKind.breakEnd) && (
+            {correction.kind === PunchKind.breakStart && (
+              <>
+                <label>
+                  休憩の終わりの時刻
+                  <input
+                    type="time"
+                    value={breakEndTime}
+                    onChange={(e) => setBreakEndTime(e.target.value)}
+                    {...fieldProps("breakEndPunch", {
+                      hint: "break-end-hint",
+                    })}
+                  />
+                </label>
+                <p
+                  className="hint"
+                  id="break-end-hint"
+                  role="note"
+                  aria-label="休憩の打刻修正の注意"
+                >
+                  休憩の終わりも忘れた時は、終わりの時刻も入れると、1つの申請で両方を直せます。休憩不足は、休憩の開始と終了の両方がそろい、承認されると消えます。
+                </p>
+              </>
+            )}
+            {correction.kind === PunchKind.breakEnd && (
               <p className="hint" role="note" aria-label="休憩の打刻修正の注意">
-                打刻修正は1件で1つの打刻を直します。休憩不足は、休憩の開始と終了の両方がそろうと消えるので、もう一方も申請してください。
+                休憩の始まりも忘れた時は、打刻の種類を「休憩開始」にすると、始まりと終わりを1つの申請で直せます。休憩不足は、休憩の開始と終了の両方がそろい、承認されると消えます。
               </p>
             )}
             <label>

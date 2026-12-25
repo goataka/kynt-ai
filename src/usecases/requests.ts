@@ -82,6 +82,8 @@ export type SubmitInput = Readonly<{
   targetDate: string;
   reason: string;
   correctedPunch: CorrectedPunch | undefined;
+  /** 休憩の始まりと一緒に直す、休憩の終わりの打刻。AC-D33 */
+  breakEndPunch?: CorrectedPunch | undefined;
   leave?: LeaveDetail | undefined;
   plannedMinutes?: number | undefined;
   swapDate?: string | undefined;
@@ -320,6 +322,44 @@ function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
     );
   }
   validateCorrectedPunch(dependencies, input, input.correctedPunch);
+  validateBreakEndPunch(dependencies, input, input.correctedPunch);
+}
+
+/**
+ * 休憩の始まりと一緒に出す、休憩の終わりの打刻を確かめる。始まりの申請にだけ付けられ、始まりより後の時刻にする
+ * 時刻の日、先の時刻、勤務の日の確かめは、始まりと同じ決まりで行う。PURE P-4、AC-D33
+ */
+function validateBreakEndPunch(
+  dependencies: Dependencies,
+  input: SubmitInput,
+  start: CorrectedPunch,
+) {
+  const end = input.breakEndPunch;
+  if (end === undefined) return;
+  if (start.kind !== PunchKind.breakStart || end.kind !== PunchKind.breakEnd) {
+    throw withField(
+      new RequestRuleError(
+        "休憩の終わりの時刻は、休憩開始を直す申請にだけ入れられます。",
+      ),
+      "breakEndPunch",
+    );
+  }
+  if (!isInstantText(end.punchedAt) || end.punchedAt <= start.punchedAt) {
+    throw withField(
+      new RequestRuleError(
+        "休憩の終わりの時刻は、休憩の始まりより後の時刻にしてください。",
+      ),
+      "breakEndPunch",
+    );
+  }
+  try {
+    validateCorrectedPunch(dependencies, input, end);
+  } catch (error) {
+    // 始まりの欄ではなく、終わりの欄のそばに出す
+    throw error instanceof RequestRuleError
+      ? withField(new RequestRuleError(error.message), "breakEndPunch")
+      : error;
+  }
 }
 
 /**
@@ -455,7 +495,10 @@ function workByDate(
 /** 打刻修正が承認された時に、計算が変わる勤務の日 */
 function changedWorkDatesOf(
   dependencies: Dependencies,
-  request: Pick<AttendanceRequest, "id" | "applicantId" | "correctedPunch">,
+  request: Pick<
+    AttendanceRequest,
+    "id" | "applicantId" | "correctedPunch" | "breakEndPunch"
+  >,
 ) {
   const { punches, requests } = dependencies.repositories;
   const original = punches.listByEmployee(request.applicantId);
@@ -495,7 +538,10 @@ function changedWorkDatesOf(
  */
 function assertWorkDatesNotClosed(
   dependencies: Dependencies,
-  request: Pick<AttendanceRequest, "id" | "applicantId" | "correctedPunch">,
+  request: Pick<
+    AttendanceRequest,
+    "id" | "applicantId" | "correctedPunch" | "breakEndPunch"
+  >,
 ) {
   const changed = changedWorkDatesOf(dependencies, request);
   const closed = changed.find((date) =>
@@ -589,6 +635,12 @@ function describeRequest(
     parts.push(
       punchKindLabels[request.correctedPunch.kind],
       instantText(request.correctedPunch.punchedAt),
+    );
+  }
+  if (request.breakEndPunch) {
+    parts.push(
+      punchKindLabels[request.breakEndPunch.kind],
+      instantText(request.breakEndPunch.punchedAt),
     );
   }
   if (request.plannedMinutes !== undefined) {
@@ -890,9 +942,12 @@ export function decideRequest(
     changedDates.push(request.targetDate);
     if (request.swapDate !== undefined) changedDates.push(request.swapDate);
     if (request.correctedPunch) {
-      assertNotFuture(dependencies, request.correctedPunch);
-      // 申請の後に次の日の出勤が入ると、打刻が次の日の勤務に入る。承認の時にも確かめる（AC-C41）
-      assertInTargetWork(dependencies, request, request.correctedPunch);
+      for (const punch of [request.correctedPunch, request.breakEndPunch]) {
+        if (punch === undefined) continue;
+        assertNotFuture(dependencies, punch);
+        // 申請の後に次の日の出勤が入ると、打刻が次の日の勤務に入る。承認の時にも確かめる（AC-C41）
+        assertInTargetWork(dependencies, request, punch);
+      }
       changedDates.push(...assertWorkDatesNotClosed(dependencies, request));
     }
     assertApprovable(dependencies, request);
