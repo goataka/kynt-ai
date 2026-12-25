@@ -71,6 +71,7 @@
 
 - **文書**：[リリースノート](docs/release-notes.md)と[機能リファレンス](docs/manual/feature-reference.md)と、利用者向けの[リリース情報のページ](public/about/releases/index.html)（<https://goataka.github.io/kynt-ai/about/releases/>）
 - **更新**：画面や機能を足す、変える、外すPRでは、同じPRでこの3つを直す。リリースノートには入った機能と既知の問題を、機能リファレンスには画面ごとの操作と使える権限を、リリース情報のページには誰のどんな困りごとがどう楽になるかを1から2行と、試すときの番号とタブを書き、更新の履歴に1行足す。機能を足した時は、紹介サイトの[機能一覧](public/about/features/index.html)にも項目を足す。版を公開する時と、次の版に大きな変化が入った時は、リリース情報のページの「版ごとの変化」の1から2行を直す。PRの点検項目は [.github/pull_request_template.md](.github/pull_request_template.md)
+- **PRごとの追記**：リリースノートの次の版の行と、リリース情報のページの更新の履歴は、[PRごとの追記](docs/changes/README.md)の自分のファイルに書き、リリースの準備で集める。同じ所に行を足して PR が衝突し、再レビューを繰り返していたため。出どころはマネージャーの依頼（2026-12-25 14:04）
 - **サイトで完結**：機能や製品の紹介（紹介ページ、リリース情報、使い方のページ、使う画面）は、リポジトリの文書へリンクせず、サイトの中で読めるようにする。読ませたい文書は、サイトのページとして載せる（src/build/manual.ts）。不具合と要望の窓口（Discussions）へのリンクは残してよい。`pnpm lint`（`scripts/check-site-links.mjs`）が見つける。オーナーの指示（2026-12-22 22:46）「機能や製品に関する紹介はリポジトリへリンクせず、サイトで完結するようにしてください。」
 - **CIの確認**：リリースノートの「入っている機能」の名前と、リリース情報のページの `data-feature` の名前が食い違うと、`pnpm lint`（`scripts/check-release-info.mjs`）が落ちる
 - **書き方**：今の実装と画面を確かめて書く。予定の機能は書かない。リリース情報のページの「検討中」の節だけは、[機能の優先順位](docs/requirements/feature-priority.md)の候補を、決まっていないことを明記して載せてよい
@@ -96,7 +97,7 @@
   - 内容：必須の部分だけにする。ひな形の欄、決定内容、根拠となる会話
   - 参考資料：理由、選択肢、調査の結果、検討の経緯は [docs/references](docs/references/README.md) に分け、記録からリンクする。根拠は[0044](docs/records/decisions/0044-slim-decision-records.md)
   - 未決：提案中のものも「未決」として記録する。決まったら、新しい記録で確定させる
-- **作業**：作業のたびに、[work-log.md](docs/records/work-log.md) に記録する
+- **作業**：作業のたびに、[work-log.md](docs/records/work-log.md) に記録する。PRでは、[PRごとの追記](docs/changes/README.md)の作業記録と使用量の記録のファイルに書く
   - 内容：日時、誰が、何をしたか、結果
   - 失敗：止められた作業や失敗した作業も、理由とあわせて記録する
 - **追記のみ**：過去の記録は書き換えず、訂正は新しい記録で行う。作業記録、使用量の記録、日次レポートは、PRごとに CI の `check` が `scripts/check-append-only.mjs` で元のブランチの行が残っているかを確かめる

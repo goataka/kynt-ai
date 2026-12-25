@@ -419,10 +419,10 @@ describe("作業記録と使用量の記録（D-021）", () => {
     const run = (prFiles) =>
       problems({ body: body("文書", docSteps), ...ok, prFiles });
     expect(run(["docs/a.md", "docs/records/work-log.md"])).toEqual([
-      "S7：docs/records/usage-log.md に行を足していません",
+      "S7：docs/records/usage-log.md に行を足していません（docs/changes/ の追記でもよい）",
     ]);
     expect(run(["docs/a.md"])).toEqual([
-      "S7：docs/records/work-log.md、docs/records/usage-log.md に行を足していません",
+      "S7：docs/records/work-log.md、docs/records/usage-log.md に行を足していません（docs/changes/ の追記でもよい）",
     ]);
   });
 });
