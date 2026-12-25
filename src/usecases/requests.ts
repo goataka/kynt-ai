@@ -311,8 +311,12 @@ function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
     );
   }
   if (!input.correctedPunch) {
-    throw new RequestRuleError(
-      "打刻修正には、正しい打刻の種類と時刻が必要です。",
+    // 時刻の欄が空の時もここに来る。欄のそばに出すため、欄を付ける（AC-K73）
+    throw withField(
+      new RequestRuleError(
+        "打刻修正には、正しい打刻の種類と、実際に働いた時刻が必要です。",
+      ),
+      "correctedPunch",
     );
   }
   validateCorrectedPunch(dependencies, input, input.correctedPunch);

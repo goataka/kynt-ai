@@ -3,6 +3,7 @@
  * 決まりの説明と、変える時の確かめ方は docs/design/visual-guidelines.md
  * 色の組み合わせは、明るい配色でも暗い配色でも、文字と背景で4.5:1以上、線や部品の縁で3:1以上にする
  */
+@import "../../public/brand.css";
 :root {
   /* 色 */
   --bg: #ffffff;
@@ -21,7 +22,7 @@
   --danger: #b3261e;
   --danger-bg: #fdecea;
   /* 差し色。飾りの線だけに使い、状態や知らせの意味は持たせない */
-  --brand: #ffd84d;
+  --brand: var(--brand-color);
   /* 文字 */
   --font:
     system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI",
@@ -68,7 +69,7 @@
     --warn-text: #ffcc66;
     --danger: #ff8a80;
     --danger-bg: #3b1714;
-    --brand: #ffd84d;
+    --brand: var(--brand-color);
   }
 }
 
@@ -1088,6 +1089,20 @@ details summary {
   cursor: pointer;
 }
 
+/* 当てはまる人だけが入れる項目のまとまり（AC-K74）。閉じていても見出しが枠の中で読める */
+.form-disclosure {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+/* 三角の印を残すため display は変えず、上下の余白で押せる高さを取る */
+.form-disclosure summary {
+  padding: var(--space-2) 0;
+  font-weight: bold;
+}
+
 /*
  * スマートフォンの幅。要件 K-05、受け入れ基準 AC-K06
  * 打刻、勤務表、申請、承認を指で押しやすく、横に切れないようにする
@@ -1421,6 +1436,15 @@ details summary {
   margin-top: 0;
 }
 
+/* 承認の絞り込みと、表示中をすべて選ぶ欄は、1行に並べる（PURE の P-7） */
+.approval-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+  margin: var(--space-3) 0;
+}
+
 /* 承認待ちのように、1件ずつ判断するものは、1件を1枚のカードにする */
 .request-cards {
   display: grid;
@@ -1513,4 +1537,28 @@ details summary {
   .no-print {
     display: none;
   }
+}
+
+/* 勤務表の要確認の日の横に出す、申請の欄へ進むボタン。行の中で目立ちすぎないよう小さくする（PURE の P-6） */
+.link-button {
+  min-height: 24px;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm, 0.875rem);
+}
+
+/* まとめて締める欄と、締める前の確かめの行（PURE の P-11） */
+.bulk-close {
+  margin: var(--space-3) 0;
+}
+
+.close-warning-row > td {
+  white-space: normal;
+}
+
+/* 表が横に長くても、確かめが見える所に留まるよう、左に寄せて幅を抑える */
+.close-warning-row > td > * {
+  position: sticky;
+  left: 0;
+  max-width: min(40rem, 90vw);
 }
