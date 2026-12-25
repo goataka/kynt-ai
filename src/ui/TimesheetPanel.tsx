@@ -24,6 +24,7 @@ import {
   leaveUnitText,
 } from "../domain/leave";
 import { PunchKind, punchKindLabels } from "../domain/punch";
+import type { DailyResult } from "../domain/time-calculation";
 import { requestStatusLabels } from "../domain/request";
 import { unrecordedLabel } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
@@ -87,6 +88,33 @@ type Props = Readonly<{
   onRequest?: (prefill: RequestPrefill) => void;
 }>;
 
+/**
+ * 勤務表の詳しい列。この月に時間のある列だけを最初に出し、ほかは「すべての列を出す」で出す（AC-K77）
+ * 出勤、退勤、休憩、実労働、法定外、状態はいつも出す
+ */
+const detailColumns = [
+  {
+    key: "scheduledExcess",
+    label: "所定外",
+    minutesOf: (day: DailyResult) => day.scheduledExcessMinutes,
+  },
+  {
+    key: "night",
+    label: "深夜",
+    minutesOf: (day: DailyResult) => day.nightMinutes,
+  },
+  {
+    key: "legalHoliday",
+    label: "法定休日",
+    minutesOf: (day: DailyResult) => day.legalHolidayMinutes,
+  },
+  {
+    key: "scheduledHoliday",
+    label: "所定休日",
+    minutesOf: (day: DailyResult) => day.scheduledHolidayMinutes,
+  },
+] as const;
+
 /** 0分は空にして、働いた日の数字を見つけやすくする */
 const minutesOrBlank = (minutes: number) =>
   minutes === 0 ? "" : formatMinutes(minutes);
@@ -104,6 +132,8 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
   );
   const [targetId, setTargetId] = useState(user.id);
   const [printing, setPrinting] = useState(false);
+  // 値の無い詳しい列（所定外、深夜、休日）は最初は出さない。勤務表の列が多く、実労働の列が右に隠れていたため（PURE の P-3、AC-K77）
+  const [showAllColumns, setShowAllColumns] = useState(false);
   const target = targets.find(({ id }) => id === targetId) ?? user;
   const isSelf = target.id === user.id;
   const timesheet = monthlyTimesheetOf(state.dependencies, target, month);
@@ -136,6 +166,12 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
     flexFrame,
     variablePeriod,
   } = timesheet;
+  const shownDetail: readonly string[] = detailColumns
+    .filter(
+      (column) =>
+        showAllColumns || result.days.some((day) => column.minutesOf(day) > 0),
+    )
+    .map((column) => column.key);
   // トラックの運転者の1か月の拘束時間。改善基準告示、AC-F40
   const monthlyBinding = isTruckDriver(target)
     ? monthlyBindingMinutesOf(
@@ -366,11 +402,11 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
               <th>退勤</th>
               <th>休憩</th>
               <th>実労働</th>
-              <th>所定外</th>
+              {shownDetail.includes("scheduledExcess") && <th>所定外</th>}
               <th>法定外</th>
-              <th>深夜</th>
-              <th>法定休日</th>
-              <th>所定休日</th>
+              {shownDetail.includes("night") && <th>深夜</th>}
+              {shownDetail.includes("legalHoliday") && <th>法定休日</th>}
+              {shownDetail.includes("scheduledHoliday") && <th>所定休日</th>}
               <th>状態</th>
             </tr>
           </thead>
@@ -463,11 +499,19 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
                   <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>
                   <td>{minutesOrBlank(day.breakMinutes)}</td>
                   <td>{minutesOrBlank(day.actualMinutes)}</td>
-                  <td>{minutesOrBlank(day.scheduledExcessMinutes)}</td>
+                  {shownDetail.includes("scheduledExcess") && (
+                    <td>{minutesOrBlank(day.scheduledExcessMinutes)}</td>
+                  )}
                   <td>{minutesOrBlank(day.legalOvertimeMinutes)}</td>
-                  <td>{minutesOrBlank(day.nightMinutes)}</td>
-                  <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
-                  <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
+                  {shownDetail.includes("night") && (
+                    <td>{minutesOrBlank(day.nightMinutes)}</td>
+                  )}
+                  {shownDetail.includes("legalHoliday") && (
+                    <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
+                  )}
+                  {shownDetail.includes("scheduledHoliday") && (
+                    <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
+                  )}
                   <td>
                     {[
                       ...leaveLabelsOf(day.date),
@@ -484,6 +528,29 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
           </tbody>
         </table>
       </TableScroll>
+      {/* 表の上に置くと、スマートフォンで最初の行が画面の下に押し出されるので、表の後ろに置く（AC-K46） */}
+      {(() => {
+        const hidden = detailColumns.filter(
+          (column) => !result.days.some((day) => column.minutesOf(day) > 0),
+        );
+        return (
+          hidden.length > 0 && (
+            <p className="hint">
+              {showAllColumns
+                ? "すべての列を出しています。"
+                : `この月に時間の無い列（${hidden.map((c) => c.label).join("、")}）は隠しています。`}{" "}
+              <button
+                type="button"
+                className="link-button"
+                aria-pressed={showAllColumns}
+                onClick={() => setShowAllColumns(!showAllColumns)}
+              >
+                {showAllColumns ? "時間の無い列を隠す" : "すべての列を出す"}
+              </button>
+            </p>
+          )
+        );
+      })()}
       <AttentionGuideList guides={attentionGuidesOf(attentionByDate)} />
       {absenceDecisions.length > 0 && (
         <section aria-labelledby="absence-decisions-heading">
