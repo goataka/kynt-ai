@@ -14,28 +14,44 @@ type Props = Readonly<{ state: AppState; user: Employee }>;
 const shownPeople = 5;
 const personText = (p: PersonRef) => `${p.name}（${p.employeeId}）`;
 
-function PeopleList({ people }: Readonly<{ people: readonly PersonRef[] }>) {
+function PeopleList({
+  people,
+  all,
+}: Readonly<{ people: readonly PersonRef[]; all: boolean }>) {
   if (people.length === 0) return <>なし</>;
-  const first = people.slice(0, shownPeople);
-  const rest = people.slice(shownPeople);
+  const shown = all ? people : people.slice(0, shownPeople);
+  const rest = people.length - shown.length;
   return (
-    <>
-      <ul className="people-list">
-        {first.map((p, i) => (
-          <li key={`${p.employeeId}-${i}`}>{personText(p)}</li>
-        ))}
-      </ul>
-      {rest.length > 0 && (
-        <details>
-          <summary>ほか{rest.length}人を出す</summary>
-          <ul className="people-list">
-            {rest.map((p, i) => (
-              <li key={`${p.employeeId}-${i}`}>{personText(p)}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </>
+    <ul className="people-list">
+      {shown.map((p, i) => (
+        <li key={`${p.employeeId}-${i}`}>{personText(p)}</li>
+      ))}
+      {rest > 0 && <li className="hint">ほか{rest}人</li>}
+    </ul>
+  );
+}
+
+// 残りの人を開く操作は、表の外の下に置く。狭い幅で、留めた左の列にセルの中の操作が隠れて押せなくなるため（AC-M08）
+function AllPeopleToggle({
+  name,
+  groups,
+  all,
+  onChange,
+}: Readonly<{
+  name: string;
+  groups: readonly (readonly PersonRef[])[];
+  all: boolean;
+  onChange: (all: boolean) => void;
+}>) {
+  if (!groups.some((people) => people.length > shownPeople)) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`${name}の、${all ? `人を${shownPeople}人までにする` : "すべての人を出す"}`}
+      onClick={() => onChange(!all)}
+    >
+      {all ? `人を${shownPeople}人までにする` : "すべての人を出す"}
+    </button>
   );
 }
 
@@ -49,6 +65,9 @@ export function StatusPanel({ state, user }: Props) {
     "YYYY-MM".length,
   );
   const [month, setMonth] = useState(thisMonth);
+  const [allToday, setAllToday] = useState(false);
+  const [allItems, setAllItems] = useState(false);
+  const [allStages, setAllStages] = useState(false);
   const summary = statusSummaryOf(dependencies, user, month);
   const wide = wideRoles.some((role) => user.roles.includes(role));
   const who = wide ? "全員" : "あなたが承認する人";
@@ -79,13 +98,19 @@ export function StatusPanel({ state, user }: Props) {
                 <td>{group.label}</td>
                 <td>{group.people.length}人</td>
                 <td>
-                  <PeopleList people={group.people} />
+                  <PeopleList people={group.people} all={allToday} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </TableScroll>
+      <AllPeopleToggle
+        name="出勤の状況"
+        groups={todayGroups.map((g) => g.people)}
+        all={allToday}
+        onChange={setAllToday}
+      />
       <p className="hint">
         今日の打刻と、承認された休暇、育児休業や休職などの期間で分けます。未出勤には、始業の時刻の前の人も入ります。開いた時の状況なので、タブを開き直すと新しくなります。休日、シフトの割り当てが無い日、出勤する曜日の決まっていない短い日数の人は、打刻が無ければ未出勤に入れず休日に出します。
       </p>
@@ -111,13 +136,19 @@ export function StatusPanel({ state, user }: Props) {
                   {isCountedByCase(item.kind) ? "件" : "人"}
                 </td>
                 <td>
-                  <PeopleList people={item.people} />
+                  <PeopleList people={item.people} all={allItems} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </TableScroll>
+      <AllPeopleToggle
+        name="気をつけること"
+        groups={summary.items.map((i) => i.people)}
+        all={allItems}
+        onChange={setAllItems}
+      />
       <p className="hint">
         承認待ちの申請と月の確定、年5日の不足は、今の状況です。ほかは選んだ月の分です。くわしくは、承認、勤務表、休暇、36協定のタブで確かめます。
         {wide &&
@@ -141,13 +172,19 @@ export function StatusPanel({ state, user }: Props) {
                 <td>{stage.label}</td>
                 <td>{stage.people.length}人</td>
                 <td>
-                  <PeopleList people={stage.people} />
+                  <PeopleList people={stage.people} all={allStages} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </TableScroll>
+      <AllPeopleToggle
+        name="締めの段階"
+        groups={summary.stages.map((s) => s.people)}
+        all={allStages}
+        onChange={setAllStages}
+      />
       <TableScroll label={`${month}の、${scope}の所属ごとの時間`}>
         <table>
           <caption>
