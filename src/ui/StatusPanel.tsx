@@ -7,6 +7,7 @@ import { formatMinutes } from "./format";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
 import { MonthPicker } from "./MonthPicker";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{ state: AppState; user: Employee }>;
 
@@ -111,9 +112,9 @@ export function StatusPanel({ state, user }: Props) {
         all={allToday}
         onChange={setAllToday}
       />
-      <p className="hint">
-        今日の打刻と、承認された休暇、育児休業や休職などの期間で分けます。未出勤には、始業の時刻の前の人も入ります。開いた時の状況なので、タブを開き直すと新しくなります。休日、シフトの割り当てが無い日、出勤する曜日の決まっていない短い日数の人は、打刻が無ければ未出勤に入れず休日に出します。
-      </p>
+      <LongHint summary="今日の打刻と、承認された休暇や休業の期間で分けます。タブを開き直すと新しくなります。">
+        育児休業や休職などの期間も分けます。未出勤には、始業の時刻の前の人も入ります。休日、シフトの割り当てが無い日、出勤する曜日の決まっていない短い日数の人は、打刻が無ければ未出勤に入れず休日に出します。
+      </LongHint>
       <MonthPicker label="月" value={month} onChange={setMonth} />
       <TableScroll label={`${month}の、${scope}の気をつけること`}>
         <table>
@@ -149,11 +150,11 @@ export function StatusPanel({ state, user }: Props) {
         all={allItems}
         onChange={setAllItems}
       />
-      <p className="hint">
-        承認待ちの申請と月の確定、年5日の不足は、今の状況です。ほかは選んだ月の分です。くわしくは、承認、勤務表、休暇、36協定のタブで確かめます。
+      <LongHint summary="承認待ちの申請と月の確定、年5日の不足は、今の状況です。ほかは選んだ月の分です。">
+        くわしくは、承認、勤務表、休暇、36協定のタブで確かめます。
         {wide &&
           "この一覧は全員の分を数えます。承認のタブの件数は、あなたが承認できるものだけです。"}
-      </p>
+      </LongHint>
       <TableScroll label={`${month}の、${scope}の締めの段階`}>
         <table>
           <caption>

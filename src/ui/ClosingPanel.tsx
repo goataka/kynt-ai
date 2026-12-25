@@ -44,6 +44,7 @@ import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { ChangeNote } from "../domain/rule-change";
 import { PremiumWageSection } from "./PremiumWageSection";
 import { MonthPicker } from "./MonthPicker";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -471,10 +472,10 @@ function PcLogImport({ state, user, onError, onDone }: FormProps) {
           onChange={(event) => void importCsv(event.target.files?.[0])}
         />
       </label>
-      <p className="hint">
+      <LongHint summary="パソコンのログオンとログオフを読み込み、出勤や退勤と30分以上離れた日に、勤務表で「パソコンとの差」の印を付けます。">
         会社のパソコンの管理の仕組みから、「{pcLogCsvHeader.join(",")}
-        」の4列で、人と日ごとに最初のログオンと最後のログオフ（時:分）を書き出して読み込みます。ログオンより出勤が、またはログオフより退勤が30分以上離れている日に、勤務表で「パソコンとの差」の印を付けます。同じ人と日は読み込み直しで置き換えます。
-      </p>
+        」の4列で、人と日ごとに最初のログオンと最後のログオフ（時:分）を書き出して読み込みます。同じ人と日は読み込み直しで置き換えます。
+      </LongHint>
     </>
   );
 }
