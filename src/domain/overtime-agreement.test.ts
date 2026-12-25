@@ -681,9 +681,10 @@ describe("36協定の有効期間（F-12）", () => {
       kind: "expired",
       validTo: "2027-03-31",
     });
-    expect(
-      agreementValidityOf(defaultOvertimeAgreement, "2027-04-01"),
-    ).toBeUndefined();
+    // 期間の入っていない協定は、入れるよう知らせる（AC-F42、D-068）
+    expect(agreementValidityOf(defaultOvertimeAgreement, "2027-04-01")).toEqual(
+      { kind: "missing" },
+    );
   });
 });
 

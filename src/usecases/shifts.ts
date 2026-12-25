@@ -19,6 +19,11 @@ import {
 } from "../domain/variable-yearly";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
+import {
+  ambiguousDatesOf,
+  staleDatesOf,
+  usableAssignmentsOf,
+} from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
 import { isClosedOn, reopenChangedMonths } from "./monthly-close";
 import { workStyleOf } from "./timesheet";
@@ -79,9 +84,10 @@ export function shiftMonthOf(
   // 勤務形態の変更は締めの期間の初日からなので、期間の初日の勤務形態を使う
   const style = workStyleOf(dependencies, employee, period.first);
   const assigned = new Map(
-    dependencies.repositories.shiftAssignments
-      .listByEmployee(employee.id)
-      .map((a) => [a.date, a.patternId]),
+    usableAssignmentsOf(dependencies, employee).map((a) => [
+      a.date,
+      a.patternId,
+    ]),
   );
   const onCall = new Set(
     dependencies.repositories.onCallDuties
@@ -104,6 +110,13 @@ export function shiftMonthOf(
     style,
     patterns,
     days,
+    // 前の勤務形態で割り当てたので使っていない日と、勤務形態を残す前の割り当てで確かめが要る日（D-067）
+    staleDates: staleDatesOf(dependencies, employee).filter(
+      (date) => period.first <= date && date <= period.last,
+    ),
+    ambiguousDates: ambiguousDatesOf(dependencies, employee).filter(
+      (date) => period.first <= date && date <= period.last,
+    ),
     variable:
       style.kind === WorkStyleKind.variableMonthly
         ? {
@@ -327,8 +340,7 @@ export function saveShiftMonth(
   if (yearly && changes.length > 0) {
     yearlyProblemOf(dependencies, yearly, () =>
       [
-        ...dependencies.repositories.shiftAssignments
-          .listByEmployee(employee.id)
+        ...usableAssignmentsOf(dependencies, employee)
           .filter(({ date }) => !current.days.some((d) => d.date === date))
           .map(({ date, patternId }) => ({ date, patternId })),
         ...current.days.map(({ date, patternId }) => ({
@@ -363,6 +375,7 @@ export function saveShiftMonth(
         employeeId: employee.id,
         date,
         patternId: after,
+        workStyleId: current.style.id,
       });
     }
     recordAudit(dependencies, {
