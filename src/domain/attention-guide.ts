@@ -120,3 +120,25 @@ export function attentionGuidesOf(
     }))
     .filter(({ days }) => days > 0);
 }
+
+/**
+ * 要確認の印から、直すための申請の種類と打刻の種類を決める。勤務表の行から申請の欄へ直接進むのに使う（PURE の P-6、AC-K73）
+ * 打刻を足せば消える印と、申請を出せば消える印だけに付ける。働き方を見直す印（休息不足、長時間など）には付けない
+ */
+export type AttentionRequest = Readonly<{
+  kind: "punchCorrection" | "overtime" | "holidayWork";
+  punchKind?: "clockIn" | "clockOut" | "breakStart" | undefined;
+}>;
+
+export function attentionRequestOf(flag: string): AttentionRequest | undefined {
+  if (flag === unrecordedLabel)
+    return { kind: "punchCorrection", punchKind: "clockIn" };
+  if (flag === "打刻漏れ")
+    return { kind: "punchCorrection", punchKind: "clockOut" };
+  if (flag === "休憩不足")
+    return { kind: "punchCorrection", punchKind: "breakStart" };
+  if (flag.startsWith("休日出勤の申請なし")) return { kind: "holidayWork" };
+  if (flag.endsWith("の申請なし") || flag.startsWith("申請より"))
+    return { kind: "overtime" };
+  return undefined;
+}

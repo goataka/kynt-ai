@@ -155,7 +155,10 @@ test(
     await openTab(page, "勤務表");
     const firstDate = page
       .getByRole("table", { name: /勤務表/ })
-      .getByRole("cell", { name: /^2026-12-01( 要確認)?$/ });
+      // 要確認の日は、日付の横に印と「申請へ」のボタンが入る。入っても行は1行に収まる（AC-K73）
+      .getByRole("cell", {
+        name: /^2026-12-01( 要確認)?( 2026-12-01の申請へ)?$/,
+      });
     const cell = await firstDate.boundingBox();
     expect(cell).not.toBeNull();
     if (cell === null) return;
