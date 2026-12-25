@@ -1562,3 +1562,10 @@ details summary {
   left: 0;
   max-width: min(40rem, 90vw);
 }
+
+/* 状況の一覧の当てはまる人は、1人1行で並べる。AC-M08 */
+.people-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -4860,3 +4860,52 @@ describe("36協定の状況の並びと絞り込み（PURE の P-12）", () => {
     expect([...ids].sort()).toEqual(ids);
   });
 });
+
+describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
+  it("AC-M08 当てはまる人は1人1行で出し、6人以上は初めの5人と残りの人数を出し、表の下の操作ですべての人を出せる", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "状況" }));
+    const table = screen.getByRole("table", { name: /の出勤の状況$/ });
+    const peopleCells = () =>
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => {
+          const [, count, people] = within(row).getAllByRole("cell");
+          return {
+            n: Number((count?.textContent ?? "").replace("人", "")),
+            people: people as HTMLElement,
+          };
+        });
+    // 人の欄は「なし」か1人1行で、読点でつながった文は無い。6人以上は5人と残りの人数
+    for (const { n, people } of peopleCells()) {
+      if (n === 0) {
+        expect(people.textContent).toBe("なし");
+        continue;
+      }
+      expect(people.textContent).not.toContain("、");
+      const lines = within(people).getAllByRole("listitem");
+      if (n > 5) {
+        expect(lines.length).toBe(6);
+        expect(lines.at(-1)?.textContent).toBe(`ほか${n - 5}人`);
+      } else {
+        expect(lines.length).toBe(n);
+      }
+    }
+    // 試しのデータには、6人以上の状況がある
+    expect(peopleCells().some(({ n }) => n > 5)).toBe(true);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "出勤の状況の、すべての人を出す" }),
+    );
+    for (const { n, people } of peopleCells()) {
+      if (n > 0) {
+        expect(within(people).getAllByRole("listitem").length).toBe(n);
+      }
+    }
+    expect(
+      screen.getByRole("button", { name: "出勤の状況の、人を5人までにする" }),
+    ).toBeTruthy();
+  });
+});
