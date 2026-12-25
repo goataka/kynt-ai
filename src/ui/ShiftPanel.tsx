@@ -24,6 +24,8 @@ import { personalDayTypeFor } from "../usecases/substitute-holiday";
 import type { AppState } from "./useAppState";
 import { canSeeWorkStyles } from "./WorkStylesPanel";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { ShiftCopyToOthers, ShiftFillTools } from "./ShiftBulkTools";
+import { shiftPlanWarningsOf } from "../usecases/shift-bulk";
 import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
@@ -107,6 +109,8 @@ export function ShiftPanel({ state, user, onError }: Props) {
           <ShiftMonthForm
             key={`${target.id}:${month}:${state.revision}`}
             state={state}
+            user={user}
+            onStatus={setStatus}
             employee={target}
             month={month}
             canEditPatterns={canSeeWorkStyles(user)}
@@ -162,6 +166,8 @@ const scheduledTotalOf = (
 
 type FormProps = Readonly<{
   state: AppState;
+  user: Employee;
+  onStatus: (message: string) => void;
   employee: Employee;
   month: string;
   /** 勤務パターンを足せる人か。足せない人には、頼む相手を示す */
@@ -174,6 +180,8 @@ type FormProps = Readonly<{
 
 function ShiftMonthForm({
   state,
+  user,
+  onStatus,
   employee,
   month,
   canEditPatterns,
@@ -237,6 +245,21 @@ function ShiftMonthForm({
     })),
   );
 
+  // 深夜にかかる勤務パターンが3日続いた日。組む時に気づけるようにする（Muse の検証の指摘、AC-B41）
+  const nightStreaks = new Map(
+    [
+      ...shiftPlanWarningsOf(
+        state.dependencies,
+        employee,
+        month,
+        patternIds,
+      ).entries(),
+    ].flatMap(([date, list]) => {
+      const night = list.find((text) => text.startsWith("連続の夜勤"));
+      return night ? [[date, night] as const] : [];
+    }),
+  );
+
   return (
     <form
       onSubmit={(event) => {
@@ -278,6 +301,29 @@ function ShiftMonthForm({
             ? "この勤務形態には勤務パターンがありません。勤務形態のタブで足してください。"
             : "この勤務形態には勤務パターンがありません。人事・労務に、勤務形態のタブで足すよう頼んでください。"}
         </p>
+      )}
+      {patterns.length > 0 && (
+        <ShiftFillTools
+          employee={employee}
+          dates={days.map(({ date }) => date)}
+          patterns={patterns}
+          current={patternIds}
+          onApply={(next) => setPatternIds({ ...next })}
+        />
+      )}
+      {patterns.length > 0 && (
+        <ShiftCopyToOthers
+          state={state}
+          user={user}
+          source={employee}
+          month={month}
+          periodFirst={period.first}
+          patternIds={patternIds}
+          dirty={days.some(
+            ({ date, patternId }) => (patternIds[date] ?? "") !== patternId,
+          )}
+          onDone={onStatus}
+        />
       )}
       <TableScroll label={`${employee.name}さんの${month}のシフト`}>
         <table>
@@ -330,6 +376,15 @@ function ShiftMonthForm({
                       aria-label={`${date}の18歳未満の注意`}
                     >
                       {minorShiftNoteOf(minorProblems.get(date) ?? [])}
+                    </p>
+                  )}
+                  {nightStreaks.has(date) && (
+                    <p
+                      className="hint"
+                      role="note"
+                      aria-label={`${date}の連続の夜勤の注意`}
+                    >
+                      {`深夜にかかる勤務が続いています（${nightStreaks.get(date) ?? ""}）。看護協会の指針では、連続の夜勤は2回までが目安です。夜勤明けの休みを確かめてください。`}
                     </p>
                   )}
                   {restShortages.has(date) && (

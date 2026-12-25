@@ -2532,6 +2532,45 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(screen.getByText("2日（12-05、12-06）")).toBeTruthy();
   });
 
+  it("AC-B41 上長が曜日ごとの勤務パターンを月にまとめて入れ、入っている割り当てを変える時は確かめてから入れる", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-01" },
+    });
+    fireEvent.change(screen.getByLabelText("2027-01-04の勤務パターン"), {
+      target: { value: "P2" },
+    });
+    fireEvent.change(screen.getByLabelText("月曜"), {
+      target: { value: "P1" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "曜日ごとのパターンをこの月に入れる",
+      }),
+    );
+    // 2027-01-04（月曜）は遅番を入れていたので、変える前に確かめる
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /そのうち1日は入っている割り当てを変えます/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "変えて入れる" }));
+    expect(
+      (screen.getByLabelText("2027-01-04の勤務パターン") as HTMLSelectElement)
+        .value,
+    ).toBe("P1");
+    expect(
+      (screen.getByLabelText("2027-01-11の勤務パターン") as HTMLSelectElement)
+        .value,
+    ).toBe("P1");
+    expect(
+      (screen.getByLabelText("2027-01-05の勤務パターン") as HTMLSelectElement)
+        .value,
+    ).toBe("");
+    expect(screen.getByLabelText("まとめて入れた結果").textContent).toContain(
+      "まだ保存していません",
+    );
+  });
+
   it("AC-B05 上長がシフトの部下に日ごとの勤務パターンを割り当て、勤務表に出る", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "シフト" }));

@@ -3,7 +3,12 @@ import { approverIdsFor } from "../domain/approval";
 import { daysOf, closingPeriodOf, type Period } from "../domain/closing";
 import { isMonthText, toBusinessDate } from "../domain/business-date";
 import { addDays } from "../domain/calendar";
-import type { Employee, EmployeeId } from "../domain/employee";
+import { absenceOn } from "../domain/absence";
+import {
+  isEmployedOn,
+  type Employee,
+  type EmployeeId,
+} from "../domain/employee";
 import { shiftAssignmentIdOf, patternLabelOf } from "../domain/shift";
 import {
   WorkStyleKind,
@@ -266,16 +271,16 @@ const hoursOf = (minutes: number) =>
   `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 
 /**
- * その月のシフトを保存する。変えた日だけを監査ログに残す
- * 締めた月は変えられない。要件 G-02
+ * その月のシフトの変更を、保存せずに確かめる。保存（saveShiftMonth）と、まとめて入れる前の確かめ（shiftBulkPreviewOf）で同じ確かめを使う
+ * 締めた月、在籍していない日と休業などの日、変形の総枠と期限を確かめ、変わる日を返す。要件 G-02、AC-B40
  */
-export function saveShiftMonth(
+export function planShiftMonth(
   dependencies: Dependencies,
   given: Employee,
   input: ShiftMonthInput,
 ) {
   const actor = actorOf(dependencies, given.id, "シフトを割り当て");
-  const { employees, shiftAssignments } = dependencies.repositories;
+  const { employees } = dependencies.repositories;
   const employee = employees.list().find(({ id }) => id === input.employeeId);
   if (!employee) throw new ShiftRuleError("その従業員はいません。");
   // 無い月を受け付けない。不具合 D-052
@@ -328,6 +333,15 @@ export function saveShiftMonth(
   if (unknown) {
     throw new ShiftRuleError(`勤務パターン ${unknown.after} はありません。`);
   }
+  // 在籍していない日（入社の前、退職の後）と、休業や休職などの期間の日には割り当てない（AC-B40）
+  const unavailable = changes.filter(
+    ({ date, after }) => after !== "" && !isAssignableOn(employee, date),
+  );
+  if (unavailable.length > 0) {
+    throw new ShiftRuleError(
+      `${unavailable.map(({ date }) => date).join("、")}は、${employee.name}さんが在籍していないか、休業などの期間なので、勤務パターンを割り当てられません。`,
+    );
+  }
   const closed = [...changes, ...onCallChanges].find(({ date }) =>
     isClosedOn(dependencies, employee.id, date),
   );
@@ -365,6 +379,21 @@ export function saveShiftMonth(
       ),
     );
   }
+  return { actor, employee, current, changes, onCallChanges, labelOf };
+}
+
+/**
+ * その月のシフトを保存する。変えた日だけを監査ログに残す
+ * 締めた月は変えられない。要件 G-02
+ */
+export function saveShiftMonth(
+  dependencies: Dependencies,
+  given: Employee,
+  input: ShiftMonthInput,
+) {
+  const { actor, employee, current, changes, onCallChanges, labelOf } =
+    planShiftMonth(dependencies, given, input);
+  const { shiftAssignments } = dependencies.repositories;
   changes.forEach(({ date, before, after }) => {
     const id = shiftAssignmentIdOf(employee.id, date);
     if (after === "") {
@@ -413,3 +442,8 @@ export function saveShiftMonth(
   reopenChangedMonths(dependencies, actor.id, employee.id, dates);
   return dates.length;
 }
+
+/** その日に勤務パターンを割り当てられるか。在籍していて、休業や休職などの期間でない日（AC-B40） */
+export const isAssignableOn = (employee: Employee, date: string) =>
+  isEmployedOn(employee, date) &&
+  absenceOn(employee.absencePeriods, date) === undefined;
