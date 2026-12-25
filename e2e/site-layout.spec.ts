@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { login, openWithTestData } from "./helpers";
+import type { Page } from "@playwright/test";
 
 /**
  * 紹介サイトの見出しの帯とボタンが、どの幅でも崩れないことの確かめ（D-073）
@@ -94,7 +95,128 @@ function layoutProblems({
   return problems;
 }
 
+/**
+ * 本文の崩れ。見出し、段落、カードの文字が1、2文字ずつ折り返していないか。本文の部品が画面の横からはみ出していないか。
+ * 同じ並びのカードが重なっていないか。帯のほかに本文も崩れていないかを見る（D-074）
+ */
+function bodyProblems(width: number): Problem[] {
+  const problems: Problem[] = [];
+  const labelOf = (element: Element) =>
+    (element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 20);
+  const visible = (element: Element) =>
+    (element as HTMLElement).offsetParent !== null;
+  const lineCount = (element: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rects = [...range.getClientRects()]
+      .filter((rect) => rect.width > 0 && rect.height > 0)
+      .sort((a, b) => a.top - b.top);
+    let lines = 0;
+    let bottom = -Infinity;
+    for (const rect of rects) {
+      if (rect.top >= bottom - 1) {
+        lines += 1;
+        bottom = rect.bottom;
+      } else {
+        bottom = Math.max(bottom, rect.bottom);
+      }
+    }
+    return lines;
+  };
+  const texts = [
+    ...document.querySelectorAll(
+      "main h1, main h2, main h3, main p, main li, main dt, main dd, main th, main td, main figcaption",
+    ),
+  ].filter(visible);
+  for (const element of texts) {
+    const chars = [...(element.textContent ?? "").replace(/\s+/g, "")].length;
+    const lines = lineCount(element);
+    if (chars >= 4 && lines > 1 && lines * 2 >= chars) {
+      problems.push({
+        width,
+        problem: `「${labelOf(element)}」が${chars}文字で${lines}行に折り返している`,
+      });
+    }
+  }
+  const parts = [
+    ...document.querySelectorAll(
+      "main h1, main h2, main h3, main p, main li, main img, main table, main pre, main figure, main a",
+    ),
+  ].filter(visible);
+  for (const element of parts) {
+    if (element.closest(".table-scroll, .table-wrap, pre")) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.right > window.innerWidth + 1 || rect.left < -1) {
+      problems.push({
+        width,
+        problem: `「${labelOf(element) || element.tagName}」が画面の横からはみ出している`,
+      });
+    }
+  }
+  for (const list of document.querySelectorAll("main ul, main ol")) {
+    const items = [...list.children].filter(visible);
+    const boxes = items.map((item) => ({
+      label: labelOf(item),
+      rect: item.getBoundingClientRect(),
+    }));
+    boxes.forEach((a, i) =>
+      boxes.slice(i + 1).forEach((b) => {
+        const overlap =
+          Math.min(a.rect.right, b.rect.right) -
+            Math.max(a.rect.left, b.rect.left) >
+            1 &&
+          Math.min(a.rect.bottom, b.rect.bottom) -
+            Math.max(a.rect.top, b.rect.top) >
+            1;
+        if (overlap) {
+          problems.push({
+            width,
+            problem: `「${a.label}」と「${b.label}」が重なっている`,
+          });
+        }
+      }),
+    );
+  }
+  for (const image of document.querySelectorAll("main img")) {
+    const img = image as HTMLImageElement;
+    if (visible(img) && img.complete && img.naturalWidth === 0) {
+      problems.push({ width, problem: `画像「${img.alt}」が読めない` });
+    }
+  }
+  return problems;
+}
+
+/** CI のログに、ページ全体の写真を出す（scripts/extract-visual-images.mjs で取り出して目で見る） */
+async function logFullPage(page: Page, name: string) {
+  if (!process.env.CI) return;
+  const data = (
+    await page.screenshot({ type: "jpeg", quality: 50, fullPage: true })
+  ).toString("base64");
+  const size = 4000;
+  for (let i = 0; i * size < data.length; i += 1) {
+    console.log(`VISUAL ${name} ${i} ${data.slice(i * size, (i + 1) * size)}`);
+  }
+}
+
 for (const target of pages) {
+  test(`${target.name}は、320ピクセルから1280ピクセルのどの幅でも、本文の見出し、カード、画像が崩れない`, async ({
+    page,
+  }, testInfo) => {
+    const problems: Problem[] = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(target.path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.waitForLoadState("load");
+      problems.push(...(await page.evaluate(bodyProblems, width)));
+      if (testInfo.project.name === "パソコン") {
+        const slug = target.path.replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+        await logFullPage(page, `layout-${slug || "top"}-${width}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
   test(`${target.name}は、320ピクセルから1280ピクセルのどの幅でも、見出しの帯とボタンが崩れない`, async ({
     page,
   }) => {
