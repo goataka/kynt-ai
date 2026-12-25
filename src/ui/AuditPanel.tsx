@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { dateInputMax } from "./date-input";
 import { correctionRankingOf } from "../usecases/correction-ranking";
 import { currentMonthOf } from "../usecases/monthly-close";
 import {
@@ -72,6 +73,7 @@ export function AuditPanel({ state, user, onError }: Props) {
           開始日
           <input
             type="date"
+            max={dateInputMax}
             value={from}
             onChange={(e) => changeCondition(setFrom)(e.target.value)}
           />
@@ -80,6 +82,7 @@ export function AuditPanel({ state, user, onError }: Props) {
           終了日
           <input
             type="date"
+            max={dateInputMax}
             value={to}
             onChange={(e) => changeCondition(setTo)(e.target.value)}
           />

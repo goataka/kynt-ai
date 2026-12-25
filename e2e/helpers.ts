@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 
 /** 試しのデータの全員のパスワード。架空の会社のもので、本物の情報ではない */
@@ -119,6 +120,94 @@ export async function logScreenshot(
   const size = 4000;
   for (let i = 0; i * size < data.length; i += 1) {
     console.log(`VISUAL ${name} ${i} ${data.slice(i * size, (i + 1) * size)}`);
+  }
+  if (name.startsWith("about-")) {
+    await expectPublishedImageMatches(page, name.slice("about-".length), data);
+  }
+}
+
+/**
+ * 紹介ページに載せた写真（public/about/images/名前.webp）が、今の画面と同じかを確かめる
+ * 色や画面を変えたのに写真を撮り直さず、前の画面の写真が残ることがあった（2026-12-25 に3回）。その再発防止
+ * 2つの画像をブラウザで同じ大きさに描き、色の違う点の割合を数える。WebP に縮めた時の小さな違いは数えない
+ * 差し色だけを変えた時は、違う点が少なく色の差も小さいので、割合では見つけられない。
+ * そのため、差し色（public/brand.css の --brand-color）に近い点も数え、今の画面にあるのに写真で4分の1より少なければ違いとする
+ * （WebP に縮めると縁の点が減り、同じ画面でも写真の点は半分ほどになる。前の差し色の写真では0になる）
+ * リリースPR（先が release）では、違えば落とす（INTRO_IMAGES_MUST_MATCH）。ほかのPRでは知らせるだけにし、版を出す前に1回撮り直す
+ */
+async function expectPublishedImageMatches(
+  page: Page,
+  name: string,
+  screenshot: string,
+) {
+  let published: string;
+  try {
+    published = readFileSync(`public/about/images/${name}.webp`).toString(
+      "base64",
+    );
+  } catch {
+    return; // 紹介ページに載せていない画像
+  }
+  const brand = /--brand-color:\s*#([0-9a-f]{6})/i.exec(
+    readFileSync("public/brand.css", "utf8"),
+  )![1]!;
+  const brandRgb = [0, 2, 4].map((i) => parseInt(brand.slice(i, i + 2), 16));
+  // 画面の CSP は data: の画像を読ませないので、何も無いページで比べる
+  const blank = await page.context().newPage();
+  const { ratio, brandNow, brandPublished } = await blank.evaluate(
+    async ([a, b, rgb]) => {
+      const load = (src: string) =>
+        new Promise<HTMLImageElement>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+      const [now, old] = await Promise.all([
+        load(`data:image/png;base64,${a}`),
+        load(`data:image/webp;base64,${b}`),
+      ]);
+      const pixels = (img: HTMLImageElement) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = now.naturalWidth;
+        canvas.height = now.naturalHeight;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return context.getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      const x = pixels(now);
+      const y = pixels(old);
+      let differ = 0;
+      let brandNow = 0;
+      let brandPublished = 0;
+      const nearBrand = (d: Uint8ClampedArray, i: number) =>
+        Math.abs(d[i]! - rgb[0]!) <= 12 &&
+        Math.abs(d[i + 1]! - rgb[1]!) <= 12 &&
+        Math.abs(d[i + 2]! - rgb[2]!) <= 12;
+      for (let i = 0; i < x.length; i += 4) {
+        if (nearBrand(x, i)) brandNow += 1;
+        if (nearBrand(y, i)) brandPublished += 1;
+        if (
+          Math.abs(x[i]! - y[i]!) > 32 ||
+          Math.abs(x[i + 1]! - y[i + 1]!) > 32 ||
+          Math.abs(x[i + 2]! - y[i + 2]!) > 32
+        ) {
+          differ += 1;
+        }
+      }
+      return { ratio: differ / (x.length / 4), brandNow, brandPublished };
+    },
+    [screenshot, published, brandRgb] as const,
+  );
+  await blank.close();
+  const percent = (ratio * 100).toFixed(1);
+  const brandStale = brandNow >= 40 && brandPublished * 4 < brandNow;
+  if (ratio <= 0.01 && !brandStale) return;
+  const message = `紹介ページの写真 public/about/images/${name}.webp が今の画面と違います（色の違う点が ${percent}%、差し色 #${brand} の点が今の画面 ${brandNow}、写真 ${brandPublished}）。版を出す前に撮り直してください（docs/development.md）`;
+  if (process.env.INTRO_IMAGES_MUST_MATCH === "1") {
+    expect(ratio <= 0.01 && !brandStale, message).toBe(true);
+  } else {
+    console.log(`::warning title=紹介ページの写真::${message}`);
   }
 }
 

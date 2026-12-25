@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { dateInputMax } from "./date-input";
 import type { Employee } from "../domain/employee";
 import { toBusinessDate } from "../domain/business-date";
 import {
@@ -112,6 +113,7 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
               指定する日
               <input
                 type="date"
+                max={dateInputMax}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
@@ -120,6 +122,7 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
               本人の意見を聞いた日
               <input
                 type="date"
+                max={dateInputMax}
                 value={heardOn}
                 onChange={(e) => setHeardOn(e.target.value)}
               />

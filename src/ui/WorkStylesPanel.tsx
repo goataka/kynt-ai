@@ -1,4 +1,5 @@
 import { flexSettlementMonthsOf } from "../domain/flex-settlement";
+import { CancelButton } from "./CancelButton";
 import {
   confirmedMonthCountOf,
   reopenedNoticeOf,
@@ -454,9 +455,10 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
         <ChangeNoteFields subject="勤務形態" note={note} onChange={setNote} />
         <div className="buttons">
           <button type="submit">勤務形態を保存する</button>
-          <button type="button" onClick={onCancel}>
-            やめる
-          </button>
+          <CancelButton
+            dirty={JSON.stringify(style) !== JSON.stringify(initial)}
+            onCancel={onCancel}
+          />
         </div>
       </fieldset>
     </form>
