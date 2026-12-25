@@ -503,6 +503,22 @@ describe("App", () => {
     );
   });
 
+  it("AC-K74 18歳未満の印を付けて18歳になる日を空のまま保存すると、断って日の欄に誤りの印を付ける", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E005を変える" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "18歳未満の人" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    expect(
+      await screen.findByText(/18歳未満の人は、18歳になる日を入れてください。/),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByLabelText("18歳になる日（18歳になったら空にし、印を外す）")
+        .getAttribute("aria-invalid"),
+    ).toBe("true");
+  });
+
   it("AC-K74 新しい従業員の欄は、当てはまる人だけの項目を見出しと条件だけで閉じて出し、18歳未満と運転の業務は印で答えてもらう", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));

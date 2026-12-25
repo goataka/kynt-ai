@@ -33,6 +33,7 @@ import { Role, roleLabels } from "../domain/role";
 import { workStyleKindLabels } from "../domain/work-style";
 import {
   canManageEmployees,
+  EmployeeRuleError,
   importEmployees,
   saveEmployee,
   toEmployeeCsv,
@@ -40,6 +41,7 @@ import {
 } from "../usecases/employees";
 import { downloadCsv } from "./download";
 import { errorMessageId, useFieldErrors } from "./field-error";
+import { withField } from "../usecases/input-field";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
@@ -169,12 +171,20 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             state.dependencies.repositories.settings.get().calendar
           }
           onCancel={() => setEditing(undefined)}
-          onSave={(employee, onFailure) => {
+          onSave={(employee, onFailure, minorWithoutDate) => {
             const confirmedBefore = confirmedMonthCountOf(state.dependencies);
-            const message = state.run(
-              () => saveEmployee(state.dependencies, user, employee),
-              onFailure,
-            );
+            const message = state.run(() => {
+              // 18歳未満の印だけで日が空だと、年少者の制限が働かないのに働いて見えるので、保存しない（AC-K74）
+              if (minorWithoutDate) {
+                throw withField(
+                  new EmployeeRuleError(
+                    "18歳未満の人は、18歳になる日を入れてください。深夜業と時間外・休日労働の制限は、この日まで働きます。",
+                  ),
+                  "adultDate",
+                );
+              }
+              saveEmployee(state.dependencies, user, employee);
+            }, onFailure);
             onError(message);
             if (message === undefined) {
               setEditing(undefined);
@@ -286,8 +296,12 @@ type FormProps = Readonly<{
   /** 人ごとの休日の曜日を決め始める時の、初めの曜日 */
   companyWeekdays: HolidayWeekdays;
   onCancel: () => void;
-  /** onFailure で、誤りのある欄を受け取る */
-  onSave: (employee: Employee, onFailure: OnFailure) => void;
+  /** onFailure で、誤りのある欄を受け取る。minorWithoutDate は、18歳未満の印があり18歳になる日が空の時 */
+  onSave: (
+    employee: Employee,
+    onFailure: OnFailure,
+    minorWithoutDate: boolean,
+  ) => void;
 }>;
 
 function EmployeeForm({
@@ -317,7 +331,11 @@ function EmployeeForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ ...employee, id: employee.id.trim() }, record());
+    onSave(
+      { ...employee, id: employee.id.trim() },
+      record(),
+      minor && employee.adultDate === undefined,
+    );
   };
 
   return (
