@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
+import { changeFiles, kindOfChangeFile, usageRows } from "./changes.mjs";
 import { fileURLToPath } from "node:url";
 import { reviewsOn } from "./count-reviews.mjs";
 
@@ -88,7 +89,17 @@ function main() {
     reviewsOn(day, gh(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`)),
   );
   process.stdout.write(
-    dailyReport(readFileSync(usagePath, "utf8"), day, results),
+    // まだ集めていないPRごとの使用量の記録（docs/changes/）も入れる
+    dailyReport(
+      [
+        readFileSync(usagePath, "utf8"),
+        ...changeFiles()
+          .filter((f) => kindOfChangeFile(f) === "usage-log")
+          .map((f) => usageRows(readFileSync(f, "utf8")).join("\n")),
+      ].join("\n"),
+      day,
+      results,
+    ),
   );
 }
 

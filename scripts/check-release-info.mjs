@@ -8,6 +8,12 @@
 // 根拠：Agent.md の「利用者向けの文書」
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+  changeFiles,
+  kindOfChangeFile,
+  logChangeProblems,
+  releaseChangeProblems,
+} from "./changes.mjs";
 
 export const releaseNotesPath = "docs/release-notes.md";
 export const releasesPagePath = "public/about/releases/index.html";
@@ -198,9 +204,26 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       `${releasesPagePath}: 更新の履歴の項目がつながっています。${problem}。項目ごとに <div><dt>日付</dt><dd>…</dd></div> に分けてください`,
     );
   }
+  // PRごとの追記（docs/changes/）も、同じ決まりで確かめる。まとめる前に誤りに気づけるように
+  const changeProblems = changeFiles()
+    .filter((f) => kindOfChangeFile(f) === "release")
+    .flatMap((f) =>
+      releaseChangeProblems(readFileSync(f, "utf8"), todayInJapan()).map(
+        (problem) => `${f}: ${problem}`,
+      ),
+    );
+  // 作業記録と使用量の記録の追記も、集める時に読める形かを確かめる
+  for (const f of changeFiles())
+    for (const problem of logChangeProblems(
+      kindOfChangeFile(f),
+      readFileSync(f, "utf8"),
+    ))
+      changeProblems.push(`${f}: ${problem}`);
+  for (const problem of changeProblems) console.error(problem);
   if (
     notes.length === 0 ||
-    merged.length +
+    changeProblems.length +
+      merged.length +
       dateProblems.length +
       missingInPage.length +
       missingInNotes.length +
