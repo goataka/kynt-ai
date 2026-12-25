@@ -49,7 +49,7 @@ export type OvertimeAgreement = Readonly<{
       }>
     | undefined;
   /**
-   * 協定の有効期間の始まりと終わり（YYYY-MM-DD）。届け出た協定の期間を入れる。無い時は見張らない
+   * 協定の有効期間の始まりと終わり（YYYY-MM-DD）。届け出た協定の期間を入れる。無い時は、入れるよう知らせる（D-068）
    * 要件 F-12、受け入れ基準 AC-F28、AC-F29。前の版で保存した協定には無い
    */
   validFrom?: string | undefined;
@@ -65,19 +65,21 @@ export type OvertimeAgreement = Readonly<{
 export const agreementExpiryNoticeDays = 30;
 
 export type AgreementValidity =
+  | Readonly<{ kind: "missing" }>
   | Readonly<{ kind: "expiring"; validTo: string; daysLeft: number }>
   | Readonly<{ kind: "expired"; validTo: string }>;
 
 /**
  * 協定の有効期間の見張り。切れる30日前から予告し、切れた後は知らせる
  * 協定の無い時間外と休日労働は第32条と第35条の違反になる（第36条第1項）。要件 F-12
+ * 有効期間は協定に書くことが決まっている（労働基準法施行規則第16条第1項）。入っていない時は、見張れないので入れるよう知らせる。不具合 D-068、AC-F42
  */
 export function agreementValidityOf(
   agreement: OvertimeAgreement,
   today: string,
 ): AgreementValidity | undefined {
   const { validTo } = agreement;
-  if (validTo === undefined) return undefined;
+  if (validTo === undefined) return { kind: "missing" };
   if (today > validTo) return { kind: "expired", validTo };
   const daysLeft = Math.round(
     (Date.parse(`${validTo}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) /

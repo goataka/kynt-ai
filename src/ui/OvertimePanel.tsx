@@ -271,6 +271,11 @@ function AgreementForm({
               onChange={(e) => set("validTo", e.target.value)}
             />
           </label>
+          {form.validFrom === "" && form.validTo === "" && (
+            <p className="hint" role="note" aria-label="有効期間の知らせ">
+              有効期間が空です。届け出た協定に書いた期間を入れると、切れる30日前から知らせます（労働基準法施行規則第16条）。
+            </p>
+          )}
           <label>
             予告する割合（上限の%）
             <input
