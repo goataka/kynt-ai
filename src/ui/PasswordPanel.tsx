@@ -9,6 +9,7 @@ import {
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -129,9 +130,9 @@ function ResetPasswordForm({
           人事・労務が発行できるのは、まだパスワードの無い、従業員の役割だけの人です。上長、代理承認者、ほかの役割を持つ人と、パスワードを忘れた人の再設定は、システム管理者に頼んでください。
         </p>
       )}
-      <p className="hint">
-        ここで決めるのは、最初のログインに使う仮のパスワードです。本人には、画面の外で直接伝えてください。本人は最初のログインで自分のパスワードに決め直すまで、ほかの画面を使えません。システム管理者も、決め直した後のパスワードは分かりません。
-      </p>
+      <LongHint summary="ここで決めるのは、最初のログインに使う仮のパスワードです。本人には、画面の外で直接伝えてください。">
+        本人は最初のログインで自分のパスワードに決め直すまで、ほかの画面を使えません。システム管理者も、決め直した後のパスワードは分かりません。
+      </LongHint>
       <label>
         従業員
         <select
