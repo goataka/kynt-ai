@@ -120,6 +120,26 @@ export function reopenChangedMonths(
 }
 
 /**
+ * 確定か承認の済んだ月の数。保存の前と後で比べ、未確定に戻した月の数を、保存したその場で知らせるのに使う（AC-G17）
+ */
+export function confirmedMonthCountOf(dependencies: Dependencies) {
+  return dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      ({ stage }) =>
+        stage === CloseStage.confirmed || stage === CloseStage.approved,
+    ).length;
+}
+
+/** 保存で未確定に戻した月の数を伝える文。戻していなければ空 */
+export function reopenedNoticeOf(before: number, after: number) {
+  const count = before - after;
+  return count > 0
+    ? `確定や承認をした月のうち${count}件を未確定に戻しました。本人の確定と上長の承認をやり直してください。`
+    : "";
+}
+
+/**
  * 確定や承認をした、その人のすべての月を未確定に戻す。勤務形態や従業員の情報など、月を問わず計算に関わる決まりが変わった時に使う
  * 締めた月は戻さない。締めた月を変える変更を断るかは、呼ぶ側の確かめによる（断っていない変更があることは不具合 D-059）。不具合 D-057、受け入れ基準 AC-G17
  */
