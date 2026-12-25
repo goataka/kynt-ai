@@ -464,6 +464,21 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "出勤" })).toBeTruthy();
   });
 
+  it("AC-K76 在宅を選んで出勤した人は、次にログインした時も働く場所が在宅で始まる", async () => {
+    await renderWithDemoData();
+    fireEvent.change(screen.getByLabelText("働く場所"), {
+      target: { value: "remote" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "出勤" }));
+
+    logoutNow();
+    await loginAs("E010");
+
+    expect((screen.getByLabelText("働く場所") as HTMLSelectElement).value).toBe(
+      "remote",
+    );
+  });
+
   it("AC-K44 出勤を押すと、今日の打刻に出て、出勤のボタンが消え、勤務中と退勤の大きなボタンになる", async () => {
     await renderWithDemoData();
 
