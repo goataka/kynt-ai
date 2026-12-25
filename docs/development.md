@@ -42,6 +42,7 @@
 ## CIとデプロイ
 
 - **PRごと**：[CI](../.github/workflows/ci.yml)で、自動チェック、型の確認、テスト、ビルドを行う。確認用の版も作り、確認用として作られていること（帯、置き場所、保存のキー）を [check-preview-build](../scripts/deploy/check-preview-build.mjs) で確かめる
+- **先との差を取る確かめ**：CI で、PRで足したファイルを先との共通の祖先からの差で見る確かめは、共通の祖先が要る。リリースPRの先の `release` の先頭は前の版のマージのコミットで、main の履歴に無いため、先を深さ1で取るだけでは共通の祖先が見つからない。CI は共通の祖先が見つかるまで履歴を深く取る。差を取る確かめを足す時は、リリースPRの形（先がマージのコミット）でも試す（D-072）
 - **main への push**：CI の `check` を main でも動かす。通ると `request-preview` が、`release` の上の Deploy に確認用の場所の更新を頼む（`release` が無い間は何もしない）
 - **公開**：[デプロイ](../.github/workflows/deploy.yml)で、テストとビルドの後に GitHub Pages へ公開する
   - 初回のリリースまで：main へのマージで公開する
