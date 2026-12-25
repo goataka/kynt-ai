@@ -612,8 +612,8 @@ describe("L-54 F-08 18歳未満の人の知らせ", () => {
 describe("36協定の有効期間の知らせ（F-12）", () => {
   const withValidity = (
     dependencies: Dependencies,
-    validFrom: string,
-    validTo: string,
+    validFrom: string | undefined,
+    validTo: string | undefined,
   ) => {
     const settings = dependencies.repositories.settings.get();
     dependencies.repositories.settings.save({
@@ -639,7 +639,7 @@ describe("36協定の有効期間の知らせ（F-12）", () => {
     expect(agreementNotices(dependencies, "E004")).toEqual([]);
   });
 
-  it("AC-F29 有効期間が切れた後は、上限超過と同じ重さで知らせる。31日より前と、期間の無い協定には出さない", async () => {
+  it("AC-F29 有効期間が切れた後は、上限超過と同じ重さで知らせる。31日より前には出さない", async () => {
     const { dependencies } = await setup("2026-12-25T03:00:00Z");
     withValidity(dependencies, "2025-12-01", "2026-11-30");
     const [expired] = agreementNotices(dependencies, "E002");
@@ -648,6 +648,16 @@ describe("36協定の有効期間の知らせ（F-12）", () => {
 
     withValidity(dependencies, "2026-04-01", "2027-03-31");
     expect(agreementNotices(dependencies, "E002")).toEqual([]);
+  });
+
+  it("AC-F42 D-068 有効期間が入っていない協定は、入れるよう人事・労務、システム管理者、経営者に予告し、従業員には出さない", async () => {
+    const { dependencies } = await setup("2026-12-25T03:00:00Z");
+    withValidity(dependencies, undefined, undefined);
+    const [missing] = agreementNotices(dependencies, "E002");
+    expect(missing).toMatchObject({ level: "warning" });
+    expect(missing?.message).toContain("36協定の有効期間が入っていません");
+    expect(agreementNotices(dependencies, "E001")).toHaveLength(1);
+    expect(agreementNotices(dependencies, "E004")).toEqual([]);
   });
 });
 
