@@ -54,6 +54,7 @@ import {
 } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
+import { usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
 import { personalDayTypeFor } from "./substitute-holiday";
 
@@ -88,9 +89,9 @@ export function shiftPatternOn(
   date: string,
 ) {
   if (!usesPatterns(style.kind)) return undefined;
-  const assignment = dependencies.repositories.shiftAssignments
-    .listByEmployee(employee.id)
-    .find((a) => a.date === date);
+  const assignment = usableAssignmentsOf(dependencies, employee).find(
+    (a) => a.date === date,
+  );
   return style.patterns?.find(({ id }) => id === assignment?.patternId);
 }
 
