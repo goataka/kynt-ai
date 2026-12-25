@@ -520,9 +520,9 @@ function PayrollExportRuleForm({ state, user, onError, onDone }: FormProps) {
         />
         全員を締めた月だけ給与向けのCSVを書き出す
       </label>
-      <p className="hint">
-        入れると、締めていない人がいる月は、確かめても書き出せません。途中の数が給与に使われることを防ぎたい会社のための決まりです。
-      </p>
+      <LongHint summary="入れると、締めていない人がいる月は、確かめても書き出せません。">
+        途中の数が給与に使われることを防ぎたい会社のための決まりです。
+      </LongHint>
       <ChangeNoteFields
         subject="給与向けのCSVの書き出しの決まり"
         note={note}
