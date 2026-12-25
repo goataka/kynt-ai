@@ -32,9 +32,9 @@ describe("buildReport", () => {
 
   it("SEC-08 は、GitHub の設定の確かめの結果を写す", () => {
     const report = buildReport(
-      { SEC08_RESULT: "満たす", SEC08_NOTE: "secret scanning：有効" },
+      { SEC08_RESULT: "満たす", SEC08_NOTE: "コードの検査：有効" },
       new Date("2027-01-01T00:23:00Z"),
     );
-    expect(report).toContain("| SEC-08 | 満たす | secret scanning：有効 |");
+    expect(report).toContain("| SEC-08 | 満たす | コードの検査：有効 |");
   });
 });

@@ -28,7 +28,7 @@
 | SEC-05 | ワークフローが規定どおり | Actions がアクションのロックファイル（`.github/workflows/actions.lock`）でコミットに固定されているか、SHAで固定、permissions が最小、checkout が `persist-credentials: false`。`pull_request_target` が無く、`workflow_run` がPRのコードや成果物を取り込まず、`run` に外から来る値を直接書いていない | AI |
 | SEC-06 | 権限が最小 | 共同作業者とその権限、ルールセットが有効、CODEOWNERS | オーナー（システム部門）。AIは見られる範囲で |
 | SEC-07 | 公開の画面が規定どおり | ビルドした画面に外部のスクリプトと秘密情報が無い。noindex がある。試しのデータだけの表示がある | AI |
-| SEC-08 | GitHub のセキュリティ機能が有効 | secret scanning、push protection、Dependabot の知らせ、コードの検査、脆弱性の非公開の報告。Security check が `scripts/check-github-security.mjs` で読む。設定を読むトークン（[設定の手順](../system-setup.md#7-2-セキュリティの設定を読むトークン)）が無い間は、読めない項目が残り「確かめられない」になる | 自動（トークンはオーナー） |
+| SEC-08 | GitHub のセキュリティ機能が有効 | 追加のトークンなしで読める、コードの検査と脆弱性の非公開の報告と、読めれば Dependabot の知らせ。Security check が `scripts/check-github-security.mjs` で GITHUB_TOKEN だけで読む。secret scanning と push protection は画面でしか分からないため範囲の外にし、記録に名前を挙げて残す。秘密情報の混入は SEC-02、依存の脆弱性は SEC-04 で別に確かめる。オーナーの指示（2026-12-24 23:34）「トークンは使わない範囲で把握して。」 | 自動 |
 | SEC-09 | インシデントが閉じている | 作業記録の「インシデント：」で始まる行ごとに、知らせと振り返りが済んでいる | AI |
 | SEC-10 | AIが読んだものに従っていない | 前回からの作業記録とPRを見て、外部の人の依頼で権限、秘密情報、承認、公開に関わる操作が無い | AI |
 | SEC-11 | IPA「安全なウェブサイトの作り方」に当てた | 第1章の11種類と第2章の7節を一つずつ、この製品に当てはまるか、対策があるか、根拠の場所で確かめる。リリースの前だけでよく、前回から作りの変わった所を中心に見る（D-046） | AI |

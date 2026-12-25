@@ -53,4 +53,30 @@ describe("groupByWorkDate", () => {
     expect([...groups.keys()]).toEqual(["2026-12-14"]);
     expect(groups.get("2026-12-14")).toHaveLength(2);
   });
+
+  it("C-04 D-065 前の勤務が退勤で終わった後の、出勤の無い次の日の打刻は、その日の勤務にする", () => {
+    const punches = [
+      punchAt("clockIn", "2026-12-14T00:00:00Z"),
+      punchAt("clockOut", "2026-12-14T09:00:00Z"),
+      // 12-15 は出勤の打刻を忘れ、18時に退勤だけ打った
+      punchAt("clockOut", "2026-12-15T09:00:00Z"),
+    ];
+
+    const groups = groupByWorkDate(punches);
+
+    expect(groups.get("2026-12-14")).toHaveLength(2);
+    expect(groups.get("2026-12-15")).toHaveLength(1);
+  });
+
+  it("C-04 D-065 退勤の無い勤務でも、2日後以後の打刻は前の勤務に付けない", () => {
+    const punches = [
+      punchAt("clockIn", "2026-12-14T00:00:00Z"),
+      punchAt("clockOut", "2026-12-16T09:00:00Z"),
+    ];
+
+    expect([...groupByWorkDate(punches).keys()]).toEqual([
+      "2026-12-14",
+      "2026-12-16",
+    ]);
+  });
 });

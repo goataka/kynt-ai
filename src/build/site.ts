@@ -31,9 +31,9 @@ export const previewBannerCssFile = "preview-banner.css";
 export const previewBannerCss = `.${previewBannerClass} {
   margin: 0;
   padding: 0.5rem 1rem;
-  background: #ffd84d;
+  background: #ece6ff;
   color: #1a1a1a;
-  border-bottom: 2px solid #1a1a1a;
+  border-bottom: 2px solid #4b2e83;
   font-size: 0.9rem;
   line-height: 1.5;
 }

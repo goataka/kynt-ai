@@ -13,9 +13,12 @@ export type AwayDay = Readonly<{
  * 終了の無い中抜けは数えない（打刻漏れとして勤務表に出る）。中抜けは休憩なので、労働時間の計算はこれまでどおり
  * テレワークのガイドラインの中抜け時間（S-53、対応表 L-65）。要件 A-12、受け入れ基準 AC-A12
  */
-export function awayDaysOf(punches: readonly Punch[]): AwayDay[] {
+export function awayDaysOf(
+  punches: readonly Punch[],
+  keepUntil?: string,
+): AwayDay[] {
   const days: AwayDay[] = [];
-  for (const [date, list] of groupByWorkDate(punches)) {
+  for (const [date, list] of groupByWorkDate(punches, keepUntil)) {
     let minutes = 0;
     let count = 0;
     let startedAt: string | undefined;

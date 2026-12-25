@@ -1,4 +1,8 @@
 import type { DatePeriod } from "../domain/date-period";
+import {
+  confirmedMonthCountOf,
+  reopenedNoticeOf,
+} from "../usecases/monthly-close";
 import type { OtherEmployerHours } from "../domain/other-employer-hours";
 import type { FixedTermContract } from "../domain/fixed-term-contract";
 import {
@@ -161,6 +165,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
           }
           onCancel={() => setEditing(undefined)}
           onSave={(employee, onFailure) => {
+            const confirmedBefore = confirmedMonthCountOf(state.dependencies);
             const message = state.run(
               () => saveEmployee(state.dependencies, user, employee),
               onFailure,
@@ -171,7 +176,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
               setStatus(
                 editing.isNew
                   ? `${employee.id}を登録しました。パスワードはシステム管理者が発行します。`
-                  : `${employee.id}を変えました。`,
+                  : `${employee.id}を変えました。${reopenedNoticeOf(confirmedBefore, confirmedMonthCountOf(state.dependencies))}`,
               );
             }
           }}
