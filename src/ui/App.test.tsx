@@ -503,6 +503,48 @@ describe("App", () => {
     );
   });
 
+  it("AC-K73 本人が勤務表の要確認の日の「申請へ」を押すと、日と種類と時刻を入れた申請の欄が開く", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const [go] = screen.getAllByRole("button", { name: /の申請へ$/ });
+    const date = go?.getAttribute("aria-label")?.replace("の申請へ", "") ?? "";
+    fireEvent.click(go!);
+
+    expect((screen.getByLabelText("対象の日") as HTMLInputElement).value).toBe(
+      date,
+    );
+    const kind = (screen.getByLabelText("申請の種類") as HTMLSelectElement)
+      .value;
+    expect(["punchCorrection", "overtime", "holidayWork"]).toContain(kind);
+    if (kind === "punchCorrection") {
+      expect((screen.getByLabelText("時刻") as HTMLInputElement).value).toMatch(
+        /^\d{2}:\d{2}$/,
+      );
+    }
+  });
+
+  it("AC-K73 打刻修正の時刻の初めの値は、打刻の種類に合わせて変わる。休憩は両方を申請する注意が出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    const time = () =>
+      (screen.getByLabelText("時刻") as HTMLInputElement).value;
+    expect(time()).toBe("09:00");
+    fireEvent.change(screen.getByLabelText("打刻の種類"), {
+      target: { value: "clockOut" },
+    });
+    expect(time()).toBe("18:00");
+    fireEvent.change(screen.getByLabelText("打刻の種類"), {
+      target: { value: "breakStart" },
+    });
+    expect(time()).toBe("12:00");
+    expect(screen.getByLabelText("休憩の打刻修正の注意").textContent).toContain(
+      "もう一方も申請してください",
+    );
+  });
+
   it("AC-K57 勤務表で手を打つ要る日は、日付の横に印が付き、行に色が付く。理由は同じ行の状態の列にある", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
