@@ -1,3 +1,4 @@
+import { outOfScopeItems } from "../domain/out-of-scope";
 import { monthlyCloseIdOf } from "../domain/monthly-close";
 import {
   act,
@@ -1543,6 +1544,26 @@ describe("申請と承認の画面", () => {
     expect(
       screen.queryByRole("table", { name: "年次有給休暇の管理簿" }),
     ).toBeNull();
+  });
+
+  it("AC-K82 範囲の外の知らせは、対応していないことが分かる一文を出し、残りの説明は「くわしく」にたたむ", async () => {
+    for (const item of outOfScopeItems) {
+      if (item.short === undefined) continue;
+      expect(item.short.length).toBeLessThan(item.text.length);
+      expect(item.short).toMatch(/対応していません|扱いません/);
+    }
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    const summary = screen.getByText(
+      /範囲の外（労働安全衛生法第66条の8）：医師の面接指導の実施と結果の記録、産業医への情報の提供には、まだ対応していません。/,
+    );
+    expect(summary.closest("details")).toBeNull();
+    const detail = screen
+      .getAllByText(/勤怠では、時間の一覧と、申出と受付の日を残すまでです/)
+      .find((e) =>
+        e.textContent?.startsWith("医師の面接指導の実施と結果の記録、"),
+      );
+    expect((detail?.closest("details") as HTMLDetailsElement).open).toBe(false);
   });
 
   it("AC-F44 協定の内容を変えられない上長には、協定の内容の欄をたたんで出し、開けば見られる。人事・労務には開いて出す", async () => {
@@ -3364,8 +3385,8 @@ describe("まだ対応していない法令の項目の表示", () => {
 
   it.each([
     ["L-24", "従業員", "労働者名簿は作りません。"],
-    ["L-13", "勤務形態", "特定期間（連続して働く日を6日より長くできる期間）"],
-    ["L-42", "36協定", "医師の面接指導の実施と結果の記録"],
+    ["L-13", "勤務形態", "1年単位の特定期間、妊産婦が請求した時の扱い"],
+    ["L-42", "36協定", "範囲の外（労働安全衛生法第66条の8）：医師の面接指導"],
   ])("%s 人事が%sの画面でまだ対応していないと分かる", async (_, tab, text) => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: tab }));
