@@ -240,65 +240,120 @@ export function payrollRowsOf(
   }
   const { closingDay } = dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
-  const today = toBusinessDate(dependencies.now());
   return dependencies.repositories.employees
     .list()
     .filter((employee) => isEmployedDuring(employee, period))
     .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((employee) => {
-      const timesheet = monthlyTimesheetOf(dependencies, employee, month);
-      const { result, leaves, style } = timesheet;
-      const { totals } = monthlyTardinessOf(
-        dependencies,
-        employee,
-        month,
-        timesheet,
-      );
-      // フレックスの人は清算期間の総労働時間で精算し、1日の標準に達しない時間も欠勤にならないので、
-      // 控除の元の列に入れない（勤務表のコアタイムの印は出す）。AC-A07、L-61
-      const deduction =
-        style.kind === WorkStyleKind.flex ? noTardinessTotals : totals;
-      return {
-        employeeId: employee.id,
-        name: employee.name,
-        month,
-        workDays: result.workDays,
-        actualMinutes: result.actualMinutes,
-        scheduledExcessMinutes: result.scheduledExcessMinutes,
-        legalOvertimeMinutes: result.legalOvertimeMinutes,
-        overSixtyHoursMinutes: result.overSixtyHoursMinutes,
-        nightMinutes: result.nightMinutes,
-        legalHolidayMinutes: result.legalHolidayMinutes,
-        scheduledHolidayMinutes: result.scheduledHolidayMinutes,
-        // 先の日付の予定は、取るまで有休取得日数に入れない。D-024
-        annualLeaveDays: leaves
-          .filter(
-            (leave) =>
-              leave.typeId === annualLeaveTypeId && isTakenBy(leave, today),
-          )
-          .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
-        annualLeaveHours: leaves
-          .filter(
-            (leave) =>
-              leave.typeId === annualLeaveTypeId &&
-              leave.unit === LeaveUnit.hours &&
-              isTakenBy(leave, today),
-          )
-          .reduce((sum, leave) => sum + (leave.hours ?? 0), 0),
-        workingMinutes: result.workingMinutes,
-        // 所属は、その月の分の最後の日の所属。異動の適用日を過ぎた月から新しい所属になる（要件 H-06）
-        department: employeeOn(employee, period.last).department,
-        workStyleName: style.name,
-        workStyleKind: workStyleKindLabels[style.kind],
-        ...deduction,
-        onCallDays: dependencies.repositories.onCallDuties
-          .listByEmployee(employee.id)
-          .filter(
-            ({ date }) =>
-              timesheet.period.first <= date && date <= timesheet.period.last,
-          ).length,
-      };
+      // 締めた月は、締めた時に残した値で出す。氏名は今の氏名（新-72、AC-G23）
+      const snapshot = closedPayrollOf(dependencies, employee.id, month);
+      return snapshot === undefined
+        ? payrollRowOf(dependencies, employee, month)
+        : { ...snapshot, name: employee.name };
     });
+}
+
+/** 締めた月に残した給与向けの集計。締めていない月と、残す前の版で締めた月は undefined */
+export function closedPayrollOf(
+  dependencies: Dependencies,
+  employeeId: string,
+  month: string,
+): PayrollRow | undefined {
+  const close = dependencies.repositories.monthlyCloses.find(employeeId, month);
+  if (close?.stage !== CloseStage.closed || close.payroll === undefined)
+    return undefined;
+  return { ...close.payroll, employeeId, month } as unknown as PayrollRow;
+}
+
+/** 締めた時の値と今の計算が違う列の名前。締めた後の版で計算を直した時に、勤務表で知らせる（新-72、AC-G23） */
+export function closedPayrollChangesOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): string[] {
+  const snapshot = closedPayrollOf(dependencies, employee.id, month);
+  if (snapshot === undefined) return [];
+  const now = payrollRowOf(dependencies, employee, month);
+  return payrollColumns
+    .filter(([, key]) => key !== "name" && snapshot[key] !== now[key])
+    .map(([label]) => label);
+}
+
+/** 締めた時に残す、1人の月の給与向けの集計（氏名、番号、月を除く）。締めの時に monthly-close から呼ぶ */
+export function payrollSnapshotOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): Readonly<Record<string, string | number>> {
+  const identity = new Set(["employeeId", "name", "month"]);
+  return Object.fromEntries(
+    Object.entries(payrollRowOf(dependencies, employee, month)).filter(
+      ([key]) => !identity.has(key),
+    ),
+  );
+}
+
+/** 1人の月の給与向けの集計を、打刻から計算する */
+function payrollRowOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): PayrollRow {
+  const { closingDay } = dependencies.repositories.settings.get();
+  const period = closingPeriodOf(month, closingDay);
+  const today = toBusinessDate(dependencies.now());
+  const timesheet = monthlyTimesheetOf(dependencies, employee, month);
+  const { result, leaves, style } = timesheet;
+  const { totals } = monthlyTardinessOf(
+    dependencies,
+    employee,
+    month,
+    timesheet,
+  );
+  // フレックスの人は清算期間の総労働時間で精算し、1日の標準に達しない時間も欠勤にならないので、
+  // 控除の元の列に入れない（勤務表のコアタイムの印は出す）。AC-A07、L-61
+  const deduction =
+    style.kind === WorkStyleKind.flex ? noTardinessTotals : totals;
+  return {
+    employeeId: employee.id,
+    name: employee.name,
+    month,
+    workDays: result.workDays,
+    actualMinutes: result.actualMinutes,
+    scheduledExcessMinutes: result.scheduledExcessMinutes,
+    legalOvertimeMinutes: result.legalOvertimeMinutes,
+    overSixtyHoursMinutes: result.overSixtyHoursMinutes,
+    nightMinutes: result.nightMinutes,
+    legalHolidayMinutes: result.legalHolidayMinutes,
+    scheduledHolidayMinutes: result.scheduledHolidayMinutes,
+    // 先の日付の予定は、取るまで有休取得日数に入れない。D-024
+    annualLeaveDays: leaves
+      .filter(
+        (leave) =>
+          leave.typeId === annualLeaveTypeId && isTakenBy(leave, today),
+      )
+      .reduce((sum, leave) => sum + leaveDaysOf(leave.unit), 0),
+    annualLeaveHours: leaves
+      .filter(
+        (leave) =>
+          leave.typeId === annualLeaveTypeId &&
+          leave.unit === LeaveUnit.hours &&
+          isTakenBy(leave, today),
+      )
+      .reduce((sum, leave) => sum + (leave.hours ?? 0), 0),
+    workingMinutes: result.workingMinutes,
+    // 所属は、その月の分の最後の日の所属。異動の適用日を過ぎた月から新しい所属になる（要件 H-06）
+    department: employeeOn(employee, period.last).department,
+    workStyleName: style.name,
+    workStyleKind: workStyleKindLabels[style.kind],
+    ...deduction,
+    onCallDays: dependencies.repositories.onCallDuties
+      .listByEmployee(employee.id)
+      .filter(
+        ({ date }) =>
+          timesheet.period.first <= date && date <= timesheet.period.last,
+      ).length,
+  };
 }
 
 /**
