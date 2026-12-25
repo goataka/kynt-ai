@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { login, openWithTestData } from "./helpers";
 
 /**
  * 紹介サイトの見出しの帯とボタンが、どの幅でも崩れないことの確かめ（D-073）
@@ -22,7 +23,10 @@ type Problem = Readonly<{ width: number; problem: string }>;
  * 見出しの帯のリンクとボタン、ページの中のボタンの文字が、1行に収まっているか。帯の部品が重ならないか。横にはみ出さないか
  * 文字が折り返した数は、文字の範囲の行の数（上の位置の違う矩形の数）で数える
  */
-function layoutProblems(width: number): Problem[] {
+function layoutProblems({
+  width,
+  scope,
+}: Readonly<{ width: number; scope: string }>): Problem[] {
   const problems: Problem[] = [];
   const lineCount = (element: Element) => {
     const range = document.createRange();
@@ -38,7 +42,7 @@ function layoutProblems(width: number): Problem[] {
     (element.textContent ?? "").replace(/\s+/g, " ").trim();
   const single = [
     ...document.querySelectorAll(
-      ".site-header a, .site-header .logo, a.button, button",
+      `${scope} a, ${scope} .logo, ${scope} button, a.button`,
     ),
   ].filter((element) => (element as HTMLElement).offsetParent !== null);
   for (const element of single) {
@@ -51,9 +55,7 @@ function layoutProblems(width: number): Problem[] {
     }
   }
   const parts = [
-    ...document.querySelectorAll(
-      ".site-header .logo, .site-header .header-nav > *",
-    ),
+    ...document.querySelectorAll(`${scope} .logo, ${scope} .header-nav > *`),
   ].filter((element) => (element as HTMLElement).offsetParent !== null);
   const boxes = parts.map((element) => ({
     label: labelOf(element),
@@ -92,8 +94,28 @@ for (const target of pages) {
       await page.setViewportSize({ width, height: 800 });
       await page.goto(target.path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      problems.push(...(await page.evaluate(layoutProblems, width)));
+      problems.push(
+        ...(await page.evaluate(layoutProblems, {
+          width,
+          scope: ".site-header",
+        })),
+      );
     }
     expect(problems).toEqual([]);
   });
 }
+
+test("アプリの上の帯は、人事・労務でログインした時に、320ピクセルから1280ピクセルのどの幅でも崩れない", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  await login(page, "E002");
+  const problems: Problem[] = [];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    problems.push(
+      ...(await page.evaluate(layoutProblems, { width, scope: ".app-bar" })),
+    );
+  }
+  expect(problems).toEqual([]);
+});
