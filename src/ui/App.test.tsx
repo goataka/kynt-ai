@@ -4662,3 +4662,64 @@ describe("割増賃金の割増の分の画面", () => {
     expect(within(row).getByText("23,900円")).toBeTruthy();
   });
 });
+
+describe("この端末でログインしたままにする（PURE の P-1）", () => {
+  const memoryStorage = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    } as unknown as Storage;
+  };
+
+  it("AC-K78 従業員だけの人は選べて、タブを開き直してもログインしたまま。上長、人事・労務、管理の人には出さない", async () => {
+    const store = createMemoryStore();
+    const device = memoryStorage();
+    const { unmount } = render(
+      <App
+        store={store}
+        session={createStorageSession(memoryStorage(), device)}
+      />,
+    );
+    await loadDemo();
+    const remember = () =>
+      screen.queryByRole("checkbox", {
+        name: "この端末でログインしたままにする",
+      });
+    for (const id of ["E001", "E002", "E003"]) {
+      fireEvent.change(screen.getByLabelText("従業員番号"), {
+        target: { value: id },
+      });
+      expect(remember()).toBeNull();
+    }
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
+      target: { value: "E004" },
+    });
+    fireEvent.click(remember()!);
+    await loginAs("E004");
+    unmount();
+
+    // タブを閉じて開き直すと、タブごとの保存先は空になるが、端末に残したログインで続く
+    render(
+      <App
+        store={store}
+        session={createStorageSession(memoryStorage(), device)}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "ログアウト" }),
+    ).toBeTruthy();
+    logoutNow();
+    cleanup();
+
+    render(
+      <App
+        store={store}
+        session={createStorageSession(memoryStorage(), device)}
+      />,
+    );
+    expect(screen.getByLabelText("従業員番号")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
+  });
+});
