@@ -2753,6 +2753,17 @@ describe("申請と承認の画面", () => {
     expect(await screen.findByText(/月の上限の7割に届く人は/)).toBeTruthy();
   });
 
+  it("AC-K84 勤務表の日付の欄は、年と、申請へなどのボタンを分けて置き、スマートフォンで年を隠しボタンを2行目に送れる", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const request = screen.getAllByRole("button", { name: /の申請へ$/ })[0];
+    const cell = request.closest("td") as HTMLTableCellElement;
+    expect(cell.className).toBe("day-cell");
+    expect(cell.querySelector(".date-year")?.textContent).toMatch(/^\d{4}-$/);
+    expect(request.closest(".day-actions")).not.toBeNull();
+    expect(cell.querySelector(".day-flag")?.closest(".day-actions")).toBeNull();
+  });
+
   it("AC-K62 人事は会社のルールのタブで会社のルールの設定ファイルを読み込め、休息の時間の欄が読み込んだ値になる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));

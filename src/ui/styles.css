@@ -1576,3 +1576,23 @@ details summary {
   padding: 0;
   list-style: none;
 }
+
+/*
+ * スマートフォンの勤務表では、日付の年を隠し、申請へなどのボタンを2行目に送る
+ * 日付の列を狭くし、出勤と退勤の時刻を横に動かさずに見えるようにする（AC-K84）
+ */
+.day-actions:empty {
+  display: none;
+}
+
+@media (max-width: 37.5rem) {
+  .day-cell .date-year {
+    display: none;
+  }
+
+  .day-cell .day-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+}
