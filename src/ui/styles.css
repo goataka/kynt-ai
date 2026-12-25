@@ -1089,6 +1089,20 @@ details summary {
   cursor: pointer;
 }
 
+/* 当てはまる人だけが入れる項目のまとまり（AC-K74）。閉じていても見出しが枠の中で読める */
+.form-disclosure {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+/* 三角の印を残すため display は変えず、上下の余白で押せる高さを取る */
+.form-disclosure summary {
+  padding: var(--space-2) 0;
+  font-weight: bold;
+}
+
 /*
  * スマートフォンの幅。要件 K-05、受け入れ基準 AC-K06
  * 打刻、勤務表、申請、承認を指で押しやすく、横に切れないようにする
