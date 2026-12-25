@@ -1,8 +1,10 @@
 // 画面の色が、見た目の決まり（docs/design/visual-guidelines.md）の変数だけで書かれているかを確かめる
 // 色の値（#ffffff、rgb() など）は、変数を決める行（--名前: 値）にだけ書いてよい。D-013
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 export const styleFiles = [
+  "public/brand.css",
   "src/ui/styles.css",
   "public/about/about.css",
   "public/manual/manual.css",
@@ -27,20 +29,39 @@ export function directColors(css) {
  * 使い方のページの断りの枠の線が出なかった（レビュー 6462262258）ことの再発防止
  * 代わりの値を添えた var(--名前, 値) は、画面の部品から値を渡すものなので見ない
  */
-export function undefinedTokens(css) {
-  const defined = new Set(
-    [...css.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]),
-  );
+export function undefinedTokens(css, importedDefinitions = []) {
+  const defined = new Set([
+    ...[...css.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]),
+    ...importedDefinitions,
+  ]);
   const used = new Set(
     [...css.matchAll(/var\((--[a-z0-9-]+)\s*\)/g)].map((m) => m[1]),
   );
   return [...used].filter((name) => !defined.has(name)).sort();
 }
 
+/**
+ * そのファイルが @import で読むファイルの、決めている変数。差し色の値を public/brand.css の1か所で決め、
+ * 紹介サイトとアプリが読む形にしたため（経営者の指示 2026-12-25「アクセントカラーを#ffbe4dに。」）
+ * 読むファイルの中身は、そのファイル自身も styleFiles に入れて同じ確かめを通す
+ */
+export function importedPathsOf(css, file) {
+  return [
+    ...css.matchAll(/^@import\s+(?:url\()?["']([^"']+)["']\)?\s*;/gm),
+  ].map((m) => join(dirname(file), m[1]));
+}
+
+const definitionsOf = (css) =>
+  [...css.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]);
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   let failed = false;
   for (const file of styleFiles) {
-    for (const name of undefinedTokens(readFileSync(file, "utf8"))) {
+    const css = readFileSync(file, "utf8");
+    const imported = importedPathsOf(css, file).flatMap((path) =>
+      definitionsOf(readFileSync(path, "utf8")),
+    );
+    for (const name of undefinedTokens(css, imported)) {
       console.error(
         `${file}：${name} を使っているが、このファイルで決めていない`,
       );
