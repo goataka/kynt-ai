@@ -3,10 +3,11 @@ import { PunchKind, type Punch } from "./punch";
 import {
   tardinessLabelsOf,
   tardinessOf,
+  tardinessWordsOf,
   totalTardiness,
   type TardinessInput,
 } from "./tardiness";
-import type { WorkStyle } from "./work-style";
+import { WorkStyleKind, type WorkStyle } from "./work-style";
 
 /** 日本の時刻で打刻を作る */
 const punch = (kind: Punch["kind"], local: string): Punch => ({
@@ -181,5 +182,26 @@ describe("遅刻、早退、欠勤（A-10）", () => {
 
   it("AC-A03 管理監督者は欠勤も判定しない", () => {
     expect(of({ style: { ...fixed, kind: "manager" } }).absent).toBe(false);
+  });
+});
+
+describe("遅刻と早退の呼び方", () => {
+  it("AC-A16 D-070 フレックスの人は、コアタイムに遅れた出勤と、コアタイムの途中の退勤として出し、ほかの人は遅刻と早退のまま", () => {
+    const day = { lateMinutes: 15, earlyMinutes: 424, absent: false };
+    expect(tardinessLabelsOf(day, WorkStyleKind.flex)).toEqual([
+      "コアタイムに遅れて出勤15分",
+      "コアタイムの途中で退勤424分",
+    ]);
+    expect(tardinessLabelsOf(day, WorkStyleKind.fixed)).toEqual([
+      "遅刻15分",
+      "早退424分",
+    ]);
+    expect(tardinessWordsOf(WorkStyleKind.flex).early).toBe(
+      "コアタイムの途中で退勤",
+    );
+    expect(tardinessWordsOf(undefined)).toEqual({
+      late: "遅刻",
+      early: "早退",
+    });
   });
 });
