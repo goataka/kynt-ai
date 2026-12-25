@@ -4692,4 +4692,95 @@ describe("この端末でログインしたままにする（PURE の P-1）", (
     expect(screen.getByLabelText("従業員番号")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
   });
+
+  it("AC-K78 開き直した時は監査ログに残し、後から上長になった人は描画の前にログインの画面に戻る", async () => {
+    const store = createMemoryStore();
+    const device = memoryStorage();
+    const { unmount } = render(
+      <App
+        store={store}
+        session={createStorageSession(memoryStorage(), device)}
+      />,
+    );
+    await loadDemo();
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
+      target: { value: "E004" },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "この端末でログインしたままにする",
+      }),
+    );
+    await loginAs("E004");
+    unmount();
+
+    render(
+      <App
+        store={store}
+        session={createStorageSession(memoryStorage(), device)}
+      />,
+    );
+    await screen.findByRole("button", { name: "ログアウト" });
+    const repositories = createCollectionRepositories(store);
+    expect(
+      repositories.auditLogs
+        .list()
+        .filter((log) => log.action === "login")
+        .at(-1)?.detail,
+    ).toBe("端末に残したログインで開いた");
+    cleanup();
+
+    // E005 の上長を E004 にすると、E004 は上長になる
+    const e005 = repositories.employees.list().find(({ id }) => id === "E005")!;
+    repositories.employees.save({ ...e005, managerId: "E004" });
+    render(
+      <App
+        store={store}
+        session={createStorageSession(memoryStorage(), device)}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "ログアウト" })).toBeNull();
+    expect(screen.getByLabelText("従業員番号")).toBeTruthy();
+  });
+
+  it("AC-K78 本人が自分のパスワードを変えても、端末に残したログインは続く", async () => {
+    const store = createMemoryStore();
+    const device = memoryStorage();
+    const { unmount } = render(
+      <App
+        store={store}
+        session={createStorageSession(memoryStorage(), device)}
+      />,
+    );
+    await loadDemo();
+    fireEvent.change(screen.getByLabelText("従業員番号"), {
+      target: { value: "E004" },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "この端末でログインしたままにする",
+      }),
+    );
+    await loginAs("E004");
+    fireEvent.click(screen.getByRole("button", { name: "パスワード" }));
+    fireEvent.change(screen.getByLabelText("今のパスワード"), {
+      target: { value: testPassword },
+    });
+    fireEvent.change(screen.getByLabelText(/^新しいパスワード/), {
+      target: { value: "new-pass-2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "変える" }));
+    await screen.findByText("パスワードを変えました。");
+    unmount();
+
+    render(
+      <App
+        store={store}
+        session={createStorageSession(memoryStorage(), device)}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "ログアウト" }),
+    ).toBeTruthy();
+  });
 });

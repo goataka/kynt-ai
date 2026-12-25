@@ -13,6 +13,8 @@ export type Session = Readonly<{
   remembered: () => RememberedLogin | undefined;
   /** 端末に残したログインの、最後に操作した時を進める */
   touch: (now: number) => void;
+  /** このタブではまだログインしておらず、端末に残したログインだけがある（タブを開き直した時） */
+  resumed: () => boolean;
 }>;
 
 // 接頭辞は browser-storage.ts の appSessionStorage と appLocalStorage が付ける。公開版のキーは今まで通り kynt-ai:session
@@ -74,6 +76,9 @@ export function createStorageSession(
           JSON.stringify({ ...stored, lastActiveAt: now }),
         );
     },
+    resumed: () =>
+      storage.getItem(sessionKey) === null &&
+      readStored(persistent) !== undefined,
   };
 }
 
@@ -94,5 +99,6 @@ export function createMemorySession(): Session {
     touch: (now) => {
       if (kept) kept = { ...kept, lastActiveAt: now };
     },
+    resumed: () => false,
   };
 }
