@@ -1,3 +1,4 @@
+import { canHrIssuePasswordFor } from "../usecases/auth";
 import type { DatePeriod } from "../domain/date-period";
 import { CancelButton } from "./CancelButton";
 import { dateInputMax } from "./date-input";
@@ -192,7 +193,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
               setEditing(undefined);
               setStatus(
                 editing.isNew
-                  ? `${employee.id}を登録しました。パスワードはシステム管理者が発行します。`
+                  ? `${employee.id}を登録しました。${newEmployeePasswordNote(state, user, employee.id)}`
                   : `${employee.id}を変えました。${reopenedNoticeOf(confirmedBefore, confirmedMonthCountOf(state.dependencies))}`,
               );
             }
@@ -1446,4 +1447,22 @@ function TransferFields({
       </label>
     </fieldset>
   );
+}
+
+/**
+ * 登録した後に、パスワードを誰がどこで発行するかを添える。人事・労務も、新しく入った従業員には続けて発行できる（PURE P-10、AC-K75）
+ */
+function newEmployeePasswordNote(
+  state: AppState,
+  user: Employee,
+  employeeId: string,
+) {
+  if (
+    user.roles.includes("admin") ||
+    (user.roles.includes("hr") &&
+      canHrIssuePasswordFor(state.dependencies, user.id, employeeId))
+  ) {
+    return "続けて「パスワード」のタブで、仮のパスワードを発行できます。";
+  }
+  return "パスワードはシステム管理者が発行します。";
 }

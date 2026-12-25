@@ -56,7 +56,7 @@ export function LoginPanel({ state, onLogin, onError }: Props) {
         <button type="submit">ログイン</button>
       </form>
       <p className="hint">
-        パスワードはシステム管理者が発行します。忘れた時は、システム管理者に再設定を頼んでください。ほかで使っているパスワードは使わないでください。
+        パスワードは、システム管理者か人事・労務が発行します。忘れた時は、システム管理者に再設定を頼んでください。ほかで使っているパスワードは使わないでください。
       </p>
       <p className="hint">
         試しのデータでは、全員のパスワードは「kynt-demo」です。役割ごとの従業員番号は、

@@ -552,6 +552,17 @@ describe("App", () => {
     );
   });
 
+  it("AC-K75 人事・労務のパスワードのタブに発行の欄が出て、選べるのはまだパスワードの無い従業員だけ", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "パスワード" }));
+    expect(
+      screen.getByRole("heading", { name: "パスワードの発行" }),
+    ).toBeTruthy();
+    const target = screen.getByLabelText("従業員") as HTMLSelectElement;
+    // デモの人はみなパスワードがあるので、人事・労務が選べる人はいない
+    expect(within(target).queryByRole("option", { name: /E003/ })).toBeNull();
+  });
+
   it("AC-K74 18歳未満の印を付けて18歳になる日を空のまま保存すると、断って日の欄に誤りの印を付ける", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));
