@@ -65,7 +65,7 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   E004: { 打刻: 207, 申請: 149, 勤務表: 138, パスワード: 112, 休暇: 100 },
   E008: {
     "36協定": 479,
-    状況: 142,
+    状況: 144,
     申請: 219,
     打刻: 170,
     勤務表: 150,
@@ -80,7 +80,7 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
     休暇: 407,
     締めと出力: 334,
     パスワード: 325,
-    状況: 145,
+    状況: 147,
     従業員: 262,
     勤務形態: 262,
     申請: 222,

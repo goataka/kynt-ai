@@ -112,8 +112,8 @@ export function StatusPanel({ state, user }: Props) {
         all={allToday}
         onChange={setAllToday}
       />
-      <LongHint summary="今日の打刻と、承認された休暇や休業の期間で分けます。タブを開き直すと新しくなります。">
-        育児休業や休職などの期間も分けます。未出勤には、始業の時刻の前の人も入ります。休日、シフトの割り当てが無い日、出勤する曜日の決まっていない短い日数の人は、打刻が無ければ未出勤に入れず休日に出します。
+      <LongHint summary="今日の打刻と、承認された休暇や休業の期間で分けます。未出勤には、始業の前の人も入ります。">
+        育児休業や休職などの期間も分けます。開いた時の状況なので、タブを開き直すと新しくなります。休日、シフトの割り当てが無い日、出勤する曜日の決まっていない短い日数の人は、打刻が無ければ未出勤に入れず休日に出します。
       </LongHint>
       <MonthPicker label="月" value={month} onChange={setMonth} />
       <TableScroll label={`${month}の、${scope}の気をつけること`}>
