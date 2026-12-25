@@ -25,7 +25,11 @@ import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { unrecordedLabel } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
-import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
+import {
+  usesPatterns,
+  WorkStyleKind,
+  workStyleKindLabels,
+} from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
 import { familyLeaveDayHoursOn } from "../usecases/family-leave";
 import {
@@ -41,7 +45,11 @@ import {
 } from "../usecases/monthly-close";
 import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
 import { monthlyTardinessOf } from "../usecases/tardiness";
-import { noTardiness, tardinessLabelsOf } from "../domain/tardiness";
+import {
+  noTardiness,
+  tardinessLabelsOf,
+  tardinessWordsOf,
+} from "../domain/tardiness";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
 import {
@@ -369,6 +377,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                       ...leaveLabelsOf(day.date),
                       ...tardinessLabelsOf(
                         tardiness.days.get(day.date) ?? noTardiness,
+                        style.kind,
                       ),
                       ...attention,
                     ].join("、")}
@@ -410,15 +419,17 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
         <dt>所定休日</dt>
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
-        <dt>遅刻</dt>
+        <dt>{tardinessWordsOf(style.kind).late}</dt>
         <dd>
           {tardiness.totals.lateCount}回（
           {formatMinutes(tardiness.totals.lateMinutes)}）
         </dd>
-        <dt>早退</dt>
+        <dt>{tardinessWordsOf(style.kind).early}</dt>
         <dd>
           {tardiness.totals.earlyCount}回（
           {formatMinutes(tardiness.totals.earlyMinutes)}）
+          {style.kind === WorkStyleKind.flex &&
+            "。総労働時間で精算するので、控除の元にはしません"}
         </dd>
         <dt>欠勤</dt>
         <dd>{tardiness.totals.absentDays}日</dd>
