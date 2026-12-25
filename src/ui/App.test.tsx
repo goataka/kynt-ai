@@ -4664,6 +4664,23 @@ describe("年次有給休暇の時季指定の画面", () => {
     vi.useRealTimers();
   });
 
+  it("AC-E43 人事の休暇のタブで、計画的付与の欄はたたんで出し、5日に足りない人がいる時は時季指定のきまりを出す", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    const plan = screen
+      .getByLabelText("計画的付与の日")
+      .closest("details") as HTMLDetailsElement;
+    expect(plan.open).toBe(false);
+    expect(within(plan).getByText("計画的付与を見る、入れる")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "年次有給休暇の計画的付与" }),
+    ).toBeTruthy();
+    const rule = screen.getByText(
+      /^年10日以上付与された人が基準日から1年に5日/,
+    );
+    expect(rule.closest("details")).toBeNull();
+  });
+
   it("L-66 AC-E40 人事が休暇のタブで計画的付与を入れると、これからの計画的付与と本人の休暇に出る", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
