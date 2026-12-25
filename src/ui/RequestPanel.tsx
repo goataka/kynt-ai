@@ -114,6 +114,18 @@ export function RequestPanel({
     prefill?.date ?? correctionDate ?? toBusinessDate(dependencies.now()),
   );
   const [reason, setReason] = useState("");
+  // 自分で入れた日は、申請の種類を変えた時に空にする。前の種類の日のまま出さないように（PURE の P-5、AC-K79）
+  // 勤務表の「申請へ」から入れた日と、最初の今日の日は残す
+  const [dateTouched, setDateTouched] = useState(false);
+  const [dateCleared, setDateCleared] = useState(false);
+  const changeKind = (next: RequestKind) => {
+    setKind(next);
+    if (dateTouched && targetDate !== prefill?.date) {
+      setTargetDate("");
+      setDateCleared(true);
+    }
+    setDateTouched(false);
+  };
   const firstPunchKind =
     prefill?.punchKind !== undefined
       ? PunchKind[prefill.punchKind]
@@ -266,7 +278,7 @@ export function RequestPanel({
           申請の種類
           <select
             value={kind}
-            onChange={(e) => setKind(e.target.value as RequestKind)}
+            onChange={(e) => changeKind(e.target.value as RequestKind)}
           >
             {Object.values(RequestKind).map((value) => (
               <option key={value} value={value}>
@@ -285,11 +297,20 @@ export function RequestPanel({
             type="date"
             max={dateInputMax}
             value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
+            onChange={(e) => {
+              setTargetDate(e.target.value);
+              setDateTouched(true);
+              setDateCleared(false);
+            }}
             required
             {...fieldProps("targetDate")}
           />
         </label>
+        {dateCleared && targetDate === "" && (
+          <p className="hint" role="status">
+            申請の種類を変えたので、日を入れ直してください。
+          </p>
+        )}
         {isSwap && (
           <fieldset>
             <legend>振替休日</legend>
