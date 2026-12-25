@@ -4784,3 +4784,38 @@ describe("この端末でログインしたままにする（PURE の P-1）", (
     ).toBeTruthy();
   });
 });
+
+describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
+  it("AC-M08 当てはまる人は1人1行で出し、6人以上は初めの5人のあとに残りを開いて見られる", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "状況" }));
+    const table = screen.getByRole("table", { name: /の出勤の状況$/ });
+    const cells = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell"));
+    // 人の欄は、人数と同じ数の行か「なし」で、読点でつながった文は無い
+    for (const [, count, people] of cells) {
+      const n = Number((count?.textContent ?? "").replace("人", ""));
+      if (n === 0) {
+        expect(people?.textContent).toBe("なし");
+        continue;
+      }
+      expect(people?.textContent).not.toContain("、");
+      const shown = within(people as HTMLElement).getAllByRole("listitem");
+      expect(shown.length).toBe(n);
+      if (n > 5) {
+        expect(
+          within(people as HTMLElement).getByText(`ほか${n - 5}人を出す`),
+        ).toBeTruthy();
+      }
+    }
+    // 試しのデータには、6人以上の状況がある
+    expect(
+      cells.some(
+        ([, count]) => Number((count?.textContent ?? "").replace("人", "")) > 5,
+      ),
+    ).toBe(true);
+  });
+});

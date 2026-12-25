@@ -10,10 +10,34 @@ import { MonthPicker } from "./MonthPicker";
 
 type Props = Readonly<{ state: AppState; user: Employee }>;
 
-const peopleText = (people: readonly PersonRef[]) =>
-  people.length === 0
-    ? "なし"
-    : people.map((p) => `${p.name}（${p.employeeId}）`).join("、");
+// 当てはまる人は、読点でつながった文にせず1人1行にし、多い時は初めの数人だけを出す（PURE の P-13、AC-M08）
+const shownPeople = 5;
+const personText = (p: PersonRef) => `${p.name}（${p.employeeId}）`;
+
+function PeopleList({ people }: Readonly<{ people: readonly PersonRef[] }>) {
+  if (people.length === 0) return <>なし</>;
+  const first = people.slice(0, shownPeople);
+  const rest = people.slice(shownPeople);
+  return (
+    <>
+      <ul className="people-list">
+        {first.map((p, i) => (
+          <li key={`${p.employeeId}-${i}`}>{personText(p)}</li>
+        ))}
+      </ul>
+      {rest.length > 0 && (
+        <details>
+          <summary>ほか{rest.length}人を出す</summary>
+          <ul className="people-list">
+            {rest.map((p, i) => (
+              <li key={`${p.employeeId}-${i}`}>{personText(p)}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
 
 const wideRoles = ["hr", "executive"] as const;
 
@@ -54,7 +78,9 @@ export function StatusPanel({ state, user }: Props) {
               <tr key={group.state}>
                 <td>{group.label}</td>
                 <td>{group.people.length}人</td>
-                <td>{peopleText(group.people)}</td>
+                <td>
+                  <PeopleList people={group.people} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -84,7 +110,9 @@ export function StatusPanel({ state, user }: Props) {
                   {item.count}
                   {isCountedByCase(item.kind) ? "件" : "人"}
                 </td>
-                <td>{peopleText(item.people)}</td>
+                <td>
+                  <PeopleList people={item.people} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -112,7 +140,9 @@ export function StatusPanel({ state, user }: Props) {
               <tr key={stage.stage}>
                 <td>{stage.label}</td>
                 <td>{stage.people.length}人</td>
-                <td>{peopleText(stage.people)}</td>
+                <td>
+                  <PeopleList people={stage.people} />
+                </td>
               </tr>
             ))}
           </tbody>
