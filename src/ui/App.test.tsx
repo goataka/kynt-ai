@@ -600,6 +600,36 @@ describe("App", () => {
     }
   });
 
+  it("AC-K79 自分で入れた日は、申請の種類を変えると空になり、入れ直す知らせが出る。最初の今日の日と、勤務表の「申請へ」から入れた日は残る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const date = () => screen.getByLabelText("対象の日") as HTMLInputElement;
+    const kind = () => screen.getByLabelText("申請の種類") as HTMLSelectElement;
+    const today = date().value;
+
+    fireEvent.change(kind(), { target: { value: "remote" } });
+    expect(date().value).toBe(today);
+
+    fireEvent.change(date(), { target: { value: "2026-12-03" } });
+    fireEvent.change(kind(), { target: { value: "overtime" } });
+    expect(date().value).toBe("");
+    expect(
+      screen.getByText("申請の種類を変えたので、日を入れ直してください。"),
+    ).toBeTruthy();
+    fireEvent.change(date(), { target: { value: "2026-12-04" } });
+    expect(
+      screen.queryByText("申請の種類を変えたので、日を入れ直してください。"),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const [go] = screen.getAllByRole("button", { name: /の申請へ$/ });
+    const prefilled =
+      go?.getAttribute("aria-label")?.replace("の申請へ", "") ?? "";
+    fireEvent.click(go!);
+    fireEvent.change(kind(), { target: { value: "remote" } });
+    expect(date().value).toBe(prefilled);
+  });
+
   it("AC-K73 打刻修正の時刻は空で始まり、空のまま出すと、実際に働いた時刻が要ると欄のそばに出る。休憩は両方を申請する注意が出る", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
