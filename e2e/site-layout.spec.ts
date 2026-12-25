@@ -21,22 +21,31 @@ type Problem = Readonly<{ width: number; problem: string }>;
 
 /**
  * 見出しの帯のリンクとボタン、ページの中のボタンの文字が、1行に収まっているか。帯の部品が重ならないか。横にはみ出さないか
- * 文字が折り返した数は、文字の範囲の行の数（上の位置の違う矩形の数）で数える
+ * 文字が折り返した数は、文字の範囲の矩形の行の数で数える
  */
 function layoutProblems({
   width,
   scope,
 }: Readonly<{ width: number; scope: string }>): Problem[] {
   const problems: Problem[] = [];
+  // 文字の範囲の矩形を上から並べ、前の行の下より下で始まる矩形を次の行と数える。文字の大きさが違う部分（ロゴの読みがななど）は同じ行に数える
   const lineCount = (element: Element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
-    const tops = new Set(
-      [...range.getClientRects()]
-        .filter((rect) => rect.width > 0 && rect.height > 0)
-        .map((rect) => Math.round(rect.top)),
-    );
-    return tops.size;
+    const rects = [...range.getClientRects()]
+      .filter((rect) => rect.width > 0 && rect.height > 0)
+      .sort((a, b) => a.top - b.top);
+    let lines = 0;
+    let bottom = -Infinity;
+    for (const rect of rects) {
+      if (rect.top >= bottom - 1) {
+        lines += 1;
+        bottom = rect.bottom;
+      } else {
+        bottom = Math.max(bottom, rect.bottom);
+      }
+    }
+    return lines;
   };
   const labelOf = (element: Element) =>
     (element.textContent ?? "").replace(/\s+/g, " ").trim();
