@@ -390,28 +390,6 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
           <dd>{closeStageLabels[stage]}</dd>
         </div>
       </dl>
-      {(() => {
-        const hidden = detailColumns.filter(
-          (column) => !result.days.some((day) => column.minutesOf(day) > 0),
-        );
-        return (
-          hidden.length > 0 && (
-            <p className="hint">
-              {showAllColumns
-                ? "すべての列を出しています。"
-                : `この月に時間の無い列（${hidden.map((c) => c.label).join("、")}）は隠しています。`}{" "}
-              <button
-                type="button"
-                className="link-button"
-                aria-pressed={showAllColumns}
-                onClick={() => setShowAllColumns(!showAllColumns)}
-              >
-                {showAllColumns ? "時間の無い列を隠す" : "すべての列を出す"}
-              </button>
-            </p>
-          )
-        );
-      })()}
       <TableScroll label={`${target.name}さんの${month}の勤務表`}>
         <table className="dense">
           <caption className="sr-only">{`${target.name}さんの${month}の勤務表`}</caption>
@@ -550,6 +528,29 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
           </tbody>
         </table>
       </TableScroll>
+      {/* 表の上に置くと、スマートフォンで最初の行が画面の下に押し出されるので、表の後ろに置く（AC-K46） */}
+      {(() => {
+        const hidden = detailColumns.filter(
+          (column) => !result.days.some((day) => column.minutesOf(day) > 0),
+        );
+        return (
+          hidden.length > 0 && (
+            <p className="hint">
+              {showAllColumns
+                ? "すべての列を出しています。"
+                : `この月に時間の無い列（${hidden.map((c) => c.label).join("、")}）は隠しています。`}{" "}
+              <button
+                type="button"
+                className="link-button"
+                aria-pressed={showAllColumns}
+                onClick={() => setShowAllColumns(!showAllColumns)}
+              >
+                {showAllColumns ? "時間の無い列を隠す" : "すべての列を出す"}
+              </button>
+            </p>
+          )
+        );
+      })()}
       <AttentionGuideList guides={attentionGuidesOf(attentionByDate)} />
       {absenceDecisions.length > 0 && (
         <section aria-labelledby="absence-decisions-heading">
