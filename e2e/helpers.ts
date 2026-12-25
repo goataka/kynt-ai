@@ -48,7 +48,7 @@ export async function switchUser(
 
 export async function openTab(page: Page, name: string | RegExp) {
   const nav = page.getByRole("navigation", { name: "画面の切り替え" });
-  // 名前の頭で探す。「休暇」と「休日と休暇」のように、名前の中に別の名前を含む画面があるため
+  // 名前の頭で探す。名前の中に別の画面の名前を含む画面があっても取り違えないため
   const pattern =
     typeof name === "string"
       ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)

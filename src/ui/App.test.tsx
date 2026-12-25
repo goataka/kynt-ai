@@ -1002,7 +1002,7 @@ describe("申請と承認の画面", () => {
 
   it("AC-A13 人事・労務が勤務先の一覧を決めると、打刻の場所の名前で選べる", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
     fireEvent.change(
       screen.getByLabelText(
         "勤務先の名前（1行に1つ、読点かカンマで区切ってもよい）",
@@ -1028,7 +1028,7 @@ describe("申請と承認の画面", () => {
 
   it("AC-D29 残業を2段の承認にすると、上長の承認の後に上長の上長が承認して決まる", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
     fireEvent.click(screen.getByLabelText("残業を2段の承認にする"));
     fireEvent.click(screen.getByRole("button", { name: "2段の承認を決める" }));
     expect(
@@ -1442,7 +1442,7 @@ describe("申請と承認の画面", () => {
 
   it("L-14 AC-E41 人事・労務が時間単位の年休の協定を入れると、年次有給休暇を時間単位で申請できる", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
     fireEvent.change(
       screen.getByLabelText("時間単位の年休の労使協定（名前か締結日）"),
       { target: { value: "時間単位年休の協定（2026-04-01締結）" } },
@@ -2377,7 +2377,7 @@ describe("申請と承認の画面", () => {
 
   it("AC-I07 システム管理者が理由と承認を書いて休暇の種類を足すと、ルールの変更だけに絞った監査ログに理由と承認が出る", async () => {
     await renderWithDemoData("E001");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
     fireEvent.change(screen.getByLabelText("休暇の種類の変更の理由"), {
       target: { value: "制度を足す" },
     });
@@ -2753,9 +2753,9 @@ describe("申請と承認の画面", () => {
     expect(await screen.findByText(/月の上限の7割に届く人は/)).toBeTruthy();
   });
 
-  it("AC-K62 人事は休日と休暇のタブで会社のルールの設定ファイルを読み込め、休息の時間の欄が読み込んだ値になる", async () => {
+  it("AC-K62 人事は会社のルールのタブで会社のルールの設定ファイルを読み込め、休息の時間の欄が読み込んだ値になる", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
     const file = new File(
       [
         JSON.stringify({
@@ -2785,9 +2785,9 @@ describe("申請と承認の画面", () => {
     expect(input.value).toBe("9");
   });
 
-  it("L-50 AC-C21 人事は休日と休暇のタブで勤務間インターバルの休息の時間を決められる。初めは11時間", async () => {
+  it("L-50 AC-C21 人事は会社のルールのタブで勤務間インターバルの休息の時間を決められる。初めは11時間", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
     const input = screen.getByRole("spinbutton", {
       name: "休息の時間（時間）",
     }) as HTMLInputElement;
@@ -2801,9 +2801,19 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-K83 休日や休息、承認の段などを決めるタブは「会社のルール」という名前で、見出しも同じ", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    expect(
+      screen.getByRole("heading", { level: 2, name: "会社のルール" }),
+    ).toBeTruthy();
+    for (const name of ["休日の決まり", "勤務間インターバル", "休暇の種類"])
+      expect(screen.getByRole("heading", { level: 3, name })).toBeTruthy();
+  });
+
   it("AC-H10 AC-E14 H-03 E-05 人事が会社の休日と休暇の種類を足せる", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
 
     fireEvent.change(screen.getByLabelText("足す休日"), {
       target: { value: "2026-12-28" },
@@ -3427,10 +3437,10 @@ describe("権限と監査ログの画面（受け入れ基準の補強）", () =
     vi.restoreAllMocks();
   });
 
-  it("AC-B13 AC-J02 従業員の権限だけの人には、勤務形態と休日と休暇のタブが出ない", async () => {
+  it("AC-B13 AC-J02 従業員の権限だけの人には、勤務形態と会社のルールのタブが出ない", async () => {
     await renderWithDemoData("E004");
 
-    ["勤務形態", "休日と休暇", "従業員"].forEach((name) =>
+    ["勤務形態", "会社のルール", "従業員"].forEach((name) =>
       expect(screen.queryByRole("button", { name })).toBeNull(),
     );
   });
@@ -3818,7 +3828,7 @@ describe("キーボードと読み上げの位置", () => {
 
   it("AC-K31 済んだことを知らせる欄は、文が無い時も画面にあり、保存すると済んだことの文が入る", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("");
 
@@ -3835,7 +3845,7 @@ describe("キーボードと読み上げの位置", () => {
 
   it("AC-K32 押したボタンが消えると、キーボードと読み上げの位置は中の画面の見出しへ戻る", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
     const holiday = `${new Date().getFullYear()}-07-07`;
     fireEvent.change(screen.getByLabelText("足す休日"), {
       target: { value: holiday },
@@ -3851,7 +3861,7 @@ describe("キーボードと読み上げの位置", () => {
     ).toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole("heading", { level: 2, name: "休日と休暇の種類" }),
+        screen.getByRole("heading", { level: 2, name: "会社のルール" }),
       ),
     );
     expect(screen.getByRole("status").textContent).toBe(
@@ -4210,7 +4220,7 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
 
   it("AC-K11 休暇の種類の名前が空なら、名前の欄に誤りの印を付け、直して足すと印が消える", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
 
     fireEvent.click(screen.getByRole("button", { name: "休暇の種類を足す" }));
     expect(screen.getByRole("alert").textContent).toBe(
@@ -4360,7 +4370,7 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
 
   it("AC-K11 足す休日の日付が空のまま押すと、何も起きないままにせず、理由を出す", async () => {
     await renderWithDemoData("E002");
-    fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
 
     fireEvent.click(screen.getByRole("button", { name: "休日を足す" }));
 
