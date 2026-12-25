@@ -1,4 +1,5 @@
 import { absenceKindLabels, absenceOn } from "../domain/absence";
+import { finalizedUntilOf } from "../usecases/work-dates";
 import { useState } from "react";
 import {
   timeOnWorkDate,
@@ -98,6 +99,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   // 中抜けの時間。休憩と同じく労働時間に数えない。要件 A-12、AC-A12
   const awayDays = awayDaysOf(
     effectivePunchesOf(state.dependencies, target.id),
+    finalizedUntilOf(state.dependencies, target.id),
   ).filter(
     ({ date }) =>
       timesheet.period.first <= date && date <= timesheet.period.last,

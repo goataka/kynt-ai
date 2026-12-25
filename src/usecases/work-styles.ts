@@ -22,6 +22,7 @@ import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { reopenConfirmedMonths } from "./monthly-close";
 import { changeNoteText, type ChangeNote } from "../domain/rule-change";
+import { styleIdForDate, usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
 import { problemsError, withField } from "./input-field";
 
@@ -132,8 +133,7 @@ function assertVariableSchedulesKept(
     return pattern ? patternScheduledMinutesOf(pattern) : 0;
   };
   users.forEach((employee) => {
-    const assignments =
-      dependencies.repositories.shiftAssignments.listByEmployee(employee.id);
+    const assignments = usableAssignmentsOf(dependencies, employee);
     const months = new Set(
       assignments
         .filter(({ patternId }) => changed.some(({ id }) => id === patternId))
@@ -185,8 +185,7 @@ function assertYearlySchedulesKept(
   const { closingDay } = dependencies.repositories.settings.get();
   const today = toBusinessDate(dependencies.now());
   users.forEach((employee) => {
-    const assignments =
-      dependencies.repositories.shiftAssignments.listByEmployee(employee.id);
+    const assignments = usableAssignmentsOf(dependencies, employee);
     const months = new Set(
       assignments
         .filter(({ patternId }) => changed.some(({ id }) => id === patternId))
@@ -337,10 +336,13 @@ export function saveWorkStyle(
   const removedInUse = (before?.patterns ?? []).find(
     (pattern) =>
       !keptIds.has(pattern.id) &&
-      users.some((id) =>
-        dependencies.repositories.shiftAssignments
-          .listByEmployee(id)
-          .some((a) => a.patternId === pattern.id),
+      // その勤務形態で割り当てた日だけを見る。番号は勤務形態ごとに振るので、ほかの勤務形態の同じ番号は数えない（D-067）
+      userEmployees.some((employee) =>
+        usableAssignmentsOf(dependencies, employee).some(
+          (a) =>
+            a.patternId === pattern.id &&
+            styleIdForDate(dependencies, employee, a.date) === next.id,
+        ),
       ),
   );
   if (removedInUse) {

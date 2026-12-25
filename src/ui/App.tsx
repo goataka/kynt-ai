@@ -50,7 +50,8 @@ import { Tab, bottomBarTabs, tabGroups, tabLabels } from "./tabs";
 import { useAppState } from "./useAppState";
 import { canSeeWorkStyles, WorkStylesPanel } from "./WorkStylesPanel";
 
-function canOpen(
+/** その人がタブを開けるか。機能一覧の「試すなら」の確かめにも使う（D-066） */
+export function canOpen(
   tab: Tab,
   user: Employee,
   employees: readonly Employee[],
