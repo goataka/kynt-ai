@@ -26,4 +26,46 @@ describe("ログインの状態", () => {
 
     expect(session.get()).toBeUndefined();
   });
+
+  it("AC-K78 ログインしたままにすると、タブを閉じて開き直しても続き、ログアウトすると端末からも消える", () => {
+    const memoryStorage = () => {
+      const values = new Map<string, string>();
+      return {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      } as unknown as Storage;
+    };
+    const device = memoryStorage();
+    const remembered = {
+      credentialChangedAt: "2026-12-14T00:00:00.000Z",
+      expiresAt: 2000,
+      lastActiveAt: 1000,
+    };
+    createStorageSession(memoryStorage(), device).set("E004", remembered);
+
+    const reopened = createStorageSession(memoryStorage(), device);
+    expect(reopened.get()).toBe("E004");
+    expect(reopened.remembered()).toEqual(remembered);
+    reopened.touch(1500);
+    expect(reopened.remembered()?.lastActiveAt).toBe(1500);
+
+    reopened.clear();
+    expect(createStorageSession(memoryStorage(), device).get()).toBeUndefined();
+  });
+
+  it("AC-K78 選ばずにログインすると、前に端末に残したログインを消す", () => {
+    const device = window.localStorage;
+    createStorageSession(window.sessionStorage, device).set("E004", {
+      credentialChangedAt: "x",
+      expiresAt: 2,
+      lastActiveAt: 1,
+    });
+
+    createStorageSession(window.sessionStorage, device).set("E005");
+
+    expect(
+      createStorageSession(window.sessionStorage, device).remembered(),
+    ).toBeUndefined();
+  });
 });
