@@ -178,6 +178,8 @@ export const changeableOnImport: Readonly<
   monthlyRecords: "前のシステムから移した月の合計は、移し直しで変わる",
   shiftAssignments: "シフトは月が始まる前に組み直す",
   onCallDuties: "オンコールの待機の日は、シフトと一緒に組み直す",
+  absenceDecisions:
+    "欠勤と決めた日は、締める前なら決めた人が取り消せる。決めたことと取り消したことは監査ログに残る",
   pcLogs:
     "パソコンの使用時間の記録は、会社の仕組みから書き出し直して読み込み直す",
 };

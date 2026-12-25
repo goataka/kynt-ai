@@ -12,14 +12,17 @@ export type DayTardiness = Readonly<{
   lateMinutes: number;
   /** 早退の分。終業の時刻より前に退勤した分 */
   earlyMinutes: number;
-  /** 欠勤。過ぎた出勤日に、打刻も休暇も無い */
+  /** 欠勤。過ぎた出勤日に、打刻も休暇も無く、本人か上長、人事・労務が欠勤と決めた日。AC-A17 */
   absent: boolean;
+  /** 記録なし。過ぎた出勤日に、打刻も休暇も無く、まだ欠勤と決めていない日。打刻を忘れた日もあるので、欠勤に数えない。AC-A03 */
+  noRecord: boolean;
 }>;
 
 export const noTardiness: DayTardiness = {
   lateMinutes: 0,
   earlyMinutes: 0,
   absent: false,
+  noRecord: false,
 };
 
 export type TardinessTotals = Readonly<{
@@ -28,6 +31,8 @@ export type TardinessTotals = Readonly<{
   earlyCount: number;
   earlyMinutes: number;
   absentDays: number;
+  /** 記録なしの日の数。欠勤日数には入れない */
+  noRecordDays: number;
 }>;
 
 /**
@@ -66,6 +71,8 @@ export type TardinessInput = Readonly<{
   hasLeave: boolean;
   /** 今日の日付（日本の日付） */
   today: string;
+  /** 本人か上長、人事・労務が、その日を欠勤と決めたか。AC-A17 */
+  decidedAbsent?: boolean | undefined;
 }>;
 
 const minutesBetween = (from: number, to: number) =>
@@ -89,12 +96,14 @@ export function tardinessOf(input: TardinessInput): DayTardiness {
   const clockIn = input.punches.find((p) => p.kind === PunchKind.clockIn);
   if (!clockIn) {
     // 欠勤は、打刻が1つも無い日（勤務表の記録なし）だけ。退勤だけある日は出勤の打刻漏れで、働いた日を控除に回さない。D-054、AC-A14
+    // 打刻を忘れただけの日もあるので、人が欠勤と決めた日だけを欠勤に数える。AC-A17
+    const unrecorded =
+      !input.hasLeave && input.date < input.today && input.punches.length === 0;
+    const decided = input.decidedAbsent === true;
     return {
       ...noTardiness,
-      absent:
-        !input.hasLeave &&
-        input.date < input.today &&
-        input.punches.length === 0,
+      absent: unrecorded && decided,
+      noRecord: unrecorded && !decided,
     };
   }
   const hours = expectedHoursOf(style);
@@ -113,6 +122,7 @@ export function tardinessOf(input: TardinessInput): DayTardiness {
       ? Math.max(0, minutesBetween(Date.parse(clockOut.punchedAt), end))
       : 0,
     absent: false,
+    noRecord: false,
   };
 }
 
@@ -123,6 +133,7 @@ export const noTardinessTotals: TardinessTotals = {
   earlyCount: 0,
   earlyMinutes: 0,
   absentDays: 0,
+  noRecordDays: 0,
 };
 
 /** 月の回数と時間 */
@@ -133,6 +144,7 @@ export function totalTardiness(days: readonly DayTardiness[]): TardinessTotals {
     earlyCount: days.filter((d) => d.earlyMinutes > 0).length,
     earlyMinutes: days.reduce((sum, d) => sum + d.earlyMinutes, 0),
     absentDays: days.filter((d) => d.absent).length,
+    noRecordDays: days.filter((d) => d.noRecord).length,
   };
 }
 
