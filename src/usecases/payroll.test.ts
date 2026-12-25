@@ -14,6 +14,7 @@ import {
   payrollMonthStateOf,
   payrollRowsOf,
   toPayrollCsv,
+  closedPayrollChangesOf,
 } from "./payroll";
 import {
   saveClosedPayrollExportOnly,
@@ -298,6 +299,49 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
       run("E002", CloseAction.close);
     });
   };
+
+  it("L-20 AC-G23 締めた時に給与向けの集計を残し、締めた月は後で計算が変わっても締めた時の値で出す。解除すると今の計算に戻る", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    closeAll(dependencies, "2026-12");
+    const before = payrollRowsOf(dependencies, e002, "2026-12").find(
+      (r) => r.employeeId === "E009",
+    )!;
+    expect(
+      dependencies.repositories.monthlyCloses.find("E009", "2026-12")?.payroll,
+    ).toMatchObject({ onCallDays: before.onCallDays });
+
+    // 締めた後の版で計算や元の記録が変わったとみなす（締めた月は画面からは変えられないため、記録を直に足す）
+    dependencies.repositories.onCallDuties.save({
+      id: "E009:2026-12-06",
+      employeeId: "E009",
+      date: "2026-12-06",
+    });
+    const after = payrollRowsOf(dependencies, e002, "2026-12").find(
+      (r) => r.employeeId === "E009",
+    )!;
+    expect(after).toEqual(before);
+    expect(
+      closedPayrollChangesOf(
+        dependencies,
+        find(dependencies, "E009"),
+        "2026-12",
+      ),
+    ).toEqual(["オンコールの待機日数"]);
+
+    changeCloseStage(dependencies, e002, {
+      warningsAccepted: true,
+      reason: "締めた後に分かった待機を足すため",
+      action: CloseAction.reopen,
+      employeeId: "E009",
+      month: "2026-12",
+    });
+    expect(
+      payrollRowsOf(dependencies, e002, "2026-12").find(
+        (r) => r.employeeId === "E009",
+      )!.onCallDays,
+    ).toBe(before.onCallDays + 1);
+  });
 
   it("L-20 AC-G08 締めていない人がいる月は、その人を示し、未確定のまま書き出すと確かめた時だけ出して、ファイル名に未確定を付ける", async () => {
     const dependencies = await setup();

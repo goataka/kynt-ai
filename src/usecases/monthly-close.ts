@@ -3,6 +3,7 @@ import {
   delegatedManagerIdOf,
   onBehalfText,
 } from "../domain/approval";
+import { payrollSnapshotOf } from "./payroll";
 import { isMonthText, toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
@@ -378,7 +379,8 @@ export function changeCloseStage(
   // 権限は、保存されている操作する人で確かめる。要件 J-01
   const actor = actorOf(dependencies, given.id, actionLabels[input.action]);
   const employees = repositories.employees.list();
-  if (!employees.some(({ id }) => id === input.employeeId)) {
+  const target = employees.find(({ id }) => id === input.employeeId);
+  if (target === undefined) {
     throw new CloseRuleError("その従業員が見つかりません。");
   }
   // 無い月を受け付けない。不具合 D-052
@@ -450,8 +452,9 @@ export function changeCloseStage(
     updatedBy: actor.id,
     // 締めた月の割増の分が、後の賃金の変更で変わらないよう、締めた時の賃金を残す（D-059）
     ...(to === CloseStage.closed && {
-      hourlyWage:
-        employees.find(({ id }) => id === input.employeeId)?.hourlyWage ?? null,
+      hourlyWage: target.hourlyWage ?? null,
+      // 締めた時の給与向けの集計を残し、締めた月はこの値で出す。計算を直しても締めた月の値が変わらない（新-72、AC-G23）
+      payroll: payrollSnapshotOf(dependencies, target, input.month),
     }),
   });
   recordAudit(dependencies, {

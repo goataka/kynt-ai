@@ -34,6 +34,11 @@ export type MonthlyClose = Readonly<{
    * 締める前の段階と、この項目ができる前に締めた月には無い
    */
   hourlyWage?: number | null | undefined;
+  /**
+   * 締めた時の給与向けの集計（氏名を除く）。締めた月の給与向けの CSV は、この値で出す（新-72、AC-G23）
+   * 計算を直しても、締めた月の値が版で変わらないようにする。締める前の段階と、この項目ができる前に締めた月には無い
+   */
+  payroll?: Readonly<Record<string, string | number>> | undefined;
 }>;
 
 export const monthlyCloseIdOf = (employeeId: EmployeeId, month: string) =>

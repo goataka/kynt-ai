@@ -1,4 +1,5 @@
 import { absenceKindLabels, absenceOn } from "../domain/absence";
+import { closedPayrollChangesOf } from "../usecases/payroll";
 import { finalizedUntilOf } from "../usecases/work-dates";
 import { useState } from "react";
 import {
@@ -177,6 +178,10 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
   };
   const attentionByDate = attentionByDateOf(state.dependencies, target, month);
   const stage = closeStageOf(state.dependencies, target.id, month);
+  const closedChanges =
+    stage === CloseStage.closed
+      ? closedPayrollChangesOf(state.dependencies, target, month)
+      : [];
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
       (punch) => punch.kind === kind,
@@ -553,6 +558,14 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
         </>
       )}
       <p>締めの状態：{closeStageLabels[stage]}</p>
+      {/* 締めた時の値と今の計算が違えば知らせる。給与向けの CSV は締めた時の値で出す（新-72、AC-G23） */}
+      {closedChanges.length > 0 && (
+        <p className="warning" role="note" aria-label="締めた時の値との違い">
+          締めた時の値から、今の計算で変わった項目があります：
+          {closedChanges.join("、")}
+          。給与向けのCSVは締めた時の値で出します。上の勤務表は今の計算です。
+        </p>
+      )}
       <button type="button" onClick={() => setPrinting(true)}>
         印刷用に開く
       </button>
