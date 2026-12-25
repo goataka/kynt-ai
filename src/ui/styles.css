@@ -100,15 +100,15 @@ h1 {
   line-height: 1.4;
 }
 
-/* 画面の名前の下線の左に、差し色の短い線を飾りで添える */
+/* 画面の名前の下に、文字の幅に合わせて差し色の線を飾りで添える。決まった幅の線が文字の途中で切れて見えたため、文字の幅にした（差し色の見直し） */
 h2 {
+  width: fit-content;
+  max-width: 100%;
   margin: var(--space-4) 0 var(--space-3);
-  padding-bottom: var(--space-2);
+  padding-bottom: var(--space-1);
   font-size: var(--text-lg);
   line-height: 1.4;
-  border-bottom: 1px solid var(--border);
-  background: linear-gradient(var(--brand), var(--brand)) left bottom / 2.5rem
-    4px no-repeat;
+  border-bottom: 4px solid var(--brand);
 }
 
 h3 {

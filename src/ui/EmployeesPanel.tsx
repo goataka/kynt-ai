@@ -1,4 +1,6 @@
 import type { DatePeriod } from "../domain/date-period";
+import { CancelButton } from "./CancelButton";
+import { dateInputMax } from "./date-input";
 import type { OtherEmployerHours } from "../domain/other-employer-hours";
 import type { FixedTermContract } from "../domain/fixed-term-contract";
 import {
@@ -432,6 +434,7 @@ function EmployeeForm({
           入社日（必須）
           <input
             type="date"
+            max={dateInputMax}
             aria-required="true"
             value={employee.hireDate}
             onChange={(event) => update({ hireDate: event.target.value })}
@@ -442,6 +445,7 @@ function EmployeeForm({
           退職日（無ければ空）
           <input
             type="date"
+            max={dateInputMax}
             value={employee.retireDate ?? ""}
             onChange={(event) =>
               update({ retireDate: optional(event.target.value) })
@@ -557,6 +561,7 @@ function EmployeeForm({
           18歳になる日（18歳未満の人だけ。18歳になったら空にする）
           <input
             type="date"
+            max={dateInputMax}
             value={employee.adultDate ?? ""}
             onChange={(event) =>
               update({ adultDate: optional(event.target.value) })
@@ -604,9 +609,10 @@ function EmployeeForm({
         />
         <div className="buttons">
           <button type="submit">保存する</button>
-          <button type="button" onClick={onCancel}>
-            やめる
-          </button>
+          <CancelButton
+            dirty={JSON.stringify(employee) !== JSON.stringify(initial)}
+            onCancel={onCancel}
+          />
         </div>
       </fieldset>
     </form>
@@ -662,6 +668,7 @@ function WorkStyleChanges({
         適用日（締めの期間の初日）
         <input
           type="date"
+          max={dateInputMax}
           value={from}
           onChange={(event) => setFrom(event.target.value)}
         />
@@ -860,6 +867,7 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
             副業の開始日（必須）
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={job.from}
               onChange={(event) =>
@@ -872,6 +880,7 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
             副業の終了日（無ければ空）
             <input
               type="date"
+              max={dateInputMax}
               value={job.until ?? ""}
               onChange={(event) =>
                 onChange({
@@ -932,6 +941,7 @@ function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
             {`${index + 1}件目の始まりの日（必須）`}
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={period.from}
               onChange={(event) =>
@@ -944,6 +954,7 @@ function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
             {`${index + 1}件目の終わりの日（決まっていなければ空）`}
             <input
               type="date"
+              max={dateInputMax}
               value={period.until ?? ""}
               onChange={(event) =>
                 change(index, {
@@ -1092,6 +1103,7 @@ function FixedTermContractFields({
             通算の始まりの日（必須）
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={contract.since}
               onChange={(event) =>
@@ -1104,6 +1116,7 @@ function FixedTermContractFields({
             今の契約の満了日（必須）
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={contract.until}
               onChange={(event) =>
@@ -1164,6 +1177,7 @@ function DisasterRecoveryFields({
             {`災害の復旧と復興の業務の${index + 1}件目の始まりの日（必須）`}
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={period.from}
               onChange={(event) =>
@@ -1176,6 +1190,7 @@ function DisasterRecoveryFields({
             {`災害の復旧と復興の業務の${index + 1}件目の終わりの日（決まっていなければ空）`}
             <input
               type="date"
+              max={dateInputMax}
               value={period.until ?? ""}
               onChange={(event) =>
                 change(index, {
@@ -1239,6 +1254,7 @@ function DelegatePeriodFields({
         代理の始まりの日
         <input
           type="date"
+          max={dateInputMax}
           value={period?.from ?? ""}
           onChange={(event) => set(event.target.value, period?.until ?? "")}
           {...fieldProps}
@@ -1248,6 +1264,7 @@ function DelegatePeriodFields({
         代理の終わりの日
         <input
           type="date"
+          max={dateInputMax}
           value={period?.until ?? ""}
           onChange={(event) => set(period?.from ?? "", event.target.value)}
         />
@@ -1297,6 +1314,7 @@ function TransferFields({
         異動の適用日
         <input
           type="date"
+          max={dateInputMax}
           value={transfer?.effectiveDate ?? ""}
           onChange={(event) => set({ effectiveDate: event.target.value })}
           {...fieldProps("transfer.effectiveDate")}

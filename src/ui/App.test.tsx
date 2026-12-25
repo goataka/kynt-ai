@@ -765,9 +765,14 @@ describe("申請と承認の画面", () => {
   it("AC-A13 人事・労務が勤務先の一覧を決めると、打刻の場所の名前で選べる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "休日と休暇" }));
-    fireEvent.change(screen.getByLabelText("勤務先の名前（1行に1つ）"), {
-      target: { value: "駅前店\n西の現場" },
-    });
+    fireEvent.change(
+      screen.getByLabelText(
+        "勤務先の名前（1行に1つ、読点かカンマで区切ってもよい）",
+      ),
+      {
+        target: { value: "駅前店\n西の現場" },
+      },
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "勤務先の一覧を決める" }),
     );
@@ -1073,9 +1078,10 @@ describe("申請と承認の画面", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "申請する" }));
 
-    expect(
-      await screen.findByText("日付は、年-月-日の正しい日付で入れてください。"),
-    ).toBeTruthy();
+    // 日付の欄は年を4桁までにした（D-069、AC-K70）。上限を超える日付は、ブラウザーが知らせの文を出して送らせない
+    const date = screen.getByLabelText("対象の日") as HTMLInputElement;
+    expect(date.validity.rangeOverflow).toBe(true);
+    expect(screen.queryByText(/申請しました/)).toBeNull();
   });
 
   it("L-51 AC-E38 AC-E41 子の看護等休暇は時間単位を選んで時間数を入れて申請でき、年次有給休暇は協定がある時に時間単位が出る", async () => {

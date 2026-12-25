@@ -1,4 +1,5 @@
 import { HealthInterviewRequestSection } from "./HealthInterviewPanel";
+import { dateInputMax } from "./date-input";
 import { useState, type FormEvent } from "react";
 import {
   fromBusinessDateTime,
@@ -238,6 +239,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               : "対象の日"}
           <input
             type="date"
+            max={dateInputMax}
             value={targetDate}
             onChange={(e) => setTargetDate(e.target.value)}
             required
@@ -254,6 +256,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               休みにする出勤日
               <input
                 type="date"
+                max={dateInputMax}
                 value={swapDate}
                 onChange={(e) => setSwapDate(e.target.value)}
                 required
