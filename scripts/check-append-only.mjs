@@ -6,7 +6,11 @@ import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { isRecordOnlyChangeFile, kindOfChangeFile } from "./changes.mjs";
+import {
+  collectedLines,
+  isRecordOnlyChangeFile,
+  kindOfChangeFile,
+} from "./changes.mjs";
 
 /** 追記だけにする記録。フォルダは、その中の .md をすべて見る */
 export const appendOnlyFiles = [
@@ -91,10 +95,10 @@ function main() {
         ? "docs/records/work-log.md"
         : "docs/records/usage-log.md";
     const collected = readFileSync(target, "utf8").split(/\r?\n/);
-    const lost = before
-      .split(/\r?\n/)
-      .filter((l) => /^(- \d{1,2}:\d{2} |\| \d{4}-)/.test(l))
-      .find((l) => !collected.includes(l));
+    // 見出しと表の見出しを除く、すべての行が元のファイルにあるか
+    const lost = collectedLines(kindOfChangeFile(file), before).find(
+      (l) => !collected.includes(l),
+    );
     if (lost)
       problems.push(
         `${file}：消した追記の行が ${target} にありません。まとめる道具（node scripts/changes.mjs assemble）で集めます：${lost.slice(0, 80)}`,

@@ -99,6 +99,55 @@ export function workLogEntries(text) {
 export const usageRows = (text) =>
   text.split(/\r?\n/).filter((l) => /^\| \d{4}-\d{2}-\d{2} \|/.test(l));
 
+/** 集めない行：1行目の見出し、空行、表の見出しと区切り */
+const isFrameLine = (line, index) =>
+  line.trim() === "" ||
+  (index === 0 && line.startsWith("# ")) ||
+  /^\| 日付 \|/.test(line) ||
+  /^\|( ?-+ ?\|)+\s*$/.test(line);
+
+/** 作業記録と使用量の記録の追記で、集める時に読めず消えてしまう行を探す */
+export function logChangeProblems(kind, text) {
+  const lines = text.split(/\r?\n/);
+  const problems = [];
+  if (kind === "work-log") {
+    let date;
+    lines.forEach((line, index) => {
+      if (isFrameLine(line, index)) return;
+      const heading = /^## \d{4}-\d{2}-\d{2}$/.test(line);
+      if (heading) date = line;
+      else if (!date || !/^- \d{1,2}:\d{2} /.test(line))
+        problems.push(
+          `${index + 1} 行目が読めません。「## 年-月-日」の見出しと、その後の「- 時:分 」で始まる行だけにしてください：${line.slice(0, 60)}`,
+        );
+    });
+    if (workLogEntries(text).length === 0)
+      problems.push(
+        "読める行がありません。「## 年-月-日」の見出しの後に「- 時:分 …」の行を書いてください",
+      );
+  } else if (kind === "usage-log") {
+    lines.forEach((line, index) => {
+      if (isFrameLine(line, index)) return;
+      if (usageRows(line).length === 0)
+        problems.push(
+          `${index + 1} 行目が読めません。「| 年-月-日 | 開始 | …」の表の行だけにしてください：${line.slice(0, 60)}`,
+        );
+    });
+    if (usageRows(text).length === 0)
+      problems.push(
+        "読める行がありません。「| 年-月-日 | 開始 | …」の表の行を書いてください",
+      );
+  }
+  return problems;
+}
+
+/** 追記のうち、集めた後に元のファイルに残るはずの行（見出しと表の見出しを除くすべて） */
+export const collectedLines = (kind, text) =>
+  text
+    .split(/\r?\n/)
+    .filter((line, index) => !isFrameLine(line, index))
+    .filter((line) => kind !== "work-log" || !/^## /.test(line));
+
 const timeKey = (line) => {
   const [h, m] = /^- (\d{1,2}):(\d{2})/.exec(line).slice(1).map(Number);
   return h * 60 + m;
@@ -182,6 +231,19 @@ export function changeFiles(dir = changesDir) {
 
 function assemble() {
   const files = changeFiles();
+  // 読めない行が1つでもあれば、どのファイルも書き換えずに止める。行が消えないように
+  const unreadable = files.flatMap((f) =>
+    logChangeProblems(kindOfChangeFile(f), readFileSync(f, "utf8")).map(
+      (problem) => `${f}: ${problem}`,
+    ),
+  );
+  if (unreadable.length > 0) {
+    for (const problem of unreadable) console.error(problem);
+    console.error(
+      "直してから、もう一度集めてください。どのファイルも変えていません",
+    );
+    process.exit(1);
+  }
   const releases = files
     .filter((f) => kindOfChangeFile(f) === "release")
     .map((f) => ({ file: f, ...parseReleaseChange(readFileSync(f, "utf8")) }))

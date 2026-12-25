@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
   changeFiles,
   kindOfChangeFile,
+  logChangeProblems,
   releaseChangeProblems,
 } from "./changes.mjs";
 
@@ -211,6 +212,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         (problem) => `${f}: ${problem}`,
       ),
     );
+  // 作業記録と使用量の記録の追記も、集める時に読める形かを確かめる
+  for (const f of changeFiles())
+    for (const problem of logChangeProblems(
+      kindOfChangeFile(f),
+      readFileSync(f, "utf8"),
+    ))
+      changeProblems.push(`${f}: ${problem}`);
   for (const problem of changeProblems) console.error(problem);
   if (
     notes.length === 0 ||
