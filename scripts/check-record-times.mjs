@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { fileURLToPath } from "node:url";
+import { kindOfChangeFile } from "./changes.mjs";
 
 export const workLog = "docs/records/work-log.md";
 export const usageLog = "docs/records/usage-log.md";
@@ -166,22 +167,40 @@ function main() {
     const times = blameAt(timeOf, file);
     return (line) => times[line] ?? headTime;
   };
-  const problems = [
-    ...futureWorkLogLines(
-      readAt(base, workLog),
-      readAt(timeOf, workLog),
-      timesOf(workLog),
-    ).map((p) => ({ file: workLog, ...p })),
-    ...futureUsageLogLines(
-      readAt(base, usageLog),
-      readAt(timeOf, usageLog),
-      timesOf(usageLog),
-    ).map((p) => ({ file: usageLog, ...p })),
+  // PRごとの作業記録と使用量の記録の追記（docs/changes/）も、元のファイルと同じ決まりで確かめる
+  const changed = git(["diff", "--name-only", `${base}...${timeOf}`, "--"])
+    .split("\n")
+    .filter(Boolean);
+  const workLogs = [
+    workLog,
+    ...changed.filter((f) => kindOfChangeFile(f) === "work-log"),
   ];
-  const headings = missingHeadingLines(
-    readAt(base, workLog),
-    readAt(timeOf, workLog),
-    timesOf(workLog),
+  const usageLogs = [
+    usageLog,
+    ...changed.filter((f) => kindOfChangeFile(f) === "usage-log"),
+  ];
+  const problems = [
+    ...workLogs.flatMap((file) =>
+      futureWorkLogLines(
+        readAt(base, file),
+        readAt(timeOf, file),
+        timesOf(file),
+      ).map((p) => ({ file, ...p })),
+    ),
+    ...usageLogs.flatMap((file) =>
+      futureUsageLogLines(
+        readAt(base, file),
+        readAt(timeOf, file),
+        timesOf(file),
+      ).map((p) => ({ file, ...p })),
+    ),
+  ];
+  const headings = workLogs.flatMap((file) =>
+    missingHeadingLines(
+      readAt(base, file),
+      readAt(timeOf, file),
+      timesOf(file),
+    ).map((p) => ({ file, ...p })),
   );
   if (headings.length > 0) {
     console.error(
@@ -189,7 +208,7 @@ function main() {
     );
     for (const p of headings)
       console.error(
-        `- ${workLog}:${p.line}（${p.date} の見出しが要る） ${p.text.slice(0, 60)}`,
+        `- ${p.file}:${p.line}（${p.date} の見出しが要る） ${p.text.slice(0, 60)}`,
       );
     process.exit(1);
   }

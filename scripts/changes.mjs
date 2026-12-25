@@ -1,0 +1,243 @@
+// PRごとに1ファイルで書く追記（docs/changes/）を読み、まとめる道具。
+// リリースノート、リリース情報のページの更新の履歴、作業記録、使用量の記録は、どのPRも同じ所に行を足すため、
+// 1件マージするたびに残りのPRが衝突し、取り込みと再レビューを繰り返していた。取り込みの道具が、両方で変えた行を
+// 2行とも残す誤りも出た（2026-12-25、#510、#515）。PRごとのファイルなら衝突しない。書き方は docs/changes/README.md
+// 使い方：node scripts/changes.mjs assemble（追記を元のファイルへ集め、追記のファイルを消す）
+import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const changesDir = "docs/changes";
+export const releaseNotesPath = "docs/release-notes.md";
+export const releasesPagePath = "public/about/releases/index.html";
+export const workLogPath = "docs/records/work-log.md";
+export const usageLogPath = "docs/records/usage-log.md";
+
+/** 追記のファイルの種類。名前の終わりで分ける */
+export function kindOfChangeFile(path) {
+  if (!path.startsWith(`${changesDir}/`) || !path.endsWith(".md")) return;
+  const name = path.slice(changesDir.length + 1);
+  if (name.includes("/") || name === "README.md") return;
+  if (name.endsWith(".work-log.md")) return "work-log";
+  if (name.endsWith(".usage-log.md")) return "usage-log";
+  return "release";
+}
+
+/** 作業記録と使用量の記録の追記。記録だけのファイルとして扱い、レビューのやり直しを求めない */
+export const isRecordOnlyChangeFile = (path) =>
+  ["work-log", "usage-log"].includes(kindOfChangeFile(path));
+
+const sectionOf = (text, title) => {
+  const match = new RegExp(`^## ${title}\\s*$`, "m").exec(text);
+  if (!match) return "";
+  const rest = text.slice(match.index + match[0].length);
+  const next = rest.search(/^## /m);
+  return (next === -1 ? rest : rest.slice(0, next)).trim();
+};
+
+/**
+ * リリースの追記を読む。date は書いた日（YYYY-MM-DD）、notes はリリースノートの行、history は更新の履歴の文
+ */
+export function parseReleaseChange(text) {
+  const date = /^---\s*\n(?:[^\n]*\n)*?date:\s*(\d{4}-\d{2}-\d{2})/.exec(
+    text,
+  )?.[1];
+  const notes = sectionOf(text, "リリースノート")
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("- "));
+  const history = sectionOf(text, "更新の履歴")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join("");
+  return { date, notes, history };
+}
+
+/** リリースの追記の誤り。日付、リリースノートの行の形、更新の履歴の試すときの番号を見る */
+export function releaseChangeProblems(text, today) {
+  const { date, notes, history } = parseReleaseChange(text);
+  const problems = [];
+  if (!date) problems.push("先頭の date: が書いてありません（YYYY-MM-DD）");
+  else if (today && date > today)
+    problems.push(`date（${date}）が今日（${today}）より後です`);
+  if (notes.length === 0 && !history)
+    problems.push("「## リリースノート」か「## 更新の履歴」の中身がありません");
+  for (const line of notes)
+    if (!/^- \*\*[^*]+\*\*：\S/.test(line))
+      problems.push(
+        `リリースノートの行は「- **名前**：中身」の形にします：${line.slice(0, 30)}`,
+      );
+  if (history && !/試すなら、\s*E\d{3}/.test(history))
+    problems.push(
+      "更新の履歴に、試すときの番号がありません。「試すなら、E002 でログインし、（タブ）で…」の形で書き足してください",
+    );
+  return problems;
+}
+
+/** 作業記録の追記を、日付ごとの行にする */
+export function workLogEntries(text) {
+  const entries = [];
+  let date;
+  for (const line of text.split(/\r?\n/)) {
+    const heading = /^## (\d{4}-\d{2}-\d{2})/.exec(line);
+    if (heading) [, date] = heading;
+    else if (date && /^- \d{1,2}:\d{2} /.test(line))
+      entries.push({ date, line });
+  }
+  return entries;
+}
+
+/** 使用量の記録の追記の行 */
+export const usageRows = (text) =>
+  text.split(/\r?\n/).filter((l) => /^\| \d{4}-\d{2}-\d{2} \|/.test(l));
+
+const timeKey = (line) => {
+  const [h, m] = /^- (\d{1,2}):(\d{2})/.exec(line).slice(1).map(Number);
+  return h * 60 + m;
+};
+
+/** 作業記録に行を足す。日付の見出しがあればその節の終わりに、無ければ見出しを作る。同じ日の行は時刻の順にする */
+export function addWorkLogLines(workLog, entries) {
+  let text = workLog.replace(/\n*$/, "\n");
+  const byDate = new Map();
+  for (const { date, line } of entries)
+    byDate.set(date, [...(byDate.get(date) ?? []), line]);
+  for (const date of [...byDate.keys()].sort()) {
+    const lines = byDate.get(date).sort((a, b) => timeKey(a) - timeKey(b));
+    const heading = `## ${date}`;
+    // 見出しの行の始まり。ファイルの先頭にある見出しも見つける
+    const found = text.indexOf(`\n${heading}\n`);
+    const at = text.startsWith(`${heading}\n`)
+      ? 0
+      : found === -1
+        ? -1
+        : found + 1;
+    if (at === -1) {
+      text += `\n${heading}\n\n${lines.join("\n")}\n`;
+      continue;
+    }
+    const start = at + heading.length + 1;
+    const next = text.indexOf("\n## ", start);
+    const end = next === -1 ? text.length : next + 1;
+    const body = text.slice(start, end).replace(/\n*$/, "\n");
+    text = `${text.slice(0, start)}${body}${lines.join("\n")}\n${next === -1 ? "" : "\n"}${text.slice(end)}`;
+  }
+  return text;
+}
+
+/** リリースノートの「次の版で変えたこと」の終わりに行を足す */
+export function addReleaseNotes(notes, lines) {
+  if (lines.length === 0) return notes;
+  const heading = "### 次の版で変えたこと";
+  const at = notes.indexOf(`\n${heading}\n`);
+  if (at === -1)
+    throw new Error(`${releaseNotesPath} に「${heading}」がありません`);
+  const start = at + heading.length + 2;
+  const next = notes.slice(start).search(/\n#{2,3} /);
+  const end = next === -1 ? notes.length : start + next + 1;
+  const body = notes.slice(start, end).replace(/\n*$/, "\n");
+  return `${notes.slice(0, start)}${body}${lines.join("\n")}\n${next === -1 ? "" : "\n"}${notes.slice(end)}`;
+}
+
+const japaneseDate = (date) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return `${y}年${m}月${d}日`;
+};
+
+const escapeHtml = (text) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** リリース情報のページの更新の履歴の終わりに項目を足す */
+export function addHistoryEntries(page, entries) {
+  if (entries.length === 0) return page;
+  const start = page.indexOf('id="history-heading"');
+  const end = page.indexOf("          </dl>", start);
+  if (start === -1 || end === -1)
+    throw new Error(`${releasesPagePath} の更新の履歴が見つかりません`);
+  const added = entries
+    .map(
+      ({ date, text }) =>
+        `            <div>\n              <dt>${japaneseDate(date)}</dt>\n              <dd>\n                ${escapeHtml(text)}\n              </dd>\n            </div>\n`,
+    )
+    .join("");
+  return page.slice(0, end) + added + page.slice(end);
+}
+
+/** 追記のファイルの一覧（名前の順） */
+export function changeFiles(dir = changesDir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .map((name) => join(dir, name).replace(/\\/g, "/"))
+    .filter((path) => kindOfChangeFile(path))
+    .sort();
+}
+
+function assemble() {
+  const files = changeFiles();
+  const releases = files
+    .filter((f) => kindOfChangeFile(f) === "release")
+    .map((f) => ({ file: f, ...parseReleaseChange(readFileSync(f, "utf8")) }))
+    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+  const broken = releases.filter((r) => !r.date);
+  if (broken.length > 0) {
+    console.error(
+      `date: の無い追記があります：${broken.map((r) => r.file).join("、")}`,
+    );
+    process.exit(1);
+  }
+  writeFileSync(
+    releaseNotesPath,
+    addReleaseNotes(
+      readFileSync(releaseNotesPath, "utf8"),
+      releases.flatMap((r) => r.notes),
+    ),
+  );
+  writeFileSync(
+    releasesPagePath,
+    addHistoryEntries(
+      readFileSync(releasesPagePath, "utf8"),
+      releases
+        .filter((r) => r.history)
+        .map((r) => ({ date: r.date, text: r.history })),
+    ),
+  );
+  const workLogFiles = files.filter((f) => kindOfChangeFile(f) === "work-log");
+  writeFileSync(
+    workLogPath,
+    addWorkLogLines(
+      readFileSync(workLogPath, "utf8"),
+      workLogFiles.flatMap((f) => workLogEntries(readFileSync(f, "utf8"))),
+    ),
+  );
+  const rows = files
+    .filter((f) => kindOfChangeFile(f) === "usage-log")
+    .flatMap((f) => usageRows(readFileSync(f, "utf8")))
+    .sort();
+  if (rows.length > 0)
+    writeFileSync(
+      usageLogPath,
+      `${readFileSync(usageLogPath, "utf8").replace(/\n*$/, "\n")}${rows.join("\n")}\n`,
+    );
+  for (const f of files) unlinkSync(f);
+  execFileSync("npx", ["prettier", "--write", releasesPagePath], {
+    stdio: "inherit",
+    maxBuffer: execMaxBuffer,
+  });
+  console.log(`追記 ${files.length} ファイルを集めました`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === "assemble") assemble();
+  else {
+    console.error("使い方：node scripts/changes.mjs assemble");
+    process.exit(2);
+  }
+}

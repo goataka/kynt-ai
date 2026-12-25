@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { isRecordOnlyChangeFile, kindOfChangeFile } from "./changes.mjs";
 
 /** 追記だけにする記録。フォルダは、その中の .md をすべて見る */
 export const appendOnlyFiles = [
@@ -63,6 +64,42 @@ function main() {
     process.exit(2);
   }
   const problems = [];
+  // PRごとの作業記録と使用量の記録の追記（docs/changes/）は、マージした後は変えない。
+  // 消してよいのは、まとめる道具で元のファイルへ集めた時だけで、その時は行が元のファイルに残っている
+  const changeLogs = git([
+    "ls-tree",
+    "-r",
+    "--name-only",
+    base,
+    "--",
+    "docs/changes/",
+  ])
+    .split("\n")
+    .filter(isRecordOnlyChangeFile);
+  for (const file of changeLogs) {
+    const before = git(["show", `${base}:${file}`]);
+    if (existsSync(file)) {
+      const missing = firstMissingLine(before, readFileSync(file, "utf8"));
+      if (missing)
+        problems.push(
+          `${file}：元の ${missing.line} 行目のあたりで、前の行が消えたか、書き換わったか、入れ替わっている：${missing.text.slice(0, 80)}`,
+        );
+      continue;
+    }
+    const target =
+      kindOfChangeFile(file) === "work-log"
+        ? "docs/records/work-log.md"
+        : "docs/records/usage-log.md";
+    const collected = readFileSync(target, "utf8").split(/\r?\n/);
+    const lost = before
+      .split(/\r?\n/)
+      .filter((l) => /^(- \d{1,2}:\d{2} |\| \d{4}-)/.test(l))
+      .find((l) => !collected.includes(l));
+    if (lost)
+      problems.push(
+        `${file}：消した追記の行が ${target} にありません。まとめる道具（node scripts/changes.mjs assemble）で集めます：${lost.slice(0, 80)}`,
+      );
+  }
   for (const file of targetsAt(base)) {
     if (!existsSync(file)) {
       problems.push(`${file}：ファイルが消えている`);
