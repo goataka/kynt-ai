@@ -868,10 +868,9 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
   });
 
-  it("AC-D32 上長が申請の種類と人で絞り、表示中の申請をすべて選んでまとめて承認する", async () => {
-    await renderWithDemoData();
-    fireEvent.click(screen.getByRole("button", { name: "申請" }));
-    for (const date of ["2026-12-10", "2026-12-11"]) {
+  it("AC-D32 上長が申請の種類と人で絞り、表示中の申請をすべて選んでまとめて承認する。絞りで出さなくなった申請は選びから外れ、承認されない", async () => {
+    const overtime = async (date: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "申請" }));
       fireEvent.change(screen.getByLabelText("対象の日"), {
         target: { value: date },
       });
@@ -882,16 +881,30 @@ describe("申請と承認の画面", () => {
         target: { value: "締め" },
       });
       fireEvent.click(screen.getByRole("button", { name: "申請する" }));
-    }
+    };
+    // E010 が2件、E021 が1件の残業を申請する。どちらも上長は E001
+    await renderWithDemoData("E010");
+    await overtime("2026-12-10");
+    await overtime("2026-12-11");
+    await switchUser("E021");
+    await overtime("2026-12-10");
 
     await switchUser("E001");
-    fireEvent.click(screen.getByRole("button", { name: "承認（2件）" }));
+    fireEvent.click(screen.getByRole("button", { name: "承認（3件）" }));
+    const applicant = screen.getByLabelText("申請した人") as HTMLSelectElement;
+    const optionOf = (id: string) =>
+      [...applicant.options].find((o) => o.value === id)?.value ?? "";
+    // E021 の申請を選んでから、E010 に絞ると、E021 の申請は選びから外れる
+    fireEvent.change(applicant, { target: { value: optionOf("E021") } });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "表示中の1件をすべて選ぶ" }),
+    );
+    fireEvent.change(applicant, { target: { value: optionOf("E010") } });
+    expect(
+      screen.getByRole("button", { name: "選んだ0件をまとめて承認" }),
+    ).toBeTruthy();
     fireEvent.change(screen.getByLabelText("申請の種類"), {
       target: { value: "overtime" },
-    });
-    const applicant = screen.getByLabelText("申請した人") as HTMLSelectElement;
-    fireEvent.change(applicant, {
-      target: { value: applicant.options[1]?.value },
     });
     fireEvent.click(
       screen.getByRole("checkbox", { name: "表示中の2件をすべて選ぶ" }),
@@ -904,6 +917,12 @@ describe("申請と承認の画面", () => {
     );
 
     expect(screen.getByText("2件の申請を承認しました。")).toBeTruthy();
+    // E021 の申請は承認されずに残り、絞りが外れて出る
+    expect(
+      within(screen.getByRole("list", { name: "承認待ちの申請" })).getAllByRole(
+        "listitem",
+      ),
+    ).toHaveLength(1);
   });
 
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {

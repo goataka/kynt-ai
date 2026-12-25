@@ -133,7 +133,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     id: string;
     warnings: readonly string[];
   }>();
-  // 要確認の日を残したまま承認する時の理由。新-46、AC-G21
+  // 要確認の日を残したまま承認する時の理由。新-46、AC-G19
   const [passReason, setPassReason] = useState("");
   const decideClose = (
     employeeId: string,
@@ -197,21 +197,47 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   // 種類と申請した人で絞る。申請が多い時に、同じ種類をまとめて見て選べるようにする（PURE の P-7、AC-D32）
   const [kindFilter, setKindFilter] = useState("");
   const [applicantFilter, setApplicantFilter] = useState("");
-  const shown = pending.filter(
-    (r) =>
-      (kindFilter === "" || r.kind === kindFilter) &&
-      (applicantFilter === "" || r.applicantId === applicantFilter),
-  );
   const kindsInPending = [...new Set(pending.map((r) => r.kind))];
   const applicantsInPending = [...new Set(pending.map((r) => r.applicantId))];
+  // 承認して残りが減り、選んだ種類や人の申請が無くなった時は、絞りを外して残りを出す
+  const kindShown =
+    pending.length > 1 && kindsInPending.some((k) => k === kindFilter)
+      ? kindFilter
+      : "";
+  const applicantShown =
+    pending.length > 1 && applicantsInPending.includes(applicantFilter)
+      ? applicantFilter
+      : "";
+  const shown = pending.filter(
+    (r) =>
+      (kindShown === "" || r.kind === kindShown) &&
+      (applicantShown === "" || r.applicantId === applicantShown),
+  );
 
   // まとめて承認に選んだ申請。承認待ちに残っているものだけを数える。要件 D-10、受け入れ基準 AC-D13
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [bulkConfirming, setBulkConfirming] = useState(false);
-  const chosen = selected.filter((id) => pending.some((r) => r.id === id));
+  // 表示している申請だけを数える。絞って出していない申請は、選んでいても承認しない（#508 のレビュー、中身を見ずに通さない）
+  const chosen = selected.filter((id) => shown.some((r) => r.id === id));
   const reopenCount = pending.filter(
     (r) => chosen.includes(r.id) && reopenTextOf(r) !== undefined,
   ).length;
+  // 絞りを変えた時は、出さなくなった申請を選びから外す（#508 のレビュー）
+  const changeFilter = (kind: string, applicant: string) => {
+    setBulkConfirming(false);
+    setKindFilter(kind);
+    setApplicantFilter(applicant);
+    setSelected((list) =>
+      list.filter((id) =>
+        pending.some(
+          (r) =>
+            r.id === id &&
+            (kind === "" || r.kind === kind) &&
+            (applicant === "" || r.applicantId === applicant),
+        ),
+      ),
+    );
+  };
   // 表示している申請をすべて選ぶ。絞り込みで出していない申請は選ばない（AC-D32）
   const shownIds = shown.map((r) => r.id);
   const allShownChosen =
@@ -261,8 +287,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           <label>
             申請の種類
             <select
-              value={kindFilter}
-              onChange={(e) => setKindFilter(e.target.value)}
+              value={kindShown}
+              onChange={(e) => changeFilter(e.target.value, applicantShown)}
             >
               <option value="">すべて</option>
               {kindsInPending.map((kind) => (
@@ -275,8 +301,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           <label>
             申請した人
             <select
-              value={applicantFilter}
-              onChange={(e) => setApplicantFilter(e.target.value)}
+              value={applicantShown}
+              onChange={(e) => changeFilter(kindShown, e.target.value)}
             >
               <option value="">すべて</option>
               {applicantsInPending.map((id) => (
