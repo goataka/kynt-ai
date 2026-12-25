@@ -2,6 +2,7 @@
 // 使い方（GitHub Actions）：PR_NUMBER と GITHUB_REPOSITORY を入れて node scripts/check-pr-record.mjs
 // 決まりは docs/process.md の「変更の種類ごとに必ず通す手順」と「レビューの分離」
 // 根拠：オーナーの指示（2026-12-15 20:01）「対応漏れが発生しないよう開発プロセスを定義して、各対応毎に実行されたか記録を残すようにしてください。それをレビューする人は別の役割として定義して、不正が行われないようにしてください。」
+import { isRecordOnlyChangeFile, kindOfChangeFile } from "./changes.mjs";
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { fileURLToPath } from "node:url";
@@ -34,6 +35,24 @@ export const recordOnlyFiles = [
   "docs/records/work-log.md",
   "docs/records/usage-log.md",
 ];
+
+/** 記録だけのファイルか。PRごとの作業記録と使用量の記録の追記（docs/changes/）も入る */
+export const isRecordOnlyFile = (f) =>
+  recordOnlyFiles.includes(f) || isRecordOnlyChangeFile(f);
+
+/** 作業記録と使用量の記録の両方に行を足したか。元のファイルか、PRごとの追記のどちらでもよい（D-021） */
+export function missingRecordFiles(prFiles) {
+  return [
+    ["docs/records/work-log.md", "work-log"],
+    ["docs/records/usage-log.md", "usage-log"],
+  ]
+    .filter(
+      ([file, kind]) =>
+        !prFiles.includes(file) &&
+        !prFiles.some((f) => kindOfChangeFile(f) === kind),
+    )
+    .map(([file]) => file);
+}
 
 const section = (body, title) => {
   const parts = body.split(/^## /m);
@@ -99,10 +118,7 @@ export function kindMismatches({ chosen, prFiles, baseRef }) {
     found.push("先が release のPRは、変更の種類に「リリース」を選びます");
   if (!isRelease && chosen.includes("リリース"))
     found.push("「リリース」は、先が release のPRだけが選べます");
-  if (
-    chosen.includes("記録") &&
-    !prFiles.every((f) => recordOnlyFiles.includes(f))
-  )
+  if (chosen.includes("記録") && !prFiles.every(isRecordOnlyFile))
     found.push(
       `「記録」は、変えたファイルが ${recordOnlyFiles.join("、")} だけの時だけ選べます`,
     );
@@ -232,10 +248,10 @@ export function problems({
       found.push(
         "S11：実行の記録（docs/records/releases/版.md）へのリンクがありません",
       );
-    else if (id === "S7" && recordOnlyFiles.some((f) => !prFiles.includes(f)))
+    else if (id === "S7" && missingRecordFiles(prFiles).length > 0)
       // 印だけでは書き忘れが通るので、作業記録と使用量の記録の両方に行を足したかをファイルで確かめる（D-021）
       found.push(
-        `S7：${recordOnlyFiles.filter((f) => !prFiles.includes(f)).join("、")} に行を足していません`,
+        `S7：${missingRecordFiles(prFiles).join("、")} に行を足していません（docs/changes/ の追記でもよい）`,
       );
     else if (id === "S13") {
       const problem = startReportProblem(step.evidence, { firstCommitAt });
@@ -313,7 +329,7 @@ export function problems({
       const after = changed.filter(
         (f) =>
           own.has(f) &&
-          !recordOnlyFiles.includes(f) &&
+          !isRecordOnlyFile(f) &&
           // 確かめの仕組みのファイルは、パッチが同じでも必ずもう一度レビューを通す
           (checkSetupFiles.some((re) => re.test(f)) ||
             !sameOwnChange(latest.commit, f)),
