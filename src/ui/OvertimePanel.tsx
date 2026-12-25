@@ -72,9 +72,41 @@ export function OvertimePanel({ state, user, onError }: Props) {
   const wideOvertime = overtimeWideRoles.some((r) =>
     user.roles.includes(r as never),
   );
-  const reports = employees.map((e) =>
+  const allReports = employees.map((e) =>
     overtimeReportOf(dependencies, e, month, today),
   );
+  // 上限に近い人を目で探さずに済むよう、知らせの重い順、時間の長い順に並べ、知らせのある人だけに絞れるようにする（PURE の P-12、AC-F43）
+  const [order, setOrder] = useState<"risk" | "id">("risk");
+  const [onlyAlerts, setOnlyAlerts] = useState(false);
+  const alertsOf = (report: (typeof allReports)[number]) => [
+    ...(report.status?.alerts ?? []).map((alert) =>
+      alert.level === "exceeded"
+        ? `上限超過：${alert.message}`
+        : `予告：${alert.message}`,
+    ),
+    ...(canSeeHealthExcess(user) &&
+    report.healthExcessMinutes > healthCheckThresholdMinutes
+      ? ["月80時間を超えています。本人に超えた時間を知らせています。"]
+      : []),
+  ];
+  const levelOf = (report: (typeof allReports)[number]) => {
+    const alerts = report.status?.alerts ?? [];
+    if (alerts.some((a) => a.level === "exceeded")) return 2;
+    if (alerts.length > 0 || alertsOf(report).length > 0) return 1;
+    return 0;
+  };
+  const exceededCount = allReports.filter((r) => levelOf(r) === 2).length;
+  const warnedCount = allReports.filter((r) => levelOf(r) === 1).length;
+  const reports = allReports
+    .filter((r) => !onlyAlerts || levelOf(r) > 0)
+    .sort((a, b) =>
+      order === "id"
+        ? a.employee.id.localeCompare(b.employee.id)
+        : levelOf(b) - levelOf(a) ||
+          Math.max(b.status?.monthlyMinutes ?? -1, b.forecastMinutes ?? -1) -
+            Math.max(a.status?.monthlyMinutes ?? -1, a.forecastMinutes ?? -1) ||
+          a.employee.id.localeCompare(b.employee.id),
+    );
   const agreement = dependencies.repositories.settings.get().overtimeAgreement;
   const canEdit = user.roles.includes("hr") || user.roles.includes("admin");
   // 月80時間を超えた時間は、本人の知らせと人事・労務の一覧に出し、上長には出さない。知らせを受ける人とそろえる。AC-F07
@@ -92,6 +124,29 @@ export function OvertimePanel({ state, user, onError }: Props) {
         36協定の「1か月」は、締めの期間と同じとみなして数えます。{month}
         分は{period.first}から{period.last}です。
       </p>
+      <p role="status">
+        上限超過 {exceededCount}人、予告などほかの知らせ {warnedCount}人
+      </p>
+      <div className="list-filters">
+        <label>
+          並び
+          <select
+            value={order}
+            onChange={(event) => setOrder(event.target.value as "risk" | "id")}
+          >
+            <option value="risk">上限に近い順</option>
+            <option value="id">番号順</option>
+          </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={onlyAlerts}
+            onChange={(event) => setOnlyAlerts(event.target.checked)}
+          />
+          知らせのある人だけ
+        </label>
+      </div>
       <TableScroll label={`${month}の時間外と休日労働`}>
         <table>
           <caption>{month}の時間外と休日労働</caption>
@@ -135,19 +190,13 @@ export function OvertimePanel({ state, user, onError }: Props) {
                     <td>{formatMinutes(healthExcessMinutes)}</td>
                   )}
                   <td>
-                    {[
-                      ...(status?.alerts ?? []).map((alert) =>
-                        alert.level === "exceeded"
-                          ? `上限超過：${alert.message}`
-                          : `予告：${alert.message}`,
-                      ),
-                      ...(canSeeHealth &&
-                      healthExcessMinutes > healthCheckThresholdMinutes
-                        ? [
-                            "月80時間を超えています。本人に超えた時間を知らせています。",
-                          ]
-                        : []),
-                    ].join(" ") || "なし"}
+                    {alertsOf({
+                      employee,
+                      status,
+                      forecastMinutes,
+                      healthExcessMinutes,
+                      month,
+                    }).join(" ") || "なし"}
                   </td>
                 </tr>
               ),
