@@ -89,6 +89,14 @@ describe("完了・未完了と PR を、PR の状態から出す", () => {
     ]);
   });
 
+  it("同じブランチ名の PR が複数ある時は、一覧の先の（更新の新しい）方を引く", () => {
+    const lookup = prLookup([
+      { number: 20, head: { ref: "feat/a" }, state: "open", merged_at: null },
+      { number: 10, head: { ref: "feat/a" }, state: "closed", merged_at: "x" },
+    ]);
+    expect(lookup("ブランチ feat-a")?.number).toBe(20);
+  });
+
   it("PR の欄に番号がある行には、ブランチの印を入れない", () => {
     expect(markBranch(row("#3", "-"), "feat-a")).toContain("| #3 |");
   });
