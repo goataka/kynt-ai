@@ -301,130 +301,141 @@ function AgreementForm({
     setStatus(message === undefined ? "36協定を登録しました。" : undefined);
   };
 
+  const agreementForm = (
+    <form onSubmit={submit}>
+      <fieldset disabled={!canEdit}>
+        <legend>36協定の内容</legend>
+        <label>
+          起算月
+          <input
+            type="number"
+            min={1}
+            max={12}
+            value={form.startMonth}
+            onChange={(e) => set("startMonth", e.target.value)}
+          />
+        </label>
+        <label>
+          有効期間の始まり
+          <input
+            type="date"
+            max={dateInputMax}
+            value={form.validFrom}
+            onChange={(e) => set("validFrom", e.target.value)}
+          />
+        </label>
+        <label>
+          有効期間の終わり
+          <input
+            type="date"
+            max={dateInputMax}
+            value={form.validTo}
+            onChange={(e) => set("validTo", e.target.value)}
+          />
+        </label>
+        {form.validTo === "" && (
+          <p className="hint" role="note" aria-label="有効期間の知らせ">
+            有効期間の終わりが空です。協定に定めた有効期間を入れると、切れる30日前から知らせます（労働基準法施行規則第17条第1項第1号）。労働協約による協定で期間の定めが無い時は、労働協約の有効期間を入れます。
+          </p>
+        )}
+        <label>
+          予告する割合（上限の%）
+          <input
+            type="number"
+            min={warningPercentRange.min}
+            max={warningPercentRange.max}
+            step={5}
+            value={form.warningPercent}
+            onChange={(e) => set("warningPercent", e.target.value)}
+            aria-describedby="warning-percent-hint"
+          />
+        </label>
+        <p id="warning-percent-hint" className="hint">
+          時間外がこの割合に達した時と、月末の見込みが届く時に予告します。50から95%で、初めは80%（8割）です。早めに知りたい会社は小さく、知らせを減らしたい会社は大きくします。
+        </p>
+        <label>
+          月の上限（時間）
+          <input
+            type="number"
+            value={form.monthly}
+            onChange={(e) => set("monthly", e.target.value)}
+          />
+        </label>
+        <label>
+          年の上限（時間）
+          <input
+            type="number"
+            value={form.yearly}
+            onChange={(e) => set("yearly", e.target.value)}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={form.hasSpecial}
+            onChange={(e) => set("hasSpecial", e.target.checked)}
+          />
+          特別条項あり
+        </label>
+        {form.hasSpecial && (
+          <>
+            <label>
+              特別条項の年の上限（時間）
+              <input
+                type="number"
+                value={form.specialYearly}
+                onChange={(e) => set("specialYearly", e.target.value)}
+              />
+            </label>
+            <label>
+              休日労働を含む月の上限。この時間に達すると超過（時間）
+              <input
+                type="number"
+                value={form.specialMonthly}
+                onChange={(e) => set("specialMonthly", e.target.value)}
+              />
+            </label>
+            <label>
+              月の上限を超えられる回数（年）
+              <input
+                type="number"
+                value={form.specialMonths}
+                onChange={(e) => set("specialMonths", e.target.value)}
+              />
+            </label>
+            <label>
+              運転の業務の人の、特別条項の年の上限（時間）
+              <input
+                type="number"
+                max={960}
+                value={form.driverYearly}
+                onChange={(e) => set("driverYearly", e.target.value)}
+                aria-describedby="driver-yearly-hint"
+              />
+            </label>
+            <p id="driver-yearly-hint" className="hint">
+              従業員のタブで運転の業務の印を付けた人に使います。法令の上限は960時間で、協定でそれより短く決めた時に入れます。
+            </p>
+          </>
+        )}
+        {canEdit && (
+          <ChangeNoteFields subject="36協定" note={note} onChange={setNote} />
+        )}
+        {canEdit && <button type="submit">36協定を登録する</button>}
+      </fieldset>
+    </form>
+  );
+  // 変えられない上長と経営者には、協定の内容をたたんで出す。表と知らせを先に読めるようにする（AC-F44）
   return (
     <>
-      <form onSubmit={submit}>
-        <fieldset disabled={!canEdit}>
-          <legend>36協定の内容</legend>
-          <label>
-            起算月
-            <input
-              type="number"
-              min={1}
-              max={12}
-              value={form.startMonth}
-              onChange={(e) => set("startMonth", e.target.value)}
-            />
-          </label>
-          <label>
-            有効期間の始まり
-            <input
-              type="date"
-              max={dateInputMax}
-              value={form.validFrom}
-              onChange={(e) => set("validFrom", e.target.value)}
-            />
-          </label>
-          <label>
-            有効期間の終わり
-            <input
-              type="date"
-              max={dateInputMax}
-              value={form.validTo}
-              onChange={(e) => set("validTo", e.target.value)}
-            />
-          </label>
-          {form.validTo === "" && (
-            <p className="hint" role="note" aria-label="有効期間の知らせ">
-              有効期間の終わりが空です。協定に定めた有効期間を入れると、切れる30日前から知らせます（労働基準法施行規則第17条第1項第1号）。労働協約による協定で期間の定めが無い時は、労働協約の有効期間を入れます。
-            </p>
-          )}
-          <label>
-            予告する割合（上限の%）
-            <input
-              type="number"
-              min={warningPercentRange.min}
-              max={warningPercentRange.max}
-              step={5}
-              value={form.warningPercent}
-              onChange={(e) => set("warningPercent", e.target.value)}
-              aria-describedby="warning-percent-hint"
-            />
-          </label>
-          <p id="warning-percent-hint" className="hint">
-            時間外がこの割合に達した時と、月末の見込みが届く時に予告します。50から95%で、初めは80%（8割）です。早めに知りたい会社は小さく、知らせを減らしたい会社は大きくします。
-          </p>
-          <label>
-            月の上限（時間）
-            <input
-              type="number"
-              value={form.monthly}
-              onChange={(e) => set("monthly", e.target.value)}
-            />
-          </label>
-          <label>
-            年の上限（時間）
-            <input
-              type="number"
-              value={form.yearly}
-              onChange={(e) => set("yearly", e.target.value)}
-            />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={form.hasSpecial}
-              onChange={(e) => set("hasSpecial", e.target.checked)}
-            />
-            特別条項あり
-          </label>
-          {form.hasSpecial && (
-            <>
-              <label>
-                特別条項の年の上限（時間）
-                <input
-                  type="number"
-                  value={form.specialYearly}
-                  onChange={(e) => set("specialYearly", e.target.value)}
-                />
-              </label>
-              <label>
-                休日労働を含む月の上限。この時間に達すると超過（時間）
-                <input
-                  type="number"
-                  value={form.specialMonthly}
-                  onChange={(e) => set("specialMonthly", e.target.value)}
-                />
-              </label>
-              <label>
-                月の上限を超えられる回数（年）
-                <input
-                  type="number"
-                  value={form.specialMonths}
-                  onChange={(e) => set("specialMonths", e.target.value)}
-                />
-              </label>
-              <label>
-                運転の業務の人の、特別条項の年の上限（時間）
-                <input
-                  type="number"
-                  max={960}
-                  value={form.driverYearly}
-                  onChange={(e) => set("driverYearly", e.target.value)}
-                  aria-describedby="driver-yearly-hint"
-                />
-              </label>
-              <p id="driver-yearly-hint" className="hint">
-                従業員のタブで運転の業務の印を付けた人に使います。法令の上限は960時間で、協定でそれより短く決めた時に入れます。
-              </p>
-            </>
-          )}
-          {canEdit && (
-            <ChangeNoteFields subject="36協定" note={note} onChange={setNote} />
-          )}
-          {canEdit && <button type="submit">36協定を登録する</button>}
-        </fieldset>
-      </form>
+      {canEdit ? (
+        agreementForm
+      ) : (
+        <details className="agreement-view">
+          <summary>36協定の内容を見る</summary>
+          {agreementForm}
+        </details>
+      )}
       <StatusMessage shown={status} />
     </>
   );
