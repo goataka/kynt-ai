@@ -140,9 +140,23 @@ export function totalTardiness(days: readonly DayTardiness[]): TardinessTotals {
  * 勤務表の状態の欄に出す印。欠勤の日は、勤務表がすでに「記録なし」を出すので、ここでは出さない
  * （打刻のし忘れか欠勤かは、人が確かめて決めるため。月の欠勤日数には数える）
  */
-export function tardinessLabelsOf(day: DayTardiness): string[] {
+export function tardinessLabelsOf(
+  day: DayTardiness,
+  kind?: WorkStyleKind,
+): string[] {
+  const words = tardinessWordsOf(kind);
   return [
-    day.lateMinutes > 0 ? `遅刻${day.lateMinutes}分` : undefined,
-    day.earlyMinutes > 0 ? `早退${day.earlyMinutes}分` : undefined,
+    day.lateMinutes > 0 ? `${words.late}${day.lateMinutes}分` : undefined,
+    day.earlyMinutes > 0 ? `${words.early}${day.earlyMinutes}分` : undefined,
   ].filter((label) => label !== undefined);
+}
+
+/**
+ * 遅刻と早退の呼び方。フレックスの人は、コアタイムに遅れた出勤と、コアタイムの途中の退勤として出す
+ * フレックスは清算期間の総労働時間で精算し、給与向けのCSVでは遅刻と早退を0にしているので、控除の元に見えないようにする（D-070、AC-A16）
+ */
+export function tardinessWordsOf(kind?: WorkStyleKind) {
+  return kind === WorkStyleKind.flex
+    ? { late: "コアタイムに遅れて出勤", early: "コアタイムの途中で退勤" }
+    : { late: "遅刻", early: "早退" };
 }

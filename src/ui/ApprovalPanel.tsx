@@ -4,7 +4,7 @@ import { canDecide } from "../domain/approval";
 import { timeOnWorkDate, toBusinessDate } from "../domain/business-date";
 import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
-import { requestStatusLabels } from "../domain/request";
+import { requestKindLabels, requestStatusLabels } from "../domain/request";
 import { CloseAction, closeStageLabels } from "../domain/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import {
@@ -14,6 +14,7 @@ import {
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
 import { effectivePunchesOf } from "../usecases/attendance";
+import { attentionSummaryOf } from "../usecases/timesheet";
 import {
   approveRequests,
   DecideResult,
@@ -58,6 +59,21 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const employees = state.dependencies.repositories.employees.list();
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
   const pending = pendingApprovals(state, user);
+  // 月の確定の承認の前に、要確認の日の数と中身を出す。勤務表へ行かずに当たりを付けられる（PURE の P-8、AC-G21）
+  const attentionSummaryText = (employeeId: string, month: string) => {
+    const employee = employees.find((e) => e.id === employeeId);
+    if (!employee) return "";
+    const { days, labels } = attentionSummaryOf(
+      state.dependencies,
+      employee,
+      month,
+    );
+    return days === 0
+      ? "要確認の日はありません。"
+      : `要確認の日が${days}日あります（${labels
+          .map(([label, count]) => `${label}${count}日`)
+          .join("、")}）。中身は勤務表で見られます。`;
+  };
   /**
    * 打刻修正の判断の材料に、その日の今の打刻（同じ種類）を出す。直す前と後を比べて承認できるようにする
    * 使いやすさの採点 X-06、AC-K49
@@ -180,13 +196,62 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
   };
 
+  // 種類と申請した人で絞る。申請が多い時に、同じ種類をまとめて見て選べるようにする（PURE の P-7、AC-D32）
+  const [kindFilter, setKindFilter] = useState("");
+  const [applicantFilter, setApplicantFilter] = useState("");
+  const kindsInPending = [...new Set(pending.map((r) => r.kind))];
+  const applicantsInPending = [...new Set(pending.map((r) => r.applicantId))];
+  // 承認して残りが減り、選んだ種類や人の申請が無くなった時は、絞りを外して残りを出す
+  const kindShown =
+    pending.length > 1 && kindsInPending.some((k) => k === kindFilter)
+      ? kindFilter
+      : "";
+  const applicantShown =
+    pending.length > 1 && applicantsInPending.includes(applicantFilter)
+      ? applicantFilter
+      : "";
+  const shown = pending.filter(
+    (r) =>
+      (kindShown === "" || r.kind === kindShown) &&
+      (applicantShown === "" || r.applicantId === applicantShown),
+  );
+
   // まとめて承認に選んだ申請。承認待ちに残っているものだけを数える。要件 D-10、受け入れ基準 AC-D13
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [bulkConfirming, setBulkConfirming] = useState(false);
-  const chosen = selected.filter((id) => pending.some((r) => r.id === id));
+  // 表示している申請だけを数える。絞って出していない申請は、選んでいても承認しない（#508 のレビュー、中身を見ずに通さない）
+  const chosen = selected.filter((id) => shown.some((r) => r.id === id));
   const reopenCount = pending.filter(
     (r) => chosen.includes(r.id) && reopenTextOf(r) !== undefined,
   ).length;
+  // 絞りを変えた時は、出さなくなった申請を選びから外す（#508 のレビュー）
+  const changeFilter = (kind: string, applicant: string) => {
+    setBulkConfirming(false);
+    setKindFilter(kind);
+    setApplicantFilter(applicant);
+    setSelected((list) =>
+      list.filter((id) =>
+        pending.some(
+          (r) =>
+            r.id === id &&
+            (kind === "" || r.kind === kind) &&
+            (applicant === "" || r.applicantId === applicant),
+        ),
+      ),
+    );
+  };
+  // 表示している申請をすべて選ぶ。絞り込みで出していない申請は選ばない（AC-D32）
+  const shownIds = shown.map((r) => r.id);
+  const allShownChosen =
+    shownIds.length > 0 && shownIds.every((id) => chosen.includes(id));
+  const chooseAllShown = (checked: boolean) => {
+    setBulkConfirming(false);
+    setSelected(
+      checked
+        ? [...new Set([...chosen, ...shownIds])]
+        : chosen.filter((id) => !shownIds.includes(id)),
+    );
+  };
   const toggle = (requestId: string, checked: boolean) => {
     setBulkConfirming(false);
     setSelected(
@@ -219,8 +284,77 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       <h2 id="approval-heading">承認</h2>
       <StatusMessage shown={status} />
       {pending.length === 0 && <p>承認待ちの申請はありません。</p>}
+      {pending.length > 1 && (
+        <div className="approval-filters">
+          <label>
+            申請の種類
+            <select
+              value={kindShown}
+              onChange={(e) => changeFilter(e.target.value, applicantShown)}
+            >
+              <option value="">すべて</option>
+              {kindsInPending.map((kind) => (
+                <option key={kind} value={kind}>
+                  {requestKindLabels[kind]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            申請した人
+            <select
+              value={applicantShown}
+              onChange={(e) => changeFilter(kindShown, e.target.value)}
+            >
+              <option value="">すべて</option>
+              {applicantsInPending.map((id) => (
+                <option key={id} value={id}>
+                  {nameOf(id)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={allShownChosen}
+              onChange={(e) => chooseAllShown(e.target.checked)}
+            />
+            {`表示中の${shown.length}件をすべて選ぶ`}
+          </label>
+        </div>
+      )}
+      {pending.length > 1 && (
+        <div className="bulk-approval">
+          <p className="hint">
+            「まとめて承認に選ぶ」で選んだ申請を、一度に承認できます。1件でも承認できない申請があれば、どれも承認しません。差し戻しは理由が要るので、1件ずつ行います。
+          </p>
+          {bulkConfirming ? (
+            <p>
+              選んだ{chosen.length}
+              件を承認します。承認すると、それぞれの本人の勤務表に反映されます。
+              {reopenCount > 0 &&
+                `うち${reopenCount}件は、確定か承認をした月が未確定に戻ります。`}
+              <button type="button" className="primary" onClick={approveChosen}>
+                まとめての承認を確定
+              </button>
+              <button type="button" onClick={() => setBulkConfirming(false)}>
+                やめる
+              </button>
+            </p>
+          ) : (
+            <button
+              type="button"
+              disabled={chosen.length === 0}
+              onClick={() => setBulkConfirming(true)}
+            >
+              選んだ{chosen.length}件をまとめて承認
+            </button>
+          )}
+        </div>
+      )}
       <ul aria-label="承認待ちの申請" className="request-cards">
-        {pending.map((r) => (
+        {shown.map((r) => (
           <li key={r.id}>
             <p id={`request-${r.id}`}>
               {nameOf(r.applicantId)}：{summaryOf(r)}
@@ -301,35 +435,6 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
-      {pending.length > 1 && (
-        <div className="bulk-approval">
-          <p className="hint">
-            「まとめて承認に選ぶ」で選んだ申請を、一度に承認できます。1件でも承認できない申請があれば、どれも承認しません。差し戻しは理由が要るので、1件ずつ行います。
-          </p>
-          {bulkConfirming ? (
-            <p>
-              選んだ{chosen.length}
-              件を承認します。承認すると、それぞれの本人の勤務表に反映されます。
-              {reopenCount > 0 &&
-                `うち${reopenCount}件は、確定か承認をした月が未確定に戻ります。`}
-              <button type="button" className="primary" onClick={approveChosen}>
-                まとめての承認を確定
-              </button>
-              <button type="button" onClick={() => setBulkConfirming(false)}>
-                やめる
-              </button>
-            </p>
-          ) : (
-            <button
-              type="button"
-              disabled={chosen.length === 0}
-              onClick={() => setBulkConfirming(true)}
-            >
-              選んだ{chosen.length}件をまとめて承認
-            </button>
-          )}
-        </div>
-      )}
       <h3>月の確定</h3>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
       <ul aria-label="承認待ちの月の確定" className="request-cards">
@@ -337,6 +442,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           <li key={c.id}>
             <p>
               {nameOf(c.employeeId)}：{c.month}分の勤務表を確定しました
+            </p>
+            <p className="hint">
+              {attentionSummaryText(c.employeeId, c.month)}
             </p>
             <button
               type="button"

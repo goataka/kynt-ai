@@ -503,6 +503,94 @@ describe("App", () => {
     );
   });
 
+  it("AC-K73 本人が勤務表の要確認の日の「申請へ」を押すと、日と種類と時刻を入れた申請の欄が開く", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const [go] = screen.getAllByRole("button", { name: /の申請へ$/ });
+    const date = go?.getAttribute("aria-label")?.replace("の申請へ", "") ?? "";
+    fireEvent.click(go!);
+
+    expect((screen.getByLabelText("対象の日") as HTMLInputElement).value).toBe(
+      date,
+    );
+    const kind = (screen.getByLabelText("申請の種類") as HTMLSelectElement)
+      .value;
+    expect(["punchCorrection", "overtime", "holidayWork"]).toContain(kind);
+    if (kind === "punchCorrection") {
+      // 決まった時刻は欄に入れず、参考として文字で見せる。実際より短い時間が残らないように（AC-K73）
+      expect((screen.getByLabelText("時刻") as HTMLInputElement).value).toBe(
+        "",
+      );
+      expect(
+        document.getElementById("corrected-time-hint")?.textContent,
+      ).toContain("実際に働いた時刻を入れてください。");
+    }
+  });
+
+  it("AC-K73 打刻修正の時刻は空で始まり、空のまま出すと、実際に働いた時刻が要ると欄のそばに出る。休憩は両方を申請する注意が出る", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "punchCorrection" },
+    });
+    const time = screen.getByLabelText("時刻") as HTMLInputElement;
+    expect(time.value).toBe("");
+    fireEvent.change(screen.getByLabelText("打刻の種類"), {
+      target: { value: "breakStart" },
+    });
+    expect(time.value).toBe("");
+    expect(screen.getByLabelText("休憩の打刻修正の注意").textContent).toContain(
+      "もう一方も申請してください",
+    );
+    fireEvent.change(screen.getByLabelText("理由（必須）"), {
+      target: { value: "打刻を忘れたため" },
+    });
+    fireEvent.submit(time.closest("form")!);
+    expect(time.getAttribute("aria-invalid")).toBe("true");
+    expect(document.body.textContent).toContain(
+      "打刻修正には、正しい打刻の種類と、実際に働いた時刻が必要です。",
+    );
+  });
+
+  it("AC-K74 18歳未満の印を付けて18歳になる日を空のまま保存すると、断って日の欄に誤りの印を付ける", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E005を変える" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "18歳未満の人" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    expect(
+      await screen.findByText(/18歳未満の人は、18歳になる日を入れてください。/),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByLabelText("18歳になる日（18歳になったら空にし、印を外す）")
+        .getAttribute("aria-invalid"),
+    ).toBe("true");
+  });
+
+  it("AC-K74 新しい従業員の欄は、当てはまる人だけの項目を見出しと条件だけで閉じて出し、18歳未満と運転の業務は印で答えてもらう", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい従業員を登録する" }),
+    );
+    const disclosures = [
+      ...document.querySelectorAll<HTMLDetailsElement>(
+        "details.form-disclosure",
+      ),
+    ];
+    expect(disclosures.length).toBeGreaterThanOrEqual(5);
+    expect(disclosures.every((d) => !d.open)).toBe(true);
+    expect(
+      disclosures.map((d) => d.querySelector("summary")?.textContent ?? ""),
+    ).toContain("休業や休職の期間（育児休業、介護休業、休職などの人）");
+    expect(screen.getByRole("checkbox", { name: "18歳未満の人" })).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: "自動車の運転の業務" }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText(/18歳になる日/)).toBeNull();
+  });
+
   it("AC-K57 勤務表で手を打つ要る日は、日付の横に印が付き、行に色が付く。理由は同じ行の状態の列にある", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
@@ -873,6 +961,63 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
   });
 
+  it("AC-D32 上長が申請の種類と人で絞り、表示中の申請をすべて選んでまとめて承認する。絞りで出さなくなった申請は選びから外れ、承認されない", async () => {
+    const overtime = async (date: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "申請" }));
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    };
+    // E010 が2件、E021 が1件の残業を申請する。どちらも上長は E001
+    await renderWithDemoData("E010");
+    await overtime("2026-12-10");
+    await overtime("2026-12-11");
+    await switchUser("E021");
+    await overtime("2026-12-10");
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（3件）" }));
+    const applicant = screen.getByLabelText("申請した人") as HTMLSelectElement;
+    const optionOf = (id: string) =>
+      [...applicant.options].find((o) => o.value === id)?.value ?? "";
+    // E021 の申請を選んでから、E010 に絞ると、E021 の申請は選びから外れる
+    fireEvent.change(applicant, { target: { value: optionOf("E021") } });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "表示中の1件をすべて選ぶ" }),
+    );
+    fireEvent.change(applicant, { target: { value: optionOf("E010") } });
+    expect(
+      screen.getByRole("button", { name: "選んだ0件をまとめて承認" }),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "overtime" },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "表示中の2件をすべて選ぶ" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "選んだ2件をまとめて承認" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "まとめての承認を確定" }),
+    );
+
+    expect(screen.getByText("2件の申請を承認しました。")).toBeTruthy();
+    // E021 の申請は承認されずに残り、絞りが外れて出る
+    expect(
+      within(screen.getByRole("list", { name: "承認待ちの申請" })).getAllByRole(
+        "listitem",
+      ),
+    ).toHaveLength(1);
+  });
+
   it("AC-D01 AC-D07 従業員が残業を申請すると、上長の承認のタブに件数が出て、承認できる", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
@@ -1072,6 +1217,10 @@ describe("申請と承認の画面", () => {
     });
     fireEvent.change(screen.getByLabelText("対象の日"), {
       target: { value: "202612-12-14" },
+    });
+    // 時刻の欄は空で始まるので、実際に働いた時刻を入れる（AC-K73）
+    fireEvent.change(screen.getByLabelText("時刻"), {
+      target: { value: "09:00" },
     });
     fireEvent.change(screen.getByLabelText("理由（必須）"), {
       target: { value: "押し忘れ" },
@@ -1619,8 +1768,9 @@ describe("申請と承認の画面", () => {
       });
       const e004 = within(table).getByRole("row", { name: /E004/ });
       const cells = within(e004).getAllByRole("cell");
-      expect(cells[4]?.textContent).toMatch(/^\d+:\d{2}$/);
-      expect(cells[3]?.textContent).toMatch(/^\d+$/);
+      // 締めの状態と締めの2列は、氏名の隣にある（AC-G22）
+      expect(cells[6]?.textContent).toMatch(/^\d+:\d{2}$/);
+      expect(cells[5]?.textContent).toMatch(/^\d+$/);
 
       fireEvent.change(format, { target: { value: "decimalHours" } });
       expect(screen.getByText(/端数は切り上げます/)).toBeTruthy();
@@ -1689,6 +1839,8 @@ describe("申請と承認の画面", () => {
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
     const item =
       within(closes).getByText(/田中 翔太：2026-12分/).parentElement!;
+    // 承認の前に、要確認の日の数と中身がカードに出る（AC-G21）
+    expect(item.textContent).toMatch(/要確認の日が\d+日あります（.+\d+日/);
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
@@ -1709,7 +1861,26 @@ describe("申請と承認の画面", () => {
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    // 知らせのある人は、まとめて締められず、表で1人ずつ確かめる（AC-G22）
+    const bulk = screen.getByRole("group", { name: "まとめて締める" });
+    expect(bulk.textContent).toContain(
+      "知らせのある1人は、表で1人ずつ確かめて締めます",
+    );
+    expect(
+      (
+        within(bulk).getByRole("button", {
+          name: "知らせの無い0人をまとめて締める",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "E004を締める" }));
+    // 締める前の確かめは、セルの中ではなく、その人の下の行に出る（AC-G22）
+    expect(
+      screen
+        .getByRole("button", { name: "このまま締める" })
+        .closest("tr")
+        ?.classList.contains("close-warning-row"),
+    ).toBe(true);
     fireEvent.change(screen.getByLabelText("直さないまま進める理由（必須）"), {
       target: { value: "上長が確かめた" },
     });
@@ -1718,6 +1889,46 @@ describe("申請と承認の画面", () => {
       screen.getByRole("table", { name: /分の給与向けの集計/ }),
     ).getByRole("row", { name: /E004/ });
     expect(within(row).getByText("締め済み")).toBeTruthy();
+  });
+
+  it("AC-G22 人事が、上長の承認した人のうち締める前の知らせの無い人を、確かめてからまとめて締める", async () => {
+    // 試しのデータで、E005 は 2026-11 分を確定している。上長の E003 が承認する
+    await renderWithDemoData("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
+    const item = within(closes).getByText(/2026-11分/).parentElement!;
+    fireEvent.click(
+      within(item).getByRole("button", { name: "月の確定を承認する" }),
+    );
+    const proceed = within(item).queryByRole("button", {
+      name: "このまま承認する",
+    });
+    if (proceed) {
+      const reason =
+        within(item).queryByLabelText("直さないまま進める理由（必須）");
+      if (reason) {
+        fireEvent.change(reason, { target: { value: "本人に確かめた" } });
+      }
+      fireEvent.click(proceed);
+    }
+
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    const bulk = screen.getByRole("group", { name: "まとめて締める" });
+    expect(bulk.textContent).toContain("上長が承認した人が1人います");
+    fireEvent.click(
+      within(bulk).getByRole("button", {
+        name: "知らせの無い1人をまとめて締める",
+      }),
+    );
+    expect(bulk.textContent).toContain("E005の2026-11分を締めます");
+    fireEvent.click(
+      within(bulk).getByRole("button", { name: "まとめての締めを確定" }),
+    );
+    expect(screen.getByText("1人の2026-11分を締めました。")).toBeTruthy();
   });
 
   it("L-20 AC-G01 上長がいない E001 が確定すると、人事の E002 の承認のタブに件数が出て、承認できる", async () => {
@@ -2536,6 +2747,45 @@ describe("シフトとフレックスと管理監督者の画面", () => {
       target: { value: "2026-12" },
     });
     expect(screen.getByText("2日（12-05、12-06）")).toBeTruthy();
+  });
+
+  it("AC-B41 上長が曜日ごとの勤務パターンを月にまとめて入れ、入っている割り当てを変える時は確かめてから入れる", async () => {
+    await renderWithDemoData("E008");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-01" },
+    });
+    fireEvent.change(screen.getByLabelText("2027-01-04の勤務パターン"), {
+      target: { value: "P2" },
+    });
+    fireEvent.change(screen.getByLabelText("月曜"), {
+      target: { value: "P1" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "曜日ごとのパターンをこの月に入れる",
+      }),
+    );
+    // 2027-01-04（月曜）は遅番を入れていたので、変える前に確かめる
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /そのうち1日は入っている割り当てを変えます/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "変えて入れる" }));
+    expect(
+      (screen.getByLabelText("2027-01-04の勤務パターン") as HTMLSelectElement)
+        .value,
+    ).toBe("P1");
+    expect(
+      (screen.getByLabelText("2027-01-11の勤務パターン") as HTMLSelectElement)
+        .value,
+    ).toBe("P1");
+    expect(
+      (screen.getByLabelText("2027-01-05の勤務パターン") as HTMLSelectElement)
+        .value,
+    ).toBe("");
+    expect(screen.getByLabelText("まとめて入れた結果").textContent).toContain(
+      "まだ保存していません",
+    );
   });
 
   it("AC-B05 上長がシフトの部下に日ごとの勤務パターンを割り当て、勤務表に出る", async () => {
@@ -3387,6 +3637,10 @@ describe("打刻修正の働く場所", () => {
         value: toBusinessDate(new Date(Date.now() - 24 * 60 * 60 * 1000)),
       },
     });
+    // 時刻の欄は空で始まるので、実際に働いた時刻を入れる（AC-K73）
+    fireEvent.change(screen.getByLabelText("時刻"), {
+      target: { value: "09:00" },
+    });
     fireEvent.change(screen.getByLabelText(/^理由/), {
       target: { value: "出勤を押し忘れた" },
     });
@@ -3432,6 +3686,10 @@ describe("打刻修正の働く場所", () => {
     });
     fireEvent.change(screen.getByLabelText("働く場所"), {
       target: { value: "remote" },
+    });
+    // 時刻の欄は空で始まるので、実際に働いた時刻を入れる（AC-K73）
+    fireEvent.change(screen.getByLabelText("時刻"), {
+      target: { value: "09:00" },
     });
     fireEvent.change(screen.getByLabelText(/^理由/), {
       target: { value: "自宅で働いた日の出勤を押し忘れた" },
@@ -3756,10 +4014,10 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));
     fireEvent.click(screen.getByRole("button", { name: "E005を変える" }));
+    // 18歳未満かは印で答え、印を付けると18歳になる日の欄が出る（AC-K74）
+    fireEvent.click(screen.getByRole("checkbox", { name: "18歳未満の人" }));
     fireEvent.change(
-      screen.getByLabelText(
-        "18歳になる日（18歳未満の人だけ。18歳になったら空にする）",
-      ),
+      screen.getByLabelText("18歳になる日（18歳になったら空にし、印を外す）"),
       { target: { value: "2027-06-01" } },
     );
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));

@@ -25,7 +25,11 @@ import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { unrecordedLabel } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
-import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
+import {
+  usesPatterns,
+  WorkStyleKind,
+  workStyleKindLabels,
+} from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
 import { familyLeaveDayHoursOn } from "../usecases/family-leave";
 import {
@@ -41,7 +45,11 @@ import {
 } from "../usecases/monthly-close";
 import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
 import { monthlyTardinessOf } from "../usecases/tardiness";
-import { noTardiness, tardinessLabelsOf } from "../domain/tardiness";
+import {
+  noTardiness,
+  tardinessLabelsOf,
+  tardinessWordsOf,
+} from "../domain/tardiness";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
 import {
@@ -56,10 +64,12 @@ import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { PrintableTimesheet } from "./PrintableTimesheet";
 import type { AppState } from "./useAppState";
+import type { RequestPrefill } from "./RequestPanel";
 import { TableScroll } from "./TableScroll";
 import {
   attentionGuidesOf,
   type AttentionGuide,
+  attentionRequestOf,
 } from "../domain/attention-guide";
 import { MonthPicker } from "./MonthPicker";
 
@@ -67,13 +77,15 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 要確認の日から、直す申請の欄へ進む（PURE の P-6、AC-K73） */
+  onRequest?: (prefill: RequestPrefill) => void;
 }>;
 
 /** 0分は空にして、働いた日の数字を見つけやすくする */
 const minutesOrBlank = (minutes: number) =>
   minutes === 0 ? "" : formatMinutes(minutes);
 
-export function TimesheetPanel({ state, user, onError }: Props) {
+export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
   const today = toBusinessDate(state.dependencies.now());
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   // 確定が済んだことを、読み上げにも知らせる。押したボタンは消えるため。AC-K31
@@ -107,6 +119,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const awayMinutes = awayDays.reduce((sum, day) => sum + day.minutes, 0);
   const {
     style,
+    styleOn,
     patternOn,
     period,
     result,
@@ -352,6 +365,37 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                     {attention.length > 0 && (
                       <span className="day-flag">要確認</span>
                     )}
+                    {/* 本人の勤務表では、直す申請の欄へ日と種類を入れて進める（PURE の P-6、AC-K73） */}
+                    {onRequest &&
+                      target.id === user.id &&
+                      (() => {
+                        const request = attention
+                          .map(attentionRequestOf)
+                          .find((r) => r !== undefined);
+                        return (
+                          request && (
+                            <button
+                              type="button"
+                              className="link-button"
+                              aria-label={`${day.date}の申請へ`}
+                              onClick={() =>
+                                onRequest({
+                                  date: day.date,
+                                  ...request,
+                                  scheduledTime:
+                                    request.punchKind === "clockOut"
+                                      ? styleOn(day.date).endTime
+                                      : request.punchKind === "clockIn"
+                                        ? styleOn(day.date).startTime
+                                        : undefined,
+                                })
+                              }
+                            >
+                              申請へ
+                            </button>
+                          )
+                        );
+                      })()}
                   </td>
                   <td>{dayTypeLabelOf(day)}</td>
                   {isShift && <td>{shiftLabelOf(day.date)}</td>}
@@ -369,6 +413,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                       ...leaveLabelsOf(day.date),
                       ...tardinessLabelsOf(
                         tardiness.days.get(day.date) ?? noTardiness,
+                        style.kind,
                       ),
                       ...attention,
                     ].join("、")}
@@ -410,15 +455,17 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
         <dt>所定休日</dt>
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
-        <dt>遅刻</dt>
+        <dt>{tardinessWordsOf(style.kind).late}</dt>
         <dd>
           {tardiness.totals.lateCount}回（
           {formatMinutes(tardiness.totals.lateMinutes)}）
         </dd>
-        <dt>早退</dt>
+        <dt>{tardinessWordsOf(style.kind).early}</dt>
         <dd>
           {tardiness.totals.earlyCount}回（
           {formatMinutes(tardiness.totals.earlyMinutes)}）
+          {style.kind === WorkStyleKind.flex &&
+            "。総労働時間で精算するので、控除の元にはしません"}
         </dd>
         <dt>欠勤</dt>
         <dd>{tardiness.totals.absentDays}日</dd>
