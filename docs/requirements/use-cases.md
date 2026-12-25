@@ -97,6 +97,7 @@
 - `**/*.test.tsx`
 - `src/testing/**`
 - `src/usecases/test-dependencies.ts`
+- `src/usecases/fixtures/**`
 
 ## 検証に使う権限と人
 
