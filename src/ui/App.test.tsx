@@ -1555,11 +1555,11 @@ describe("申請と承認の画面", () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
     const summary = screen.getByText(
-      /範囲の外（労働安全衛生法第66条の8）：医師の面接指導の実施と結果の記録には、まだ対応していません。/,
+      /範囲の外（労働安全衛生法第66条の8）：医師の面接指導の実施と結果の記録、産業医への情報の提供には、まだ対応していません。/,
     );
     expect(summary.closest("details")).toBeNull();
     const detail = screen
-      .getAllByText(/産業医への情報の提供には/)
+      .getAllByText(/勤怠では、時間の一覧と、申出と受付の日を残すまでです/)
       .find((e) =>
         e.textContent?.startsWith("医師の面接指導の実施と結果の記録、"),
       );
@@ -3385,8 +3385,8 @@ describe("まだ対応していない法令の項目の表示", () => {
 
   it.each([
     ["L-24", "従業員", "労働者名簿は作りません。"],
-    ["L-13", "勤務形態", "一部の特例、妊産婦が請求した時の扱い"],
-    ["L-42", "36協定", "医師の面接指導の実施と結果の記録には"],
+    ["L-13", "勤務形態", "1年単位の特定期間、妊産婦が請求した時の扱い"],
+    ["L-42", "36協定", "範囲の外（労働安全衛生法第66条の8）：医師の面接指導"],
   ])("%s 人事が%sの画面でまだ対応していないと分かる", async (_, tab, text) => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: tab }));
