@@ -733,8 +733,16 @@ thead th {
 
 .header-nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  justify-content: flex-end;
+  gap: 0.25rem 1rem;
+}
+
+/* 帯のリンクとボタンの文字は折り返さず、入らない時は帯の部品ごと次の行へ送る。中くらいの幅で1文字ずつ折り返していた（D-073） */
+.header-nav a,
+.header-nav .site-switch {
+  white-space: nowrap;
 }
 
 .header-nav a:not(.button) {
