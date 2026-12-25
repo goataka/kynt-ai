@@ -41,7 +41,7 @@ import { canSeeCompany, CompanyPanel } from "./CompanyPanel";
 import { DataPanel } from "./DataPanel";
 import { errorMessageId, ShownErrorContext } from "./field-error";
 import { canSeeEmployees, EmployeesPanel } from "./EmployeesPanel";
-import { RequestPanel } from "./RequestPanel";
+import { RequestPanel, type RequestPrefill } from "./RequestPanel";
 import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
@@ -107,9 +107,13 @@ export function App({
   const [correction, setCorrection] = useState<{
     date: string | undefined;
     n: number;
+    /** 勤務表の要確認の日から開いた時の、申請の日と種類（PURE の P-6、AC-K73） */
+    prefill?: RequestPrefill | undefined;
   }>();
   const clearCorrection = () =>
-    setCorrection((c) => (c?.date ? { date: undefined, n: c.n + 1 } : c));
+    setCorrection((c) =>
+      c?.date || c?.prefill ? { date: undefined, n: c.n + 1 } : c,
+    );
   const panelRef = useRef<HTMLDivElement>(null);
   // 誤りは画面の上に出るので、下の欄で操作した時も見えるところまで動く
   const alertRef = useRef<HTMLParagraphElement>(null);
@@ -421,6 +425,15 @@ export function App({
                     state={state}
                     user={user}
                     onError={setError}
+                    onRequest={(prefill) => {
+                      setCorrection((c) => ({
+                        date: undefined,
+                        prefill,
+                        n: (c?.n ?? 0) + 1,
+                      }));
+                      setTab(Tab.request);
+                      setTabChosen((n) => n + 1);
+                    }}
                   />
                 )}
                 {shownTab === Tab.request && (
@@ -430,6 +443,7 @@ export function App({
                     user={user}
                     onError={setError}
                     correctionDate={correction?.date}
+                    prefill={correction?.prefill}
                   />
                 )}
                 {shownTab === Tab.approval && (

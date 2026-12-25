@@ -1523,3 +1523,11 @@ details summary {
     display: none;
   }
 }
+
+/* 勤務表の要確認の日の横に出す、申請の欄へ進むボタン。行の中で目立ちすぎないよう小さくする（PURE の P-6） */
+.link-button {
+  min-height: 24px;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm, 0.875rem);
+}
