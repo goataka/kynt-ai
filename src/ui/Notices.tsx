@@ -52,8 +52,13 @@ export function Notices({ state, user, storageUsage, onCorrect }: Props) {
       {correctionDate !== undefined && (
         <>
           {" "}
-          <button type="button" onClick={() => onCorrect(correctionDate)}>
-            {correctionDate}の打刻修正を申請する
+          {/* 日付は知らせの文にあるため、ボタンには出さずに読み上げの名前にだけ入れ、知らせを短くする。AC-K85 */}
+          <button
+            type="button"
+            aria-label={`${correctionDate}の打刻修正を申請する`}
+            onClick={() => onCorrect(correctionDate)}
+          >
+            打刻修正を申請する
           </button>
         </>
       )}
@@ -61,7 +66,10 @@ export function Notices({ state, user, storageUsage, onCorrect }: Props) {
   );
   return (
     <section aria-label="お知らせ" className="notices">
-      <ul>{shown.map(itemOf)}</ul>
+      {/* 1件だけの時は箇条書きの印を付けず、帯を低くする。AC-K85 */}
+      <ul className={shown.length === 1 ? "single" : undefined}>
+        {shown.map(itemOf)}
+      </ul>
       {rest.length > 0 && (
         <details>
           <summary>ほかのお知らせ（{rest.length}件）</summary>
