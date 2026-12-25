@@ -1421,6 +1421,15 @@ details summary {
   margin-top: 0;
 }
 
+/* 承認の絞り込みと、表示中をすべて選ぶ欄は、1行に並べる（PURE の P-7） */
+.approval-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+  margin: var(--space-3) 0;
+}
+
 /* 承認待ちのように、1件ずつ判断するものは、1件を1枚のカードにする */
 .request-cards {
   display: grid;
