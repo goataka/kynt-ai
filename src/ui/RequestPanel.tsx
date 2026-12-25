@@ -1,5 +1,6 @@
 import { HealthInterviewRequestSection } from "./HealthInterviewPanel";
 import { dateInputMax } from "./date-input";
+import { workDateGroupsOf } from "../usecases/work-dates";
 import { useState, type FormEvent } from "react";
 import {
   fromBusinessDateTime,
@@ -8,7 +9,6 @@ import {
   toBusinessDate,
 } from "../domain/business-date";
 import { addDays } from "../domain/calendar";
-import { groupByWorkDate } from "../domain/work-time";
 import type { Employee } from "../domain/employee";
 import {
   PunchKind,
@@ -131,7 +131,9 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const leaveSummary = leaveSummaryOf(dependencies, applicant);
   // 勤務の日（始業した日）の打刻。0時を越えた退勤も、始業した日の打刻として選べる（C-04、新-54）
   const originals =
-    groupByWorkDate(
+    workDateGroupsOf(
+      dependencies,
+      applicant.id,
       dependencies.repositories.punches.listByEmployee(applicant.id),
     ).get(targetDate) ?? [];
   const nameOfEmployee = (id: string) =>

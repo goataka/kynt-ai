@@ -421,6 +421,31 @@ describe("打刻修正の時刻 要件 D-02、G-02", () => {
     expect(dependencies.repositories.requests.list()).toEqual([]);
   });
 
+  it("AC-C41 D-065 退勤で終わった勤務に、次の日の退勤を足す申請は、次の日の勤務になるので断る。今の退勤を置き換えるなら直せる", () => {
+    const dependencies = setup();
+    const append = (id: string, kind: "clockIn" | "clockOut", at: string) =>
+      dependencies.repositories.punches.append({
+        id,
+        employeeId: "E004",
+        kind,
+        location: "office",
+        punchedAt: new Date(at).toISOString(),
+      });
+    append("in-10", "clockIn", "2026-12-10T09:00:00+09:00");
+    append("out-10", "clockOut", "2026-12-10T18:00:00+09:00");
+    const late = correctionOf("2026-12-10", "2026-12-11T00:30");
+    const clockOut = { ...late.correctedPunch!, kind: "clockOut" as const };
+    expect(() =>
+      submitRequest(dependencies, { ...late, correctedPunch: clockOut }),
+    ).toThrow("2026-12-10の勤務が退勤で終わった後になるため");
+
+    submitRequest(dependencies, {
+      ...late,
+      correctedPunch: { ...clockOut, replacesPunchId: "out-10" },
+    });
+    expect(dependencies.repositories.requests.list()).toHaveLength(1);
+  });
+
   describe("L-21 L-32 AC-D17 AC-G02 日をまたぐ勤務の出勤の日が締めた月にある", () => {
     // 試しのデータで、E004 の2026年11月は締めてある。11/30 22:00 に出勤し、12/1 6:00 に退勤した
     const nightShift = () => {

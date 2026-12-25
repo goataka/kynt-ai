@@ -26,6 +26,7 @@ import {
 } from "../domain/substitute-holiday";
 import { variableDayTypeOf } from "../domain/shift";
 import { isVariableKind } from "../domain/work-style";
+import { usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
 
 /**
@@ -70,9 +71,10 @@ function scheduleDayTypeFor(
       .map((style) => [style.id, style]),
   );
   const assignments = new Map(
-    repositories.shiftAssignments
-      .listByEmployee(employeeId)
-      .map(({ date, patternId }) => [date, patternId]),
+    usableAssignmentsOf(dependencies, employee).map(({ date, patternId }) => [
+      date,
+      patternId,
+    ]),
   );
   return (date: string) => {
     const { first } = closingPeriodOf(

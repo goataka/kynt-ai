@@ -1,4 +1,5 @@
 import { absenceOn } from "../domain/absence";
+import { workDateGroupsOf } from "./work-dates";
 import { toBusinessDate } from "../domain/business-date";
 import { pcGapLabel, pcGapOf, pcGapText } from "../domain/pc-log";
 import {
@@ -33,7 +34,6 @@ import {
 } from "../domain/time-calculation";
 import { isMinorOn, minorWorkProblemsOf } from "../domain/minor-worker";
 import { variablePeriodMonthsFor } from "../domain/variable-yearly";
-import { groupByWorkDate } from "../domain/work-time";
 import {
   patternScheduledMinutesOf,
   WorkStyleKind,
@@ -54,6 +54,7 @@ import {
 } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
+import { usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
 import { personalDayTypeFor } from "./substitute-holiday";
 
@@ -88,9 +89,9 @@ export function shiftPatternOn(
   date: string,
 ) {
   if (!usesPatterns(style.kind)) return undefined;
-  const assignment = dependencies.repositories.shiftAssignments
-    .listByEmployee(employee.id)
-    .find((a) => a.date === date);
+  const assignment = usableAssignmentsOf(dependencies, employee).find(
+    (a) => a.date === date,
+  );
   return style.patterns?.find(({ id }) => id === assignment?.patternId);
 }
 
@@ -158,7 +159,9 @@ function calculateTimesheet(
       ? 0
       : patternScheduledMinutesOf(pattern);
   };
-  const punchesByDate = groupByWorkDate(
+  const punchesByDate = workDateGroupsOf(
+    dependencies,
+    employee.id,
     effectivePunchesOf(dependencies, employee.id),
   );
   const result = calculateMonth({
