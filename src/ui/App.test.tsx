@@ -517,31 +517,38 @@ describe("App", () => {
       .value;
     expect(["punchCorrection", "overtime", "holidayWork"]).toContain(kind);
     if (kind === "punchCorrection") {
-      expect((screen.getByLabelText("時刻") as HTMLInputElement).value).toMatch(
-        /^\d{2}:\d{2}$/,
+      // 決まった時刻は欄に入れず、参考として文字で見せる。実際より短い時間が残らないように（AC-K73）
+      expect((screen.getByLabelText("時刻") as HTMLInputElement).value).toBe(
+        "",
       );
+      expect(
+        document.getElementById("corrected-time-hint")?.textContent,
+      ).toContain("実際に働いた時刻を入れてください。");
     }
   });
 
-  it("AC-K73 打刻修正の時刻の初めの値は、打刻の種類に合わせて変わる。休憩は両方を申請する注意が出る", async () => {
+  it("AC-K73 打刻修正の時刻は空で始まり、空のまま出すと、実際に働いた時刻が要ると欄のそばに出る。休憩は両方を申請する注意が出る", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     fireEvent.change(screen.getByLabelText("申請の種類"), {
       target: { value: "punchCorrection" },
     });
-    const time = () =>
-      (screen.getByLabelText("時刻") as HTMLInputElement).value;
-    expect(time()).toBe("09:00");
-    fireEvent.change(screen.getByLabelText("打刻の種類"), {
-      target: { value: "clockOut" },
-    });
-    expect(time()).toBe("18:00");
+    const time = screen.getByLabelText("時刻") as HTMLInputElement;
+    expect(time.value).toBe("");
     fireEvent.change(screen.getByLabelText("打刻の種類"), {
       target: { value: "breakStart" },
     });
-    expect(time()).toBe("12:00");
+    expect(time.value).toBe("");
     expect(screen.getByLabelText("休憩の打刻修正の注意").textContent).toContain(
       "もう一方も申請してください",
+    );
+    fireEvent.change(screen.getByLabelText("理由（必須）"), {
+      target: { value: "打刻を忘れたため" },
+    });
+    fireEvent.submit(time.closest("form")!);
+    expect(time.getAttribute("aria-invalid")).toBe("true");
+    expect(document.body.textContent).toContain(
+      "打刻修正には、正しい打刻の種類と、実際に働いた時刻が必要です。",
     );
   });
 
@@ -1109,6 +1116,10 @@ describe("申請と承認の画面", () => {
     });
     fireEvent.change(screen.getByLabelText("対象の日"), {
       target: { value: "202612-12-14" },
+    });
+    // 時刻の欄は空で始まるので、実際に働いた時刻を入れる（AC-K73）
+    fireEvent.change(screen.getByLabelText("時刻"), {
+      target: { value: "09:00" },
     });
     fireEvent.change(screen.getByLabelText("理由（必須）"), {
       target: { value: "押し忘れ" },
@@ -3423,6 +3434,10 @@ describe("打刻修正の働く場所", () => {
         value: toBusinessDate(new Date(Date.now() - 24 * 60 * 60 * 1000)),
       },
     });
+    // 時刻の欄は空で始まるので、実際に働いた時刻を入れる（AC-K73）
+    fireEvent.change(screen.getByLabelText("時刻"), {
+      target: { value: "09:00" },
+    });
     fireEvent.change(screen.getByLabelText(/^理由/), {
       target: { value: "出勤を押し忘れた" },
     });
@@ -3468,6 +3483,10 @@ describe("打刻修正の働く場所", () => {
     });
     fireEvent.change(screen.getByLabelText("働く場所"), {
       target: { value: "remote" },
+    });
+    // 時刻の欄は空で始まるので、実際に働いた時刻を入れる（AC-K73）
+    fireEvent.change(screen.getByLabelText("時刻"), {
+      target: { value: "09:00" },
     });
     fireEvent.change(screen.getByLabelText(/^理由/), {
       target: { value: "自宅で働いた日の出勤を押し忘れた" },

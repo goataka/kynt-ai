@@ -374,7 +374,7 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
                                 onRequest({
                                   date: day.date,
                                   ...request,
-                                  time:
+                                  scheduledTime:
                                     request.punchKind === "clockOut"
                                       ? styleOn(day.date).endTime
                                       : request.punchKind === "clockIn"

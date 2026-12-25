@@ -69,25 +69,15 @@ type CorrectionForm = Readonly<{
 }>;
 
 /**
- * 打刻の種類ごとの時刻の初めの値。退勤でも 09:00 のまま申請しやすかったため、種類に合わせる（Muse の検証の指摘、AC-K73）
- * 勤務表から進んだ時は、その日の始業と終業を使う
+ * 勤務表の要確認の日から進んだ時に入れておく、申請の日と種類（PURE の P-6、AC-K73）
+ * 決まった始業や終業の時刻は、時刻の欄に入れず、参考として文字で見せるだけにする。
+ * 入れておくとそのまま申請され、実際より短い労働時間が残るおそれがあるため（労働時間の適正な把握のガイドライン）
  */
-export const defaultTimeOf = (kind: PunchKind) =>
-  ({
-    clockIn: "09:00",
-    breakStart: "12:00",
-    breakEnd: "13:00",
-    clockOut: "18:00",
-    visitStart: "09:00",
-    visitEnd: "18:00",
-  })[kind];
-
-/** 勤務表の要確認の日から進んだ時に入れておく、申請の日と種類（PURE の P-6、AC-K73） */
 export type RequestPrefill = Readonly<{
   date: string;
   kind: "punchCorrection" | "overtime" | "holidayWork";
   punchKind?: "clockIn" | "clockOut" | "breakStart" | undefined;
-  time?: string | undefined;
+  scheduledTime?: string | undefined;
 }>;
 
 function toCorrectedPunch(
@@ -131,7 +121,7 @@ export function RequestPanel({
         : PunchKind.clockOut;
   const [correction, setCorrection] = useState<CorrectionForm>({
     kind: firstPunchKind,
-    time: prefill?.time ?? defaultTimeOf(firstPunchKind),
+    time: "",
     nextDay: false,
     location: WorkLocation.office,
     replacesPunchId: "",
@@ -203,7 +193,7 @@ export function RequestPanel({
           targetDate,
           reason,
           correctedPunch: isCorrection
-            ? isDateText(targetDate)
+            ? isDateText(targetDate) && correction.time !== ""
               ? toCorrectedPunch(targetDate, correction)
               : undefined
             : undefined,
@@ -336,15 +326,9 @@ export function RequestPanel({
               <select
                 value={correction.kind}
                 onChange={(e) => {
-                  const next = e.target.value as PunchKind;
-                  // 時刻を変えていなければ、種類に合わせた初めの値にする（AC-K73）
                   setCorrection({
                     ...correction,
-                    kind: next,
-                    time:
-                      correction.time === defaultTimeOf(correction.kind)
-                        ? defaultTimeOf(next)
-                        : correction.time,
+                    kind: e.target.value as PunchKind,
                   });
                 }}
               >
@@ -364,9 +348,17 @@ export function RequestPanel({
                   setCorrection({ ...correction, time: e.target.value })
                 }
                 required
-                {...fieldProps("correctedPunch")}
+                {...fieldProps("correctedPunch", {
+                  hint: "corrected-time-hint",
+                })}
               />
             </label>
+            <p className="hint" id="corrected-time-hint">
+              実際に働いた時刻を入れてください。
+              {prefill?.scheduledTime !== undefined &&
+                prefill.date === targetDate &&
+                `決まった時刻は ${prefill.scheduledTime} です（参考）。`}
+            </p>
             {(correction.kind === PunchKind.breakStart ||
               correction.kind === PunchKind.breakEnd) && (
               <p className="hint" role="note" aria-label="休憩の打刻修正の注意">
