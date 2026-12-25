@@ -2531,7 +2531,9 @@ describe("申請と承認の画面", () => {
     await loadDemo();
     await loginAs("E004");
 
-    expect(screen.getByText(/押し間違えた時は/)).toBeTruthy();
+    expect(
+      screen.getByText(/押し間違えは、申請のタブの「打刻修正」で直します/),
+    ).toBeTruthy();
     const todays = screen.getByRole("list", { name: "今日の打刻" });
     const emptyShown =
       screen.queryByText("今日はまだ打刻していません。") !== null;
