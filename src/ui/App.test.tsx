@@ -1575,10 +1575,34 @@ describe("申請と承認の画面", () => {
     expect(details.open).toBe(false);
     expect(within(details).getByText("36協定の内容を見る")).toBeTruthy();
     cleanup();
+  });
+
+  it("AC-F45 人事・労務にも協定の内容の欄をたたんで出し、有効期間の終わりが空の時は開いて出す", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
-    expect(screen.getByLabelText("起算月").closest("details")).toBeNull();
-    expect(screen.queryByText("36協定の内容を見る")).toBeNull();
+    const details = screen
+      .getByLabelText("起算月")
+      .closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(
+      within(details).getByText("36協定の内容を見る、変える"),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("有効期間の始まり"), {
+      target: { value: "" },
+    });
+    fireEvent.change(screen.getByLabelText("有効期間の終わり"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "36協定を登録する" }));
+    await waitFor(() =>
+      expect(
+        (
+          screen
+            .getByLabelText("起算月")
+            .closest("details") as HTMLDetailsElement
+        ).open,
+      ).toBe(true),
+    );
   });
 
   it("L-04 上長は36協定の画面で部下の状況を見られ、月を選んで前の月も見られる", async () => {
