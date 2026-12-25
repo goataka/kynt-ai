@@ -3,6 +3,7 @@
  * 決まりの説明と、変える時の確かめ方は docs/design/visual-guidelines.md
  * 色の組み合わせは、明るい配色でも暗い配色でも、文字と背景で4.5:1以上、線や部品の縁で3:1以上にする
  */
+@import "../../public/brand.css";
 :root {
   /* 色 */
   --bg: #ffffff;
@@ -21,7 +22,7 @@
   --danger: #b3261e;
   --danger-bg: #fdecea;
   /* 差し色。飾りの線だけに使い、状態や知らせの意味は持たせない */
-  --brand: #ffd84d;
+  --brand: var(--brand-color);
   /* 文字 */
   --font:
     system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI",
@@ -68,7 +69,7 @@
     --warn-text: #ffcc66;
     --danger: #ff8a80;
     --danger-bg: #3b1714;
-    --brand: #ffd84d;
+    --brand: var(--brand-color);
   }
 }
 

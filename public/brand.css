@@ -1,0 +1,20 @@
+/*
+ * 差し色。紹介サイト（public/about/about.css）とアプリ（src/ui/styles.css）で同じ値を使うため、ここ1か所で決める
+ * 色を変える時はこのファイルだけを変える。経営者の指示（2026-12-25 10:52）「アクセントカラーを#ffbe4dに。」
+ * 使う所と確かめ方は docs/design/visual-guidelines.md
+ */
+:root {
+  /* 差し色。ボタンや線の地の色。上の文字は --brand-ink */
+  --brand-color: #ffbe4d;
+  /* 差し色の地の上の文字。#ffbe4d の上で約10:1 */
+  --brand-ink: #1a1a1a;
+  /* 差し色と同じ色合いで、白い地の上の文字に使う濃い色。白の上で約8:1 */
+  --brand-strong: #6e4a00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* 暗い地の上では、差し色そのものが文字に使える明るさ */
+    --brand-strong: #ffbe4d;
+  }
+}
