@@ -4808,9 +4808,11 @@ describe("36協定の状況の並びと絞り込み（PURE の P-12）", () => {
     expect(levels).toContain(0);
     expect(levels.some((l) => l > 0)).toBe(true);
     expect([...levels].sort((a, b) => b - a)).toEqual(levels);
-    const summary = screen.getByText(/^上限超過 \d+人、予告 \d+人$/);
+    const summary = screen.getByText(
+      /^上限超過 \d+人、予告などほかの知らせ \d+人$/,
+    );
     expect(summary.textContent).toBe(
-      `上限超過 ${levels.filter((l) => l === 2).length}人、予告 ${levels.filter((l) => l === 1).length}人`,
+      `上限超過 ${levels.filter((l) => l === 2).length}人、予告などほかの知らせ ${levels.filter((l) => l === 1).length}人`,
     );
 
     fireEvent.click(

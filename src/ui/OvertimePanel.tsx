@@ -125,7 +125,7 @@ export function OvertimePanel({ state, user, onError }: Props) {
         分は{period.first}から{period.last}です。
       </p>
       <p role="status">
-        上限超過 {exceededCount}人、予告 {warnedCount}人
+        上限超過 {exceededCount}人、予告などほかの知らせ {warnedCount}人
       </p>
       <div className="list-filters">
         <label>
