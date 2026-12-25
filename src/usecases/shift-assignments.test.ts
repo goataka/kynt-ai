@@ -3,7 +3,7 @@ import { closingPeriodOf } from "../domain/closing";
 import type { Employee } from "../domain/employee";
 import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
 import { saveEmployee } from "./employees";
-import { saveShiftMonth, shiftMonthOf } from "./shifts";
+import { previousShiftMonthOf, saveShiftMonth, shiftMonthOf } from "./shifts";
 import { createTestDependencies } from "./test-dependencies";
 import { monthlyTimesheetOf } from "./timesheet";
 import { saveWorkStyle } from "./work-styles";
@@ -159,5 +159,34 @@ describe("勤務形態を変えた後のシフトの割り当て", () => {
         patterns: hotel.patterns?.filter(({ id }) => id !== "P3"),
       }),
     ).not.toThrow();
+  });
+});
+
+describe("前の月の続きから繰り返す時の前の月の割り当て", () => {
+  it("AC-B42 D-067 前の月と勤務形態が同じ人は前の月の日ごとのパターンを返し、勤務形態が変わった人には返さない", () => {
+    const { dependencies, january } = setup();
+    const december = closingPeriodOf(
+      "2026-12",
+      dependencies.repositories.settings.get().closingDay,
+    );
+    saveShiftMonth(dependencies, byId("E008"), {
+      employeeId: "E009",
+      month: "2026-12",
+      patternIds: { [december.last]: "P3" },
+    });
+    const same = previousShiftMonthOf(
+      dependencies,
+      current(dependencies),
+      "2027-01",
+    );
+    expect(same?.at(-1)).toBe("P3");
+
+    saveEmployee(dependencies, byId("E002"), {
+      ...byId("E009"),
+      workStyleChanges: [{ from: january.first, workStyleId: "W99" }],
+    });
+    expect(
+      previousShiftMonthOf(dependencies, current(dependencies), "2027-01"),
+    ).toBeUndefined();
   });
 });

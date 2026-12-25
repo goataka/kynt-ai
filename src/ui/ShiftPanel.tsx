@@ -13,6 +13,7 @@ import {
 } from "../domain/work-style";
 import {
   canAssignShiftsOf,
+  previousShiftMonthOf,
   saveShiftMonth,
   shiftEmployeesFor,
   shiftMonthOf,
@@ -308,6 +309,7 @@ function ShiftMonthForm({
           dates={days.map(({ date }) => date)}
           patterns={patterns}
           current={patternIds}
+          previous={previousShiftMonthOf(state.dependencies, employee, month)}
           onApply={(next) => setPatternIds({ ...next })}
         />
       )}
