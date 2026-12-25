@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { dateInputMax } from "./date-input";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
 import { employeeOn, type Employee } from "../domain/employee";
@@ -259,6 +260,7 @@ function AgreementForm({
             有効期間の始まり
             <input
               type="date"
+              max={dateInputMax}
               value={form.validFrom}
               onChange={(e) => set("validFrom", e.target.value)}
             />
@@ -267,6 +269,7 @@ function AgreementForm({
             有効期間の終わり
             <input
               type="date"
+              max={dateInputMax}
               value={form.validTo}
               onChange={(e) => set("validTo", e.target.value)}
             />

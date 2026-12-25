@@ -185,6 +185,8 @@ jobs:
       - name: 画面の自動確認
         env:
           E2E_AFFECTED_GREP: ${{ steps.affected.outputs.grep }}
+          # リリースPRでは、紹介ページの写真が今の画面と違えば落とす（e2e/helpers.ts の expectPublishedImageMatches）
+          INTRO_IMAGES_MUST_MATCH: ${{ github.base_ref == 'release' && '1' || '' }}
         run: |
           if [ -z "$E2E_BASE_URL" ]; then unset E2E_BASE_URL; fi
           if [ -z "$E2E_AFFECTED_GREP" ]; then unset E2E_AFFECTED_GREP; fi
