@@ -25,6 +25,7 @@ import {
   HealthMeasureSection,
 } from "./HealthInterviewPanel";
 import { MonthPicker } from "./MonthPicker";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -204,18 +205,28 @@ export function OvertimePanel({ state, user, onError }: Props) {
           </tbody>
         </table>
       </TableScroll>
-      <p className="hint">
-        月末の見込みは、今日より前の出勤日の法定外を出勤日の数で割り、その月の出勤日の数を掛けた目安です。フレックスの人は総労働を同じように伸ばし、総枠を超える分を見込みにします。見込みが月の上限の
-        {warningPercentLabel(agreement)}
-        に届く人は、本人、上長、人事・労務に予告します。
-      </p>
-      <p className="hint">
-        月の上限を超えた回数は、対象期間（{agreement.startMonth}
-        月から）に月の上限を超えた月の数です。
+      <LongHint
+        summary={
+          <>
+            月末の見込みが月の上限の{warningPercentLabel(agreement)}
+            に届く人は、本人、上長、人事・労務に予告します。
+          </>
+        }
+      >
+        月末の見込みは、今日より前の出勤日の法定外を出勤日の数で割り、その月の出勤日の数を掛けた目安です。フレックスの人は総労働を同じように伸ばし、総枠を超える分を見込みにします。{" "}
+      </LongHint>
+      <LongHint
+        summary={
+          <>
+            月の上限を超えた回数は、対象期間（{agreement.startMonth}
+            月から）に月の上限を超えた月の数です。
+          </>
+        }
+      >
         {agreement.specialClause
           ? `特別条項の年${agreement.specialClause.monthsPerYear}回までは協定の範囲内のため、それだけでは知らせを出しません。${agreement.specialClause.monthsPerYear}回に達した時に予告し、超えると上限超過を知らせます。`
           : "特別条項が無いため、超えた月はその月の上限超過として知らせます。"}
-      </p>
+      </LongHint>
       <AgreementForm
         key={state.revision}
         state={state}

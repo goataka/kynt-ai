@@ -9,6 +9,7 @@ import {
   withdrawDesignation,
 } from "../usecases/leave-designation";
 import type { AppState } from "./useAppState";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -78,9 +79,13 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="designation-heading">
       <h3 id="designation-heading">年次有給休暇の時季指定</h3>
-      <p className="hint">
-        年10日以上付与された人が、基準日から1年に5日取れていない時は、足りない日数を会社が日を決めて取らせます。本人が取った日と、承認済みや申請中の取る予定の日は5日から引きます。日を決める前に本人の意見を聞き、できるだけ希望に沿う日にします（労働基準法第39条第7項、施行規則第24条の6）。時季指定をするには、対象の人と指定の仕方を就業規則に書いておく必要があります。
-      </p>
+      <LongHint
+        summary={
+          "年10日以上付与された人が基準日から1年に5日取れていない時は、会社が日を決めて取らせます。日を決める前に本人の意見を聞きます（労働基準法第39条第7項）。対象の人と指定の仕方を就業規則に書いておく必要があります。"
+        }
+      >
+        取らせるのは足りない日数です。本人が取った日と、承認済みや申請中の取る予定の日は5日から引きます。できるだけ本人の希望に沿う日にします（施行規則第24条の6）。
+      </LongHint>
       <ul aria-label="時季指定で取らせる日数">
         {shortages.length === 0 && <li>5日に足りない人はいません。</li>}
         {shortages.map((s) => (

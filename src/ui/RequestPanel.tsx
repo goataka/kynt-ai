@@ -394,7 +394,7 @@ export function RequestPanel({
               />
             </label>
             <p className="hint" id="corrected-time-hint">
-              実際に働いた時刻を入れてください。
+              実際に働いた時刻を入れてください。元の打刻は消えずに残ります。
               {prefill?.scheduledTime !== undefined &&
                 prefill.date === targetDate &&
                 `決まった時刻は ${prefill.scheduledTime} です（参考）。`}
