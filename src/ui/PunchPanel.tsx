@@ -10,7 +10,7 @@ import {
 } from "../domain/punch";
 import { effectivePunchesOf } from "../usecases/attendance";
 import { currentMonthOf } from "../usecases/monthly-close";
-import { recordPunch } from "../usecases/punch";
+import { initialPunchLocationOf, recordPunch } from "../usecases/punch";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { formatMinutes } from "./format";
 import { dayLabel, punchStatusOf } from "./punch-status";
@@ -38,7 +38,10 @@ export const doublePressGuard = 2_000;
  * 利用者：P-04 従業員、P-05 シフト・短時間（U-13、U-16）。受け入れ基準 AC-K44
  */
 export function PunchPanel({ state, user, onError }: Props) {
-  const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
+  // 最後の打刻の場所で始める。在宅が多い人が毎回選び直さずに済む（PURE P-2、AC-K76）
+  const [location, setLocation] = useState<WorkLocation>(() =>
+    initialPunchLocationOf(state.dependencies, user.id),
+  );
   const [place, setPlace] = useState("");
   // 会社の勤務先の一覧。場所の名前の書き方をそろえる。要件 A-13
   const workSites =
