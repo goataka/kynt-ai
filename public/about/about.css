@@ -1,3 +1,4 @@
+@import url("../brand.css");
 /* kynt-ai の紹介ページ。外部のフォントや画像は使わない */
 :root {
   --bg: #ffffff;
@@ -8,10 +9,10 @@
   --accent-text: #ffffff;
   --accent-soft: #e2f2ef;
   /* 差し色。主の行動（使ってみる）と見どころだけに使う。緑を主役のまま残す */
-  --highlight: #ffd84d;
-  --highlight-text: #1a1a1a;
+  --highlight: var(--brand-color);
+  --highlight-text: var(--brand-ink);
   /* 差し色と同じ色合いで、文字に使えるよう濃くした色 */
-  --highlight-strong: #6b5400;
+  --highlight-strong: var(--brand-strong);
   --border: #d5dde3;
   --warn-bg: #fff6dc;
   --warn-border: #b98900;
@@ -41,9 +42,9 @@
     --accent: #5cc7b8;
     --accent-text: #0b1a18;
     --accent-soft: #173a36;
-    --highlight: #ffd84d;
-    --highlight-text: #1a1a1a;
-    --highlight-strong: #ffd84d;
+    --highlight: var(--brand-color);
+    --highlight-text: var(--brand-ink);
+    --highlight-strong: var(--brand-strong);
     --border: #33414b;
     --warn-bg: #3a3010;
     --warn-border: #e0b84a;
