@@ -126,7 +126,7 @@ function ResetPasswordForm({
     <form onSubmit={(event) => void submit(event)}>
       <h3>{isAdmin ? "パスワードの発行と再設定" : "パスワードの発行"}</h3>
       {!isAdmin && (
-        <LongHint summary="人事・労務が発行できるのは、まだパスワードの無い、従業員の役割だけの人です。">
+        <LongHint summary="人事・労務が発行できるのは、まだパスワードの無い、従業員の役割だけで、上長でも代理承認者でもない人です。">
           上長、代理承認者、ほかの役割を持つ人と、パスワードを忘れた人の再設定は、システム管理者に頼んでください。
         </LongHint>
       )}

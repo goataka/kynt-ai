@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { dailyReport, previousJapanDay, rowsByRole } from "./daily-report.mjs";
+import { branchOfChangeFile, markBranch } from "./changes.mjs";
+import {
+  dailyReport,
+  previousJapanDay,
+  prLookup,
+  rowsByRole,
+} from "./daily-report.mjs";
 
 const log = [
   "| 日付 | 開始 | 終了 | 作業 | 担当 | トークン | 目安 | PR | 備考 |",
@@ -49,5 +55,41 @@ describe("日次レポートを決まった手順で作る", () => {
     expect(previousJapanDay(new Date("2026-12-22T14:00:00Z"))).toBe(
       "2026-12-21",
     );
+  });
+});
+
+describe("完了・未完了と PR を、PR の状態から出す", () => {
+  const pulls = [
+    { number: 10, head: { ref: "feat/a" }, state: "closed", merged_at: "x" },
+    { number: 11, head: { ref: "feat/b" }, state: "open", merged_at: null },
+    { number: 12, head: { ref: "feat/c" }, state: "closed", merged_at: null },
+    { number: 3, head: { ref: "docs/b" }, state: "closed", merged_at: "x" },
+  ];
+  const row = (pr, note) =>
+    `| 2026-12-25 | 10:00 | 10:10 | 作業 | 開発 | - | 目安：5回 | ${pr} | ${note} |`;
+
+  it("追記のファイル名からブランチの印を入れ、マージした PR は完了、開いている PR は未完了、閉じた PR は閉じたと出す", () => {
+    expect(branchOfChangeFile("docs/changes/feat-a.usage-log.md")).toBe(
+      "feat-a",
+    );
+    const lines = [
+      markBranch(row("-", "未完了（レビュー待ち）"), "feat-a"),
+      markBranch(row("-", "未完了（レビュー待ち）"), "feat-b"),
+      markBranch(row("-", "-"), "feat-c"),
+      row("#3", "未完了（レビュー待ち）"),
+      markBranch(row("-", "未完了（レビュー待ち）"), "feat-none"),
+    ].join("\n");
+    const rows = rowsByRole(lines, "2026-12-25", prLookup(pulls)).get("開発");
+    expect(rows?.map((r) => [r.pr, r.status])).toEqual([
+      ["#10", "完了（#10 をマージ）"],
+      ["#11", "未完了（レビュー待ち）"],
+      ["#12", "未完了（#12 を閉じた）"],
+      ["#3", "完了（#3 をマージ）"],
+      ["ブランチ feat-none", "未完了（レビュー待ち）"],
+    ]);
+  });
+
+  it("PR の欄に番号がある行には、ブランチの印を入れない", () => {
+    expect(markBranch(row("#3", "-"), "feat-a")).toContain("| #3 |");
   });
 });

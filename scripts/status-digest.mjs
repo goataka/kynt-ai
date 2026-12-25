@@ -37,6 +37,8 @@ export function planRows(markdown, today) {
       );
     if (!match) continue;
     const [, m1, d1, m2, d2, work] = match;
+    // 使わないと決めた行（年末の凍結など）は、今日の行にも遅れにも出さない
+    if (work.trim().startsWith("（使わない")) continue;
     const from = key(Number(m1), Number(d1));
     const to = m2 ? key(Number(m2), Number(d2)) : from;
     const text = `${m1}/${d1}${m2 ? `から${m2}/${d2}` : ""}：${work.trim().slice(0, 80)}`;

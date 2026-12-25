@@ -21,6 +21,11 @@ type Props = Readonly<{
  * 年次有給休暇の時季指定。人事・労務だけが使う。要件 E-12、受け入れ基準 AC-E30 から AC-E32
  * 年5日に足りない人と日数を出し、本人の意見を聞いたうえで日を指定する
  */
+const designationRule =
+  "年10日以上付与された人が基準日から1年に5日取れていない時は、会社が日を決めて取らせます。日を決める前に本人の意見を聞きます（労働基準法第39条第7項）。対象の人と指定の仕方を就業規則に書いておく必要があります。";
+const designationDetail =
+  "取らせるのは足りない日数です。本人が取った日と、承認済みや申請中の取る予定の日は5日から引きます。できるだけ本人の希望に沿う日にします（施行規則第24条の6）。";
+
 export function LeaveDesignationForm({ state, user, onError }: Props) {
   const { dependencies } = state;
   const today = toBusinessDate(dependencies.now());
@@ -79,13 +84,18 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="designation-heading">
       <h3 id="designation-heading">年次有給休暇の時季指定</h3>
-      <LongHint
-        summary={
-          "年10日以上付与された人が基準日から1年に5日取れていない時は、会社が日を決めて取らせます。日を決める前に本人の意見を聞きます（労働基準法第39条第7項）。対象の人と指定の仕方を就業規則に書いておく必要があります。"
-        }
-      >
-        取らせるのは足りない日数です。本人が取った日と、承認済みや申請中の取る予定の日は5日から引きます。できるだけ本人の希望に沿う日にします（施行規則第24条の6）。
-      </LongHint>
+      {/* 5日に足りない人がいない時は、きまりの説明もたたむ（AC-E43） */}
+      {shortages.length > 0 ? (
+        <LongHint summary={designationRule}>{designationDetail}</LongHint>
+      ) : (
+        <details className="hint-more">
+          <summary>くわしく</summary>
+          <p className="hint">
+            {designationRule}
+            {designationDetail}
+          </p>
+        </details>
+      )}
       <ul aria-label="時季指定で取らせる日数">
         {shortages.length === 0 && <li>5日に足りない人はいません。</li>}
         {shortages.map((s) => (
