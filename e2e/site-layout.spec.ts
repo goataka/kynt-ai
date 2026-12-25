@@ -97,7 +97,7 @@ function layoutProblems({
 
 /**
  * 本文の崩れ。見出し、段落、カードの文字が1、2文字ずつ折り返していないか。本文の部品が画面の横からはみ出していないか。
- * 同じ並びのカードが重なっていないか。帯のほかに本文も崩れていないかを見る（D-073 の水平展開）
+ * 同じ並びのカードが重なっていないか。帯のほかに本文も崩れていないかを見る（D-074）
  */
 function bodyProblems(width: number): Problem[] {
   const problems: Problem[] = [];
