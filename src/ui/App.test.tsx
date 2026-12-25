@@ -2467,6 +2467,23 @@ describe("申請と承認の画面", () => {
   });
 });
 
+describe("未確定に戻した時の知らせ", () => {
+  it("L-20 AC-G17 人事が確定した月のある人の入社日を変えると、保存したその場で未確定に戻した月の数が出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(screen.getByRole("button", { name: "E005を変える" }));
+    fireEvent.change(screen.getByLabelText("入社日（必須）"), {
+      target: { value: "2024-05-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    expect(
+      await screen.findByText(
+        "E005を変えました。確定や承認をした月のうち1件を未確定に戻しました。本人の確定と上長の承認をやり直してください。",
+      ),
+    ).toBeTruthy();
+  });
+});
+
 describe("休業と休職の期間の画面", () => {
   it("L-11 AC-E24 人事が従業員のタブで休職の期間を足すと、勤務表の状態の欄に休職と出て、記録なしが出ない", async () => {
     await renderWithDemoData("E002");
@@ -3740,7 +3757,7 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
       { target: { value: "2027-06-01" } },
     );
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));
-    await screen.findByText("E005を変えました。");
+    await screen.findByText(/^E005を変えました。/);
 
     expect(
       (await screen.findAllByText(/18歳未満で、勤務形態がフレックス/)).length,
