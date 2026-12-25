@@ -69,6 +69,14 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           # 記録の行を足したコミットの時刻を git blame で調べるため、PRの先頭から前の100件の履歴を取る（RT-09）
           git fetch --no-tags --depth=100 origin "$HEAD_SHA"
+          # 足したファイルを先との共通の祖先からの差で見るため、共通の祖先が見つかるまで履歴を深く取る
+          # リリースPRの先（release）はマージのコミットで、深さ1では main の側の親が無く、共通の祖先が見つからない（D-072）
+          for _ in 1 2 3 4 5; do
+            if git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null; then
+              break
+            fi
+            git fetch --no-tags --deepen=100 origin "$BASE_SHA" "$HEAD_SHA"
+          done
           node scripts/check-append-only.mjs "$BASE_SHA"
           node scripts/check-record-times.mjs "$BASE_SHA" "$HEAD_SHA"
       - run: pnpm typecheck
