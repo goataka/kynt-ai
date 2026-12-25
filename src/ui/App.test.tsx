@@ -503,6 +503,29 @@ describe("App", () => {
     );
   });
 
+  it("AC-K74 新しい従業員の欄は、当てはまる人だけの項目を見出しと条件だけで閉じて出し、18歳未満と運転の業務は印で答えてもらう", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい従業員を登録する" }),
+    );
+    const disclosures = [
+      ...document.querySelectorAll<HTMLDetailsElement>(
+        "details.form-disclosure",
+      ),
+    ];
+    expect(disclosures.length).toBeGreaterThanOrEqual(5);
+    expect(disclosures.every((d) => !d.open)).toBe(true);
+    expect(
+      disclosures.map((d) => d.querySelector("summary")?.textContent ?? ""),
+    ).toContain("休業や休職の期間（育児休業、介護休業、休職などの人）");
+    expect(screen.getByRole("checkbox", { name: "18歳未満の人" })).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: "自動車の運転の業務" }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText(/18歳になる日/)).toBeNull();
+  });
+
   it("AC-K57 勤務表で手を打つ要る日は、日付の横に印が付き、行に色が付く。理由は同じ行の状態の列にある", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
@@ -3750,10 +3773,10 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));
     fireEvent.click(screen.getByRole("button", { name: "E005を変える" }));
+    // 18歳未満かは印で答え、印を付けると18歳になる日の欄が出る（AC-K74）
+    fireEvent.click(screen.getByRole("checkbox", { name: "18歳未満の人" }));
     fireEvent.change(
-      screen.getByLabelText(
-        "18歳になる日（18歳未満の人だけ。18歳になったら空にする）",
-      ),
+      screen.getByLabelText("18歳になる日（18歳になったら空にし、印を外す）"),
       { target: { value: "2027-06-01" } },
     );
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));
