@@ -33,8 +33,10 @@ export function previousJapanDay(now = new Date()) {
 export function prLookup(pulls) {
   const byBranch = new Map();
   const byNumber = new Map();
+  // 一覧は更新の新しい順。同じブランチ名の PR が複数ある時は、新しい方を引く
   for (const pr of pulls) {
-    byBranch.set(pr.head.ref.replaceAll("/", "-"), pr);
+    const branch = pr.head.ref.replaceAll("/", "-");
+    if (!byBranch.has(branch)) byBranch.set(branch, pr);
     byNumber.set(pr.number, pr);
   }
   return (cell) => {
