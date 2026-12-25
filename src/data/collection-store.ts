@@ -13,6 +13,7 @@ export const CollectionName = {
   pcLogs: "pcLogs",
   healthMeasures: "healthMeasures",
   onCallDuties: "onCallDuties",
+  absenceDecisions: "absenceDecisions",
 } as const;
 
 export type CollectionName =

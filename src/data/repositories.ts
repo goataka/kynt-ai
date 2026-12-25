@@ -10,6 +10,7 @@ import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
 import type { HealthInterviewRequest } from "../domain/health-interview";
 import type { HealthMeasureRecord } from "../domain/health-measure";
+import type { AbsenceDecision } from "../domain/absence-decision";
 import type { OnCallDuty } from "../domain/on-call";
 import type { PcLog } from "../domain/pc-log";
 
@@ -80,6 +81,13 @@ export type OnCallDutyRepository = Readonly<{
   listByEmployee: (employeeId: string) => readonly OnCallDuty[];
 }>;
 
+/** 欠勤と決めた日。人と日で1件。要件 A-10、AC-A17 */
+export type AbsenceDecisionRepository = Readonly<{
+  save: (decision: AbsenceDecision) => void;
+  remove: (id: string) => void;
+  listByEmployee: (employeeId: string) => readonly AbsenceDecision[];
+}>;
+
 /** 裁量労働の人の健康・福祉確保措置の記録。足すだけで、消さない。要件 C-13 */
 export type HealthMeasureRepository = Readonly<{
   save: (record: HealthMeasureRecord) => void;
@@ -111,5 +119,6 @@ export type Repositories = Readonly<{
   healthInterviewRequests: HealthInterviewRequestRepository;
   healthMeasures: HealthMeasureRepository;
   onCallDuties: OnCallDutyRepository;
+  absenceDecisions: AbsenceDecisionRepository;
   pcLogs: PcLogRepository;
 }>;

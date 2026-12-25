@@ -396,6 +396,7 @@ export function createVolumeData(
     healthInterviewRequests: [],
     healthMeasures: [],
     onCallDuties: [],
+    absenceDecisions: [],
     pcLogs: [],
   };
 }

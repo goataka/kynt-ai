@@ -130,6 +130,7 @@ export const collectionLabels: Readonly<Record<CollectionName, string>> = {
   pcLogs: "パソコンの使用時間の記録",
   healthMeasures: "健康・福祉確保措置の記録",
   onCallDuties: "オンコールの待機の日",
+  absenceDecisions: "欠勤と決めた日",
 };
 
 /**

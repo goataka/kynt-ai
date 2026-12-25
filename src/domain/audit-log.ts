@@ -72,6 +72,8 @@ export const auditActionLabels: Readonly<Record<string, string>> = {
   "healthInterview.accept": "医師の面接指導の申出の受付",
   "healthMeasure.record": "健康・福祉確保措置の記録",
   "onCall.set": "オンコールの待機の日の割り当て",
+  "absence.decide": "欠勤と決めた",
+  "absence.undo": "欠勤の取り消し",
   leaveTypesChanged: "休暇の種類の変更",
   "leave.attendanceRate": "出勤率の登録",
   "leave.designate": "年次有給休暇の時季指定",

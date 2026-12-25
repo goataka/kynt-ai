@@ -39,6 +39,7 @@ describe("保存の形の移行", () => {
       pcLogs: [],
       healthMeasures: [],
       onCallDuties: [],
+      absenceDecisions: [],
     };
 
     expect(migrate(collections, schemaVersion)).toBe(collections);

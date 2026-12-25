@@ -49,7 +49,12 @@ const of = (input: Partial<TardinessInput>) =>
 describe("遅刻、早退、欠勤（A-10）", () => {
   it("AC-A01 9:10に出勤すると遅刻10分", () => {
     const day = of({ punches: work("09:10", "18:00") });
-    expect(day).toEqual({ lateMinutes: 10, earlyMinutes: 0, absent: false });
+    expect(day).toEqual({
+      lateMinutes: 10,
+      earlyMinutes: 0,
+      absent: false,
+      noRecord: false,
+    });
     expect(tardinessLabelsOf(day)).toEqual(["遅刻10分"]);
     expect(totalTardiness([day])).toMatchObject({
       lateCount: 1,
@@ -74,11 +79,25 @@ describe("遅刻、早退、欠勤（A-10）", () => {
     expect(of({ punches: work("09:00") }).earlyMinutes).toBe(0);
   });
 
-  it("AC-A03 過ぎた出勤日に打刻も休暇も無いと欠勤", () => {
+  it("AC-A03 過ぎた出勤日に打刻も休暇も無い日は、記録なしで、欠勤には数えない", () => {
     const day = of({});
-    expect(day.absent).toBe(true);
+    expect(day).toMatchObject({ absent: false, noRecord: true });
     expect(tardinessLabelsOf(day)).toEqual([]);
-    expect(totalTardiness([day]).absentDays).toBe(1);
+    expect(totalTardiness([day])).toMatchObject({
+      absentDays: 0,
+      noRecordDays: 1,
+    });
+  });
+
+  it("AC-A17 記録なしの日を欠勤と決めると、欠勤に数え、記録なしには数えない", () => {
+    const day = of({ decidedAbsent: true });
+    expect(day).toMatchObject({ absent: true, noRecord: false });
+    expect(totalTardiness([day])).toMatchObject({
+      absentDays: 1,
+      noRecordDays: 0,
+    });
+    // 打刻のある日や休暇の日は、欠勤と決めた印があっても欠勤にしない
+    expect(of({ decidedAbsent: true, hasLeave: true }).absent).toBe(false);
   });
 
   it.each([
@@ -88,7 +107,7 @@ describe("遅刻、早退、欠勤（A-10）", () => {
     ["法定休日", { dayType: DayType.legalHoliday }],
     ["休暇の日", { hasLeave: true }],
   ] as const)("AC-A03 %sは欠勤にしない", (_, input) => {
-    expect(of(input).absent).toBe(false);
+    expect(of(input)).toMatchObject({ absent: false, noRecord: false });
   });
 
   it("AC-A14 出勤の打刻が無く退勤だけある日は、欠勤にしない（出勤の打刻漏れ）", () => {
@@ -104,6 +123,7 @@ describe("遅刻、早退、欠勤（A-10）", () => {
       lateMinutes: 0,
       earlyMinutes: 0,
       absent: false,
+      noRecord: false,
     });
   });
 
@@ -138,6 +158,7 @@ describe("遅刻、早退、欠勤（A-10）", () => {
       lateMinutes: 0,
       earlyMinutes: 60,
       absent: false,
+      noRecord: false,
     });
   });
 
@@ -159,6 +180,7 @@ describe("遅刻、早退、欠勤（A-10）", () => {
       lateMinutes: 30,
       earlyMinutes: 0,
       absent: false,
+      noRecord: false,
     });
   });
 
@@ -177,6 +199,7 @@ describe("遅刻、早退、欠勤（A-10）", () => {
       lateMinutes: 0,
       earlyMinutes: 0,
       absent: false,
+      noRecord: false,
     });
   });
 
@@ -187,7 +210,12 @@ describe("遅刻、早退、欠勤（A-10）", () => {
 
 describe("遅刻と早退の呼び方", () => {
   it("AC-A16 D-070 フレックスの人は、コアタイムに遅れた出勤と、コアタイムの途中の退勤として出し、ほかの人は遅刻と早退のまま", () => {
-    const day = { lateMinutes: 15, earlyMinutes: 424, absent: false };
+    const day = {
+      lateMinutes: 15,
+      earlyMinutes: 424,
+      absent: false,
+      noRecord: false,
+    };
     expect(tardinessLabelsOf(day, WorkStyleKind.flex)).toEqual([
       "コアタイムに遅れて出勤15分",
       "コアタイムの途中で退勤424分",

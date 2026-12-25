@@ -1,6 +1,7 @@
 import { absenceOn } from "../domain/absence";
 import { toBusinessDate } from "../domain/business-date";
 import { isEmployedOn, type Employee } from "../domain/employee";
+import { CloseStage } from "../domain/monthly-close";
 import {
   noTardiness,
   tardinessOf,
@@ -28,6 +29,21 @@ export function monthlyTardinessOf(
     employee,
     timesheet,
   );
+  // 前の数え方の月。この数え方ができる前に確定、承認、締めをした月は、記録なしの日も欠勤に数え、値を変えない（新-77、AC-A18）
+  const close = dependencies.repositories.monthlyCloses.find(
+    employee.id,
+    month,
+  );
+  const legacy =
+    close !== undefined &&
+    close.stage !== CloseStage.open &&
+    close.absenceRule === undefined;
+  // 欠勤と決めた日。AC-A17
+  const decided = new Set(
+    dependencies.repositories.absenceDecisions
+      .listByEmployee(employee.id)
+      .map(({ date }) => date),
+  );
   const days = new Map<string, DayTardiness>(
     result.days.map((day) => {
       // 出勤日でない日は判定しない。週の所定労働日数の少ない人の平日を欠勤にしない。勤務表の記録なしと同じ見方。D-041
@@ -49,6 +65,7 @@ export function monthlyTardinessOf(
                 leaves.some((leave) => leave.date === day.date) ||
                 absenceOn(employee.absencePeriods, day.date) !== undefined,
               today,
+              decidedAbsent: legacy || decided.has(day.date),
             })
           : noTardiness,
       ];
