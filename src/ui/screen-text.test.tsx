@@ -78,7 +78,7 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
     会社のルール: 414,
     "36協定": 460,
     休暇: 312,
-    締めと出力: 303,
+    締めと出力: 272,
     パスワード: 219,
     状況: 147,
     従業員: 210,
