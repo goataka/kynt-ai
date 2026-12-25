@@ -158,7 +158,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
         />
       </label>
       <LongHint summary="書き出したCSVをひな形に使えます。18歳未満と運転の業務の印はCSVに入らないので、読み込んだ後に一人ずつ付けます。">
-        権限は「;」で区切ります。パスワードはCSVに入れず、システム管理者がパスワードの画面で発行します。
+        権限は「;」で区切ります。パスワードはCSVに入れず、パスワードの画面で発行します。従業員の役割だけの人は人事・労務も、ほかの人はシステム管理者が発行します。
       </LongHint>
       <StatusMessage shown={status} />
       {editing && (
