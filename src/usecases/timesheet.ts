@@ -1,4 +1,5 @@
 import { absenceOn } from "../domain/absence";
+import { workDateGroupsOf } from "./work-dates";
 import { toBusinessDate } from "../domain/business-date";
 import { pcGapLabel, pcGapOf, pcGapText } from "../domain/pc-log";
 import {
@@ -33,7 +34,6 @@ import {
 } from "../domain/time-calculation";
 import { isMinorOn, minorWorkProblemsOf } from "../domain/minor-worker";
 import { variablePeriodMonthsFor } from "../domain/variable-yearly";
-import { groupByWorkDate } from "../domain/work-time";
 import {
   patternScheduledMinutesOf,
   WorkStyleKind,
@@ -159,7 +159,9 @@ function calculateTimesheet(
       ? 0
       : patternScheduledMinutesOf(pattern);
   };
-  const punchesByDate = groupByWorkDate(
+  const punchesByDate = workDateGroupsOf(
+    dependencies,
+    employee.id,
     effectivePunchesOf(dependencies, employee.id),
   );
   const result = calculateMonth({

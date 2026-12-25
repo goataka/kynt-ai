@@ -618,6 +618,7 @@ const earlier = (a: string, b: string) => (a < b ? a : b);
 /**
  * 入社日、退職日、休業と休職の期間の変更で、計算が変わる日の範囲。
  * 在籍していない日と休業の日は記録なしにしないため、勤務表と給与向けの集計が変わる（D-059）
+ * 入社日は年休の付与日も決めるので、早い方の日から後をすべて範囲にする（D-064）
  */
 function employmentRangesOf(
   before: Employee,
@@ -625,13 +626,12 @@ function employmentRangesOf(
 ): { field: string; range: DayRange }[] {
   const ranges: { field: string; range: DayRange }[] = [];
   if (before.hireDate !== after.hireDate) {
-    const later =
-      before.hireDate < after.hireDate ? after.hireDate : before.hireDate;
+    // 年休の付与日は入社日から決まるため、早い方の日より後のすべての月の年休の残りと管理簿が変わる（D-064）
     ranges.push({
       field: "hireDate",
       range: {
         first: earlier(before.hireDate, after.hireDate),
-        last: addDays(later, -1),
+        last: undefined,
       },
     });
   }
@@ -683,15 +683,17 @@ function checkClosedEmployment(
     .map(({ month }) => ({ month, ...closingPeriodOf(month, closingDay) }))
     .toSorted((a, b) => a.month.localeCompare(b.month));
   for (const { field, range } of employmentRangesOf(before, after)) {
-    const closed = closedPeriods.find(
+    const closed = closedPeriods.filter(
       (period) =>
         period.last >= range.first &&
         (range.last === undefined || period.first <= range.last),
     );
-    if (closed) {
+    if (closed.length > 0) {
+      // 解除の要る月をすべて示す。入社日の直しは、早い方の日より後の締めた月をすべて解除する（D-064）
+      const months = closed.map(({ month }) => `${month}分`).join("、");
       throw withField(
         new EmployeeRuleError(
-          `この${employmentFieldLabels[field]}の変更は、締めた月（${closed.month}分）の計算を変えるので、できません。締めていない月に及ぶ日にするか、先に締めと出力のタブで、その月の締めを解除してください。`,
+          `この${employmentFieldLabels[field]}の変更は、締めた月（${months}）の計算を変えるので、できません。締めていない月に及ぶ日にするか、先に締めと出力のタブで、${closed.length === 1 ? "その月" : "これらの月"}の締めを解除してください。`,
         ),
         field,
       );
@@ -710,7 +712,8 @@ const employmentFieldLabels: Record<string, string> = {
  * 変わると、確定や承認をした月を未確定に戻す（D-057）。情報を足す時は、締めた月の扱いも決めて書く（D-059）
  */
 const calculationFields = {
-  hireDate: "締めた月に及ぶ変更を断る（checkClosedEmployment）",
+  hireDate:
+    "前と後の早い方の日より後に締めた月があれば断る。年休の付与日が変わるため（checkClosedEmployment、D-064）",
   retireDate: "締めた月に及ぶ変更を断る（checkClosedEmployment）",
   adultDate: "年少者の見張りの知らせにだけ使うので、締めた後も受け付ける",
   workStyleId: "締めた月があれば断る（checkClosedChanges）",
