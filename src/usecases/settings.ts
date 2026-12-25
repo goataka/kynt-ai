@@ -575,6 +575,21 @@ export const workSitesMax = 200;
  * 勤務先（店舗、現場）の一覧を決める。人事・労務とシステム管理者。前後の空白を除き、空の行と重なりを除く
  * 名前は打刻の場所の名前と同じ長さまで。変えた時は true。要件 A-13、AC-A13
  */
+/**
+ * 勤務先の一覧の入力を、1件ずつに分ける。改行のほか、読点、カンマ、タブでも分ける
+ * 入力の仕方によって改行が入らず、名前が1件につながったのを防ぐ（不具合 D-069、AC-K71）
+ */
+export function splitWorkSites(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .split(/[\r\n、,，\t]+/)
+        .map((site) => site.trim())
+        .filter((site) => site !== ""),
+    ),
+  ];
+}
+
 export function saveWorkSites(
   dependencies: Dependencies,
   given: Employee,

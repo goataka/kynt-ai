@@ -1,6 +1,7 @@
 import { unrecordedLabel } from "./attendance-flags";
 import { restShortageLabel } from "./rest-interval";
 import { pcGapLabel } from "./pc-log";
+import { driverBindingLabel, driverRestLabel } from "./driver-hours";
 
 /**
  * 勤務表の「要確認」の印ごとの、何が起きたかと、本人と上長・人事がすること。要件 K-27、受け入れ基準 AC-K61
@@ -49,6 +50,22 @@ const guides: readonly (AttentionGuide & {
     what: "前の勤務の退勤から、この日の出勤までの休息が、会社で決めた勤務間インターバルの時間に足りません（労働時間等設定改善法第2条の努力義務）。",
     self: "打刻の誤りなら打刻修正で直します。遅くまで働いた次の日に早く出た時は、上長に伝えます。",
     manager: "続く時は、始業を遅らせるなど、休息を取れる段取りにします。",
+  },
+  {
+    label: driverBindingLabel,
+    matches: (flag) => flag === driverBindingLabel,
+    what: "トラックの運転者の、出勤から退勤までの拘束時間（休憩を含む）が15時間を超えています。改善基準告示の1日の上限は15時間で、基本は13時間です。",
+    self: "打刻の誤りなら打刻修正で直します。長い運行が続く時は、上長に伝えます。",
+    manager:
+      "運行の組み方を見直し、拘束時間が13時間に収まるようにします。長距離の特例に当たる運行かも確かめます。",
+  },
+  {
+    label: driverRestLabel,
+    matches: (flag) => flag === driverRestLabel,
+    what: "トラックの運転者の、前の退勤からこの日の出勤までの休息期間が9時間に足りません。改善基準告示では、継続11時間以上を基本とし、9時間を下回れません。",
+    self: "打刻の誤りなら打刻修正で直します。休息を取れなかった時は、上長に伝えます。",
+    manager:
+      "次の運行の始まりを遅らせるなど、休息期間を取れる段取りにします。分割休息や2人乗務の特例に当たるかも確かめます。",
   },
   {
     label: pcGapLabel,
@@ -102,4 +119,26 @@ export function attentionGuidesOf(
       days: flags.filter((day) => day.some(matches)).length,
     }))
     .filter(({ days }) => days > 0);
+}
+
+/**
+ * 要確認の印から、直すための申請の種類と打刻の種類を決める。勤務表の行から申請の欄へ直接進むのに使う（PURE の P-6、AC-K73）
+ * 打刻を足せば消える印と、申請を出せば消える印だけに付ける。働き方を見直す印（休息不足、長時間など）には付けない
+ */
+export type AttentionRequest = Readonly<{
+  kind: "punchCorrection" | "overtime" | "holidayWork";
+  punchKind?: "clockIn" | "clockOut" | "breakStart" | undefined;
+}>;
+
+export function attentionRequestOf(flag: string): AttentionRequest | undefined {
+  if (flag === unrecordedLabel)
+    return { kind: "punchCorrection", punchKind: "clockIn" };
+  if (flag === "打刻漏れ")
+    return { kind: "punchCorrection", punchKind: "clockOut" };
+  if (flag === "休憩不足")
+    return { kind: "punchCorrection", punchKind: "breakStart" };
+  if (flag.startsWith("休日出勤の申請なし")) return { kind: "holidayWork" };
+  if (flag.endsWith("の申請なし") || flag.startsWith("申請より"))
+    return { kind: "overtime" };
+  return undefined;
 }

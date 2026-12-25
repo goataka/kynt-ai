@@ -27,6 +27,7 @@ import {
   type Employee,
   type EmployeeId,
   type WorkStyleChange,
+  driverVehicleLabels,
   employeeOn,
   employeesOn,
 } from "../domain/employee";
@@ -38,6 +39,7 @@ import type { WorkStyle } from "../domain/work-style";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { parseCsv, toCsv } from "./csv";
+import { stampAssignmentsBeforeStyleChange } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
 import { problemsError, withField } from "./input-field";
 
@@ -414,7 +416,7 @@ function describe(employee: Employee | undefined) {
     `社会保険に入っていない短時間の人 ${employee.shortTimeUninsured === true ? "はい" : "いいえ"}`,
     `ほかの会社の時間の申告 ${describeOtherEmployerHours(employee.otherEmployerHours)}`,
     `有期の契約 ${describeFixedTermContract(employee.fixedTermContract)}`,
-    `運転の業務 ${employee.driver === true ? "あり" : "なし"}`,
+    `運転の業務 ${employee.driver === true ? `あり（${employee.driverVehicle === undefined ? "車の種類は選んでいない" : driverVehicleLabels[employee.driverVehicle]}）` : "なし"}`,
     `災害の復旧と復興の業務 ${employee.disasterRecoveryPeriods?.map(describePeriod).join("・") || "なし"}`,
     `休日の曜日 ${employee.holidayWeekdays === undefined ? "会社と同じ" : describeWeekdays(employee.holidayWeekdays)}`,
     `18歳になる日 ${employee.adultDate ?? "なし"}`,
@@ -616,6 +618,7 @@ const earlier = (a: string, b: string) => (a < b ? a : b);
 /**
  * 入社日、退職日、休業と休職の期間の変更で、計算が変わる日の範囲。
  * 在籍していない日と休業の日は記録なしにしないため、勤務表と給与向けの集計が変わる（D-059）
+ * 入社日は年休の付与日も決めるので、早い方の日から後をすべて範囲にする（D-064）
  */
 function employmentRangesOf(
   before: Employee,
@@ -623,13 +626,12 @@ function employmentRangesOf(
 ): { field: string; range: DayRange }[] {
   const ranges: { field: string; range: DayRange }[] = [];
   if (before.hireDate !== after.hireDate) {
-    const later =
-      before.hireDate < after.hireDate ? after.hireDate : before.hireDate;
+    // 年休の付与日は入社日から決まるため、早い方の日より後のすべての月の年休の残りと管理簿が変わる（D-064）
     ranges.push({
       field: "hireDate",
       range: {
         first: earlier(before.hireDate, after.hireDate),
-        last: addDays(later, -1),
+        last: undefined,
       },
     });
   }
@@ -681,15 +683,17 @@ function checkClosedEmployment(
     .map(({ month }) => ({ month, ...closingPeriodOf(month, closingDay) }))
     .toSorted((a, b) => a.month.localeCompare(b.month));
   for (const { field, range } of employmentRangesOf(before, after)) {
-    const closed = closedPeriods.find(
+    const closed = closedPeriods.filter(
       (period) =>
         period.last >= range.first &&
         (range.last === undefined || period.first <= range.last),
     );
-    if (closed) {
+    if (closed.length > 0) {
+      // 解除の要る月をすべて示す。入社日の直しは、早い方の日より後の締めた月をすべて解除する（D-064）
+      const months = closed.map(({ month }) => `${month}分`).join("、");
       throw withField(
         new EmployeeRuleError(
-          `この${employmentFieldLabels[field]}の変更は、締めた月（${closed.month}分）の計算を変えるので、できません。締めていない月に及ぶ日にするか、先に締めと出力のタブで、その月の締めを解除してください。`,
+          `この${employmentFieldLabels[field]}の変更は、締めた月（${months}）の計算を変えるので、できません。締めていない月に及ぶ日にするか、先に締めと出力のタブで、${closed.length === 1 ? "その月" : "これらの月"}の締めを解除してください。`,
         ),
         field,
       );
@@ -708,7 +712,8 @@ const employmentFieldLabels: Record<string, string> = {
  * 変わると、確定や承認をした月を未確定に戻す（D-057）。情報を足す時は、締めた月の扱いも決めて書く（D-059）
  */
 const calculationFields = {
-  hireDate: "締めた月に及ぶ変更を断る（checkClosedEmployment）",
+  hireDate:
+    "前と後の早い方の日より後に締めた月があれば断る。年休の付与日が変わるため（checkClosedEmployment、D-064）",
   retireDate: "締めた月に及ぶ変更を断る（checkClosedEmployment）",
   adultDate: "年少者の見張りの知らせにだけ使うので、締めた後も受け付ける",
   workStyleId: "締めた月があれば断る（checkClosedChanges）",
@@ -791,6 +796,9 @@ function saveEmployees(
   });
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
+    // 勤務形態を変える前に、今ある割り当てに前の勤務形態を残す。変更の後の日で、新しい勤務形態の同じ番号のパターンに読み替えないため（D-067）
+    if (before)
+      stampAssignmentsBeforeStyleChange(dependencies, before, employee);
     employees.save(employee);
     // 計算に関わる情報が変わると、確定や承認をした月の中身が変わる。未確定に戻す（D-057）
     if (before && calculationKeyOf(before) !== calculationKeyOf(employee)) {
@@ -943,6 +951,7 @@ export function importEmployees(
           : undefined,
       secondJob: before?.secondJob,
       driver: before?.driver,
+      driverVehicle: before?.driverVehicle,
       shortTimeUninsured: before?.shortTimeUninsured,
       fixedTermContract: before?.fixedTermContract,
       otherEmployerHours: before?.otherEmployerHours,

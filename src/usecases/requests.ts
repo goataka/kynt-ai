@@ -47,7 +47,7 @@ import {
   leaveUnitText,
 } from "../domain/leave";
 import { splitIntervals } from "../domain/work-intervals";
-import { groupByWorkDate } from "../domain/work-time";
+import { workDateGroupsOf } from "./work-dates";
 import { addDays } from "../domain/calendar";
 import { withField } from "./input-field";
 import { actorOf } from "./actor";
@@ -311,8 +311,12 @@ function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
     );
   }
   if (!input.correctedPunch) {
-    throw new RequestRuleError(
-      "打刻修正には、正しい打刻の種類と時刻が必要です。",
+    // 時刻の欄が空の時もここに来る。欄のそばに出すため、欄を付ける（AC-K73）
+    throw withField(
+      new RequestRuleError(
+        "打刻修正には、正しい打刻の種類と、実際に働いた時刻が必要です。",
+      ),
+      "correctedPunch",
     );
   }
   validateCorrectedPunch(dependencies, input, input.correctedPunch);
@@ -381,26 +385,43 @@ function assertInTargetWork(
 ) {
   if (toBusinessDate(corrected.punchedAt) === request.targetDate) return;
   const { punches, requests } = dependencies.repositories;
-  const lastClockIn = effectivePunches(
+  const marker = "corrected-punch";
+  const others = effectivePunches(
     request.applicantId,
     punches.listByEmployee(request.applicantId),
     requests.list(),
-  )
-    .filter(
-      (p) =>
-        p.id !== corrected.replacesPunchId &&
-        p.kind === PunchKind.clockIn &&
-        p.punchedAt <= corrected.punchedAt,
-    )
-    .map((p) => p.punchedAt)
-    .sort()
-    .at(-1);
-  const workDate =
-    lastClockIn === undefined ? undefined : toBusinessDate(lastClockIn);
+  ).filter((p) => p.id !== corrected.replacesPunchId);
+  // 勤務の日の分け方（groupByWorkDate）と同じ決まりで、直した打刻がどの勤務の日に入るかを見る。D-065
+  const workDate = [
+    ...workDateGroupsOf(dependencies, request.applicantId, [
+      ...others,
+      {
+        id: marker,
+        employeeId: request.applicantId,
+        kind: corrected.kind,
+        location: corrected.location,
+        punchedAt: corrected.punchedAt,
+      },
+    ]),
+  ].find(([, list]) => list.some((p) => p.id === marker))?.[0];
   if (workDate !== request.targetDate) {
+    const lastClockIn = others
+      .filter(
+        (p) =>
+          p.kind === PunchKind.clockIn && p.punchedAt <= corrected.punchedAt,
+      )
+      .map((p) => p.punchedAt)
+      .sort()
+      .at(-1);
+    const reason =
+      lastClockIn === undefined
+        ? "対象の日の出勤より前"
+        : toBusinessDate(lastClockIn) === request.targetDate
+          ? `${request.targetDate}の勤務が退勤で終わった後`
+          : `${toBusinessDate(lastClockIn)}の出勤の後`;
     throw withField(
       new RequestRuleError(
-        `次の日の${toBusinessTime(corrected.punchedAt)}の打刻は、${workDate === undefined ? "対象の日の出勤より前" : `${workDate}の出勤の後`}になるため、${request.targetDate}の勤務に入りません。その時刻の日を対象の日にして申請してください。`,
+        `次の日の${toBusinessTime(corrected.punchedAt)}の打刻は、${reason}になるため、${request.targetDate}の勤務に入りません。その時刻の日を対象の日にして申請するか、退勤を直す時は今の退勤を置き換えてください。`,
       ),
       "correctedPunch",
     );
@@ -411,17 +432,23 @@ function assertInTargetWork(
  * 勤務の日ごとに、計算に使うもの（働いた区間、休憩の区間、退勤で終わっているか、最後の出勤）を比べられる文字にする
  * 退勤の後に続くだけの打刻は計算を変えないので、比べない
  */
-function workByDate(punches: ReturnType<typeof effectivePunches>) {
+function workByDate(
+  dependencies: Dependencies,
+  employeeId: string,
+  punches: ReturnType<typeof effectivePunches>,
+) {
   return new Map(
-    [...groupByWorkDate(punches)].map(([date, list]) => [
-      date,
-      JSON.stringify({
-        ...splitIntervals(list),
-        endsWithClockOut: list.at(-1)?.kind === PunchKind.clockOut,
-        lastClockIn: list.findLast((p) => p.kind === PunchKind.clockIn)
-          ?.punchedAt,
-      }),
-    ]),
+    [...workDateGroupsOf(dependencies, employeeId, punches)].map(
+      ([date, list]) => [
+        date,
+        JSON.stringify({
+          ...splitIntervals(list),
+          endsWithClockOut: list.at(-1)?.kind === PunchKind.clockOut,
+          lastClockIn: list.findLast((p) => p.kind === PunchKind.clockIn)
+            ?.punchedAt,
+        }),
+      ],
+    ),
   );
 }
 
@@ -434,9 +461,13 @@ function changedWorkDatesOf(
   const original = punches.listByEmployee(request.applicantId);
   const others = requests.list().filter(({ id }) => id !== request.id);
   const before = workByDate(
+    dependencies,
+    request.applicantId,
     effectivePunches(request.applicantId, original, others),
   );
   const after = workByDate(
+    dependencies,
+    request.applicantId,
     effectivePunches(request.applicantId, original, [
       ...others,
       {
@@ -615,7 +646,9 @@ function timingAtSubmit(
     return RequestTiming.after;
   }
   const { punches, requests } = dependencies.repositories;
-  const worked = groupByWorkDate(
+  const worked = workDateGroupsOf(
+    dependencies,
+    input.applicantId,
     effectivePunches(
       input.applicantId,
       punches.listByEmployee(input.applicantId),

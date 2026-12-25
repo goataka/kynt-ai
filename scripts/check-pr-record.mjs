@@ -2,6 +2,7 @@
 // 使い方（GitHub Actions）：PR_NUMBER と GITHUB_REPOSITORY を入れて node scripts/check-pr-record.mjs
 // 決まりは docs/process.md の「変更の種類ごとに必ず通す手順」と「レビューの分離」
 // 根拠：オーナーの指示（2026-12-15 20:01）「対応漏れが発生しないよう開発プロセスを定義して、各対応毎に実行されたか記録を残すようにしてください。それをレビューする人は別の役割として定義して、不正が行われないようにしてください。」
+import { isRecordOnlyChangeFile, kindOfChangeFile } from "./changes.mjs";
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { fileURLToPath } from "node:url";
@@ -34,6 +35,24 @@ export const recordOnlyFiles = [
   "docs/records/work-log.md",
   "docs/records/usage-log.md",
 ];
+
+/** 記録だけのファイルか。PRごとの作業記録と使用量の記録の追記（docs/changes/）も入る */
+export const isRecordOnlyFile = (f) =>
+  recordOnlyFiles.includes(f) || isRecordOnlyChangeFile(f);
+
+/** 作業記録と使用量の記録の両方に行を足したか。元のファイルか、PRごとの追記のどちらでもよい（D-021） */
+export function missingRecordFiles(prFiles) {
+  return [
+    ["docs/records/work-log.md", "work-log"],
+    ["docs/records/usage-log.md", "usage-log"],
+  ]
+    .filter(
+      ([file, kind]) =>
+        !prFiles.includes(file) &&
+        !prFiles.some((f) => kindOfChangeFile(f) === kind),
+    )
+    .map(([file]) => file);
+}
 
 const section = (body, title) => {
   const parts = body.split(/^## /m);
@@ -82,6 +101,7 @@ export function parseReview(text) {
     commit: field("見たコミット"),
     result: field("結果"),
     checkSetup: field("確かめの変更"),
+    startReportMiss: field("着手の報告の漏れ"),
   };
 }
 
@@ -98,10 +118,7 @@ export function kindMismatches({ chosen, prFiles, baseRef }) {
     found.push("先が release のPRは、変更の種類に「リリース」を選びます");
   if (!isRelease && chosen.includes("リリース"))
     found.push("「リリース」は、先が release のPRだけが選べます");
-  if (
-    chosen.includes("記録") &&
-    !prFiles.every((f) => recordOnlyFiles.includes(f))
-  )
+  if (chosen.includes("記録") && !prFiles.every(isRecordOnlyFile))
     found.push(
       `「記録」は、変えたファイルが ${recordOnlyFiles.join("、")} だけの時だけ選べます`,
     );
@@ -141,6 +158,53 @@ export function sameChangedLines(before, after) {
  * sameOwnChange(commit, file)：そのファイルの、このPRの変更（パッチの中身を、位置の番号のほかは順のまま）が、見たコミットの時と今とで同じか。
  * main を取り込んだだけで、PRの変更そのものが変わらないファイルは、もう一度のレビューを求めない（docs/process.md の機械の確かめ）
  */
+/** 日本時間の 年-月-日 と 時:分 */
+function japanTime(iso) {
+  const shifted = new Date(new Date(iso).getTime() + 9 * 3600000).toISOString();
+  return { date: shifted.slice(0, 10), time: shifted.slice(11, 16) };
+}
+
+/**
+ * 着手の報告（S13）の根拠を確かめる。オーナーの指摘（2026-12-24 19:27）
+ * 要るPRでは対象外にできない（#502 のレビュー。「対象外」と書けば通る抜け道を塞ぐ）。
+ * 報告した時刻（日本時間の 時:分、日付は省ける）が、PRの最初のコミットより後なら、作り終えてからの報告として落とす
+ * 報告を忘れた時は「漏れ：」で始め、遅れて報告した時刻、理由、気づいた時刻、再発防止、マネージャーの判断で例外とすることを書く。
+ * 漏れは、レビュー役がレビューの記録に「- 着手の報告の漏れ：確かめた」と書いた時だけ通す（problems）。漏れの件数は監査で数える
+ */
+export const startReportMissPattern = /^漏れ：/;
+
+export function startReportProblem(evidence, { firstCommitAt }) {
+  if (/^対象外/.test(evidence)) {
+    return "S13：着手の報告は対象外にできません。忘れた時は「漏れ：」で始めて、遅れて報告した時刻、理由、気づいた時刻、再発防止、マネージャーの判断で例外とすることを書きます";
+  }
+  if (startReportMissPattern.test(evidence)) {
+    const lacking = [
+      ["理由", "理由"],
+      ["気づ", "気づいた時刻"],
+      ["再発防止", "再発防止"],
+      ["例外", "例外とすること"],
+    ]
+      .filter(([word]) => !evidence.includes(word))
+      .map(([, label]) => label);
+    if (!/\d{1,2}:\d{2}/.test(evidence)) lacking.unshift("遅れて報告した時刻");
+    return lacking.length > 0
+      ? `S13：着手の報告の漏れに、${lacking.join("、")}が書いてありません`
+      : undefined;
+  }
+  const time = evidence.match(/(\d{1,2}):(\d{2})/);
+  if (!time) {
+    return "S13：着手の報告をした時刻（日本時間の 時:分）が書いてありません";
+  }
+  if (!firstCommitAt) return undefined;
+  const first = japanTime(firstCommitAt);
+  const date = evidence.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? first.date;
+  const reported = `${date} ${time[1].padStart(2, "0")}:${time[2]}`;
+  const committed = `${first.date} ${first.time}`;
+  return reported > committed
+    ? `S13：着手の報告（${reported}）が、最初のコミット（${committed}）より後です。着手する時に報告します`
+    : undefined;
+}
+
 export function problems({
   body,
   reviews,
@@ -148,6 +212,7 @@ export function problems({
   filesSince,
   sameOwnChange = () => false,
   baseRef = "main",
+  firstCommitAt,
 }) {
   const found = [];
   const chosen = chosenKinds(body);
@@ -155,9 +220,18 @@ export function problems({
     return ["変更の種類が選ばれていません（PRの本文の「変更の種類」）"];
   }
   found.push(...kindMismatches({ chosen, prFiles, baseRef }));
-  const needed = [...new Set(chosen.flatMap((k) => requiredSteps[k]))].sort(
-    (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
-  );
+  // 機能と不具合のほか、画面（src/）や紹介サイト（public/）を変えるPRは、着手の報告（S13）が要る。オーナーの指摘（2026-12-24 19:27）
+  // 記録、承認、リリースだけのPRは要らない
+  const startReport =
+    chosen.some((k) => k === "機能" || k === "不具合") ||
+    (chosen.some((k) => ["文書", "設定", "依存"].includes(k)) &&
+      prFiles.some((f) => /^(src|public)\//.test(f)));
+  const needed = [
+    ...new Set([
+      ...chosen.flatMap((k) => requiredSteps[k]),
+      ...(startReport ? ["S13"] : []),
+    ]),
+  ].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   const steps = stepLines(body);
   for (const id of needed.filter((s) => s !== "S10")) {
     const step = steps.get(id);
@@ -174,12 +248,15 @@ export function problems({
       found.push(
         "S11：実行の記録（docs/records/releases/版.md）へのリンクがありません",
       );
-    else if (id === "S7" && recordOnlyFiles.some((f) => !prFiles.includes(f)))
+    else if (id === "S7" && missingRecordFiles(prFiles).length > 0)
       // 印だけでは書き忘れが通るので、作業記録と使用量の記録の両方に行を足したかをファイルで確かめる（D-021）
       found.push(
-        `S7：${recordOnlyFiles.filter((f) => !prFiles.includes(f)).join("、")} に行を足していません`,
+        `S7：${missingRecordFiles(prFiles).join("、")} に行を足していません（docs/changes/ の追記でもよい）`,
       );
-    else if (id === "S12") {
+    else if (id === "S13") {
+      const problem = startReportProblem(step.evidence, { firstCommitAt });
+      if (problem) found.push(problem);
+    } else if (id === "S12") {
       const linked = [
         ...step.evidence.matchAll(
           /docs\/records\/defects(?:\.md|\/D-\d+\.md)/g,
@@ -218,6 +295,17 @@ export function problems({
       "S10：作ったセッションと同じセッションのレビューは、レビューになりません",
     );
   }
+  const s13 = steps.get("S13");
+  if (
+    needed.includes("S13") &&
+    s13 &&
+    startReportMissPattern.test(s13.evidence) &&
+    latest.startReportMiss !== "確かめた"
+  ) {
+    found.push(
+      "S13：着手の報告の漏れは、レビュー役の確認（レビューの記録の「- 着手の報告の漏れ：確かめた」）が要ります",
+    );
+  }
   if (latest.result !== "問題なし")
     found.push(`S10：最後のレビューの結果が「${latest.result ?? "無し"}」です`);
   const setupChanged = prFiles.filter((f) =>
@@ -241,7 +329,7 @@ export function problems({
       const after = changed.filter(
         (f) =>
           own.has(f) &&
-          !recordOnlyFiles.includes(f) &&
+          !isRecordOnlyFile(f) &&
           // 確かめの仕組みのファイルは、パッチが同じでも必ずもう一度レビューを通す
           (checkSetupFiles.some((re) => re.test(f)) ||
             !sameOwnChange(latest.commit, f)),
@@ -256,6 +344,26 @@ export function problems({
   return found;
 }
 
+/**
+ * 着手の報告（S13）と比べる、そのPRの作業の最初のコミットの時刻。
+ * 先に同じ先のブランチへマージされた別のPRに入っていたコミットは、そのPRの作業で、そのPRの S13 で確かめ済みなので数えない。
+ * 前のPRのブランチの上に作ったPRで、前のPRのコミットを最初のコミットに数えて、守れている報告を「後」としていた（#518）。
+ * 数えないのは、別のPRがマージ済み（merged_at がある）で、先がこのPRと同じ時だけ。閉じただけのPRや、先の違うPRに入ったコミットは数える。
+ * オーナーの指示（2026-12-25 18:33）「業務的に正しい状態かどうかで判断して」を受けたマネージャーの判断（19:01）
+ */
+export function ownFirstCommitAt(commits, pullsOf, { number, baseRef }) {
+  const own = commits.find(
+    ({ sha }) =>
+      !pullsOf(sha).some(
+        (pull) =>
+          pull.number !== number &&
+          Boolean(pull.merged_at) &&
+          pull.base?.ref === baseRef,
+      ),
+  );
+  return own?.date;
+}
+
 function ghJson(path) {
   const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], {
     encoding: "utf8",
@@ -264,13 +372,27 @@ function ghJson(path) {
   return JSON.parse(out).flat();
 }
 
+/**
+ * レビューの記録として数えてよい書き手。公開リポジトリでは GitHub のだれでもレビューを出せるため、
+ * リポジトリのオーナー、組織の人、共同作業者のレビューだけを数え、取り消された（DISMISSED）レビューは数えない（不具合の記録 D-063）
+ * 開発の役とレビューの役は同じ goabot で書くため、これで防げるのは外の人のなりすましだけ。役の分かれは、セッションの識別子（本人の申告）と内部監査で見る（docs/process.md）
+ */
+export const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
+export function isTrustedReview(review) {
+  return (
+    trustedAssociations.has(review.author_association) &&
+    review.state !== "DISMISSED"
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repo = process.env.GITHUB_REPOSITORY;
   const number = process.env.PR_NUMBER;
   const [pr] = ghJson(`repos/${repo}/pulls/${number}`);
-  // 取り消された（DISMISSED）レビューは数えない
+  // 取り消された（DISMISSED）レビューと、共同作業者などでない人のレビューは数えない（D-063）
   const reviews = ghJson(`repos/${repo}/pulls/${number}/reviews`)
-    .filter((r) => r.state !== "DISMISSED")
+    .filter(isTrustedReview)
     .map((r) => r.body);
   const prFiles = ghJson(
     `repos/${repo}/pulls/${number}/files?per_page=100`,
@@ -317,6 +439,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     filesSince,
     sameOwnChange,
     baseRef: pr.base.ref,
+    firstCommitAt: ownFirstCommitAt(
+      ghJson(`repos/${repo}/pulls/${number}/commits?per_page=100`).map((c) => ({
+        sha: c.sha,
+        date: c.commit.committer.date,
+      })),
+      (sha) => ghJson(`repos/${repo}/commits/${sha}/pulls`),
+      { number: Number(number), baseRef: pr.base.ref },
+    ),
   });
   if (found.length > 0) {
     console.error(

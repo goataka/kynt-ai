@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { addDays, DayType, dayTypeLabels } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
+import { minorShiftNoteOf, minorShiftProblemsOf } from "../domain/minor-worker";
 import { patternLabelOf } from "../domain/shift";
 import {
   plannedRestShortagesOf,
@@ -16,11 +17,15 @@ import {
   shiftEmployeesFor,
   shiftMonthOf,
 } from "../usecases/shifts";
+import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import { currentMonthOf } from "../usecases/monthly-close";
+import { shiftPatternOn, workStyleOf } from "../usecases/timesheet";
 import { personalDayTypeFor } from "../usecases/substitute-holiday";
 import type { AppState } from "./useAppState";
 import { canSeeWorkStyles } from "./WorkStylesPanel";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
+import { ShiftCopyToOthers, ShiftFillTools } from "./ShiftBulkTools";
+import { shiftPlanWarningsOf } from "../usecases/shift-bulk";
 import { TableScroll } from "./TableScroll";
 
 type Props = Readonly<{
@@ -104,6 +109,8 @@ export function ShiftPanel({ state, user, onError }: Props) {
           <ShiftMonthForm
             key={`${target.id}:${month}:${state.revision}`}
             state={state}
+            user={user}
+            onStatus={setStatus}
             employee={target}
             month={month}
             canEditPatterns={canSeeWorkStyles(user)}
@@ -159,6 +166,8 @@ const scheduledTotalOf = (
 
 type FormProps = Readonly<{
   state: AppState;
+  user: Employee;
+  onStatus: (message: string) => void;
   employee: Employee;
   month: string;
   /** 勤務パターンを足せる人か。足せない人には、頼む相手を示す */
@@ -171,16 +180,23 @@ type FormProps = Readonly<{
 
 function ShiftMonthForm({
   state,
+  user,
+  onStatus,
   employee,
   month,
   canEditPatterns,
   onSave,
 }: FormProps) {
-  const { period, style, patterns, days, variable } = shiftMonthOf(
-    state.dependencies,
-    employee,
-    month,
-  );
+  const { closingDay } = state.dependencies.repositories.settings.get();
+  const {
+    period,
+    style,
+    patterns,
+    days,
+    variable,
+    staleDates,
+    ambiguousDates,
+  } = shiftMonthOf(state.dependencies, employee, month);
   const [onCall, setOnCall] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(days.map(({ date, onCall }) => [date, onCall])),
   );
@@ -199,17 +215,49 @@ function ShiftMonthForm({
   );
   // 月の初日は、前の月の最後の日に保存した割り当てからも測る
   const dayBefore = addDays(period.first, -1);
-  const savedBefore = state.dependencies.repositories.shiftAssignments
-    .listByEmployee(employee.id)
-    .find(({ date }) => date === dayBefore)?.patternId;
+  // 前の月の勤務形態が違うことがあるので、前の月の勤務形態のパターンで読む（D-067）
+  const patternBefore = shiftPatternOn(
+    state.dependencies,
+    employee,
+    workStyleOf(
+      state.dependencies,
+      employee,
+      closingPeriodOf(monthOfDate(dayBefore, closingDay), closingDay).first,
+    ),
+    dayBefore,
+  );
   const restShortages = plannedRestShortagesOf(
     [dayBefore, ...days.map(({ date }) => date)],
     (date) =>
-      patterns.find(
-        ({ id }) =>
-          id === (date === dayBefore ? savedBefore : patternIds[date]),
-      ),
+      date === dayBefore
+        ? patternBefore
+        : patterns.find(({ id }) => id === patternIds[date]),
     restInterval,
+  );
+
+  // 18歳未満の人の、深夜、法定休日、1週40時間を超える割り当て。保存は止めない。要件 F-08、新-47、AC-F38
+  const minorProblems = minorShiftProblemsOf(
+    employee,
+    days.map(({ date }) => ({
+      date,
+      pattern: patterns.find(({ id }) => id === patternIds[date]),
+      legalHoliday: dayTypeOf(date) === DayType.legalHoliday,
+    })),
+  );
+
+  // 深夜にかかる勤務パターンが3日続いた日。組む時に気づけるようにする（Muse の検証の指摘、AC-B41）
+  const nightStreaks = new Map(
+    [
+      ...shiftPlanWarningsOf(
+        state.dependencies,
+        employee,
+        month,
+        patternIds,
+      ).entries(),
+    ].flatMap(([date, list]) => {
+      const night = list.find((text) => text.startsWith("連続の夜勤"));
+      return night ? [[date, night] as const] : [];
+    }),
   );
 
   return (
@@ -237,12 +285,45 @@ function ShiftMonthForm({
             `この月の割り当ては${variable.yearly.deadline}まで変えられます。1日10時間、1週52時間、連続6日までです。`}
         </p>
       )}
+      {staleDates.length > 0 && (
+        <p role="alert" aria-label="割り当て直しが要る日">
+          {`${staleDates.join("、")}は、前の勤務形態の勤務パターンで割り当てていたので、使っていません。勤務形態「${style.name}」の勤務パターンで割り当て直してください。`}
+        </p>
+      )}
+      {ambiguousDates.length > 0 && (
+        <p role="note" aria-label="確かめが要る割り当て">
+          {`${ambiguousDates.join("、")}は、勤務形態を変える前の割り当てです。勤務形態「${style.name}」の勤務パターンとして読んでいます。前の勤務形態のつもりで割り当てていたら、割り当て直してください。`}
+        </p>
+      )}
       {patterns.length === 0 && (
         <p>
           {canEditPatterns
             ? "この勤務形態には勤務パターンがありません。勤務形態のタブで足してください。"
             : "この勤務形態には勤務パターンがありません。人事・労務に、勤務形態のタブで足すよう頼んでください。"}
         </p>
+      )}
+      {patterns.length > 0 && (
+        <ShiftFillTools
+          employee={employee}
+          dates={days.map(({ date }) => date)}
+          patterns={patterns}
+          current={patternIds}
+          onApply={(next) => setPatternIds({ ...next })}
+        />
+      )}
+      {patterns.length > 0 && (
+        <ShiftCopyToOthers
+          state={state}
+          user={user}
+          source={employee}
+          month={month}
+          periodFirst={period.first}
+          patternIds={patternIds}
+          dirty={days.some(
+            ({ date, patternId }) => (patternIds[date] ?? "") !== patternId,
+          )}
+          onDone={onStatus}
+        />
       )}
       <TableScroll label={`${employee.name}さんの${month}のシフト`}>
         <table>
@@ -288,6 +369,24 @@ function ShiftMonthForm({
                         {legalHolidayAssignmentNote}
                       </p>
                     )}
+                  {minorProblems.has(date) && (
+                    <p
+                      className="hint"
+                      role="note"
+                      aria-label={`${date}の18歳未満の注意`}
+                    >
+                      {minorShiftNoteOf(minorProblems.get(date) ?? [])}
+                    </p>
+                  )}
+                  {nightStreaks.has(date) && (
+                    <p
+                      className="hint"
+                      role="note"
+                      aria-label={`${date}の連続の夜勤の注意`}
+                    >
+                      {`深夜にかかる勤務が続いています（${nightStreaks.get(date) ?? ""}）。看護協会の指針では、連続の夜勤は2回までが目安です。夜勤明けの休みを確かめてください。`}
+                    </p>
+                  )}
                   {restShortages.has(date) && (
                     <p
                       className="hint"

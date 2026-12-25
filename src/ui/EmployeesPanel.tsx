@@ -1,4 +1,11 @@
 import type { DatePeriod } from "../domain/date-period";
+import { CancelButton } from "./CancelButton";
+import { dateInputMax } from "./date-input";
+import { Disclosure } from "./Disclosure";
+import {
+  confirmedMonthCountOf,
+  reopenedNoticeOf,
+} from "../usecases/monthly-close";
 import type { OtherEmployerHours } from "../domain/other-employer-hours";
 import type { FixedTermContract } from "../domain/fixed-term-contract";
 import {
@@ -9,9 +16,11 @@ import {
 import { useState, type FormEvent } from "react";
 import { toBusinessDate } from "../domain/business-date";
 import {
+  driverVehicleLabels,
   employeeOn,
   SecondJobOrder,
   workStyleIdOn,
+  type DriverVehicle,
   type Employee,
   type SecondJob,
   type ScheduledTransfer,
@@ -26,6 +35,7 @@ import { Role, roleLabels } from "../domain/role";
 import { workStyleKindLabels } from "../domain/work-style";
 import {
   canManageEmployees,
+  EmployeeRuleError,
   importEmployees,
   saveEmployee,
   toEmployeeCsv,
@@ -33,6 +43,7 @@ import {
 } from "../usecases/employees";
 import { downloadCsv } from "./download";
 import { errorMessageId, useFieldErrors } from "./field-error";
+import { withField } from "../usecases/input-field";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
@@ -111,7 +122,11 @@ export function EmployeesPanel({ state, user, onError }: Props) {
     onError(message);
     if (message === undefined) {
       setStatus(
-        `CSVから${result.created}人を登録し、${result.updated}人を変えました。`,
+        `CSVから${result.created}人を登録し、${result.updated}人を変えました。${
+          result.created > 0
+            ? "18歳未満の人と自動車の運転の業務の人は、CSVでは入らないので、一覧の「変える」から印を付けてください。"
+            : ""
+        }`,
       );
     }
   };
@@ -141,7 +156,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
         />
       </label>
       <p className="hint">
-        書き出したCSVをひな形に使えます。権限は「;」で区切ります。パスワードはCSVに入れず、システム管理者がパスワードの画面で発行します。
+        書き出したCSVをひな形に使えます。権限は「;」で区切ります。パスワードはCSVに入れず、システム管理者がパスワードの画面で発行します。18歳未満かと運転の業務かはCSVに入らないので、読み込んだ後に一人ずつ印を付けます。
       </p>
       <StatusMessage shown={status} />
       {editing && (
@@ -158,18 +173,27 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             state.dependencies.repositories.settings.get().calendar
           }
           onCancel={() => setEditing(undefined)}
-          onSave={(employee, onFailure) => {
-            const message = state.run(
-              () => saveEmployee(state.dependencies, user, employee),
-              onFailure,
-            );
+          onSave={(employee, onFailure, minorWithoutDate) => {
+            const confirmedBefore = confirmedMonthCountOf(state.dependencies);
+            const message = state.run(() => {
+              // 18歳未満の印だけで日が空だと、年少者の制限が働かないのに働いて見えるので、保存しない（AC-K74）
+              if (minorWithoutDate) {
+                throw withField(
+                  new EmployeeRuleError(
+                    "18歳未満の人は、18歳になる日を入れてください。深夜業と時間外・休日労働の制限は、この日まで働きます。",
+                  ),
+                  "adultDate",
+                );
+              }
+              saveEmployee(state.dependencies, user, employee);
+            }, onFailure);
             onError(message);
             if (message === undefined) {
               setEditing(undefined);
               setStatus(
                 editing.isNew
                   ? `${employee.id}を登録しました。パスワードはシステム管理者が発行します。`
-                  : `${employee.id}を変えました。`,
+                  : `${employee.id}を変えました。${reopenedNoticeOf(confirmedBefore, confirmedMonthCountOf(state.dependencies))}`,
               );
             }
           }}
@@ -274,8 +298,12 @@ type FormProps = Readonly<{
   /** 人ごとの休日の曜日を決め始める時の、初めの曜日 */
   companyWeekdays: HolidayWeekdays;
   onCancel: () => void;
-  /** onFailure で、誤りのある欄を受け取る */
-  onSave: (employee: Employee, onFailure: OnFailure) => void;
+  /** onFailure で、誤りのある欄を受け取る。minorWithoutDate は、18歳未満の印があり18歳になる日が空の時 */
+  onSave: (
+    employee: Employee,
+    onFailure: OnFailure,
+    minorWithoutDate: boolean,
+  ) => void;
 }>;
 
 function EmployeeForm({
@@ -289,6 +317,7 @@ function EmployeeForm({
 }: FormProps) {
   const [employee, setEmployee] = useState(initial);
   const { record, fieldProps, isInvalid } = useFieldErrors();
+  const [minor, setMinor] = useState(initial.adultDate !== undefined);
   const others = everyone.filter(({ id }) => id !== initial.id);
   const update = (change: Partial<Employee>) =>
     setEmployee((current) => ({ ...current, ...change }));
@@ -304,7 +333,11 @@ function EmployeeForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ ...employee, id: employee.id.trim() }, record());
+    onSave(
+      { ...employee, id: employee.id.trim() },
+      record(),
+      minor && employee.adultDate === undefined,
+    );
   };
 
   return (
@@ -376,17 +409,26 @@ function EmployeeForm({
             ))}
           </select>
         </label>
-        <TransferFields
-          transfer={employee.transfer}
-          others={others}
-          onChange={(transfer) => update({ transfer })}
-          fieldProps={fieldProps}
-        />
-        <DelegatePeriodFields
-          period={employee.delegatePeriod}
-          onChange={(delegatePeriod) => update({ delegatePeriod })}
-          fieldProps={fieldProps("delegatePeriod")}
-        />
+        <Disclosure
+          summary="異動と代理承認の期間（異動の予定がある人、代理承認者に期間がある人）"
+          filled={
+            employee.transfer !== undefined ||
+            employee.delegatePeriod !== undefined
+          }
+          invalid={isInvalid("transfer") || isInvalid("delegatePeriod")}
+        >
+          <TransferFields
+            transfer={employee.transfer}
+            others={others}
+            onChange={(transfer) => update({ transfer })}
+            fieldProps={fieldProps}
+          />
+          <DelegatePeriodFields
+            period={employee.delegatePeriod}
+            onChange={(delegatePeriod) => update({ delegatePeriod })}
+            fieldProps={fieldProps("delegatePeriod")}
+          />
+        </Disclosure>
         {/* チェックボックスには枠が出ないため、誤りの時は囲みを太い枠にする */}
         <fieldset className={isInvalid("roles") ? "invalid-entry" : undefined}>
           <legend>権限（1つ以上）</legend>
@@ -430,6 +472,7 @@ function EmployeeForm({
           入社日（必須）
           <input
             type="date"
+            max={dateInputMax}
             aria-required="true"
             value={employee.hireDate}
             onChange={(event) => update({ hireDate: event.target.value })}
@@ -440,6 +483,7 @@ function EmployeeForm({
           退職日（無ければ空）
           <input
             type="date"
+            max={dateInputMax}
             value={employee.retireDate ?? ""}
             onChange={(event) =>
               update({ retireDate: optional(event.target.value) })
@@ -447,129 +491,224 @@ function EmployeeForm({
             {...fieldProps("retireDate")}
           />
         </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={employee.shortTimeUninsured === true}
-            onChange={(event) =>
-              update({ shortTimeUninsured: event.target.checked || undefined })
-            }
-            aria-describedby="short-time-uninsured-hint"
+        <Disclosure
+          summary="雇用と保険（社会保険に入っていない短時間の人、有期の契約の人）"
+          filled={
+            employee.shortTimeUninsured === true ||
+            employee.fixedTermContract !== undefined
+          }
+          invalid={isInvalid("fixedTermContract")}
+        >
+          <label>
+            <input
+              type="checkbox"
+              checked={employee.shortTimeUninsured === true}
+              onChange={(event) =>
+                update({
+                  shortTimeUninsured: event.target.checked || undefined,
+                })
+              }
+              aria-describedby="short-time-uninsured-hint"
+            />
+            社会保険に入っていない短時間の人
+          </label>
+          <p id="short-time-uninsured-hint" className="hint">
+            パートやアルバイトで、健康保険と厚生年金保険に入っていない人に付けます。実際の労働時間が2か月続けて週20時間以上（1か月の時間を12分の52で割る）になると、本人と人事・労務に、3か月目の初日から加入の対象になる見込みを知らせます。雇用の期間、学生か、会社の規模の要件は、会社で確かめてください。
+          </p>
+          <FixedTermContractFields
+            contract={employee.fixedTermContract}
+            onChange={(fixedTermContract) => update({ fixedTermContract })}
+            fieldProps={fieldProps("fixedTermContract", {
+              hint: "fixed-term-contract-hint",
+            })}
           />
-          社会保険に入っていない短時間の人
-        </label>
-        <p id="short-time-uninsured-hint" className="hint">
-          パートやアルバイトで、健康保険と厚生年金保険に入っていない人に付けます。実際の労働時間が2か月続けて週20時間以上（1か月の時間を12分の52で割る）になると、本人と人事・労務に、3か月目の初日から加入の対象になる見込みを知らせます。雇用の期間、学生か、会社の規模の要件は、会社で確かめてください。
-        </p>
-        <FixedTermContractFields
-          contract={employee.fixedTermContract}
-          onChange={(fixedTermContract) => update({ fixedTermContract })}
-          fieldProps={fieldProps("fixedTermContract", {
-            hint: "fixed-term-contract-hint",
-          })}
-        />
+        </Disclosure>
         <label>
           <input
             type="checkbox"
             checked={employee.driver === true}
             onChange={(event) =>
-              update({ driver: event.target.checked || undefined })
+              update(
+                event.target.checked
+                  ? { driver: true }
+                  : { driver: undefined, driverVehicle: undefined },
+              )
             }
             aria-describedby="driver-hint"
           />
           自動車の運転の業務
         </label>
+        {employee.driver === true && (
+          <label>
+            運転する車
+            <select
+              value={employee.driverVehicle ?? ""}
+              onChange={(event) =>
+                update({
+                  driverVehicle:
+                    event.target.value === ""
+                      ? undefined
+                      : (event.target.value as DriverVehicle),
+                })
+              }
+              aria-describedby="driver-vehicle-hint"
+            >
+              <option value="">選ばない</option>
+              {(Object.keys(driverVehicleLabels) as DriverVehicle[]).map(
+                (vehicle) => (
+                  <option key={vehicle} value={vehicle}>
+                    {driverVehicleLabels[vehicle]}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+        )}
+        {employee.driver === true && (
+          <p id="driver-vehicle-hint" className="hint">
+            改善基準告示は車の種類で基準が違います。トラックを選ぶと、勤務表で1日の拘束時間、休息期間、1か月の拘束時間を見ます。バスとタクシーの運転者の基準には、まだ対応していません。
+          </p>
+        )}
         <p id="driver-hint" className="hint">
           トラック、バス、タクシーなどの運転の業務に就く人は、36協定の特別条項の年の上限を、運転の業務の上限（960時間まで）で見ます。休日労働を含む月100時間未満と、2から6か月の平均80時間以内と、月45時間を超えるのは年6か月までは当てはめません。年の上限は、36協定のタブの「運転の業務の人の、特別条項の年の上限」で見ます。初めは法令の上限の960時間です。
         </p>
-        <OtherEmployerHoursFields
-          list={employee.otherEmployerHours ?? []}
-          onChange={(list) =>
-            update({ otherEmployerHours: list.length === 0 ? undefined : list })
+        <Disclosure
+          summary="ほかの勤め先、災害の復旧、人ごとの休日の曜日、副業（当てはまる人）"
+          filled={
+            (employee.otherEmployerHours ?? []).length > 0 ||
+            (employee.disasterRecoveryPeriods ?? []).length > 0 ||
+            employee.holidayWeekdays !== undefined ||
+            employee.secondJob !== undefined
           }
-          fieldProps={fieldProps("otherEmployerHours", {
-            hint: "other-employer-hours-hint",
-          })}
-        />
-        <DisasterRecoveryFields
-          periods={employee.disasterRecoveryPeriods ?? []}
-          onChange={(periods) =>
-            update({
-              disasterRecoveryPeriods:
-                periods.length === 0 ? undefined : periods,
-            })
+          invalid={
+            isInvalid("otherEmployerHours") ||
+            isInvalid("disasterRecoveryPeriods") ||
+            isInvalid("holidayWeekdays") ||
+            isInvalid("secondJob")
           }
-          fieldProps={fieldProps("disasterRecoveryPeriods", {
-            hint: "disaster-recovery-hint",
-          })}
-        />
-        <HolidayWeekdaysFields
-          own={employee.holidayWeekdays}
-          companyWeekdays={companyWeekdays}
-          onChange={(holidayWeekdays) => update({ holidayWeekdays })}
-          fieldProps={fieldProps("holidayWeekdays", {
-            hint: "holiday-weekdays-hint",
-          })}
-        />
-        <SecondJobFields
-          job={employee.secondJob}
-          onChange={(secondJob) => update({ secondJob })}
-          fieldProps={fieldProps("secondJob", { hint: "second-job-hint" })}
-        />
-        <label>
-          18歳になる日（18歳未満の人だけ。18歳になったら空にする）
-          <input
-            type="date"
-            value={employee.adultDate ?? ""}
-            onChange={(event) =>
-              update({ adultDate: optional(event.target.value) })
+        >
+          <OtherEmployerHoursFields
+            list={employee.otherEmployerHours ?? []}
+            onChange={(list) =>
+              update({
+                otherEmployerHours: list.length === 0 ? undefined : list,
+              })
             }
-            {...fieldProps("adultDate")}
+            fieldProps={fieldProps("otherEmployerHours", {
+              hint: "other-employer-hours-hint",
+            })}
           />
-        </label>
-        <label>
-          子の看護等休暇の対象の子の人数（小学校3年生の修了まで）
-          <input
-            type="number"
-            min={0}
-            step={1}
-            value={employee.childCareCount ?? 0}
-            onChange={(event) =>
-              update({ childCareCount: countOf(event.target.value) })
+          <DisasterRecoveryFields
+            periods={employee.disasterRecoveryPeriods ?? []}
+            onChange={(periods) =>
+              update({
+                disasterRecoveryPeriods:
+                  periods.length === 0 ? undefined : periods,
+              })
             }
-            {...fieldProps("childCareCount", { hint: "family-leave-hint" })}
+            fieldProps={fieldProps("disasterRecoveryPeriods", {
+              hint: "disaster-recovery-hint",
+            })}
           />
-        </label>
+          <HolidayWeekdaysFields
+            own={employee.holidayWeekdays}
+            companyWeekdays={companyWeekdays}
+            onChange={(holidayWeekdays) => update({ holidayWeekdays })}
+            fieldProps={fieldProps("holidayWeekdays", {
+              hint: "holiday-weekdays-hint",
+            })}
+          />
+          <SecondJobFields
+            job={employee.secondJob}
+            onChange={(secondJob) => update({ secondJob })}
+            fieldProps={fieldProps("secondJob", { hint: "second-job-hint" })}
+          />
+        </Disclosure>
+        {/* 18歳未満かは、入れ忘れると深夜や休日の注意が働かないので、閉じずに印で答えてもらう（AC-K74） */}
         <label>
-          介護休暇の対象の家族の人数（要介護状態の家族）
           <input
-            type="number"
-            min={0}
-            step={1}
-            value={employee.familyCareCount ?? 0}
-            onChange={(event) =>
-              update({ familyCareCount: countOf(event.target.value) })
-            }
-            {...fieldProps("familyCareCount", { hint: "family-leave-hint" })}
+            type="checkbox"
+            checked={minor}
+            onChange={(event) => {
+              setMinor(event.target.checked);
+              if (!event.target.checked) update({ adultDate: undefined });
+            }}
           />
+          18歳未満の人
         </label>
-        <p id="family-leave-hint" className="hint">
-          1人なら年5日、2人以上なら年10日を、4月から翌年3月の年度ごとに取れます（育児・介護休業法第16条の2、第16条の5）。子の年齢や家族の名前は入れず、人数だけを入れます。
-        </p>
-        <AbsencePeriodsFields
-          periods={employee.absencePeriods ?? []}
-          onChange={(periods) =>
-            update({
-              absencePeriods: periods.length === 0 ? undefined : periods,
-            })
+        {minor && (
+          <label>
+            18歳になる日（18歳になったら空にし、印を外す）
+            <input
+              type="date"
+              max={dateInputMax}
+              value={employee.adultDate ?? ""}
+              onChange={(event) =>
+                update({ adultDate: optional(event.target.value) })
+              }
+              {...fieldProps("adultDate")}
+            />
+          </label>
+        )}
+        <Disclosure
+          summary="家族の休暇の対象（小学校3年生までの子や、要介護状態の家族がいる人）"
+          filled={
+            (employee.childCareCount ?? 0) > 0 ||
+            (employee.familyCareCount ?? 0) > 0
           }
-          fieldProps={fieldProps("absencePeriods", { hint: "absence-hint" })}
-        />
+          invalid={isInvalid("childCareCount") || isInvalid("familyCareCount")}
+        >
+          <label>
+            子の看護等休暇の対象の子の人数（小学校3年生の修了まで）
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={employee.childCareCount ?? 0}
+              onChange={(event) =>
+                update({ childCareCount: countOf(event.target.value) })
+              }
+              {...fieldProps("childCareCount", { hint: "family-leave-hint" })}
+            />
+          </label>
+          <label>
+            介護休暇の対象の家族の人数（要介護状態の家族）
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={employee.familyCareCount ?? 0}
+              onChange={(event) =>
+                update({ familyCareCount: countOf(event.target.value) })
+              }
+              {...fieldProps("familyCareCount", { hint: "family-leave-hint" })}
+            />
+          </label>
+          <p id="family-leave-hint" className="hint">
+            1人なら年5日、2人以上なら年10日を、4月から翌年3月の年度ごとに取れます（育児・介護休業法第16条の2、第16条の5）。子の年齢や家族の名前は入れず、人数だけを入れます。
+          </p>
+        </Disclosure>
+        <Disclosure
+          summary="休業や休職の期間（育児休業、介護休業、休職などの人）"
+          filled={(employee.absencePeriods ?? []).length > 0}
+          invalid={isInvalid("absencePeriods")}
+        >
+          <AbsencePeriodsFields
+            periods={employee.absencePeriods ?? []}
+            onChange={(periods) =>
+              update({
+                absencePeriods: periods.length === 0 ? undefined : periods,
+              })
+            }
+            fieldProps={fieldProps("absencePeriods", { hint: "absence-hint" })}
+          />
+        </Disclosure>
         <div className="buttons">
           <button type="submit">保存する</button>
-          <button type="button" onClick={onCancel}>
-            やめる
-          </button>
+          <CancelButton
+            dirty={JSON.stringify(employee) !== JSON.stringify(initial)}
+            onCancel={onCancel}
+          />
         </div>
       </fieldset>
     </form>
@@ -625,6 +764,7 @@ function WorkStyleChanges({
         適用日（締めの期間の初日）
         <input
           type="date"
+          max={dateInputMax}
           value={from}
           onChange={(event) => setFrom(event.target.value)}
         />
@@ -823,6 +963,7 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
             副業の開始日（必須）
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={job.from}
               onChange={(event) =>
@@ -835,6 +976,7 @@ function SecondJobFields({ job, onChange, fieldProps }: SecondJobProps) {
             副業の終了日（無ければ空）
             <input
               type="date"
+              max={dateInputMax}
               value={job.until ?? ""}
               onChange={(event) =>
                 onChange({
@@ -895,6 +1037,7 @@ function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
             {`${index + 1}件目の始まりの日（必須）`}
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={period.from}
               onChange={(event) =>
@@ -907,6 +1050,7 @@ function AbsencePeriodsFields({ periods, onChange, fieldProps }: AbsenceProps) {
             {`${index + 1}件目の終わりの日（決まっていなければ空）`}
             <input
               type="date"
+              max={dateInputMax}
               value={period.until ?? ""}
               onChange={(event) =>
                 change(index, {
@@ -1055,6 +1199,7 @@ function FixedTermContractFields({
             通算の始まりの日（必須）
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={contract.since}
               onChange={(event) =>
@@ -1067,6 +1212,7 @@ function FixedTermContractFields({
             今の契約の満了日（必須）
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={contract.until}
               onChange={(event) =>
@@ -1127,6 +1273,7 @@ function DisasterRecoveryFields({
             {`災害の復旧と復興の業務の${index + 1}件目の始まりの日（必須）`}
             <input
               type="date"
+              max={dateInputMax}
               aria-required="true"
               value={period.from}
               onChange={(event) =>
@@ -1139,6 +1286,7 @@ function DisasterRecoveryFields({
             {`災害の復旧と復興の業務の${index + 1}件目の終わりの日（決まっていなければ空）`}
             <input
               type="date"
+              max={dateInputMax}
               value={period.until ?? ""}
               onChange={(event) =>
                 change(index, {
@@ -1202,6 +1350,7 @@ function DelegatePeriodFields({
         代理の始まりの日
         <input
           type="date"
+          max={dateInputMax}
           value={period?.from ?? ""}
           onChange={(event) => set(event.target.value, period?.until ?? "")}
           {...fieldProps}
@@ -1211,6 +1360,7 @@ function DelegatePeriodFields({
         代理の終わりの日
         <input
           type="date"
+          max={dateInputMax}
           value={period?.until ?? ""}
           onChange={(event) => set(period?.from ?? "", event.target.value)}
         />
@@ -1260,6 +1410,7 @@ function TransferFields({
         異動の適用日
         <input
           type="date"
+          max={dateInputMax}
           value={transfer?.effectiveDate ?? ""}
           onChange={(event) => set({ effectiveDate: event.target.value })}
           {...fieldProps("transfer.effectiveDate")}

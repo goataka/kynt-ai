@@ -16,6 +16,8 @@ export type ShiftAssignment = Readonly<{
   employeeId: EmployeeId;
   date: string;
   patternId: string;
+  /** 割り当てた時の勤務形態。勤務パターンの番号は勤務形態ごとに振るので、どの勤務形態のパターンかを残す（D-067）。無いのは前の版の割り当て */
+  workStyleId?: string | undefined;
 }>;
 
 export const shiftAssignmentIdOf = (employeeId: EmployeeId, date: string) =>

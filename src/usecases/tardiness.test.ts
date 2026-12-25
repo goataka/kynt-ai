@@ -28,7 +28,7 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
         find(dependencies, id),
         "2026-12",
       );
-      expect(line.split(",").slice(-7, -2)).toEqual(
+      expect(line.split(",").slice(-8, -3)).toEqual(
         [
           totals.lateCount,
           totals.lateMinutes,
@@ -44,13 +44,13 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
     const dependencies = await setup();
     const employee = find(dependencies, "E005");
     expect(
-      monthlyTardinessOf(dependencies, employee, "2026-12").totals.absentDays,
+      monthlyTardinessOf(dependencies, employee, "2026-12").totals.noRecordDays,
     ).toBeGreaterThan(0);
     const csv = toPayrollCsv(
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
     );
     const line = csv.split("\r\n").find((l) => l.startsWith("E005,"))!;
-    expect(line.split(",").slice(-6, -1)).toEqual(["0", "0", "0", "0", "0"]);
+    expect(line.split(",").slice(-7, -2)).toEqual(["0", "0", "0", "0", "0"]);
   });
 
   it("AC-A03 使い始めた日より前の日は、打刻が無くても欠勤にしない", async () => {
@@ -62,7 +62,7 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
     );
     const before = [...days.entries()].filter(([date]) => date < testStartedOn);
     expect(before.length).toBeGreaterThan(0);
-    expect(before.some(([, day]) => day.absent)).toBe(false);
+    expect(before.some(([, day]) => day.noRecord)).toBe(false);
   });
 
   it("AC-A03 今日より先の日は欠勤にしない", async () => {
@@ -73,7 +73,7 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
       "2026-12",
     );
     const after = [...days.entries()].filter(([date]) => date > "2026-12-25");
-    expect(after.some(([, day]) => day.absent)).toBe(false);
+    expect(after.some(([, day]) => day.noRecord)).toBe(false);
   });
 
   it("AC-A04 承認された打刻修正の後の時刻で判定する", async () => {
@@ -128,14 +128,14 @@ describe("休業の期間の欠勤（A-10）", () => {
     const dependencies = await setup();
     expect(
       monthlyTardinessOf(dependencies, find(dependencies, "E010"), "2026-12")
-        .totals.absentDays,
+        .totals.noRecordDays,
     ).toBeGreaterThan(0);
     const employee = {
       ...find(dependencies, "E010"),
       absencePeriods: [{ kind: "childcare", from: "2026-11-01" }] as const,
     };
     const { totals } = monthlyTardinessOf(dependencies, employee, "2026-12");
-    expect(totals.absentDays).toBe(0);
+    expect(totals.noRecordDays).toBe(0);
   });
 });
 
@@ -155,13 +155,14 @@ describe("出勤日の見方を、勤務表の記録なしと揃える（D-041�
     };
     employees.save(newcomer);
     expect(
-      monthlyTardinessOf(dependencies, newcomer, "2026-12").totals.absentDays,
+      monthlyTardinessOf(dependencies, newcomer, "2026-12").totals.noRecordDays,
     ).toBeGreaterThan(0);
 
     const partTimer = { ...newcomer, workStyleId: "W99" };
     employees.save(partTimer);
     expect(
-      monthlyTardinessOf(dependencies, partTimer, "2026-12").totals.absentDays,
+      monthlyTardinessOf(dependencies, partTimer, "2026-12").totals
+        .noRecordDays,
     ).toBe(0);
     // 勤務表の記録なしと、今日の出勤の状況も同じ見方にする（水平展開）
     expect(
@@ -181,7 +182,8 @@ describe("シフトの人の出勤日（D-041 の水平展開）", () => {
     const dependencies = await setup();
     const e009 = find(dependencies, "E009");
     const absentOn = (date: string) =>
-      monthlyTardinessOf(dependencies, e009, "2026-12").days.get(date)!.absent;
+      monthlyTardinessOf(dependencies, e009, "2026-12").days.get(date)!
+        .noRecord;
     // 2026-12-12 は土曜（会社の休日）。割り当ても打刻も無い
     expect(absentOn("2026-12-12")).toBe(false);
 

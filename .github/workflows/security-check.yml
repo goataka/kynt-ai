@@ -5,6 +5,7 @@ name: Security check
 # - 結果は実行の要約と成果物「security-audit」に、監査の記録の形で出す
 #   AIが月の確認でそれを docs/security/audits/ に取り込み、作業記録に残す
 # - 書き込みの権限は持たない。PRの本文とコメントは読むだけ
+# - SEC-08 は、追加のトークンを使わず GITHUB_TOKEN で読める項目だけを確かめる。secret scanning と push protection は範囲の外
 # - 見つけたことは場所だけを出し、中身はログに出さない
 
 on:
@@ -19,7 +20,37 @@ permissions:
   discussions: read
 
 jobs:
+  # SEC-08：GitHub のセキュリティ機能。追加のトークンは使わない（オーナーの指示、2026-12-24 23:34）
+  # - security-events: read を、依存の導入（pnpm install）をしないこのジョブにだけ付ける
+  # - 応答の中身は出さない
+  sec08:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # コードの検査の結果と Dependabot の知らせを読む（読み取りだけ）
+      security-events: read
+    outputs:
+      result: ${{ steps.sec08.outputs.result }}
+      note: ${{ steps.sec08.outputs.note }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - id: sec08
+        name: SEC-08 GitHub のセキュリティ機能が有効
+        continue-on-error: true
+        env:
+          DEFAULT_TOKEN: ${{ github.token }}
+        run: node scripts/check-github-security.mjs
+
   check:
+    needs: sec08
+    # sec08 が失敗しても動く。その時 SEC-08 は「確かめられない」になる
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -165,6 +196,8 @@ jobs:
           SEC06_CODEOWNERS: ${{ steps.sec06_codeowners.outcome }}
           SEC06_RULESET: ${{ steps.sec06_ruleset.outcome }}
           SEC07: ${{ steps.sec07.outcome }}
+          SEC08_RESULT: ${{ needs.sec08.outputs.result }}
+          SEC08_NOTE: ${{ needs.sec08.outputs.note }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # 成果物を取れない環境からも読めるよう、ログにも出す
         run: |

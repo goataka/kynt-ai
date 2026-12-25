@@ -22,6 +22,19 @@ function notices(page: Page) {
 }
 
 /** 知らせが出ていないこと。知らせが1件も無い時は、お知らせの欄そのものが無い */
+/**
+ * 従業員の欄で、当てはまる人だけの項目のまとまりを、見出しを押して開く。開いていれば押さない（AC-K74）
+ */
+async function openDisclosure(page: Page, summary: string) {
+  const details = page.locator("details.form-disclosure", {
+    has: page.locator("summary", { hasText: summary }),
+  });
+  if ((await details.getAttribute("open")) === null) {
+    await details.locator("summary").click();
+  }
+  await expect(details).toHaveAttribute("open", "");
+}
+
 async function expectNoNotice(page: Page, text: string) {
   await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
   await expect(page.getByText(text, { exact: true })).toHaveCount(0);
@@ -603,6 +616,7 @@ test(
       await login(page, "E002");
       await openTab(page, "従業員");
       await page.getByRole("button", { name: "E004を変える" }).click();
+      await openDisclosure(page, "ほかの勤め先、災害の復旧");
       await page
         .getByLabel("ほかの会社での勤務")
         .selectOption({ label: "自社が後に契約（自社の時間はすべて法定外）" });
@@ -656,6 +670,7 @@ test(
     await login(page, "E002");
     await openTab(page, "従業員");
     await page.getByRole("button", { name: "E006を変える" }).click();
+    await openDisclosure(page, "人ごとの休日の曜日");
     await page.getByLabel("会社と違う曜日に休む").check();
     // 所定休日の土曜を法定休日にすると、重なりを断り、外す欄が画面に残る
     await page.getByLabel("この人の法定休日の曜日").selectOption("土曜");

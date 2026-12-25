@@ -421,6 +421,31 @@ describe("打刻修正の時刻 要件 D-02、G-02", () => {
     expect(dependencies.repositories.requests.list()).toEqual([]);
   });
 
+  it("AC-C41 D-065 退勤で終わった勤務に、次の日の退勤を足す申請は、次の日の勤務になるので断る。今の退勤を置き換えるなら直せる", () => {
+    const dependencies = setup();
+    const append = (id: string, kind: "clockIn" | "clockOut", at: string) =>
+      dependencies.repositories.punches.append({
+        id,
+        employeeId: "E004",
+        kind,
+        location: "office",
+        punchedAt: new Date(at).toISOString(),
+      });
+    append("in-10", "clockIn", "2026-12-10T09:00:00+09:00");
+    append("out-10", "clockOut", "2026-12-10T18:00:00+09:00");
+    const late = correctionOf("2026-12-10", "2026-12-11T00:30");
+    const clockOut = { ...late.correctedPunch!, kind: "clockOut" as const };
+    expect(() =>
+      submitRequest(dependencies, { ...late, correctedPunch: clockOut }),
+    ).toThrow("2026-12-10の勤務が退勤で終わった後になるため");
+
+    submitRequest(dependencies, {
+      ...late,
+      correctedPunch: { ...clockOut, replacesPunchId: "out-10" },
+    });
+    expect(dependencies.repositories.requests.list()).toHaveLength(1);
+  });
+
   describe("L-21 L-32 AC-D17 AC-G02 日をまたぐ勤務の出勤の日が締めた月にある", () => {
     // 試しのデータで、E004 の2026年11月は締めてある。11/30 22:00 に出勤し、12/1 6:00 に退勤した
     const nightShift = () => {
@@ -725,6 +750,54 @@ describe("AC-D26 上長と人事による代理申請（D-11）", () => {
       proxyId: "E009",
     });
     expect(request.proxyId).toBeUndefined();
+  });
+
+  it("AC-D14 上長が部下に代わって打刻修正を申請すると、申請した人は部下、代わりの人は上長と残り、上長は承認できない", () => {
+    const dependencies = setup();
+    const request = submitRequest(dependencies, {
+      ...correctionOf("2026-12-14", "2026-12-14T08:00"),
+      applicantId: "E009",
+      proxyId: "E008",
+    });
+
+    expect(request).toMatchObject({
+      applicantId: "E009",
+      proxyId: "E008",
+      kind: "punchCorrection",
+    });
+    const [log] = dependencies.repositories.auditLogs.list();
+    expect(log).toMatchObject({ action: "request.submit", actorId: "E008" });
+    expect(log?.detail).toContain("E009の代わりに申請");
+    expect(() =>
+      decideRequest(dependencies, decide(request.id, "E008", "approved")),
+    ).toThrow(RequestRuleError);
+  });
+
+  it("AC-D15 人事が従業員に代わって休暇を申請すると、承認するのは従業員の上長で、代わりの人として人事が残り、本人の申請になる", () => {
+    const dependencies = setup();
+    const request = submitRequest(dependencies, {
+      applicantId: "E009",
+      kind: "leave",
+      targetDate: "2026-12-21",
+      reason: "",
+      correctedPunch: undefined,
+      leave: { typeId: "annual", unit: "full" },
+      proxyId: "E002",
+    });
+
+    // 本人の申請の一覧（申請の画面）は、申請した人の番号で選ぶ
+    expect(request).toMatchObject({
+      applicantId: "E009",
+      proxyId: "E002",
+      status: "pending",
+    });
+    expect(dependencies.repositories.auditLogs.list()[0]).toMatchObject({
+      actorId: "E002",
+    });
+    decideRequest(dependencies, decide(request.id, "E008", "approved"));
+    expect(dependencies.repositories.requests.list()).toMatchObject([
+      { id: request.id, status: "approved", deciderId: "E008" },
+    ]);
   });
 
   it("AC-D26 代わりの人の一覧は、人事・労務は全員、上長は部下だけで、本人を入れない", () => {

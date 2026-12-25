@@ -72,4 +72,25 @@ describe("機能一覧のページの確かめ", () => {
       }),
     ).toEqual([]);
   });
+
+  it("D-066 まだ作っていない要件を載せた項目と、テストのある受け入れ基準が無い項目を返す", () => {
+    const page = [
+      '<li data-requirements="A-01 B-10">',
+      "<h3>打刻とシフトのCSV</h3>",
+      '<li data-requirements="E-06">',
+      "<h3>時間単位の年休</h3>",
+    ].join("\n");
+    expect(
+      problemsOf({
+        page,
+        requirements: requirementsOf(markdown),
+        employeeIds: [],
+        topPage: '<a href="about/features/">',
+        testedRequirements: new Set(["A-01"]),
+      }),
+    ).toEqual([
+      "機能一覧の B-10 は、まだ作っていない（範囲が「候補」で、テストのある受け入れ基準も無い）",
+      "機能一覧の「時間単位の年休」（E-06）に、テストのある受け入れ基準が無い",
+    ]);
+  });
 });

@@ -495,6 +495,54 @@ describe("L-21 自社の記録を、読み込みで減らさない", () => {
     expect(store.read("monthlyCloses")).toMatchObject([{ stage: "closed" }]);
   });
 
+  it("AC-A17 L-21 締めた月の欠勤と決めた日を消す、変える、足すファイルは読み込まず、締めていない月の日は変わってよい", async () => {
+    const { dependencies, store } = await setupOwnCompanyWithPunch();
+    const decision = (date: string) => ({
+      id: `A001:${date}`,
+      employeeId: "A001",
+      date,
+      decidedBy: "A001",
+      decidedAt: "2026-12-01T00:00:00.000Z",
+    });
+    store.write("monthlyCloses", [
+      {
+        id: "A001-2026-11",
+        employeeId: "A001",
+        month: "2026-11",
+        stage: "closed",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        updatedBy: "A001",
+      },
+    ]);
+    store.write("absenceDecisions", [decision("2026-11-10")]);
+    const withDecisions = (list: unknown[]) => {
+      const backup = exportBackup(store, new Date("2026-12-15T00:00:00Z"));
+      return JSON.stringify({
+        ...backup,
+        collections: { ...backup.collections, absenceDecisions: list },
+      });
+    };
+
+    for (const list of [
+      [],
+      [{ ...decision("2026-11-10"), decidedBy: "A002" }],
+      [decision("2026-11-10"), decision("2026-11-11")],
+    ]) {
+      expect(() =>
+        importData(dependencies, store, "A001", withDecisions(list)),
+      ).toThrow(/締めた月の欠勤と決めた日が変わっている/);
+      expect(store.read("absenceDecisions")).toEqual([decision("2026-11-10")]);
+    }
+
+    importData(
+      dependencies,
+      store,
+      "A001",
+      withDecisions([decision("2026-11-10"), decision("2026-12-10")]),
+    );
+    expect(store.read("absenceDecisions")).toHaveLength(2);
+  });
+
   function requestOf(status: string) {
     return {
       id: `R-${status}`,

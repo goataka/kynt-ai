@@ -3,6 +3,7 @@ import {
   delegatedManagerIdOf,
   onBehalfText,
 } from "../domain/approval";
+import { payrollSnapshotOf } from "./payroll";
 import { isMonthText, toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
@@ -117,6 +118,26 @@ export function reopenChangedMonths(
       reason: "確定の後に中身が変わったため、確定と承認をやり直す",
     });
   });
+}
+
+/**
+ * 確定か承認の済んだ月の数。保存の前と後で比べ、未確定に戻した月の数を、保存したその場で知らせるのに使う（AC-G17）
+ */
+export function confirmedMonthCountOf(dependencies: Dependencies) {
+  return dependencies.repositories.monthlyCloses
+    .list()
+    .filter(
+      ({ stage }) =>
+        stage === CloseStage.confirmed || stage === CloseStage.approved,
+    ).length;
+}
+
+/** 保存で未確定に戻した月の数を伝える文。戻していなければ空 */
+export function reopenedNoticeOf(before: number, after: number) {
+  const count = before - after;
+  return count > 0
+    ? `確定や承認をした月のうち${count}件を未確定に戻しました。本人の確定と上長の承認をやり直してください。`
+    : "";
 }
 
 /**
@@ -358,7 +379,8 @@ export function changeCloseStage(
   // 権限は、保存されている操作する人で確かめる。要件 J-01
   const actor = actorOf(dependencies, given.id, actionLabels[input.action]);
   const employees = repositories.employees.list();
-  if (!employees.some(({ id }) => id === input.employeeId)) {
+  const target = employees.find(({ id }) => id === input.employeeId);
+  if (target === undefined) {
     throw new CloseRuleError("その従業員が見つかりません。");
   }
   // 無い月を受け付けない。不具合 D-052
@@ -421,6 +443,12 @@ export function changeCloseStage(
   if (input.action === CloseAction.close) {
     rejectCloseAfterOpenSettlement(dependencies, input);
   }
+  // 欠勤の数え方は、未確定から確定した時に今の数え方にし、承認と締めと締めの解除に引き継ぐ（新-77、AC-A17）
+  const absenceRule =
+    from === CloseStage.open
+      ? "decided"
+      : repositories.monthlyCloses.find(input.employeeId, input.month)
+          ?.absenceRule;
   repositories.monthlyCloses.save({
     id: monthlyCloseIdOf(input.employeeId, input.month),
     employeeId: input.employeeId,
@@ -428,10 +456,12 @@ export function changeCloseStage(
     stage: to,
     updatedAt: dependencies.now().toISOString(),
     updatedBy: actor.id,
+    ...(to !== CloseStage.open && absenceRule !== undefined && { absenceRule }),
     // 締めた月の割増の分が、後の賃金の変更で変わらないよう、締めた時の賃金を残す（D-059）
     ...(to === CloseStage.closed && {
-      hourlyWage:
-        employees.find(({ id }) => id === input.employeeId)?.hourlyWage ?? null,
+      hourlyWage: target.hourlyWage ?? null,
+      // 締めた時の給与向けの集計を残し、締めた月はこの値で出す。計算を直しても締めた月の値が変わらない（新-72、AC-G23）
+      payroll: payrollSnapshotOf(dependencies, target, input.month),
     }),
   });
   recordAudit(dependencies, {

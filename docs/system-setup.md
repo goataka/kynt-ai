@@ -36,7 +36,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 4. goabot を共同作業者に足し、Actions の設定をする
 5. ルールセットを取り込む（`release` のルールセットは、`release` ブランチがある時だけ）
 6. Pages の公開元を決める（`release` ブランチがある時は、公開してよいブランチも）
-7. Advanced Security を有効にする
+7. Advanced Security を有効にし、その設定を読むトークンを Secret に置く
 8. Discussions のカテゴリを作る
 9. claude.ai の GitHub の接続を goabot にする
 10. AI が読み直して、作業記録に残す
@@ -201,4 +201,4 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **AI が確かめる**：リポジトリの設定（マージコミットを含む）、ルールセット（main と release）、Private vulnerability reporting、goabot の権限、Pages のデプロイ、CodeQL の動き
 - **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう。あわせて、main で `check` が通った後に、`release` の上で「Deploy：確認用の更新」が動き、確認用の場所が出ることを見る
 - **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
-- **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効を確かめる。チェックリストの SEC-08 で GitHub のセキュリティの設定を見る
+- **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効と、追加のトークンなしで読める Advanced Security の項目（チェックリストの SEC-08。Dependabot の知らせ、コードの検査、脆弱性の非公開の報告）を確かめる。secret scanning と push protection は画面でしか分からないため、オーナーに見てもらう

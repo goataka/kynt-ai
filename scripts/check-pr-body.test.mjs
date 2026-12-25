@@ -8,6 +8,10 @@ const template = readFileSync(".github/pull_request_template.md", "utf8");
 const filled = (kind) =>
   template
     .replace(`- [ ] ${kind}\n`, `- [x] ${kind}\n`)
+    .replace(
+      /^- \[ \] (S13 [^：]*)：（報告した時刻を書く[^）]*）$/m,
+      "- [x] $1：19:30",
+    )
     .replace(/^- \[ \] (S\d+ [^：]*)：（根拠を書く）$/gm, "- [x] $1：根拠")
     .concat("\n作ったセッション：session-a\n");
 

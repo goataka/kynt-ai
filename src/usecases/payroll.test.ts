@@ -14,6 +14,7 @@ import {
   payrollMonthStateOf,
   payrollRowsOf,
   toPayrollCsv,
+  closedPayrollChangesOf,
 } from "./payroll";
 import {
   saveClosedPayrollExportOnly,
@@ -45,7 +46,7 @@ const find = (dependencies: Dependencies, id: string) =>
   dependencies.repositories.employees.list().find((e) => e.id === id)!;
 
 describe("L-20 給与向けのCSV 要件 G-03", () => {
-  it("L-20 AC-G04 AC-G13 列は決めた23列で、時間は分の整数", async () => {
+  it("L-20 AC-G04 AC-G13 列は決めた24列で、時間は分の整数", async () => {
     const dependencies = await setup();
     const csv = toPayrollCsv(
       payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
@@ -54,7 +55,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     expect(header).toBe(
-      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間,所属,勤務形態,勤務形態の種類,遅刻回数,遅刻の時間,早退回数,早退の時間,欠勤日数,オンコールの待機日数,有休の時間単位の時間数",
+      "従業員番号,氏名,対象月,出勤日数,実労働,所定外,法定外,うち60時間超,深夜,法定休日,所定休日,有休取得日数,労働時間,所属,勤務形態,勤務形態の種類,遅刻回数,遅刻の時間,早退回数,早退の時間,欠勤日数,オンコールの待機日数,有休の時間単位の時間数,記録なし日数",
     );
     const e004 = lines.find((line) => line.startsWith("E004,"))!;
     const { result } = monthlyTimesheetOf(
@@ -175,6 +176,7 @@ describe("L-20 給与向けのCSV 要件 G-03", () => {
         earlyCount: 0,
         earlyMinutes: 0,
         absentDays: 0,
+        noRecordDays: 0,
         onCallDays: 0,
         annualLeaveHours: 0,
       },
@@ -298,6 +300,49 @@ describe("L-20 AC-G08 AC-G09 給与向けのCSVの確かさ", () => {
       run("E002", CloseAction.close);
     });
   };
+
+  it("L-20 AC-G23 締めた時に給与向けの集計を残し、締めた月は後で計算が変わっても締めた時の値で出す。解除すると今の計算に戻る", async () => {
+    const dependencies = await setup();
+    const e002 = find(dependencies, "E002");
+    closeAll(dependencies, "2026-12");
+    const before = payrollRowsOf(dependencies, e002, "2026-12").find(
+      (r) => r.employeeId === "E009",
+    )!;
+    expect(
+      dependencies.repositories.monthlyCloses.find("E009", "2026-12")?.payroll,
+    ).toMatchObject({ onCallDays: before.onCallDays });
+
+    // 締めた後の版で計算や元の記録が変わったとみなす（締めた月は画面からは変えられないため、記録を直に足す）
+    dependencies.repositories.onCallDuties.save({
+      id: "E009:2026-12-06",
+      employeeId: "E009",
+      date: "2026-12-06",
+    });
+    const after = payrollRowsOf(dependencies, e002, "2026-12").find(
+      (r) => r.employeeId === "E009",
+    )!;
+    expect(after).toEqual(before);
+    expect(
+      closedPayrollChangesOf(
+        dependencies,
+        find(dependencies, "E009"),
+        "2026-12",
+      ),
+    ).toEqual(["オンコールの待機日数"]);
+
+    changeCloseStage(dependencies, e002, {
+      warningsAccepted: true,
+      reason: "締めた後に分かった待機を足すため",
+      action: CloseAction.reopen,
+      employeeId: "E009",
+      month: "2026-12",
+    });
+    expect(
+      payrollRowsOf(dependencies, e002, "2026-12").find(
+        (r) => r.employeeId === "E009",
+      )!.onCallDays,
+    ).toBe(before.onCallDays + 1);
+  });
 
   it("L-20 AC-G08 締めていない人がいる月は、その人を示し、未確定のまま書き出すと確かめた時だけ出して、ファイル名に未確定を付ける", async () => {
     const dependencies = await setup();

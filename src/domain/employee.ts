@@ -66,6 +66,11 @@ export type Employee = Readonly<{
   /** 自動車の運転の業務に就く。36協定の特別条項の年の上限を960時間で見る。要件 F-09、L-52 */
   driver?: boolean | undefined;
   /**
+   * 運転する車の種類。改善基準告示は車の種類で拘束時間などの基準が違う。
+   * 勤務表で拘束時間と休息期間を見るのはトラックだけ。バスとタクシーはまだ見ない。要件 F-17、AC-F41、L-52
+   */
+  driverVehicle?: DriverVehicle | undefined;
+  /**
    * 建設の事業で、災害の復旧と復興の業務に就いた期間。締めの期間がこの期間と1日でも重なる月は、
    * 休日労働を含む月100時間未満と、2から6か月の平均80時間以内を当てはめない。要件 F-14、AC-F34、L-53（労働基準法第139条）
    */
@@ -194,3 +199,12 @@ export function employeeOn(employee: Employee, date: string): Employee {
 
 export const employeesOn = (employees: readonly Employee[], date: string) =>
   employees.map((employee) => employeeOn(employee, date));
+
+/** 運転する車の種類。truck はトラック、bus はバス、taxi はタクシーとハイヤー */
+export type DriverVehicle = "truck" | "bus" | "taxi";
+
+export const driverVehicleLabels: Record<DriverVehicle, string> = {
+  truck: "トラック",
+  bus: "バス",
+  taxi: "タクシー（ハイヤーを含む）",
+};

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { dateInputMax } from "./date-input";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
 import { employeeOn, type Employee } from "../domain/employee";
@@ -259,6 +260,7 @@ function AgreementForm({
             有効期間の始まり
             <input
               type="date"
+              max={dateInputMax}
               value={form.validFrom}
               onChange={(e) => set("validFrom", e.target.value)}
             />
@@ -267,10 +269,16 @@ function AgreementForm({
             有効期間の終わり
             <input
               type="date"
+              max={dateInputMax}
               value={form.validTo}
               onChange={(e) => set("validTo", e.target.value)}
             />
           </label>
+          {form.validTo === "" && (
+            <p className="hint" role="note" aria-label="有効期間の知らせ">
+              有効期間の終わりが空です。協定に定めた有効期間を入れると、切れる30日前から知らせます（労働基準法施行規則第17条第1項第1号）。労働協約による協定で期間の定めが無い時は、労働協約の有効期間を入れます。
+            </p>
+          )}
           <label>
             予告する割合（上限の%）
             <input

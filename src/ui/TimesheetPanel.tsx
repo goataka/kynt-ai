@@ -1,6 +1,9 @@
 import { absenceKindLabels, absenceOn } from "../domain/absence";
+import { closedPayrollChangesOf } from "../usecases/payroll";
+import { finalizedUntilOf } from "../usecases/work-dates";
 import { useState } from "react";
 import {
+  instantText,
   timeOnWorkDate,
   toBusinessDate,
   toBusinessTime,
@@ -24,7 +27,11 @@ import { PunchKind, punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
 import { unrecordedLabel } from "../domain/attendance-flags";
 import { patternLabelOf } from "../domain/shift";
-import { usesPatterns, workStyleKindLabels } from "../domain/work-style";
+import {
+  usesPatterns,
+  WorkStyleKind,
+  workStyleKindLabels,
+} from "../domain/work-style";
 import { leaveSummaryOf } from "../usecases/leave";
 import { familyLeaveDayHoursOn } from "../usecases/family-leave";
 import {
@@ -40,9 +47,22 @@ import {
 } from "../usecases/monthly-close";
 import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
 import { monthlyTardinessOf } from "../usecases/tardiness";
-import { noTardiness, tardinessLabelsOf } from "../domain/tardiness";
+import {
+  canDecideAbsence,
+  setAbsenceDecision,
+} from "../usecases/absence-decision";
+import {
+  noTardiness,
+  tardinessLabelsOf,
+  tardinessWordsOf,
+} from "../domain/tardiness";
 import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import { formatMinutes } from "./format";
+import {
+  isTruckDriver,
+  monthlyBindingMinutesOf,
+  monthlyBindingStatusOf,
+} from "../domain/driver-hours";
 import { awayDaysOf } from "../domain/away-time";
 import { effectivePunchesOf } from "../usecases/attendance";
 import { CalculationBasisList } from "./CalculationBasisList";
@@ -50,10 +70,12 @@ import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { PrintableTimesheet } from "./PrintableTimesheet";
 import type { AppState } from "./useAppState";
+import type { RequestPrefill } from "./RequestPanel";
 import { TableScroll } from "./TableScroll";
 import {
   attentionGuidesOf,
   type AttentionGuide,
+  attentionRequestOf,
 } from "../domain/attention-guide";
 import { MonthPicker } from "./MonthPicker";
 
@@ -61,13 +83,15 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 要確認の日から、直す申請の欄へ進む（PURE の P-6、AC-K73） */
+  onRequest?: (prefill: RequestPrefill) => void;
 }>;
 
 /** 0分は空にして、働いた日の数字を見つけやすくする */
 const minutesOrBlank = (minutes: number) =>
   minutes === 0 ? "" : formatMinutes(minutes);
 
-export function TimesheetPanel({ state, user, onError }: Props) {
+export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
   const today = toBusinessDate(state.dependencies.now());
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   // 確定が済んだことを、読み上げにも知らせる。押したボタンは消えるため。AC-K31
@@ -93,6 +117,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   // 中抜けの時間。休憩と同じく労働時間に数えない。要件 A-12、AC-A12
   const awayDays = awayDaysOf(
     effectivePunchesOf(state.dependencies, target.id),
+    finalizedUntilOf(state.dependencies, target.id),
   ).filter(
     ({ date }) =>
       timesheet.period.first <= date && date <= timesheet.period.last,
@@ -100,6 +125,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
   const awayMinutes = awayDays.reduce((sum, day) => sum + day.minutes, 0);
   const {
     style,
+    styleOn,
     patternOn,
     period,
     result,
@@ -110,6 +136,13 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     flexFrame,
     variablePeriod,
   } = timesheet;
+  // トラックの運転者の1か月の拘束時間。改善基準告示、AC-F40
+  const monthlyBinding = isTruckDriver(target)
+    ? monthlyBindingMinutesOf(
+        punchesByDate,
+        (date) => period.first <= date && date <= period.last,
+      )
+    : 0;
   // 遅刻、早退、欠勤。要件 A-10
   const tardiness = monthlyTardinessOf(
     state.dependencies,
@@ -149,7 +182,36 @@ export function TimesheetPanel({ state, user, onError }: Props) {
     );
   };
   const attentionByDate = attentionByDateOf(state.dependencies, target, month);
+  // 欠勤と決めた日。本人か上長、人事・労務が決め、決めた人と時刻を本人にも見せる。新-77、AC-A17
+  const absenceDecisions = state.dependencies.repositories.absenceDecisions
+    .listByEmployee(target.id)
+    .filter(({ date }) => period.first <= date && date <= period.last);
+  const canDecide = canDecideAbsence(state.dependencies, user, target.id);
+  const nameOf = (id: string) =>
+    state.dependencies.repositories.employees.list().find((e) => e.id === id)
+      ?.name ?? id;
+  const decideAbsence = (date: string, absent: boolean) => {
+    const message = state.run(() =>
+      setAbsenceDecision(state.dependencies, user, {
+        employeeId: target.id,
+        date,
+        absent,
+      }),
+    );
+    onError(message);
+    setStatus(
+      message === undefined
+        ? absent
+          ? `${date}を欠勤にしました。`
+          : `${date}の欠勤を取り消し、記録なしに戻しました。`
+        : undefined,
+    );
+  };
   const stage = closeStageOf(state.dependencies, target.id, month);
+  const closedChanges =
+    stage === CloseStage.closed
+      ? closedPayrollChangesOf(state.dependencies, target, month)
+      : [];
   const timeOf = (date: string, kind: PunchKind, pick: "first" | "last") => {
     const matched = (punchesByDate.get(date) ?? []).filter(
       (punch) => punch.kind === kind,
@@ -338,6 +400,62 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                     {attention.length > 0 && (
                       <span className="day-flag">要確認</span>
                     )}
+                    {/* 本人の勤務表では、直す申請の欄へ日と種類を入れて進める（PURE の P-6、AC-K73） */}
+                    {onRequest &&
+                      target.id === user.id &&
+                      (() => {
+                        const request = attention
+                          .map(attentionRequestOf)
+                          .find((r) => r !== undefined);
+                        return (
+                          request && (
+                            <button
+                              type="button"
+                              className="link-button"
+                              aria-label={`${day.date}の申請へ`}
+                              onClick={() =>
+                                onRequest({
+                                  date: day.date,
+                                  ...request,
+                                  scheduledTime:
+                                    request.punchKind === "clockOut"
+                                      ? styleOn(day.date).endTime
+                                      : request.punchKind === "clockIn"
+                                        ? styleOn(day.date).startTime
+                                        : undefined,
+                                })
+                              }
+                            >
+                              申請へ
+                            </button>
+                          )
+                        );
+                      })()}
+                    {/* 記録なしの日を欠勤と決める。打刻を忘れた日は申請へで直す。締めた月は変えない（新-77、AC-A17） */}
+                    {canDecide &&
+                      stage !== CloseStage.closed &&
+                      tardiness.days.get(day.date)?.noRecord && (
+                        <button
+                          type="button"
+                          className="link-button"
+                          aria-label={`${day.date}を欠勤にする`}
+                          onClick={() => decideAbsence(day.date, true)}
+                        >
+                          欠勤にする
+                        </button>
+                      )}
+                    {canDecide &&
+                      stage !== CloseStage.closed &&
+                      absenceDecisions.some((d) => d.date === day.date) && (
+                        <button
+                          type="button"
+                          className="link-button"
+                          aria-label={`${day.date}の欠勤を取り消す`}
+                          onClick={() => decideAbsence(day.date, false)}
+                        >
+                          欠勤を取り消す
+                        </button>
+                      )}
                   </td>
                   <td>{dayTypeLabelOf(day)}</td>
                   {isShift && <td>{shiftLabelOf(day.date)}</td>}
@@ -355,6 +473,7 @@ export function TimesheetPanel({ state, user, onError }: Props) {
                       ...leaveLabelsOf(day.date),
                       ...tardinessLabelsOf(
                         tardiness.days.get(day.date) ?? noTardiness,
+                        style.kind,
                       ),
                       ...attention,
                     ].join("、")}
@@ -366,6 +485,18 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         </table>
       </TableScroll>
       <AttentionGuideList guides={attentionGuidesOf(attentionByDate)} />
+      {absenceDecisions.length > 0 && (
+        <section aria-labelledby="absence-decisions-heading">
+          <h3 id="absence-decisions-heading">欠勤と決めた日</h3>
+          <ul>
+            {absenceDecisions.map((decision) => (
+              <li key={decision.id}>
+                {`${decision.date}：${nameOf(decision.decidedBy)}が${instantText(decision.decidedAt)}に決めた`}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <h3>この月の合計と確定</h3>
       <dl className="totals">
         <dt>出勤日数</dt>
@@ -396,15 +527,17 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         <dd>{formatMinutes(result.legalHolidayMinutes)}</dd>
         <dt>所定休日</dt>
         <dd>{formatMinutes(result.scheduledHolidayMinutes)}</dd>
-        <dt>遅刻</dt>
+        <dt>{tardinessWordsOf(style.kind).late}</dt>
         <dd>
           {tardiness.totals.lateCount}回（
           {formatMinutes(tardiness.totals.lateMinutes)}）
         </dd>
-        <dt>早退</dt>
+        <dt>{tardinessWordsOf(style.kind).early}</dt>
         <dd>
           {tardiness.totals.earlyCount}回（
           {formatMinutes(tardiness.totals.earlyMinutes)}）
+          {style.kind === WorkStyleKind.flex &&
+            "。総労働時間で精算するので、控除の元にはしません"}
         </dd>
         <dt>欠勤</dt>
         <dd>{tardiness.totals.absentDays}日</dd>
@@ -446,6 +579,31 @@ export function TimesheetPanel({ state, user, onError }: Props) {
           </>
         )}
       </dl>
+      {target.driver === true && !isTruckDriver(target) && (
+        <>
+          <h3>改善基準告示（自動車の運転者）</h3>
+          <p className="hint">
+            {target.driverVehicle === undefined
+              ? "運転する車の種類が選ばれていないため、拘束時間と休息期間は見ていません。社員の画面で、運転する車にトラックを選ぶと見ます。"
+              : "バスとタクシーの運転者の拘束時間と休息期間の基準には、まだ対応していません。トラックの運転者とは上限が違うため、ここでは比べません。"}
+          </p>
+        </>
+      )}
+      {isTruckDriver(target) && (
+        <>
+          <h3>改善基準告示（トラックの運転者）</h3>
+          <p className="hint">
+            出勤から退勤まで（休憩を含む）の拘束時間と、退勤から次の出勤までの休息期間を、打刻から見ます。1日の拘束時間が15時間を超えた日と、休息期間が9時間に足りない日は、要確認になります。運転時間と連続運転時間は運行の記録が要るため見ません。長距離の特例、休息期間の分割、2人乗務などの特例も見ません。
+          </p>
+          <dl className="totals" aria-label="改善基準告示の1か月の拘束時間">
+            <dt>1か月の拘束時間</dt>
+            <dd>
+              {formatMinutes(monthlyBinding)}（
+              {monthlyBindingStatusOf(monthlyBinding)}）
+            </dd>
+          </dl>
+        </>
+      )}
       {flexFrame && (
         <>
           <h3>フレックスの総枠までの残り</h3>
@@ -467,6 +625,14 @@ export function TimesheetPanel({ state, user, onError }: Props) {
         </>
       )}
       <p>締めの状態：{closeStageLabels[stage]}</p>
+      {/* 締めた時の値と今の計算が違えば知らせる。給与向けの CSV は締めた時の値で出す（新-72、AC-G23） */}
+      {closedChanges.length > 0 && (
+        <p className="warning" role="note" aria-label="締めた時の値との違い">
+          締めた時の値から、今の計算で変わった項目があります：
+          {closedChanges.join("、")}
+          。給与向けのCSVは締めた時の値で出します。上の勤務表は今の計算です。
+        </p>
+      )}
       <button type="button" onClick={() => setPrinting(true)}>
         印刷用に開く
       </button>

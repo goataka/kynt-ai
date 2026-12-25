@@ -1,4 +1,9 @@
 import { flexSettlementMonthsOf } from "../domain/flex-settlement";
+import { CancelButton } from "./CancelButton";
+import {
+  confirmedMonthCountOf,
+  reopenedNoticeOf,
+} from "../usecases/monthly-close";
 import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
@@ -101,6 +106,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
           isNew={editing.isNew}
           onCancel={() => setEditing(undefined)}
           onSave={(style, note, onFailure) => {
+            const confirmedBefore = confirmedMonthCountOf(state.dependencies);
             const message = state.run(
               () => saveWorkStyle(state.dependencies, user, style, note),
               onFailure,
@@ -108,7 +114,9 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
             onError(message);
             if (message === undefined) {
               setEditing(undefined);
-              setStatus(`${style.id} ${style.name}を保存しました。`);
+              setStatus(
+                `${style.id} ${style.name}を保存しました。${reopenedNoticeOf(confirmedBefore, confirmedMonthCountOf(state.dependencies))}`,
+              );
             }
           }}
         />
@@ -447,9 +455,10 @@ function WorkStyleForm({ initial, isNew, onCancel, onSave }: FormProps) {
         <ChangeNoteFields subject="勤務形態" note={note} onChange={setNote} />
         <div className="buttons">
           <button type="submit">勤務形態を保存する</button>
-          <button type="button" onClick={onCancel}>
-            やめる
-          </button>
+          <CancelButton
+            dirty={JSON.stringify(style) !== JSON.stringify(initial)}
+            onCancel={onCancel}
+          />
         </div>
       </fieldset>
     </form>

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  isTrustedReview,
   sameChangedLines,
   chosenKinds,
   parseReview,
   problems,
+  startReportProblem,
+  ownFirstCommitAt,
   stepLines,
 } from "./check-pr-record.mjs";
 
@@ -372,6 +375,7 @@ describe("不具合のPR", () => {
         (id) => `- [x] ${id} 手順：対象外（試し）`,
       ),
       `- [x] S12 再発防止と水平展開：${s12}`,
+      "- [x] S13 着手の報告：19:30",
       "",
       "作ったセッション：session-a",
     ].join("\n");
@@ -416,10 +420,211 @@ describe("作業記録と使用量の記録（D-021）", () => {
     const run = (prFiles) =>
       problems({ body: body("文書", docSteps), ...ok, prFiles });
     expect(run(["docs/a.md", "docs/records/work-log.md"])).toEqual([
-      "S7：docs/records/usage-log.md に行を足していません",
+      "S7：docs/records/usage-log.md に行を足していません（docs/changes/ の追記でもよい）",
     ]);
     expect(run(["docs/a.md"])).toEqual([
-      "S7：docs/records/work-log.md、docs/records/usage-log.md に行を足していません",
+      "S7：docs/records/work-log.md、docs/records/usage-log.md に行を足していません（docs/changes/ の追記でもよい）",
     ]);
+  });
+});
+
+describe("S13 着手の報告", () => {
+  const featureBody = (s13) =>
+    [
+      "## 変更の種類",
+      "",
+      "- [x] 機能",
+      "",
+      "## 手順の記録",
+      "",
+      ...["S1", "S2", "S3", "S4", "S5", "S6", "S7"].map(
+        (id) => `- [x] ${id} 手順：対象外（試し）`,
+      ),
+      ...(s13 === undefined ? [] : [`- [x] S13 着手の報告：${s13}`]),
+      "",
+      "作ったセッション：session-a",
+    ].join("\n");
+
+  it("機能のPRで、着手の報告の時刻があれば通る", () => {
+    expect(
+      problems({ ...ok, body: featureBody("19:30 にスレッドで報告") }),
+    ).toEqual([]);
+  });
+
+  it("機能のPRで、着手の報告の行が無いか、時刻が無いと通らない", () => {
+    expect(problems({ ...ok, body: featureBody(undefined) })).toContain(
+      "S13：手順の記録の行がありません",
+    );
+    expect(problems({ ...ok, body: featureBody("報告した") })).toContain(
+      "S13：着手の報告をした時刻（日本時間の 時:分）が書いてありません",
+    );
+  });
+
+  it("機能のPRは、着手の報告を対象外にできない", () => {
+    expect(
+      problems({ ...ok, body: featureBody("対象外（急ぎの直し）") }),
+    ).toContain(
+      "S13：着手の報告は対象外にできません。忘れた時は「漏れ：」で始めて、遅れて報告した時刻、理由、気づいた時刻、再発防止、マネージャーの判断で例外とすることを書きます",
+    );
+  });
+
+  it("着手の報告が最初のコミットより後なら、作り終えてからの報告として落とす", () => {
+    // 最初のコミットは日本時間 2026-12-24 19:27
+    const firstCommitAt = "2026-12-24T10:27:00Z";
+    const run = (evidence) => startReportProblem(evidence, { firstCommitAt });
+    expect(run("19:22 にスレッドで報告")).toBeUndefined();
+    expect(run("19:27 にスレッドで報告")).toBeUndefined();
+    expect(run("19:40 にスレッドで報告")).toBe(
+      "S13：着手の報告（2026-12-24 19:40）が、最初のコミット（2026-12-24 19:27）より後です。着手する時に報告します",
+    );
+    expect(run("2026-12-23 23:50 にスレッドで報告")).toBeUndefined();
+    expect(run("対象外（公開の記録）")).toMatch(
+      /^S13：着手の報告は対象外にできません/,
+    );
+  });
+
+  describe("着手の報告と比べる最初のコミット（#518）", () => {
+    // 5dcd0bb は先に main へマージした #517 にも入っていたコミット。#518 の作業は 0379dbd から
+    const commits = [
+      { sha: "5dcd0bb", date: "2026-12-25T05:42:00Z" },
+      { sha: "0379dbd", date: "2026-12-25T06:07:00Z" },
+    ];
+    const pr518 = { number: 518, baseRef: "main" };
+    const pullsWith = (pulls) => (sha) =>
+      sha === "5dcd0bb"
+        ? pulls
+        : [{ number: 518, merged_at: null, base: { ref: "main" } }];
+
+    it("先に同じ先へマージされた別のPRのコミットは数えず、そのPRの作業の最初のコミットと比べる", () => {
+      const first = ownFirstCommitAt(
+        commits,
+        pullsWith([
+          {
+            number: 517,
+            merged_at: "2026-12-25T07:19:00Z",
+            base: { ref: "main" },
+          },
+          { number: 518, merged_at: null, base: { ref: "main" } },
+        ]),
+        pr518,
+      );
+      expect(first).toBe("2026-12-25T06:07:00Z");
+      // 日本時間 15:01 の報告は、作業の最初のコミット（15:07）より先なので通る
+      expect(
+        startReportProblem("2026-12-25 15:01 にスレッドで報告", {
+          firstCommitAt: first,
+        }),
+      ).toBeUndefined();
+    });
+
+    it("わざと遅らせた報告は、今までどおり落とす", () => {
+      const first = ownFirstCommitAt(
+        commits,
+        pullsWith([
+          {
+            number: 517,
+            merged_at: "2026-12-25T07:19:00Z",
+            base: { ref: "main" },
+          },
+        ]),
+        pr518,
+      );
+      expect(
+        startReportProblem("2026-12-25 15:30 にスレッドで報告", {
+          firstCommitAt: first,
+        }),
+      ).toBe(
+        "S13：着手の報告（2026-12-25 15:30）が、最初のコミット（2026-12-25 15:07）より後です。着手する時に報告します",
+      );
+    });
+
+    it("閉じただけのPR、先の違うPR、このPR自身に入ったコミットは数えたままにし、見せかけでは避けられない", () => {
+      for (const pulls of [
+        // 別のPRを作って閉じただけ（マージしていない）
+        [{ number: 600, merged_at: null, base: { ref: "main" } }],
+        // 別の先（release など）へマージしたPR
+        [
+          {
+            number: 601,
+            merged_at: "2026-12-25T07:00:00Z",
+            base: { ref: "release" },
+          },
+        ],
+        // このPR自身
+        [
+          {
+            number: 518,
+            merged_at: "2026-12-25T07:00:00Z",
+            base: { ref: "main" },
+          },
+        ],
+        // どのPRにも入っていない
+        [],
+      ]) {
+        expect(ownFirstCommitAt(commits, pullsWith(pulls), pr518)).toBe(
+          "2026-12-25T05:42:00Z",
+        );
+      }
+    });
+
+    it("どのコミットも先に入った別のPRのものなら、比べるコミットは無い", () => {
+      const merged = () => [
+        {
+          number: 517,
+          merged_at: "2026-12-25T07:19:00Z",
+          base: { ref: "main" },
+        },
+      ];
+      expect(ownFirstCommitAt(commits, merged, pr518)).toBeUndefined();
+    });
+  });
+
+  it("#502 着手の報告の漏れは、書くことがそろい、レビュー役が確かめた時だけ通る", () => {
+    const firstCommitAt = "2026-12-24T15:20:00Z";
+    const miss =
+      "漏れ：作り始める前に報告を出し忘れた。理由は依頼を受けてすぐ作り始めたため。00:30 に気づき、00:31 に遅れて報告した。再発防止は依頼の作業も先に着手を出すこと。マネージャーの判断で例外とする";
+    expect(startReportProblem(miss, { firstCommitAt })).toBeUndefined();
+    expect(startReportProblem("漏れ：忘れた", { firstCommitAt })).toBe(
+      "S13：着手の報告の漏れに、遅れて報告した時刻、理由、気づいた時刻、再発防止、例外とすることが書いてありません",
+    );
+    const run = (reviews) =>
+      problems({
+        ...ok,
+        prFiles: [...ok.prFiles, "src/ui/App.tsx"],
+        firstCommitAt,
+        body: body("文書", [...docSteps, `- [x] S13 着手の報告：${miss}`]),
+        reviews,
+      });
+    const needsReviewer =
+      "S13：着手の報告の漏れは、レビュー役の確認（レビューの記録の「- 着手の報告の漏れ：確かめた」）が要ります";
+    expect(run([review()])).toContain(needsReviewer);
+    expect(run([review({ 着手の報告の漏れ: "確かめた" })])).toEqual([]);
+  });
+
+  it("文書のPRは、画面か紹介サイトを変える時だけ要る", () => {
+    expect(problems({ ...ok, body: body("文書", docSteps) })).toEqual([]);
+    expect(
+      problems({
+        ...ok,
+        prFiles: [...ok.prFiles, "public/index.html"],
+        body: body("文書", docSteps),
+      }),
+    ).toContain("S13：手順の記録の行がありません");
+  });
+});
+
+describe("レビューの書き手", () => {
+  it("D-063 共同作業者、オーナー、組織の人のレビューだけを数え、ほかの人と取り消されたレビューは数えない", () => {
+    const review = (author_association, state = "COMMENTED") => ({
+      author_association,
+      state,
+    });
+    expect(isTrustedReview(review("COLLABORATOR"))).toBe(true);
+    expect(isTrustedReview(review("OWNER"))).toBe(true);
+    expect(isTrustedReview(review("MEMBER"))).toBe(true);
+    expect(isTrustedReview(review("NONE"))).toBe(false);
+    expect(isTrustedReview(review("CONTRIBUTOR"))).toBe(false);
+    expect(isTrustedReview(review("FIRST_TIME_CONTRIBUTOR"))).toBe(false);
+    expect(isTrustedReview(review("COLLABORATOR", "DISMISSED"))).toBe(false);
   });
 });

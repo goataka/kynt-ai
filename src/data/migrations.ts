@@ -18,6 +18,7 @@ export const optionalCollections: readonly CollectionName[] = [
   "pcLogs",
   "healthMeasures",
   "onCallDuties",
+  "absenceDecisions",
 ];
 
 export type Collections = Readonly<Record<CollectionName, readonly unknown[]>>;

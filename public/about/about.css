@@ -1,3 +1,4 @@
+@import url("../brand.css");
 /* kynt-ai の紹介ページ。外部のフォントや画像は使わない */
 :root {
   --bg: #ffffff;
@@ -8,8 +9,10 @@
   --accent-text: #ffffff;
   --accent-soft: #e2f2ef;
   /* 差し色。主の行動（使ってみる）と見どころだけに使う。緑を主役のまま残す */
-  --highlight: #b43c0c;
-  --highlight-text: #ffffff;
+  --highlight: var(--brand-color);
+  --highlight-text: var(--brand-ink);
+  /* 差し色と同じ色合いで、文字に使えるよう濃くした色 */
+  --highlight-strong: var(--brand-strong);
   --border: #d5dde3;
   --warn-bg: #fff6dc;
   --warn-border: #b98900;
@@ -39,8 +42,9 @@
     --accent: #5cc7b8;
     --accent-text: #0b1a18;
     --accent-soft: #173a36;
-    --highlight: #fb923c;
-    --highlight-text: #1f1206;
+    --highlight: var(--brand-color);
+    --highlight-text: var(--brand-ink);
+    --highlight-strong: var(--brand-strong);
     --border: #33414b;
     --warn-bg: #3a3010;
     --warn-border: #e0b84a;
@@ -248,7 +252,9 @@ code {
 
 .eyebrow {
   margin: 0 0 0.5rem;
-  color: var(--highlight);
+  padding-left: 0.625rem;
+  border-left: 6px solid var(--highlight);
+  color: var(--highlight-strong);
   font-weight: 700;
 }
 
@@ -486,9 +492,18 @@ thead th {
 .quick-facts li::before {
   content: "✓" / "";
   position: absolute;
+  top: 0.15em;
   left: 0;
-  color: var(--highlight);
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--highlight);
+  color: var(--highlight-text);
+  font-size: 0.75rem;
   font-weight: 700;
+  line-height: 1;
 }
 
 .quick-facts strong {
@@ -718,8 +733,16 @@ thead th {
 
 .header-nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  justify-content: flex-end;
+  gap: 0.25rem 1rem;
+}
+
+/* 帯のリンクとボタンの文字は折り返さず、入らない時は帯の部品ごと次の行へ送る。中くらいの幅で1文字ずつ折り返していた（D-073） */
+.header-nav a,
+.header-nav .site-switch {
+  white-space: nowrap;
 }
 
 .header-nav a:not(.button) {

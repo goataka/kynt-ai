@@ -6,6 +6,7 @@ import {
 import { collectionLabels, exportBackup, importBackup } from "../data/backup";
 import { loadTestData, testDataVersion } from "../demo/test-data";
 import type { Employee, EmployeeId } from "../domain/employee";
+import { monthOfDate } from "../domain/closing";
 import { CloseStage } from "../domain/monthly-close";
 import { RequestStatus } from "../domain/request";
 import { actorOf } from "./actor";
@@ -124,6 +125,43 @@ function keepOwnRecords(
       `このファイルでは、今ある${changed.label}が書き換えられているため、読み込みませんでした。労働基準法第109条で保存が必要な記録を、申請や締めの解除を通さずに変えないためです。今のデータは変わっていません。直す時は、申請か締めの解除で直してください。`,
     );
   }
+  if (closedAbsenceChanged(current, incoming)) {
+    throw new DataManagementError(
+      "このファイルでは、締めた月の欠勤と決めた日が変わっているため、読み込みませんでした。欠勤日数は給与の控除の元で、締めた月の勤務表を、締めの解除を通さずに変えないためです。今のデータは変わっていません。直す時は、締めを解除してから勤務表で直してください。",
+    );
+  }
+}
+
+/**
+ * 締めた月に入る日の「欠勤と決めた日」が、読み込みで消える、変わる、増えるか。新-77、AC-A17
+ * 締めていない月の日は、勤務表で決め直せるので変わってよい
+ */
+function closedAbsenceChanged(
+  current: (name: CollectionName) => readonly unknown[],
+  incoming: Readonly<Record<CollectionName, readonly unknown[]>>,
+) {
+  const closingDay = (
+    current(CollectionName.settings)[0] as { closingDay?: number } | undefined
+  )?.closingDay;
+  const closed = new Set(
+    current(CollectionName.monthlyCloses)
+      .map(
+        (item) => item as { employeeId: string; month: string; stage: string },
+      )
+      .filter(({ stage }) => stage === CloseStage.closed)
+      .map(({ employeeId, month }) => `${employeeId}:${month}`),
+  );
+  const inClosedMonth = (item: unknown) => {
+    const { employeeId, date } = item as { employeeId: string; date: string };
+    return closed.has(`${employeeId}:${monthOfDate(date, closingDay)}`);
+  };
+  const before = current(CollectionName.absenceDecisions).filter(inClosedMonth);
+  const after = (incoming.absenceDecisions ?? []).filter(inClosedMonth);
+  if (before.length !== after.length) return true;
+  const afterById = byId(after);
+  return before.some(
+    (item) => !sameRecord(item, afterById.get((item as { id?: unknown }).id)),
+  );
 }
 
 /**
@@ -178,6 +216,8 @@ export const changeableOnImport: Readonly<
   monthlyRecords: "前のシステムから移した月の合計は、移し直しで変わる",
   shiftAssignments: "シフトは月が始まる前に組み直す",
   onCallDuties: "オンコールの待機の日は、シフトと一緒に組み直す",
+  absenceDecisions:
+    "締めていない月の日は、本人、上長、人事・労務が勤務表で決め直せる。締めた月の日は、読み込みで変えられない（closedAbsenceChanged）",
   pcLogs:
     "パソコンの使用時間の記録は、会社の仕組みから書き出し直して読み込み直す",
 };

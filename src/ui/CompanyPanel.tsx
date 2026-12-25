@@ -1,4 +1,5 @@
 import { Fragment, useState, type FormEvent } from "react";
+import { dateInputMax } from "./date-input";
 import type { CompanyCalendar, Weekday } from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { annualLeaveTypeId, type LeaveType } from "../domain/leave";
@@ -280,6 +281,7 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
           足す休日
           <input
             type="date"
+            max={dateInputMax}
             value={newHoliday}
             onChange={(event) => setNewHoliday(event.target.value)}
             {...fieldProps("holidays")}

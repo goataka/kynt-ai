@@ -1,6 +1,11 @@
 import { loadTestData } from "../demo/test-data";
 import type { Dependencies } from "./dependencies";
-import { saveWorkSites, SettingsRuleError, workSitesMax } from "./settings";
+import {
+  saveWorkSites,
+  SettingsRuleError,
+  splitWorkSites,
+  workSitesMax,
+} from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
 /** 試しのデータ。日本時間の2026-12-22 12:00 */
@@ -70,5 +75,14 @@ describe("勤務先の一覧 要件 A-13", () => {
       saveWorkSites(dependencies, find(dependencies, actorId), sites),
     ).toThrow(message);
     expect(sitesOf(dependencies)).toEqual(["駅前店", "中央店", "北の現場"]);
+  });
+});
+
+describe("勤務先の一覧の入力の分け方", () => {
+  it("AC-K71 D-069 改行のほか、読点、カンマ、タブでも分け、空と重なりを除く", () => {
+    expect(
+      splitWorkSites("第1圃場、第2圃場,選果場\r\n倉庫\t\n、第1圃場，北の畑"),
+    ).toEqual(["第1圃場", "第2圃場", "選果場", "倉庫", "北の畑"]);
+    expect(splitWorkSites("  \n、")).toEqual([]);
   });
 });

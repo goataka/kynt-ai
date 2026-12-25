@@ -1,4 +1,5 @@
 import { absenceOn } from "../domain/absence";
+import { workDateGroupsOf } from "./work-dates";
 import { toBusinessDate } from "../domain/business-date";
 import { pcGapLabel, pcGapOf, pcGapText } from "../domain/pc-log";
 import {
@@ -6,6 +7,7 @@ import {
   restShortageLabel,
   restShortagesOf,
 } from "../domain/rest-interval";
+import { driverDayProblemsOf, isTruckDriver } from "../domain/driver-hours";
 import {
   flagsOf,
   isUnrecordedWorkday,
@@ -32,7 +34,6 @@ import {
 } from "../domain/time-calculation";
 import { isMinorOn, minorWorkProblemsOf } from "../domain/minor-worker";
 import { variablePeriodMonthsFor } from "../domain/variable-yearly";
-import { groupByWorkDate } from "../domain/work-time";
 import {
   patternScheduledMinutesOf,
   WorkStyleKind,
@@ -53,6 +54,7 @@ import {
 } from "../domain/closing";
 import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
+import { usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
 import { personalDayTypeFor } from "./substitute-holiday";
 
@@ -87,9 +89,9 @@ export function shiftPatternOn(
   date: string,
 ) {
   if (!usesPatterns(style.kind)) return undefined;
-  const assignment = dependencies.repositories.shiftAssignments
-    .listByEmployee(employee.id)
-    .find((a) => a.date === date);
+  const assignment = usableAssignmentsOf(dependencies, employee).find(
+    (a) => a.date === date,
+  );
   return style.patterns?.find(({ id }) => id === assignment?.patternId);
 }
 
@@ -157,7 +159,9 @@ function calculateTimesheet(
       ? 0
       : patternScheduledMinutesOf(pattern);
   };
-  const punchesByDate = groupByWorkDate(
+  const punchesByDate = workDateGroupsOf(
+    dependencies,
+    employee.id,
     effectivePunchesOf(dependencies, employee.id),
   );
   const result = calculateMonth({
@@ -425,18 +429,29 @@ export function attentionByDateOf(
     punchesByDate,
     restIntervalOf(settings),
   );
+  // トラックの運転者の、拘束時間が15時間を超えた日と、休息期間が9時間に足りない日。改善基準告示、AC-F39、L-52
+  const driverProblems = isTruckDriver(employee)
+    ? driverDayProblemsOf(punchesByDate)
+    : new Map<string, string[]>();
   // パソコンの使用時間の記録と打刻の差。読み込んだ日だけを見る。AC-A10、L-32
   const pcLogs = new Map(
     dependencies.repositories.pcLogs
       .listByEmployee(employee.id)
       .map((log) => [log.date, log]),
   );
+  // 欠勤と決めた日は、本人か上長が確かめた日なので、記録なしの要確認にしない。新-77、AC-A17
+  const decidedAbsences = new Set(
+    dependencies.repositories.absenceDecisions
+      .listByEmployee(employee.id)
+      .map(({ date }) => date),
+  );
   const byDate = new Map<string, readonly string[]>();
   for (const day of result.days) {
     const pcLog = pcLogs.get(day.date);
     const pcGap = pcLog && pcGapOf(pcLog, punchesByDate.get(day.date) ?? []);
     const attention = [
-      ...(isScheduledWorkday(day.date) &&
+      ...(!decidedAbsences.has(day.date) &&
+      isScheduledWorkday(day.date) &&
       isUnrecordedWorkday(day, {
         today,
         hireDate: employee.hireDate,
@@ -452,6 +467,7 @@ export function attentionByDateOf(
         : []),
       ...flagsOf(day, styleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
+      ...(driverProblems.get(day.date) ?? []),
       // 何分ずれたかを添え、パソコンの記録を別に見なくても確かめられるようにする
       ...(pcGap ? [`${pcGapLabel}（${pcGapText(pcGap)}）`] : []),
       // 18歳未満の人の時間外、休日労働、深夜は、法令でさせられないため要確認にする（AC-F25、AC-F26）
@@ -488,4 +504,27 @@ export function leaveWorkdayOf(
   return (
     personalDayTypeFor(dependencies, employee.id)(date) === DayType.workday
   );
+}
+
+/**
+ * その月の要確認の要約。要確認のある日の数と、印ごとの日の数（多い順）
+ * 上長が月の確定を承認する前に、勤務表へ行かずに中身の当たりを付けられるようにする（PURE の P-8、AC-G21）
+ * 印の後ろの括弧の中（ずれた分など）は、同じ印にまとめるために外す
+ */
+export function attentionSummaryOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+) {
+  const byDate = attentionByDateOf(dependencies, employee, month);
+  const counts = new Map<string, number>();
+  for (const labels of byDate.values()) {
+    for (const label of new Set(labels.map((l) => l.replace(/（.*$/, "")))) {
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  }
+  return {
+    days: byDate.size,
+    labels: [...counts.entries()].toSorted((a, b) => b[1] - a[1]),
+  };
 }

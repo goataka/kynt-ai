@@ -191,8 +191,17 @@ export function testDataFor(now: Date) {
         shift.months) %
         12) +
       1,
+    // 36協定の有効期間。試しのデータの月を含む1年の協定を届け出た会社とする（AC-F42、D-068）
+    agreementValidFrom: `${addMonths(testAgreementFirstMonth, shift.months)}-01`,
+    agreementValidTo: addDays(
+      `${addMonths(testAgreementFirstMonth, shift.months + 12)}-01`,
+      -1,
+    ),
   };
 }
+
+/** 試しのデータの36協定の有効期間の最初の月。試しのデータの月（2026-12）を含む4月起算の1年 */
+const testAgreementFirstMonth = "2026-04";
 
 /**
  * 読み込む時点で、まだ起きていないはずの記録を除く。試しのデータは決まった日付で作ってあるため、
@@ -252,6 +261,8 @@ export async function loadTestData(store: CollectionStore, now: Date) {
         overtimeAgreement: {
           ...defaultCompanySettings.overtimeAgreement,
           startMonth: upToNow.agreementStartMonth,
+          validFrom: upToNow.agreementValidFrom,
+          validTo: upToNow.agreementValidTo,
         },
       },
     ],
@@ -263,6 +274,7 @@ export async function loadTestData(store: CollectionStore, now: Date) {
     pcLogs: [],
     healthMeasures: [],
     onCallDuties: [],
+    absenceDecisions: [],
   };
   Object.values(CollectionName).forEach((name) =>
     store.write(name, collections[name]),

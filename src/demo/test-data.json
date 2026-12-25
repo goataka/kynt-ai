@@ -510,7 +510,8 @@
         ],
         "hireDate": "2024-10-01",
         "workStyleId": "W06",
-        "driver": true
+        "driver": true,
+        "driverVehicle": "truck"
       },
       {
         "id": "E036",

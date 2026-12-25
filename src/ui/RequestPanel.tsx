@@ -1,4 +1,6 @@
 import { HealthInterviewRequestSection } from "./HealthInterviewPanel";
+import { dateInputMax } from "./date-input";
+import { workDateGroupsOf } from "../usecases/work-dates";
 import { useState, type FormEvent } from "react";
 import {
   fromBusinessDateTime,
@@ -7,7 +9,6 @@ import {
   toBusinessDate,
 } from "../domain/business-date";
 import { addDays } from "../domain/calendar";
-import { groupByWorkDate } from "../domain/work-time";
 import type { Employee } from "../domain/employee";
 import {
   PunchKind,
@@ -55,6 +56,8 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
   /** 知らせから開いた時の、打刻修正の日。退勤を足す形で開く（X-09、使いやすさの目標 T-5） */
   correctionDate?: string | undefined;
+  /** 勤務表の要確認の日から開いた時の、申請の日と種類（PURE の P-6、AC-K73） */
+  prefill?: RequestPrefill | undefined;
 }>;
 
 type CorrectionForm = Readonly<{
@@ -66,7 +69,17 @@ type CorrectionForm = Readonly<{
   replacesPunchId: string;
 }>;
 
-const defaultTime = "09:00";
+/**
+ * 勤務表の要確認の日から進んだ時に入れておく、申請の日と種類（PURE の P-6、AC-K73）
+ * 決まった始業や終業の時刻は、時刻の欄に入れず、参考として文字で見せるだけにする。
+ * 入れておくとそのまま申請され、実際より短い労働時間が残るおそれがあるため（労働時間の適正な把握のガイドライン）
+ */
+export type RequestPrefill = Readonly<{
+  date: string;
+  kind: "punchCorrection" | "overtime" | "holidayWork";
+  punchKind?: "clockIn" | "clockOut" | "breakStart" | undefined;
+  scheduledTime?: string | undefined;
+}>;
 
 function toCorrectedPunch(
   targetDate: string,
@@ -82,20 +95,34 @@ function toCorrectedPunch(
   };
 }
 
-export function RequestPanel({ state, user, onError, correctionDate }: Props) {
+export function RequestPanel({
+  state,
+  user,
+  onError,
+  correctionDate,
+  prefill,
+}: Props) {
   const { dependencies } = state;
   const [kind, setKind] = useState<RequestKind>(
-    correctionDate === undefined
-      ? RequestKind.overtime
-      : RequestKind.punchCorrection,
+    prefill !== undefined
+      ? RequestKind[prefill.kind]
+      : correctionDate === undefined
+        ? RequestKind.overtime
+        : RequestKind.punchCorrection,
   );
   const [targetDate, setTargetDate] = useState(
-    correctionDate ?? toBusinessDate(dependencies.now()),
+    prefill?.date ?? correctionDate ?? toBusinessDate(dependencies.now()),
   );
   const [reason, setReason] = useState("");
+  const firstPunchKind =
+    prefill?.punchKind !== undefined
+      ? PunchKind[prefill.punchKind]
+      : correctionDate === undefined
+        ? PunchKind.clockIn
+        : PunchKind.clockOut;
   const [correction, setCorrection] = useState<CorrectionForm>({
-    kind: correctionDate === undefined ? PunchKind.clockIn : PunchKind.clockOut,
-    time: defaultTime,
+    kind: firstPunchKind,
+    time: "",
     nextDay: false,
     location: WorkLocation.office,
     replacesPunchId: "",
@@ -130,7 +157,9 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
   const leaveSummary = leaveSummaryOf(dependencies, applicant);
   // 勤務の日（始業した日）の打刻。0時を越えた退勤も、始業した日の打刻として選べる（C-04、新-54）
   const originals =
-    groupByWorkDate(
+    workDateGroupsOf(
+      dependencies,
+      applicant.id,
       dependencies.repositories.punches.listByEmployee(applicant.id),
     ).get(targetDate) ?? [];
   const nameOfEmployee = (id: string) =>
@@ -165,7 +194,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
           targetDate,
           reason,
           correctedPunch: isCorrection
-            ? isDateText(targetDate)
+            ? isDateText(targetDate) && correction.time !== ""
               ? toCorrectedPunch(targetDate, correction)
               : undefined
             : undefined,
@@ -238,6 +267,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               : "対象の日"}
           <input
             type="date"
+            max={dateInputMax}
             value={targetDate}
             onChange={(e) => setTargetDate(e.target.value)}
             required
@@ -254,6 +284,7 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               休みにする出勤日
               <input
                 type="date"
+                max={dateInputMax}
                 value={swapDate}
                 onChange={(e) => setSwapDate(e.target.value)}
                 required
@@ -297,12 +328,12 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
               打刻の種類
               <select
                 value={correction.kind}
-                onChange={(e) =>
+                onChange={(e) => {
                   setCorrection({
                     ...correction,
                     kind: e.target.value as PunchKind,
-                  })
-                }
+                  });
+                }}
               >
                 {Object.values(PunchKind).map((value) => (
                   <option key={value} value={value}>
@@ -320,9 +351,23 @@ export function RequestPanel({ state, user, onError, correctionDate }: Props) {
                   setCorrection({ ...correction, time: e.target.value })
                 }
                 required
-                {...fieldProps("correctedPunch")}
+                {...fieldProps("correctedPunch", {
+                  hint: "corrected-time-hint",
+                })}
               />
             </label>
+            <p className="hint" id="corrected-time-hint">
+              実際に働いた時刻を入れてください。
+              {prefill?.scheduledTime !== undefined &&
+                prefill.date === targetDate &&
+                `決まった時刻は ${prefill.scheduledTime} です（参考）。`}
+            </p>
+            {(correction.kind === PunchKind.breakStart ||
+              correction.kind === PunchKind.breakEnd) && (
+              <p className="hint" role="note" aria-label="休憩の打刻修正の注意">
+                打刻修正は1件で1つの打刻を直します。休憩不足は、休憩の開始と終了の両方がそろうと消えるので、もう一方も申請してください。
+              </p>
+            )}
             <label>
               <input
                 type="checkbox"
