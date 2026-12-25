@@ -425,17 +425,19 @@ function AgreementForm({
       </fieldset>
     </form>
   );
-  // 変えられない上長と経営者には、協定の内容をたたんで出す。表と知らせを先に読めるようにする（AC-F44）
+  // 協定の内容は年に1回ほどしか変えないため、たたんで出す。表と知らせを先に読めるようにする（AC-F44、AC-F45）
+  // 変えられる人には、有効期間の終わりが空の時だけ、警告が見えるよう開いて出す
   return (
     <>
-      {canEdit ? (
-        agreementForm
-      ) : (
-        <details className="agreement-view">
-          <summary>36協定の内容を見る</summary>
-          {agreementForm}
-        </details>
-      )}
+      <details
+        className="agreement-view"
+        open={canEdit && current.validTo === undefined}
+      >
+        <summary>
+          {canEdit ? "36協定の内容を見る、変える" : "36協定の内容を見る"}
+        </summary>
+        {agreementForm}
+      </details>
       <StatusMessage shown={status} />
     </>
   );
