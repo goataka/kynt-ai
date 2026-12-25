@@ -39,6 +39,7 @@ import type { WorkStyle } from "../domain/work-style";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { parseCsv, toCsv } from "./csv";
+import { stampAssignmentsBeforeStyleChange } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
 import { problemsError, withField } from "./input-field";
 
@@ -795,6 +796,9 @@ function saveEmployees(
   });
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
+    // 勤務形態を変える前に、今ある割り当てに前の勤務形態を残す。変更の後の日で、新しい勤務形態の同じ番号のパターンに読み替えないため（D-067）
+    if (before)
+      stampAssignmentsBeforeStyleChange(dependencies, before, employee);
     employees.save(employee);
     // 計算に関わる情報が変わると、確定や承認をした月の中身が変わる。未確定に戻す（D-057）
     if (before && calculationKeyOf(before) !== calculationKeyOf(employee)) {
