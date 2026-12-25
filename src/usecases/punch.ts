@@ -10,7 +10,7 @@ import {
   placeMaxLength,
   punchKindLabels,
   type Punch,
-  type WorkLocation,
+  WorkLocation,
   workLocationLabels,
 } from "../domain/punch";
 import { allowedNextKinds } from "../domain/punch-sequence";
@@ -146,4 +146,21 @@ export function recordPunch(dependencies: Dependencies, input: PunchInput) {
     after: `${described} ${instantText(punch.punchedAt)}（打刻のボタン）`,
   });
   return punch;
+}
+
+/**
+ * 打刻の画面の、働く場所の初めの値。その人の最後の打刻の場所にする。在宅が多い人が、ログインのたびに選び直さずに済むように（PURE P-2、AC-K76）
+ * 直行直帰はその日だけの場所なので、次の初めの値にはせず出社にする。打刻の無い人も出社
+ */
+export function initialPunchLocationOf(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+): WorkLocation {
+  const last = dependencies.repositories.punches
+    .listByEmployee(employeeId)
+    .toSorted((a, b) => a.punchedAt.localeCompare(b.punchedAt))
+    .at(-1);
+  return last?.location === WorkLocation.remote
+    ? WorkLocation.remote
+    : WorkLocation.office;
 }
