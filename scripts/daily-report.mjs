@@ -6,7 +6,14 @@
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
-import { changeFiles, kindOfChangeFile, usageRows } from "./changes.mjs";
+import {
+  branchMark,
+  branchOfChangeFile,
+  changeFiles,
+  kindOfChangeFile,
+  markBranch,
+  usageRows,
+} from "./changes.mjs";
 import { fileURLToPath } from "node:url";
 import { reviewsOn } from "./count-reviews.mjs";
 
@@ -19,19 +26,47 @@ export function previousJapanDay(now = new Date()) {
     .slice(0, 10);
 }
 
+/**
+ * PR の一覧から、ブランチの印か PR の番号で PR を引く関数を作る
+ * 書いた時には PR の番号もマージも分からないため、レポートを作る時に引く
+ */
+export function prLookup(pulls) {
+  const byBranch = new Map();
+  const byNumber = new Map();
+  for (const pr of pulls) {
+    byBranch.set(pr.head.ref.replaceAll("/", "-"), pr);
+    byNumber.set(pr.number, pr);
+  }
+  return (cell) => {
+    if (cell.startsWith(branchMark))
+      return byBranch.get(cell.slice(branchMark.length).trim());
+    const number = /^#(\d+)$/.exec(cell)?.[1];
+    return number === undefined ? undefined : byNumber.get(Number(number));
+  };
+}
+
+/** PR の状態から、完了・未完了を決める。引けない時は記録のままにする */
+function statusOf(pr, note) {
+  if (pr === undefined) return note;
+  if (pr.merged_at) return `完了（#${pr.number} をマージ）`;
+  if (pr.state === "closed") return `未完了（#${pr.number} を閉じた）`;
+  return note === "-" ? "未完了（レビュー待ち）" : note;
+}
+
 /** 使用量の記録の表から、その日の行を担当ごとにまとめる */
-export function rowsByRole(markdown, day) {
+export function rowsByRole(markdown, day, lookup = () => undefined) {
   const groups = new Map();
   for (const line of markdown.split("\n")) {
     if (!line.startsWith(`| ${day} |`)) continue;
     const cells = line.split("|").map((c) => c.trim());
     const [, , start, end, work, role, tokens, estimate, pr, note] = cells;
+    const found = lookup(pr ?? "");
     const row = {
       time: `${start}から${end}`,
       work,
       tokens: tokens && tokens !== "-" ? tokens : (estimate ?? "-"),
-      status: note && note !== "-" ? note : "-",
-      pr: pr || "-",
+      status: statusOf(found, note && note !== "-" ? note : "-"),
+      pr: found ? `#${found.number}` : pr || "-",
     };
     const key = role || "-";
     groups.set(key, [...(groups.get(key) ?? []), row]);
@@ -40,13 +75,18 @@ export function rowsByRole(markdown, day) {
 }
 
 /** 日次レポートの本文を作る。活動が無い日は空の文字を返す */
-export function dailyReport(markdown, day, reviewResults = []) {
-  const groups = rowsByRole(markdown, day);
+export function dailyReport(
+  markdown,
+  day,
+  reviewResults = [],
+  lookup = () => undefined,
+) {
+  const groups = rowsByRole(markdown, day, lookup);
   if (groups.size === 0 && reviewResults.length === 0) return "";
   const out = [`# ${day} の日次レポート（自動）`, ""];
   out.push(
     "使用量の記録と、PRのレビューの記録から作った。マネージャーはこのレポートをそのままオーナーに届ける。",
-    "記録はPRのマージで main に入るため、マージ前の作業は次の日のレポートに出ることがある。",
+    "記録はPRのマージで main に入るため、マージ前の作業は次の日のレポートに出ることがある。完了・未完了と PR は、レポートを作る時の PR の状態から出す。",
     "",
   );
   for (const [role, rows] of groups) {
@@ -82,12 +122,19 @@ function main() {
         maxBuffer: execMaxBuffer,
       }),
     );
-  const pulls = gh(
-    `repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`,
+  const pulls = [1, 2, 3].flatMap((page) =>
+    gh(
+      `repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`,
+    ),
   );
-  const results = pulls.flatMap((pr) =>
-    reviewsOn(day, gh(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`)),
-  );
+  const results = pulls
+    .slice(0, 50)
+    .flatMap((pr) =>
+      reviewsOn(
+        day,
+        gh(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`),
+      ),
+    );
   process.stdout.write(
     // まだ集めていないPRごとの使用量の記録（docs/changes/）も入れる
     dailyReport(
@@ -95,10 +142,15 @@ function main() {
         readFileSync(usagePath, "utf8"),
         ...changeFiles()
           .filter((f) => kindOfChangeFile(f) === "usage-log")
-          .map((f) => usageRows(readFileSync(f, "utf8")).join("\n")),
+          .map((f) =>
+            usageRows(readFileSync(f, "utf8"))
+              .map((row) => markBranch(row, branchOfChangeFile(f)))
+              .join("\n"),
+          ),
       ].join("\n"),
       day,
       results,
+      prLookup(pulls),
     ),
   );
 }
