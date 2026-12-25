@@ -107,6 +107,12 @@ a:focus-visible {
   background: var(--bg-alt);
 }
 
+/* 表の1列目は、画面の名前などの短い見出しが多い。2列目が長い文の時に、1列目が1、2文字ずつ折れないよう幅を残す（D-074） */
+.manual th:first-child,
+.manual td:first-child {
+  min-width: 6rem;
+}
+
 .manual code {
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   background: var(--bg-alt);
