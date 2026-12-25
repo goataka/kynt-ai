@@ -64,7 +64,7 @@ function screenTextLength(root: Element) {
 const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   E004: { 打刻: 207, 申請: 149, 勤務表: 138, パスワード: 112, 休暇: 100 },
   E008: {
-    "36協定": 479,
+    "36協定": 335,
     状況: 144,
     申請: 219,
     打刻: 170,
