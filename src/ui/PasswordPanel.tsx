@@ -14,9 +14,16 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 本人が自分のパスワードを変えた後に呼ぶ。端末に残したログインを続けるため（AC-K78） */
+  onOwnPasswordChanged?: () => void;
 }>;
 
-export function PasswordPanel({ state, user, onError }: Props) {
+export function PasswordPanel({
+  state,
+  user,
+  onError,
+  onOwnPasswordChanged,
+}: Props) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   // 済んだ知らせは、読み上げが拾えるよう画面に1つだけ置き、発行の欄と分け合う。AC-K31
@@ -32,6 +39,7 @@ export function PasswordPanel({ state, user, onError }: Props) {
     );
     onError(message);
     if (message === undefined) {
+      onOwnPasswordChanged?.();
       setCurrent("");
       setNext("");
       setStatus("パスワードを変えました。");

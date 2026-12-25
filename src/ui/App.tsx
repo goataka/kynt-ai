@@ -9,6 +9,7 @@ import {
   logout,
   logoutUnrecordedMessage,
   mustChangePassword,
+  recordRememberedLoginResumed,
   rememberedLoginProblemOf,
   type RememberedLogin,
 } from "../usecases/auth";
@@ -39,6 +40,7 @@ import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { WelcomePanel } from "./WelcomePanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
+import type { Dependencies } from "../usecases/dependencies";
 import { canSeeCompany, CompanyPanel } from "./CompanyPanel";
 import { DataPanel } from "./DataPanel";
 import { errorMessageId, ShownErrorContext } from "./field-error";
@@ -86,6 +88,34 @@ type AppProps = Readonly<{
   storageUsage?: () => number | undefined;
 }>;
 
+/**
+ * 開いた時のログインの状態を決める。端末に残したログインは、期限、パスワードの変更、役割、自動ログアウトの時間を確かめる（AC-K78）
+ * - resumedId：端末に残したログインで開いた人。監査ログに残す
+ * - idleId：自動ログアウトの時間より長く操作が無かった人。理由を出してログアウトする
+ */
+function openingOf(
+  dependencies: Dependencies,
+  session: Session,
+): Readonly<{
+  userId: string | undefined;
+  resumedId?: string | undefined;
+  idleId?: string | undefined;
+}> {
+  const userId = session.get();
+  const remembered = session.remembered();
+  if (userId === undefined || remembered === undefined) return { userId };
+  const problem = rememberedLoginProblemOf(dependencies, userId, remembered);
+  if (problem === "ended") {
+    session.clear();
+    return { userId: undefined };
+  }
+  if (problem === "idle") return { userId: undefined, idleId: userId };
+  if (!session.resumed()) return { userId };
+  // このタブでのログインにして、同じタブで開き直した時に監査ログを重ねない
+  session.set(userId, remembered);
+  return { userId, resumedId: userId };
+}
+
 export function App({
   store,
   session: givenSession,
@@ -93,7 +123,9 @@ export function App({
 }: AppProps) {
   const state = useAppState(store);
   const [session] = useState(() => givenSession ?? createMemorySession());
-  const [userId, setUserId] = useState(session.get);
+  // 端末に残したログインは、最初の描画の前に確かめる。後から上長などになった人の画面を、一瞬でも描かないように（AC-K78）
+  const [opening] = useState(() => openingOf(state.dependencies, session));
+  const [userId, setUserId] = useState(opening.userId);
   const [tab, setTab] = useState<Tab>(Tab.punch);
   // スマートフォンの下の帯で「その他」を開いているか
   const [moreOpen, setMoreOpen] = useState(false);
@@ -253,25 +285,18 @@ export function App({
       events.forEach((name) => window.removeEventListener(name, restart));
     };
   }, [signedInId, autoLogoutMinutes]);
-  // 端末に残したログインは、開いた時に確かめる。自動ログアウトの時間より長く操作が無かった時は、理由を出してログアウトする
-  // 期限切れ、パスワードの変更、上長や管理の役割が付いた時は、何も出さずに切る（AC-K78）
-  const checkedRemembered = useRef(false);
+  // 端末に残したログインで開いた時は監査ログに残す。自動ログアウトの時間より長く操作が無かった時は、理由を出してログアウトを残す（AC-K78）
+  const handledOpening = useRef(false);
   useEffect(() => {
-    if (checkedRemembered.current || user === undefined) return;
-    checkedRemembered.current = true;
-    const remembered = session.remembered();
-    if (remembered === undefined) return;
-    const problem = rememberedLoginProblemOf(
-      state.dependencies,
-      user.id,
-      remembered,
-    );
-    if (problem === "idle" && autoLogoutMinutes !== undefined)
-      signOut(user, autoLogoutMinutes);
-    else if (problem === "ended") {
-      session.clear();
-      setUserId(undefined);
-    }
+    if (handledOpening.current) return;
+    handledOpening.current = true;
+    if (opening.resumedId !== undefined)
+      state.run(() =>
+        recordRememberedLoginResumed(state.dependencies, opening.resumedId!),
+      );
+    const idle = employees.find(({ id }) => id === opening.idleId);
+    if (idle !== undefined && autoLogoutMinutes !== undefined)
+      signOut(idle, autoLogoutMinutes);
   });
   // 端末に残したログインの、最後に操作した時を進める。書き込みは1分に1回まで
   useEffect(() => {
@@ -290,6 +315,17 @@ export function App({
     return () =>
       events.forEach((name) => window.removeEventListener(name, touch));
   }, [signedInId, session, state.dependencies]);
+  // 本人が自分のパスワードを変えた時は、端末に残したログインを続ける。仮のパスワードの初回の変更で切れないように（AC-K78）
+  const keepRememberedLogin = () => {
+    const remembered = session.remembered();
+    const credential =
+      user && state.dependencies.repositories.credentials.find(user.id);
+    if (user && remembered && credential)
+      session.set(user.id, {
+        ...remembered,
+        credentialChangedAt: credential.changedAt,
+      });
+  };
   const demoLoaded = () => {
     showStart(
       `試しのデータを読み込みました。下の「役割を選んで試す」で役割を選ぶと、その人で入れます。番号で入る時は、従業員番号（E001 から E011 と、E021 から E040）とパスワード「${testPassword}」を入れます。`,
@@ -383,7 +419,12 @@ export function App({
       ) : (
         <>
           {mustChange ? (
-            <FirstPasswordPanel state={state} user={user} onError={setError} />
+            <FirstPasswordPanel
+              state={state}
+              user={user}
+              onError={setError}
+              onOwnPasswordChanged={keepRememberedLogin}
+            />
           ) : (
             // パソコンでは、左に画面の切り替え、右に知らせと画面を並べる
             <div className="workspace">
@@ -540,7 +581,12 @@ export function App({
                   <OvertimePanel state={state} user={user} onError={setError} />
                 )}
                 {shownTab === Tab.password && (
-                  <PasswordPanel state={state} user={user} onError={setError} />
+                  <PasswordPanel
+                    state={state}
+                    user={user}
+                    onError={setError}
+                    onOwnPasswordChanged={keepRememberedLogin}
+                  />
                 )}
               </div>
               <div className="page-foot">
