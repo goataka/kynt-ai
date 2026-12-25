@@ -1,0 +1,121 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { createMemoryStore } from "../data/memory/memory-store";
+import { testPassword } from "../demo/test-data";
+import { App } from "./App";
+
+/**
+ * 1画面の説明の文字の量。表の外の文（p）の文字数を、タブごとに数える。閉じた details の中は数えない
+ * PURE の4回目（docs/references/pure-scorecard.md）で決めた、情報量の多さを測る物差し。AC-K80
+ */
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: new Date("2026-12-15T10:00:00+09:00"),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
+
+async function loginWithDemo(id: string) {
+  render(<App store={createMemoryStore()} />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "試しのデータを読み込む" }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "試しのデータを読み込む" }),
+    ).toBeNull(),
+  );
+  fireEvent.change(screen.getByLabelText("従業員番号"), {
+    target: { value: id },
+  });
+  fireEvent.change(screen.getByLabelText("パスワード"), {
+    target: { value: testPassword },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+  await screen.findByRole("button", { name: "ログアウト" });
+}
+
+const insideClosedDetails = (element: Element) => {
+  const details = element.closest("details");
+  return details !== null && !details.open;
+};
+
+/** 開いているタブの、表の外の文の文字数。空白は数えない */
+function screenTextLength(root: Element) {
+  return Array.from(root.querySelectorAll("main p"))
+    .filter((p) => !p.closest("table") && !insideClosedDetails(p))
+    .reduce((n, p) => n + (p.textContent ?? "").replace(/\s/g, "").length, 0);
+}
+
+/**
+ * タブごとの説明の文字の上限。2026-12-26 に測った今の値で、これより増やさない。減らした時は、この値も下げる
+ * 増やす時は、その文が毎回読む必要があるか（法令の説明、警告）を確かめてから、PR で上限を変える
+ */
+const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  E004: { 打刻: 275, 申請: 149, 勤務表: 138, パスワード: 112, 休暇: 100 },
+  E008: {
+    "36協定": 626,
+    状況: 271,
+    申請: 219,
+    打刻: 213,
+    勤務表: 150,
+    パスワード: 115,
+    休暇: 103,
+    シフト: 96,
+    承認: 90,
+  },
+  E002: {
+    休日と休暇: 864,
+    "36協定": 851,
+    休暇: 840,
+    締めと出力: 590,
+    パスワード: 325,
+    状況: 315,
+    従業員: 262,
+    勤務形態: 262,
+    申請: 222,
+    打刻: 216,
+    勤務表: 152,
+    シフト: 99,
+    承認: 93,
+  },
+};
+
+const roles = [
+  ["E004", "従業員"],
+  ["E008", "上長"],
+  ["E002", "人事・労務"],
+] as const;
+
+describe("1画面の説明の文字の量", () => {
+  it.each(roles)(
+    "AC-K80 %s（%s）のどのタブも、説明の文字が上限を超えない",
+    async (id) => {
+      await loginWithDemo(id);
+      const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
+      const tabs = within(nav)
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("aria-pressed") !== null)
+        .map((b) => b.textContent ?? "");
+      const limit = limits[id] ?? {};
+      expect(tabs.sort()).toEqual(Object.keys(limit).sort());
+      for (const name of tabs) {
+        fireEvent.click(within(nav).getByRole("button", { name }));
+        expect(
+          screenTextLength(document.body),
+          `${id} の「${name}」の説明の文字数`,
+        ).toBeLessThanOrEqual(limit[name] ?? 0);
+      }
+    },
+  );
+});
