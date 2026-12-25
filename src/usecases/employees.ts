@@ -1,3 +1,4 @@
+import { isPrivilegedEmployee } from "../domain/privileged-employee";
 import {
   describeFixedTermContract,
   fixedTermContractProblemOf,
@@ -41,7 +42,7 @@ import { recordAudit } from "./audit";
 import { parseCsv, toCsv } from "./csv";
 import { stampAssignmentsBeforeStyleChange } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
-import { problemsError, withField } from "./input-field";
+import { problemsError, withField, withFields } from "./input-field";
 
 /**
  * 従業員の管理。要件 H-01、H-02、画面 S-13
@@ -426,6 +427,34 @@ function describe(employee: Employee | undefined) {
   ].join("、");
 }
 
+/**
+ * 人事・労務が仮のパスワードを発行した人を、人事・労務が従業員のほかの役割、上長、代理承認者にする変更を断る
+ * 発行した人はそのパスワードを知っているので、なりすまして承認や権限を使えてしまう。システム管理者は変えられ、発行し直すと印は外れる（AC-K75）
+ */
+function checkHrIssuedNotPrivileged(
+  dependencies: Dependencies,
+  actor: Employee,
+  current: readonly Employee[],
+  merged: readonly Employee[],
+) {
+  if (actor.roles.includes("admin")) return;
+  const { credentials } = dependencies.repositories;
+  const raised = merged.find(
+    ({ id }) =>
+      credentials.find(id)?.issuedByHr === true &&
+      !isPrivilegedEmployee(current, id) &&
+      isPrivilegedEmployee(merged, id),
+  );
+  if (raised !== undefined) {
+    throw withFields(
+      new EmployeeRuleError(
+        `${raised.id}は人事・労務が仮のパスワードを発行した人なので、従業員のほかの役割、上長、代理承認者にできるのはシステム管理者だけです。システム管理者に頼んでください。`,
+      ),
+      ["roles", "managerId", "delegateId"],
+    );
+  }
+}
+
 function checkAdminRole(
   actor: Employee,
   before: Employee | undefined,
@@ -786,6 +815,7 @@ function saveEmployees(
   if (problems.length > 0) {
     throw problemsError((message) => new EmployeeRuleError(message), problems);
   }
+  checkHrIssuedNotPrivileged(dependencies, actor, current, merged);
   incoming.forEach((employee) => {
     const before = current.find(({ id }) => id === employee.id);
     checkAdminRole(actor, before, employee, merged);

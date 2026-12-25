@@ -1,3 +1,4 @@
+import { isPrivilegedEmployee } from "../domain/privileged-employee";
 import { Role } from "../domain/role";
 import { RecordedFailure, storageFullNextStep } from "../data/collection-store";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
@@ -294,6 +295,7 @@ export async function createCredential(
   password: string,
   changedAt: string,
   mustChange = false,
+  issuedByHr = false,
 ): Promise<Credential> {
   const salt = toHex(crypto.getRandomValues(new Uint8Array(saltBytes)));
   return {
@@ -304,6 +306,7 @@ export async function createCredential(
     changedAt,
     // 仮のパスワードの時だけ印を付ける。本人が決めたものには付けない
     ...(mustChange ? { mustChange: true } : {}),
+    ...(issuedByHr ? { issuedByHr: true as const } : {}),
   };
 }
 
@@ -324,13 +327,17 @@ async function savePassword(
   password: string,
   action: string,
   mustChange = false,
+  // 人事・労務が発行した印。決めない時は今の印を引き継ぐ（本人が変えても残す。AC-K75）
+  issuedByHr: boolean | undefined = undefined,
 ) {
-  dependencies.repositories.credentials.save(
+  const { credentials } = dependencies.repositories;
+  credentials.save(
     await createCredential(
       employeeId,
       password,
       dependencies.now().toISOString(),
       mustChange,
+      issuedByHr ?? credentials.find(employeeId)?.issuedByHr === true,
     ),
   );
   recordAudit(dependencies, {
@@ -392,13 +399,7 @@ export function canHrIssuePasswordFor(
     target !== undefined &&
     employeeId !== actorId &&
     credentials.find(employeeId) === undefined &&
-    target.roles.every((role) => role === Role.employee) &&
-    !list.some(
-      (e) =>
-        e.managerId === employeeId ||
-        e.transfer?.managerId === employeeId ||
-        e.delegateId === employeeId,
-    )
+    !isPrivilegedEmployee(list, employeeId)
   );
 }
 
@@ -441,6 +442,8 @@ export async function resetPassword(
     password,
     "passwordReset",
     true,
+    // システム管理者が発行し直すと、人事・労務が発行した印は外れる
+    !admin.roles.includes(Role.admin),
   );
 }
 

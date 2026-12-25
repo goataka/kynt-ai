@@ -2,11 +2,13 @@ import type { Employee } from "../domain/employee";
 import { loadTestData, testPassword } from "../demo/test-data";
 import {
   canHrIssuePasswordFor,
+  changePassword,
   login,
   mustChangePassword,
   PasswordRuleError,
   resetPassword,
 } from "./auth";
+import { saveEmployee } from "./employees";
 import { createTestDependencies } from "./test-dependencies";
 
 // E002 は人事・労務、E001 はシステム管理者、E003 は上長（デモのデータ）
@@ -155,5 +157,123 @@ describe("人事・労務の仮のパスワードの発行 PURE P-10", () => {
     await expect(
       resetPassword(dependencies, "E003", "N001", "first-2026"),
     ).rejects.toThrow("システム管理者だけ");
+  });
+
+  describe("発行した後に承認できる立場にする抜け道を断る", () => {
+    const employeeOf = (deps: Awaited<ReturnType<typeof setup>>, id: string) =>
+      deps.repositories.employees.list().find((e) => e.id === id)!;
+    const actorOf = (deps: Awaited<ReturnType<typeof setup>>, id: string) =>
+      employeeOf(deps, id);
+
+    async function issued(changeFirst = false) {
+      const deps = await setup();
+      deps.repositories.employees.save(newcomer("N001"));
+      await resetPassword(deps, "E002", "N001", "first-2026");
+      if (changeFirst) {
+        // 人事・労務が仮のパスワードで入って、自分のパスワードに変えた形
+        await changePassword(deps, "N001", "first-2026", "mine-2026x");
+      }
+      return deps;
+    }
+
+    const raises: [
+      string,
+      (deps: Awaited<ReturnType<typeof setup>>, actorId: string) => void,
+    ][] = [
+      [
+        "役割に上長を足す",
+        (deps, actorId) =>
+          saveEmployee(deps, actorOf(deps, actorId), {
+            ...employeeOf(deps, "N001"),
+            roles: ["employee", "manager"],
+          }),
+      ],
+      [
+        "ほかの人の上長にする",
+        (deps, actorId) =>
+          saveEmployee(deps, actorOf(deps, actorId), {
+            ...employeeOf(deps, "E004"),
+            managerId: "N001",
+          }),
+      ],
+      [
+        "ほかの人の代理承認者にする",
+        (deps, actorId) =>
+          saveEmployee(deps, actorOf(deps, actorId), {
+            ...employeeOf(deps, "E003"),
+            delegateId: "N001",
+          }),
+      ],
+      [
+        "前もって入れた異動で上長にする",
+        (deps, actorId) =>
+          saveEmployee(deps, actorOf(deps, actorId), {
+            ...employeeOf(deps, "E004"),
+            transfer: {
+              effectiveDate: "2027-01-01",
+              department: "営業部",
+              managerId: "N001",
+            },
+          }),
+      ],
+    ];
+
+    it.each(raises)(
+      "AC-K75 なりすましを防ぐ：人事・労務が発行した人を、人事・労務は%sことができない",
+      async (_, raise) => {
+        const deps = await issued();
+
+        expect(() => raise(deps, "E002")).toThrow("システム管理者だけです");
+        expect(employeeOf(deps, "N001").roles).toEqual(["employee"]);
+        expect(employeeOf(deps, "E004").managerId).not.toBe("N001");
+      },
+    );
+
+    it.each(raises)(
+      "AC-K75 仮のパスワードで入って自分のパスワードに変えた後も、人事・労務は%sことができない",
+      async (_, raise) => {
+        const deps = await issued(true);
+
+        expect(deps.repositories.credentials.find("N001")?.issuedByHr).toBe(
+          true,
+        );
+        expect(() => raise(deps, "E002")).toThrow("システム管理者だけです");
+      },
+    );
+
+    it.each(raises)(
+      "AC-K75 システム管理者なら、人事・労務が発行した人でも%sことができる",
+      async (_, raise) => {
+        const deps = await issued();
+
+        expect(() => raise(deps, "E001")).not.toThrow();
+      },
+    );
+
+    it("AC-K75 システム管理者が発行し直すと、人事・労務が発行した印は外れる", async () => {
+      const deps = await issued();
+      await resetPassword(deps, "E001", "N001", "admin-2026");
+
+      expect(
+        deps.repositories.credentials.find("N001")?.issuedByHr,
+      ).toBeUndefined();
+      expect(() =>
+        saveEmployee(deps, actorOf(deps, "E002"), {
+          ...employeeOf(deps, "E004"),
+          managerId: "N001",
+        }),
+      ).not.toThrow();
+    });
+
+    it("AC-K75 人事・労務が発行した人のほかの項目（所属など）は、人事・労務が今までどおり変えられる", async () => {
+      const deps = await issued();
+
+      expect(() =>
+        saveEmployee(deps, actorOf(deps, "E002"), {
+          ...employeeOf(deps, "N001"),
+          department: "総務部",
+        }),
+      ).not.toThrow();
+    });
   });
 });
