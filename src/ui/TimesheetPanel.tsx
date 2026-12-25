@@ -3,6 +3,7 @@ import { closedPayrollChangesOf } from "../usecases/payroll";
 import { finalizedUntilOf } from "../usecases/work-dates";
 import { useState } from "react";
 import {
+  instantText,
   timeOnWorkDate,
   toBusinessDate,
   toBusinessTime,
@@ -46,6 +47,10 @@ import {
 } from "../usecases/monthly-close";
 import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
 import { monthlyTardinessOf } from "../usecases/tardiness";
+import {
+  canDecideAbsence,
+  setAbsenceDecision,
+} from "../usecases/absence-decision";
 import {
   noTardiness,
   tardinessLabelsOf,
@@ -177,6 +182,31 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
     );
   };
   const attentionByDate = attentionByDateOf(state.dependencies, target, month);
+  // 欠勤と決めた日。本人か上長、人事・労務が決め、決めた人と時刻を本人にも見せる。新-77、AC-A17
+  const absenceDecisions = state.dependencies.repositories.absenceDecisions
+    .listByEmployee(target.id)
+    .filter(({ date }) => period.first <= date && date <= period.last);
+  const canDecide = canDecideAbsence(state.dependencies, user, target.id);
+  const nameOf = (id: string) =>
+    state.dependencies.repositories.employees.list().find((e) => e.id === id)
+      ?.name ?? id;
+  const decideAbsence = (date: string, absent: boolean) => {
+    const message = state.run(() =>
+      setAbsenceDecision(state.dependencies, user, {
+        employeeId: target.id,
+        date,
+        absent,
+      }),
+    );
+    onError(message);
+    setStatus(
+      message === undefined
+        ? absent
+          ? `${date}を欠勤にしました。`
+          : `${date}の欠勤を取り消し、記録なしに戻しました。`
+        : undefined,
+    );
+  };
   const stage = closeStageOf(state.dependencies, target.id, month);
   const closedChanges =
     stage === CloseStage.closed
@@ -401,6 +431,31 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
                           )
                         );
                       })()}
+                    {/* 記録なしの日を欠勤と決める。打刻を忘れた日は申請へで直す。締めた月は変えない（新-77、AC-A17） */}
+                    {canDecide &&
+                      stage !== CloseStage.closed &&
+                      tardiness.days.get(day.date)?.noRecord && (
+                        <button
+                          type="button"
+                          className="link-button"
+                          aria-label={`${day.date}を欠勤にする`}
+                          onClick={() => decideAbsence(day.date, true)}
+                        >
+                          欠勤にする
+                        </button>
+                      )}
+                    {canDecide &&
+                      stage !== CloseStage.closed &&
+                      absenceDecisions.some((d) => d.date === day.date) && (
+                        <button
+                          type="button"
+                          className="link-button"
+                          aria-label={`${day.date}の欠勤を取り消す`}
+                          onClick={() => decideAbsence(day.date, false)}
+                        >
+                          欠勤を取り消す
+                        </button>
+                      )}
                   </td>
                   <td>{dayTypeLabelOf(day)}</td>
                   {isShift && <td>{shiftLabelOf(day.date)}</td>}
@@ -430,6 +485,18 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
         </table>
       </TableScroll>
       <AttentionGuideList guides={attentionGuidesOf(attentionByDate)} />
+      {absenceDecisions.length > 0 && (
+        <section aria-labelledby="absence-decisions-heading">
+          <h3 id="absence-decisions-heading">欠勤と決めた日</h3>
+          <ul>
+            {absenceDecisions.map((decision) => (
+              <li key={decision.id}>
+                {`${decision.date}：${nameOf(decision.decidedBy)}が${instantText(decision.decidedAt)}に決めた`}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <h3>この月の合計と確定</h3>
       <dl className="totals">
         <dt>出勤日数</dt>

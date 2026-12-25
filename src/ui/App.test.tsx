@@ -503,6 +503,26 @@ describe("App", () => {
     );
   });
 
+  it("AC-A17 勤務表の記録なしの日を「欠勤にする」と、欠勤と決めた日に決めた人と時刻が出て、取り消すと記録なしに戻る", async () => {
+    await renderWithDemoData("E010");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const [decide] = screen.getAllByRole("button", { name: /を欠勤にする$/ });
+    const date =
+      decide?.getAttribute("aria-label")?.replace("を欠勤にする", "") ?? "";
+    fireEvent.click(decide!);
+
+    const section = screen.getByRole("region", { name: "欠勤と決めた日" });
+    expect(section.textContent).toContain(`${date}：加藤 恵が`);
+    const undo = screen.getByRole("button", {
+      name: `${date}の欠勤を取り消す`,
+    });
+    fireEvent.click(undo);
+    expect(screen.queryByRole("region", { name: "欠勤と決めた日" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: `${date}を欠勤にする` }),
+    ).toBeTruthy();
+  });
+
   it("AC-K73 本人が勤務表の要確認の日の「申請へ」を押すと、日と種類と時刻を入れた申請の欄が開く", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));

@@ -160,6 +160,8 @@ export function tardinessLabelsOf(
   return [
     day.lateMinutes > 0 ? `${words.late}${day.lateMinutes}分` : undefined,
     day.earlyMinutes > 0 ? `${words.early}${day.earlyMinutes}分` : undefined,
+    // 欠勤と決めた日。記録なしの日は、勤務表がすでに「記録なし」を出す。新-77、AC-A17
+    day.absent ? "欠勤" : undefined,
   ].filter((label) => label !== undefined);
 }
 

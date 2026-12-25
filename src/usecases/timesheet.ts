@@ -439,12 +439,19 @@ export function attentionByDateOf(
       .listByEmployee(employee.id)
       .map((log) => [log.date, log]),
   );
+  // 欠勤と決めた日は、本人か上長が確かめた日なので、記録なしの要確認にしない。新-77、AC-A17
+  const decidedAbsences = new Set(
+    dependencies.repositories.absenceDecisions
+      .listByEmployee(employee.id)
+      .map(({ date }) => date),
+  );
   const byDate = new Map<string, readonly string[]>();
   for (const day of result.days) {
     const pcLog = pcLogs.get(day.date);
     const pcGap = pcLog && pcGapOf(pcLog, punchesByDate.get(day.date) ?? []);
     const attention = [
-      ...(isScheduledWorkday(day.date) &&
+      ...(!decidedAbsences.has(day.date) &&
+      isScheduledWorkday(day.date) &&
       isUnrecordedWorkday(day, {
         today,
         hireDate: employee.hireDate,
