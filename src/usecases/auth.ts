@@ -63,6 +63,22 @@ export type RememberedLogin = Readonly<{
   lastActiveAt: number;
 }>;
 
+/**
+ * 端末に残したログインで開いた時に、監査ログに残す。内部監査で、残したログインの使われ方を追えるように（AC-K78）
+ * 保存の容量がいっぱいで残せない時も、開くのは止めない
+ */
+export function recordRememberedLoginResumed(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+) {
+  return recordAuditIfRoom(dependencies, {
+    actorId: employeeId,
+    action: "login",
+    targetId: employeeId,
+    detail: "端末に残したログインで開いた",
+  });
+}
+
 /** ログインしたままにできる長さ */
 export const rememberedLoginDays = 30;
 
