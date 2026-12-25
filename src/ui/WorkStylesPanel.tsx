@@ -1,4 +1,8 @@
 import { flexSettlementMonthsOf } from "../domain/flex-settlement";
+import {
+  confirmedMonthCountOf,
+  reopenedNoticeOf,
+} from "../usecases/monthly-close";
 import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import { patternLabelOf } from "../domain/shift";
@@ -101,6 +105,7 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
           isNew={editing.isNew}
           onCancel={() => setEditing(undefined)}
           onSave={(style, note, onFailure) => {
+            const confirmedBefore = confirmedMonthCountOf(state.dependencies);
             const message = state.run(
               () => saveWorkStyle(state.dependencies, user, style, note),
               onFailure,
@@ -108,7 +113,9 @@ export function WorkStylesPanel({ state, user, onError }: Props) {
             onError(message);
             if (message === undefined) {
               setEditing(undefined);
-              setStatus(`${style.id} ${style.name}を保存しました。`);
+              setStatus(
+                `${style.id} ${style.name}を保存しました。${reopenedNoticeOf(confirmedBefore, confirmedMonthCountOf(state.dependencies))}`,
+              );
             }
           }}
         />

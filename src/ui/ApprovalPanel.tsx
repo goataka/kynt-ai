@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { workDateGroupsOf } from "../usecases/work-dates";
 import { canDecide } from "../domain/approval";
 import { timeOnWorkDate, toBusinessDate } from "../domain/business-date";
-import { groupByWorkDate } from "../domain/work-time";
 import type { Employee } from "../domain/employee";
 import { punchKindLabels } from "../domain/punch";
 import { requestStatusLabels } from "../domain/request";
@@ -67,7 +67,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     if (!corrected) return undefined;
     // 勤務の日（始業した日）の打刻と比べる。0時を越えた退勤は「翌」を付ける（新-54）
     const times = (
-      groupByWorkDate(
+      workDateGroupsOf(
+        state.dependencies,
+        r.applicantId,
         effectivePunchesOf(state.dependencies, r.applicantId),
       ).get(r.targetDate) ?? []
     )
