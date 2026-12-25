@@ -2753,6 +2753,20 @@ describe("申請と承認の画面", () => {
     expect(await screen.findByText(/月の上限の7割に届く人は/)).toBeTruthy();
   });
 
+  it("AC-G24 締めと出力の締め日と書き出しの設定はたたんで出し、見出しに今の締め日と書き出しの決まりを出す", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    const day = screen.getByRole("combobox", { name: /^締め日/ });
+    const details = day.closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(
+      within(details).getByText(
+        "締め日と書き出しの設定（締め日：月末、給与向けのCSV：締めていない月も未確定で書き出せる）",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("対象月").closest("details")).toBeNull();
+  });
+
   it("AC-K62 人事は会社のルールのタブで会社のルールの設定ファイルを読み込め、休息の時間の欄が読み込んだ値になる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));

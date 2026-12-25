@@ -445,6 +445,8 @@ test(
     await openWithTestData(page);
     await login(page, "E002");
     await openTab(page, "締めと出力");
+    // 締め日の設定はたたんであるので開く（AC-G24）
+    await page.getByText(/^締め日と書き出しの設定/).click();
 
     await test.step("E004 の11月を締めてあるので、締め日を20日に変えられず、理由が出る（AC-G05 L-21）", async () => {
       await page.getByRole("combobox", { name: /^締め日/ }).selectOption("20");
