@@ -82,6 +82,7 @@ export function parseReview(text) {
     commit: field("見たコミット"),
     result: field("結果"),
     checkSetup: field("確かめの変更"),
+    startReportMiss: field("着手の報告の漏れ"),
   };
 }
 
@@ -149,12 +150,29 @@ function japanTime(iso) {
 
 /**
  * 着手の報告（S13）の根拠を確かめる。オーナーの指摘（2026-12-24 19:27）
- * 機能と不具合のPRは対象外にできない。報告した時刻（日本時間の 時:分、日付は省ける）が、PRの最初のコミットより後なら、作り終えてからの報告として落とす
+ * 要るPRでは対象外にできない（#502 のレビュー。「対象外」と書けば通る抜け道を塞ぐ）。
+ * 報告した時刻（日本時間の 時:分、日付は省ける）が、PRの最初のコミットより後なら、作り終えてからの報告として落とす
+ * 報告を忘れた時は「漏れ：」で始め、遅れて報告した時刻、理由、気づいた時刻、再発防止、マネージャーの判断で例外とすることを書く。
+ * 漏れは、レビュー役がレビューの記録に「- 着手の報告の漏れ：確かめた」と書いた時だけ通す（problems）。漏れの件数は監査で数える
  */
-export function startReportProblem(evidence, { mustReport, firstCommitAt }) {
-  if (/^対象外（.+）/.test(evidence)) {
-    return mustReport
-      ? "S13：機能と不具合のPRは、着手の報告を対象外にできません"
+export const startReportMissPattern = /^漏れ：/;
+
+export function startReportProblem(evidence, { firstCommitAt }) {
+  if (/^対象外/.test(evidence)) {
+    return "S13：着手の報告は対象外にできません。忘れた時は「漏れ：」で始めて、遅れて報告した時刻、理由、気づいた時刻、再発防止、マネージャーの判断で例外とすることを書きます";
+  }
+  if (startReportMissPattern.test(evidence)) {
+    const lacking = [
+      ["理由", "理由"],
+      ["気づ", "気づいた時刻"],
+      ["再発防止", "再発防止"],
+      ["例外", "例外とすること"],
+    ]
+      .filter(([word]) => !evidence.includes(word))
+      .map(([, label]) => label);
+    if (!/\d{1,2}:\d{2}/.test(evidence)) lacking.unshift("遅れて報告した時刻");
+    return lacking.length > 0
+      ? `S13：着手の報告の漏れに、${lacking.join("、")}が書いてありません`
       : undefined;
   }
   const time = evidence.match(/(\d{1,2}):(\d{2})/);
@@ -220,10 +238,7 @@ export function problems({
         `S7：${recordOnlyFiles.filter((f) => !prFiles.includes(f)).join("、")} に行を足していません`,
       );
     else if (id === "S13") {
-      const problem = startReportProblem(step.evidence, {
-        mustReport: chosen.some((k) => k === "機能" || k === "不具合"),
-        firstCommitAt,
-      });
+      const problem = startReportProblem(step.evidence, { firstCommitAt });
       if (problem) found.push(problem);
     } else if (id === "S12") {
       const linked = [
@@ -262,6 +277,17 @@ export function problems({
   else if (latest.session === author) {
     found.push(
       "S10：作ったセッションと同じセッションのレビューは、レビューになりません",
+    );
+  }
+  const s13 = steps.get("S13");
+  if (
+    needed.includes("S13") &&
+    s13 &&
+    startReportMissPattern.test(s13.evidence) &&
+    latest.startReportMiss !== "確かめた"
+  ) {
+    found.push(
+      "S13：着手の報告の漏れは、レビュー役の確認（レビューの記録の「- 着手の報告の漏れ：確かめた」）が要ります",
     );
   }
   if (latest.result !== "問題なし")

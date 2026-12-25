@@ -17,7 +17,9 @@ import {
   shiftEmployeesFor,
   shiftMonthOf,
 } from "../usecases/shifts";
+import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import { currentMonthOf } from "../usecases/monthly-close";
+import { shiftPatternOn, workStyleOf } from "../usecases/timesheet";
 import { personalDayTypeFor } from "../usecases/substitute-holiday";
 import type { AppState } from "./useAppState";
 import { canSeeWorkStyles } from "./WorkStylesPanel";
@@ -177,11 +179,16 @@ function ShiftMonthForm({
   canEditPatterns,
   onSave,
 }: FormProps) {
-  const { period, style, patterns, days, variable } = shiftMonthOf(
-    state.dependencies,
-    employee,
-    month,
-  );
+  const { closingDay } = state.dependencies.repositories.settings.get();
+  const {
+    period,
+    style,
+    patterns,
+    days,
+    variable,
+    staleDates,
+    ambiguousDates,
+  } = shiftMonthOf(state.dependencies, employee, month);
   const [onCall, setOnCall] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(days.map(({ date, onCall }) => [date, onCall])),
   );
@@ -200,16 +207,23 @@ function ShiftMonthForm({
   );
   // 月の初日は、前の月の最後の日に保存した割り当てからも測る
   const dayBefore = addDays(period.first, -1);
-  const savedBefore = state.dependencies.repositories.shiftAssignments
-    .listByEmployee(employee.id)
-    .find(({ date }) => date === dayBefore)?.patternId;
+  // 前の月の勤務形態が違うことがあるので、前の月の勤務形態のパターンで読む（D-067）
+  const patternBefore = shiftPatternOn(
+    state.dependencies,
+    employee,
+    workStyleOf(
+      state.dependencies,
+      employee,
+      closingPeriodOf(monthOfDate(dayBefore, closingDay), closingDay).first,
+    ),
+    dayBefore,
+  );
   const restShortages = plannedRestShortagesOf(
     [dayBefore, ...days.map(({ date }) => date)],
     (date) =>
-      patterns.find(
-        ({ id }) =>
-          id === (date === dayBefore ? savedBefore : patternIds[date]),
-      ),
+      date === dayBefore
+        ? patternBefore
+        : patterns.find(({ id }) => id === patternIds[date]),
     restInterval,
   );
 
@@ -246,6 +260,16 @@ function ShiftMonthForm({
             variable.frameMinutes && "総枠を超えているので保存できません。"}
           {variable.yearly &&
             `この月の割り当ては${variable.yearly.deadline}まで変えられます。1日10時間、1週52時間、連続6日までです。`}
+        </p>
+      )}
+      {staleDates.length > 0 && (
+        <p role="alert" aria-label="割り当て直しが要る日">
+          {`${staleDates.join("、")}は、前の勤務形態の勤務パターンで割り当てていたので、使っていません。勤務形態「${style.name}」の勤務パターンで割り当て直してください。`}
+        </p>
+      )}
+      {ambiguousDates.length > 0 && (
+        <p role="note" aria-label="確かめが要る割り当て">
+          {`${ambiguousDates.join("、")}は、勤務形態を変える前の割り当てです。勤務形態「${style.name}」の勤務パターンとして読んでいます。前の勤務形態のつもりで割り当てていたら、割り当て直してください。`}
         </p>
       )}
       {patterns.length === 0 && (

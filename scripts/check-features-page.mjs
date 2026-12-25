@@ -5,6 +5,9 @@
 // - data-requirements の番号が、業務要件の一覧にある
 // - 業務要件のうち、機能の分野（A から I と M）で、範囲が「年末」か「済み」のものと、テストのある受け入れ基準が付いたもの（範囲が「候補」のまま作った機能を含む）が、どれかの項目に入っている
 // - 「試すなら」の従業員番号が、試しのデータにいる
+// - 項目の要件が作ってある（範囲が「年末」か「済み」か、テストのある受け入れ基準が付いている）。候補のままの機能を載せない（D-066）
+// - 項目ごとに、テストのある受け入れ基準が付いた要件が1つはある（D-066）
+// - 「試すなら」のタブを、その人が開けることは src/ui/features-page.test.tsx で確かめる（D-066）
 // - トップページから機能一覧のページへ行ける
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -69,6 +72,25 @@ export function problemsOf({
   for (const id of listed) {
     if (!known.has(id))
       problems.push(`機能一覧の ${id} が、業務要件の一覧に無い`);
+  }
+  const scopeOf = new Map(requirements.map((r) => [r.id, r.scope]));
+  const built = (id) =>
+    scopeOf.get(id) === "年末" ||
+    scopeOf.get(id) === "済み" ||
+    testedRequirements.has(id);
+  for (const id of listed) {
+    if (known.has(id) && !built(id))
+      problems.push(
+        `機能一覧の ${id} は、まだ作っていない（範囲が「${scopeOf.get(id)}」で、テストのある受け入れ基準も無い）`,
+      );
+  }
+  for (const m of page.matchAll(
+    /data-requirements="([^"]+)">\s*<h3>([^<]*)<\/h3>/g,
+  )) {
+    if (!m[1].split(/\s+/).some((id) => testedRequirements.has(id)))
+      problems.push(
+        `機能一覧の「${m[2]}」（${m[1]}）に、テストのある受け入れ基準が無い`,
+      );
   }
   for (const id of mustListOf(requirements, testedRequirements)) {
     if (!listed.has(id)) problems.push(`作った機能 ${id} が、機能一覧に無い`);

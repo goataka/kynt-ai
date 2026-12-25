@@ -462,26 +462,46 @@ describe("S13 着手の報告", () => {
   it("機能のPRは、着手の報告を対象外にできない", () => {
     expect(
       problems({ ...ok, body: featureBody("対象外（急ぎの直し）") }),
-    ).toContain("S13：機能と不具合のPRは、着手の報告を対象外にできません");
+    ).toContain(
+      "S13：着手の報告は対象外にできません。忘れた時は「漏れ：」で始めて、遅れて報告した時刻、理由、気づいた時刻、再発防止、マネージャーの判断で例外とすることを書きます",
+    );
   });
 
   it("着手の報告が最初のコミットより後なら、作り終えてからの報告として落とす", () => {
     // 最初のコミットは日本時間 2026-12-24 19:27
     const firstCommitAt = "2026-12-24T10:27:00Z";
-    const run = (evidence) =>
-      startReportProblem(evidence, { mustReport: true, firstCommitAt });
+    const run = (evidence) => startReportProblem(evidence, { firstCommitAt });
     expect(run("19:22 にスレッドで報告")).toBeUndefined();
     expect(run("19:27 にスレッドで報告")).toBeUndefined();
     expect(run("19:40 にスレッドで報告")).toBe(
       "S13：着手の報告（2026-12-24 19:40）が、最初のコミット（2026-12-24 19:27）より後です。着手する時に報告します",
     );
     expect(run("2026-12-23 23:50 にスレッドで報告")).toBeUndefined();
-    expect(
-      startReportProblem("対象外（公開の記録）", {
-        mustReport: false,
+    expect(run("対象外（公開の記録）")).toMatch(
+      /^S13：着手の報告は対象外にできません/,
+    );
+  });
+
+  it("#502 着手の報告の漏れは、書くことがそろい、レビュー役が確かめた時だけ通る", () => {
+    const firstCommitAt = "2026-12-24T15:20:00Z";
+    const miss =
+      "漏れ：作り始める前に報告を出し忘れた。理由は依頼を受けてすぐ作り始めたため。00:30 に気づき、00:31 に遅れて報告した。再発防止は依頼の作業も先に着手を出すこと。マネージャーの判断で例外とする";
+    expect(startReportProblem(miss, { firstCommitAt })).toBeUndefined();
+    expect(startReportProblem("漏れ：忘れた", { firstCommitAt })).toBe(
+      "S13：着手の報告の漏れに、遅れて報告した時刻、理由、気づいた時刻、再発防止、例外とすることが書いてありません",
+    );
+    const run = (reviews) =>
+      problems({
+        ...ok,
+        prFiles: [...ok.prFiles, "src/ui/App.tsx"],
         firstCommitAt,
-      }),
-    ).toBeUndefined();
+        body: body("文書", [...docSteps, `- [x] S13 着手の報告：${miss}`]),
+        reviews,
+      });
+    const needsReviewer =
+      "S13：着手の報告の漏れは、レビュー役の確認（レビューの記録の「- 着手の報告の漏れ：確かめた」）が要ります";
+    expect(run([review()])).toContain(needsReviewer);
+    expect(run([review({ 着手の報告の漏れ: "確かめた" })])).toEqual([]);
   });
 
   it("文書のPRは、画面か紹介サイトを変える時だけ要る", () => {
