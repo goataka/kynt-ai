@@ -1514,3 +1514,19 @@ details summary {
     display: none;
   }
 }
+
+/* まとめて締める欄と、締める前の確かめの行（PURE の P-11） */
+.bulk-close {
+  margin: var(--space-3) 0;
+}
+
+.close-warning-row > td {
+  white-space: normal;
+}
+
+/* 表が横に長くても、確かめが見える所に留まるよう、左に寄せて幅を抑える */
+.close-warning-row > td > * {
+  position: sticky;
+  left: 0;
+  max-width: min(40rem, 90vw);
+}
