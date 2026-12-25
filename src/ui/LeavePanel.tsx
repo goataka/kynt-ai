@@ -29,6 +29,7 @@ import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { TableScroll } from "./TableScroll";
 import { LeaveDesignationForm } from "./LeaveDesignationForm";
 import { LeavePlanForm } from "./LeavePlanForm";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -234,9 +235,9 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
           </tbody>
         </table>
       </TableScroll>
-      <p className="hint">
-        取得日数は、基準日から1年の間に取った日数です。年次有給休暇は古い付与から先に使うので、取った日が次の基準日の後でも、前の付与から引くことがあります。付与日数は、この付与から使った日数と、時効で消えた日数と、残りを足した数です。
-      </p>
+      <LongHint summary={"取得日数は、基準日から1年の間に取った日数です。"}>
+        年次有給休暇は古い付与から先に使うので、取った日が次の基準日の後でも、前の付与から引くことがあります。付与日数は、この付与から使った日数と、時効で消えた日数と、残りを足した数です。
+      </LongHint>
     </>
   );
 }
@@ -280,9 +281,13 @@ function AttendanceRateForm({ state, user, onError }: Props) {
     <form onSubmit={submit}>
       <fieldset>
         <legend>基準日の出勤率</legend>
-        <p className="hint">
-          基準日の前の1年（最初は入社から6か月）の全労働日と出勤した日を入れます。8割未満なら、その基準日には付与しません。業務上の傷病の休業、育児休業、介護休業、産前産後の休業、年次有給休暇の日、遅刻や早退をした日、会社が正当な理由なく働かせなかった日は出勤に数えます。所定休日に働いた日、会社の都合で休ませた日、代替休暇を取った日は全労働日に入れません。私傷病の欠勤は出勤に数えません（労働基準法第39条第1項、第10項）。入れていない基準日は、8割を満たすものとして付与します。
-        </p>
+        <LongHint
+          summary={
+            "基準日の前の1年（最初は入社から6か月）の全労働日と出勤した日を入れます。8割未満なら付与せず、入れていない基準日は8割を満たすものとして付与します。"
+          }
+        >
+          業務上の傷病の休業、育児休業、介護休業、産前産後の休業、年次有給休暇の日、遅刻や早退をした日、会社が正当な理由なく働かせなかった日は出勤に数えます。所定休日に働いた日、会社の都合で休ませた日、代替休暇を取った日は全労働日に入れません。私傷病の欠勤は出勤に数えません（労働基準法第39条第1項、第10項）。
+        </LongHint>
         <label>
           従業員
           <select

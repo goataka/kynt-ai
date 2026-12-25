@@ -4,6 +4,7 @@ import type { ChangeNote } from "../domain/rule-change";
 import { saveWorkSites, splitWorkSites } from "../usecases/settings";
 import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { AppState } from "./useAppState";
+import { LongHint } from "./LongHint";
 
 type FormProps = Readonly<{
   state: AppState;
@@ -46,9 +47,13 @@ export function WorkSitesForm({ state, user, onError, onDone }: FormProps) {
   return (
     <form onSubmit={submit}>
       <h3>勤務先の一覧</h3>
-      <p className="hint">
-        店舗や現場の名前を1行に1つ（または読点かカンマで区切って）書くと、打刻の時に場所の名前から選べます。書き方がそろうので、状況の一覧の勤務先ごとの時間がばらけません。一覧に無い訪問先なども、これまでどおり手で書けます。
-      </p>
+      <LongHint
+        summary={
+          "店舗や現場の名前を1行に1つ書くと、打刻の時に場所の名前から選べます。"
+        }
+      >
+        読点かカンマで区切っても書けます。書き方がそろうので、状況の一覧の勤務先ごとの時間がばらけません。一覧に無い訪問先なども、これまでどおり手で書けます。
+      </LongHint>
       <label>
         勤務先の名前（1行に1つ、読点かカンマで区切ってもよい）
         <textarea

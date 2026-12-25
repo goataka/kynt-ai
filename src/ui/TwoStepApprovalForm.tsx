@@ -9,6 +9,7 @@ import type { ChangeNote } from "../domain/rule-change";
 import { saveTwoStepApprovalKinds } from "../usecases/settings";
 import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { AppState } from "./useAppState";
+import { LongHint } from "./LongHint";
 
 type FormProps = Readonly<{
   state: AppState;
@@ -52,9 +53,13 @@ export function TwoStepApprovalForm({
   return (
     <form onSubmit={submit}>
       <h3>2段の承認</h3>
-      <p className="hint">
-        選んだ種類の申請は、直属の上長（か代理承認者）が承認した後に、その上長の上長（か代理承認者）も承認すると決まります。上長の上長がいない人の申請は、1段で決まります。どれも選ばなければ、すべて1段です。
-      </p>
+      <LongHint
+        summary={
+          "選んだ種類の申請は、直属の上長の後に、その上長の上長も承認して決まります。"
+        }
+      >
+        どちらの上長も、代理承認者が代わりに承認できます。上長の上長がいない人の申請は、1段で決まります。どれも選ばなければ、すべて1段です。
+      </LongHint>
       <fieldset>
         <legend>2段の承認にする申請の種類</legend>
         {Object.values(RequestKind).map((kind) => (

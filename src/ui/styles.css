@@ -1055,6 +1055,13 @@ table.dense th:nth-child(-n + 2) {
   font-size: var(--text-sm);
 }
 
+/* 長い説明の「くわしく」。要約の一文の下に小さく置き、開いた時だけ読む。AC-K81 */
+.hint-more > summary {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
 /* 知らせの一覧。注意の色の帯にまとめ、画面の上でまとめて目に入るようにする */
 .notices {
   margin: var(--space-3) 0;

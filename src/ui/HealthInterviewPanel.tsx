@@ -20,6 +20,7 @@ import {
 } from "../usecases/health-interview";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -205,9 +206,13 @@ export function HealthMeasureSection({ state, user, onError }: Props) {
       <h3 id="health-measure-heading">
         裁量労働の人の健康・福祉確保措置の記録
       </h3>
-      <p className="hint">
-        協定や決議で決めた措置を、いつ誰に行ったかを残します。記録は協定や決議の有効期間中とその後も保存するので、消せません。補足には休暇の日など措置の中身だけを書き、病名などの心身の状態は書かないでください。人事・労務だけが見られます。
-      </p>
+      <LongHint
+        summary={
+          "措置を、いつ誰に行ったかを残します。補足に病名などの心身の状態は書かないでください。"
+        }
+      >
+        記録は協定や決議の有効期間中とその後も保存するので、消せません。補足には休暇の日など措置の中身だけを書きます。人事・労務だけが見られます。
+      </LongHint>
       <form onSubmit={submit}>
         <label>
           措置を行った日

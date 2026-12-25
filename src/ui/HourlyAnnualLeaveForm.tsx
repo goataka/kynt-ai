@@ -7,6 +7,7 @@ import {
 } from "../usecases/settings";
 import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { AppState } from "./useAppState";
+import { LongHint } from "./LongHint";
 
 type FormProps = Readonly<{
   state: AppState;
@@ -54,9 +55,13 @@ export function HourlyAnnualLeaveForm({
   return (
     <form onSubmit={submit}>
       <h3>時間単位の年休</h3>
-      <p className="hint">
-        労使協定を結んでいれば、その名前か締結日を入れると、従業員は年次有給休暇を1時間単位で、1年に5日分まで申請できます（労働基準法第39条第4項）。1日分の時間数は、その日の1日の所定労働時間を時間に切り上げた数です。時間単位で取った分は、年5日の取得には数えません。空にすると、時間単位では取れなくなります。
-      </p>
+      <LongHint
+        summary={
+          "労使協定の名前か締結日を入れると、年次有給休暇を1時間単位で1年に5日分まで申請できます（労働基準法第39条第4項）。時間単位で取った分は、年5日の取得には数えません。"
+        }
+      >
+        1日分の時間数は、その日の1日の所定労働時間を時間に切り上げた数です。空にすると、時間単位では取れなくなります。
+      </LongHint>
       <label>
         時間単位の年休の労使協定（名前か締結日）
         <input

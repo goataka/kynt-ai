@@ -23,6 +23,7 @@ import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { TwoStepApprovalForm } from "./TwoStepApprovalForm";
 import { WorkSitesForm } from "./WorkSitesForm";
 import { HourlyAnnualLeaveForm } from "./HourlyAnnualLeaveForm";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -150,9 +151,9 @@ function RuleSettingsFile({ state, user, onError, onDone }: FormProps) {
   return (
     <form onSubmit={(event) => void submit(event)}>
       <h3>会社のルールの設定ファイル</h3>
-      <p className="hint">
-        {`会社のルール（${Object.values(ruleSettingsItems).join("、")}）だけを、JSONのファイルで書き出し、読み込みます。打刻や申請、締めた月などの勤怠の記録は変わりません。書き出したファイルを直したものや、自社の就業規則から作った設定の案を、試しに入れられます。ファイルに書いた項目だけが変わり、画面で登録する時と同じ確かめを通ります。1つでも入れられない項目があれば、何も変えません。`}
-      </p>
+      <LongHint summary="会社のルールだけをJSONのファイルで書き出し、読み込みます。勤怠の記録は変わりません。">
+        {`対象は${Object.values(ruleSettingsItems).join("、")}です。書き出したファイルを直したものや、自社の就業規則から作った設定の案を、試しに入れられます。ファイルに書いた項目だけが変わり、画面で登録する時と同じ確かめを通ります。1つでも入れられない項目があれば、何も変えません。`}
+      </LongHint>
       <button type="button" className="secondary" onClick={exportFile}>
         今のルールを書き出す
       </button>
@@ -357,9 +358,13 @@ function RestIntervalForm({ state, user, onError, onDone }: FormProps) {
   return (
     <form onSubmit={submit}>
       <h3>勤務間インターバル</h3>
-      <p className="hint">
-        前の勤務の退勤から次の出勤までの休息が、この時間に足りない日に、勤務表で「休息不足」の印を付けます。0にすると使いません。法律に時間数の決まりは無く、厚生労働省の手引きは9時間と11時間を例に挙げています（労働時間等設定改善法第2条の努力義務）。
-      </p>
+      <LongHint
+        summary={
+          "退勤から次の出勤までの休息がこの時間に足りない日に、勤務表で「休息不足」の印を付けます。0にすると使いません。"
+        }
+      >
+        法律に時間数の決まりは無く、厚生労働省の手引きは9時間と11時間を例に挙げています（労働時間等設定改善法第2条の努力義務）。
+      </LongHint>
       <label>
         休息の時間（時間）
         <input

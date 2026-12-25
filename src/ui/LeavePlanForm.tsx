@@ -6,6 +6,7 @@ import { RequestStatus } from "../domain/request";
 import { withdrawDesignation } from "../usecases/leave-designation";
 import { agreementMaxLength, planLeave } from "../usecases/leave-plan";
 import type { AppState } from "./useAppState";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -77,9 +78,13 @@ export function LeavePlanForm({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="leave-plan-heading">
       <h3 id="leave-plan-heading">年次有給休暇の計画的付与</h3>
-      <p className="hint">
-        労使協定で決めた日に、会社が年休を取らせます。付与の日に持っている日数から、本人が自由に使う5日を残した分までです（労働基準法第39条第6項）。入れた日は承認済みの休暇になり、年5日の取得にも数えます。1人でも入れられない人がいれば、誰にも入れません。シフトの人は割り当てのある日だけに入れられます。週の所定労働日数の少ない人は働く曜日をシステムで確かめないので、その人の働く日を選んでください。
-      </p>
+      <LongHint
+        summary={
+          "労使協定で決めた日に会社が年休を取らせます。本人が自由に使う5日は残します（労働基準法第39条第6項）。週の所定労働日数の少ない人は働く曜日を確かめないので、その人の働く日を選んでください。"
+        }
+      >
+        取らせられるのは、付与の日に持っている日数から5日を残した分までです。入れた日は承認済みの休暇になり、年5日の取得にも数えます。1人でも入れられない人がいれば、誰にも入れません。シフトの人は割り当てのある日だけに入れられます。
+      </LongHint>
       <form onSubmit={submit}>
         <fieldset>
           <legend>計画的付与を入れる</legend>
