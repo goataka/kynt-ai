@@ -97,7 +97,7 @@ function layoutProblems({
 
 /**
  * 本文の崩れ。見出し、段落、カードの文字が1、2文字ずつ折り返していないか。本文の部品が画面の横からはみ出していないか。
- * 同じ並びのカードが重なっていないか。帯のほかに本文も崩れていないかを見る（D-074）
+ * 同じ並びのカードが重なっていないか。帯のほかに本文も崩れていないかを見る（D-073 の水平展開）
  */
 function bodyProblems(width: number): Problem[] {
   const problems: Problem[] = [];
@@ -209,7 +209,11 @@ for (const target of pages) {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await page.waitForLoadState("load");
       problems.push(...(await page.evaluate(bodyProblems, width)));
-      if (testInfo.project.name === "パソコン") {
+      // 写真はオーナーが崩れを見た機能一覧だけ出す。使い方のページは長く、全体の写真を撮れる高さを超える
+      if (
+        testInfo.project.name === "パソコン" &&
+        target.path === "./about/features/"
+      ) {
         const slug = target.path.replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
         await logFullPage(page, `layout-${slug || "top"}-${width}`);
       }
