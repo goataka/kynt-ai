@@ -3,6 +3,7 @@ import type { Employee } from "../domain/employee";
 import {
   changePassword,
   minimumPasswordLength,
+  canHrIssuePasswordFor,
   resetPassword,
 } from "../usecases/auth";
 import type { AppState } from "./useAppState";
@@ -66,7 +67,7 @@ export function PasswordPanel({ state, user, onError }: Props) {
       <p className="hint">
         パスワードはこのブラウザの中にハッシュで保存します。ほかのサービスで使っているパスワードは使わないでください。
       </p>
-      {user.roles.includes("admin") && (
+      {(user.roles.includes("admin") || user.roles.includes("hr")) && (
         <ResetPasswordForm
           state={state}
           user={user}
@@ -79,14 +80,21 @@ export function PasswordPanel({ state, user, onError }: Props) {
   );
 }
 
-/** システム管理者が、従業員のパスワードを発行または再設定する */
+/** システム管理者が、従業員のパスワードを発行または再設定する。人事・労務は、新しく入った人に発行する（AC-K75） */
 function ResetPasswordForm({
   state,
   user,
   onError,
   onDone,
 }: Props & Readonly<{ onDone: (message: string | undefined) => void }>) {
-  const employees = state.dependencies.repositories.employees.list();
+  // 人事・労務は、まだパスワードの無い、従業員の役割だけの人にだけ発行できる（AC-K75）
+  const isAdmin = user.roles.includes("admin");
+  const employees = state.dependencies.repositories.employees
+    .list()
+    .filter(
+      ({ id }) =>
+        isAdmin || canHrIssuePasswordFor(state.dependencies, user.id, id),
+    );
   const [targetId, setTargetId] = useState(employees[0]?.id ?? "");
   const [password, setPassword] = useState("");
   const { record, fieldProps } = useFieldErrors();
@@ -107,7 +115,12 @@ function ResetPasswordForm({
 
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <h3>パスワードの発行と再設定</h3>
+      <h3>{isAdmin ? "パスワードの発行と再設定" : "パスワードの発行"}</h3>
+      {!isAdmin && (
+        <p className="hint">
+          人事・労務が発行できるのは、まだパスワードの無い、従業員の役割だけの人です。上長、代理承認者、ほかの役割を持つ人と、パスワードを忘れた人の再設定は、システム管理者に頼んでください。
+        </p>
+      )}
       <p className="hint">
         ここで決めるのは、最初のログインに使う仮のパスワードです。本人には、画面の外で直接伝えてください。本人は最初のログインで自分のパスワードに決め直すまで、ほかの画面を使えません。システム管理者も、決め直した後のパスワードは分かりません。
       </p>

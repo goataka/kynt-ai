@@ -1,3 +1,5 @@
+import { isPrivilegedEmployee } from "../domain/privileged-employee";
+import { Role } from "../domain/role";
 import { RecordedFailure, storageFullNextStep } from "../data/collection-store";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import { loginLockedUntil, loginLockMinutes } from "../domain/login-lock";
@@ -293,6 +295,7 @@ export async function createCredential(
   password: string,
   changedAt: string,
   mustChange = false,
+  issuedByHr = false,
 ): Promise<Credential> {
   const salt = toHex(crypto.getRandomValues(new Uint8Array(saltBytes)));
   return {
@@ -303,6 +306,7 @@ export async function createCredential(
     changedAt,
     // 仮のパスワードの時だけ印を付ける。本人が決めたものには付けない
     ...(mustChange ? { mustChange: true } : {}),
+    ...(issuedByHr ? { issuedByHr: true as const } : {}),
   };
 }
 
@@ -323,13 +327,17 @@ async function savePassword(
   password: string,
   action: string,
   mustChange = false,
+  // 人事・労務が発行した印。決めない時は今の印を引き継ぐ（本人が変えても残す。AC-K75）
+  issuedByHr: boolean | undefined = undefined,
 ) {
-  dependencies.repositories.credentials.save(
+  const { credentials } = dependencies.repositories;
+  credentials.save(
     await createCredential(
       employeeId,
       password,
       dependencies.now().toISOString(),
       mustChange,
+      issuedByHr ?? credentials.find(employeeId)?.issuedByHr === true,
     ),
   );
   recordAudit(dependencies, {
@@ -373,8 +381,31 @@ export async function changePassword(
 }
 
 /**
- * システム管理者が、従業員のパスワードを発行または再設定する
- * 発行したものは仮のパスワードとし、本人が次のログインで自分のパスワードに変える。AC-K34
+ * 人事・労務が仮のパスワードを発行できる相手か。新しく入った人を登録した人事・労務が、システム管理者を待たずに使い始めてもらうため（PURE P-10、AC-K75）
+ * なりすましを防ぐため、次の両方を満たす人だけにする
+ * - まだパスワードが一度も発行されていない人。まだログインしたことがなく、その人の名前で残った記録が無い。パスワードを忘れた人の再設定は、システム管理者だけが行う
+ * - 従業員の役割だけを持ち、誰の上長でも代理承認者でもない人。発行したパスワードで、上長として申請や月の確定を承認したり、人事・労務やシステム管理者の権限を使ったりできないようにする
+ * 自分の分は発行できない。それ以外は、今までどおりシステム管理者が発行する
+ */
+export function canHrIssuePasswordFor(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+  employeeId: EmployeeId,
+) {
+  const { employees, credentials } = dependencies.repositories;
+  const list = employees.list();
+  const target = list.find(({ id }) => id === employeeId);
+  return (
+    target !== undefined &&
+    employeeId !== actorId &&
+    credentials.find(employeeId) === undefined &&
+    !isPrivilegedEmployee(list, employeeId)
+  );
+}
+
+/**
+ * システム管理者が、従業員のパスワードを発行または再設定する。人事・労務は、canHrIssuePasswordFor に当たる人にだけ発行できる
+ * 発行したものは仮のパスワードとし、本人が次のログインで自分のパスワードに変える。AC-K34、AC-K75
  */
 export async function resetPassword(
   dependencies: Dependencies,
@@ -384,13 +415,24 @@ export async function resetPassword(
 ) {
   const employees = dependencies.repositories.employees.list();
   const admin = actorOf(dependencies, adminId, "パスワードを再設定");
-  if (!admin.roles.includes("admin")) {
+  if (!admin.roles.includes(Role.admin) && !admin.roles.includes(Role.hr)) {
     throw new PasswordRuleError(
       "パスワードの再設定はシステム管理者だけができます。",
     );
   }
   if (!employees.some(({ id }) => id === employeeId)) {
     throw new PasswordRuleError("その番号の従業員はいません。");
+  }
+  if (
+    !admin.roles.includes(Role.admin) &&
+    !(
+      admin.roles.includes(Role.hr) &&
+      canHrIssuePasswordFor(dependencies, adminId, employeeId)
+    )
+  ) {
+    throw new PasswordRuleError(
+      "人事・労務が発行できるのは、まだパスワードの無い、従業員の役割だけの人（上長と代理承認者を除く）です。この人の発行と再設定は、システム管理者に頼んでください。",
+    );
   }
   checkLength(password, "password");
   await savePassword(
@@ -400,6 +442,8 @@ export async function resetPassword(
     password,
     "passwordReset",
     true,
+    // システム管理者が発行し直すと、人事・労務が発行した印は外れる
+    !admin.roles.includes(Role.admin),
   );
 }
 

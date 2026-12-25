@@ -587,6 +587,17 @@ describe("App", () => {
     );
   });
 
+  it("AC-K75 人事・労務のパスワードのタブに発行の欄が出て、選べるのはまだパスワードの無い従業員だけ", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "パスワード" }));
+    expect(
+      screen.getByRole("heading", { name: "パスワードの発行" }),
+    ).toBeTruthy();
+    const target = screen.getByLabelText("従業員") as HTMLSelectElement;
+    // デモの人はみなパスワードがあるので、人事・労務が選べる人はいない
+    expect(within(target).queryByRole("option", { name: /E003/ })).toBeNull();
+  });
+
   it("AC-D33 休憩開始を選ぶと休憩の終わりの時刻の欄が出て、始まりと終わりを1つの申請で出せる。休憩終了を選ぶと、休憩開始にすれば両方を直せると出る", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
