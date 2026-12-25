@@ -62,12 +62,12 @@ function screenTextLength(root: Element) {
  * 増やす時は、その文が毎回読む必要があるか（法令の説明、警告）を確かめてから、PR で上限を変える
  */
 const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  E004: { 打刻: 275, 申請: 149, 勤務表: 138, パスワード: 112, 休暇: 100 },
+  E004: { 打刻: 207, 申請: 149, 勤務表: 138, パスワード: 112, 休暇: 100 },
   E008: {
     "36協定": 626,
     状況: 271,
     申請: 219,
-    打刻: 213,
+    打刻: 170,
     勤務表: 150,
     パスワード: 115,
     休暇: 103,
@@ -84,7 +84,7 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
     従業員: 262,
     勤務形態: 262,
     申請: 222,
-    打刻: 216,
+    打刻: 173,
     勤務表: 152,
     シフト: 99,
     承認: 93,

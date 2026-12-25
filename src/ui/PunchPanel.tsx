@@ -158,9 +158,8 @@ export function PunchPanel({ state, user, onError }: Props) {
             </datalist>
           )}
           <p id="place-hint" className="hint">
-            店舗、現場、訪問先の名前を入れると、打刻に残ります。
-            {workSites.length > 0 && "会社の勤務先の一覧から選べます。"}
-            訪問先を入れると「訪問の開始」を押せます。利用者の名前ではなく、番号や地名にします。
+            {workSites.length > 0 && "勤務先の一覧から選べます。"}
+            訪問先を入れると「訪問の開始」が出ます。利用者の名前は入れず、番号や地名にします。
           </p>
         </div>
         <div className="punch-buttons">
@@ -198,7 +197,7 @@ export function PunchPanel({ state, user, onError }: Props) {
         {(status.primary === PunchKind.breakStart ||
           status.others.includes(PunchKind.breakStart)) && (
           <p id="away-hint" className="hint">
-            私用で仕事を抜ける時は「中抜けの開始」を押し、戻ったら「休憩の終了」を押します。中抜けは休憩と同じく労働時間に入らず、勤務表に分けて出ます。
+            私用で抜ける時は「中抜けの開始」、戻ったら「休憩の終了」を押します。労働時間に入りません。
           </p>
         )}
         <StatusMessage shown={done} />
@@ -246,7 +245,7 @@ export function PunchPanel({ state, user, onError }: Props) {
           </div>
         </dl>
         <p className="hint">
-          押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
+          押し間違えは、申請のタブの「打刻修正」で直します。
         </p>
       </div>
     </section>
