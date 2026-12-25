@@ -58,7 +58,7 @@ export function CompanyPanel({ state, user, onError }: Props) {
   const [loaded, setLoaded] = useState(0);
   return (
     <section aria-labelledby="company-heading">
-      <h2 id="company-heading">休日と休暇の種類</h2>
+      <h2 id="company-heading">会社のルール</h2>
       <Fragment key={loaded}>
         <CalendarForm
           state={state}

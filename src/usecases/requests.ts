@@ -164,7 +164,7 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
       throw withField(
         new RequestRuleError(
           leave.typeId === annualLeaveTypeId
-            ? "年次有給休暇を時間単位で取るには、会社の労使協定が要ります。人事・労務に、休日と休暇のタブで時間単位の年休の協定を入れてもらってください。"
+            ? "年次有給休暇を時間単位で取るには、会社の労使協定が要ります。人事・労務に、会社のルールのタブで時間単位の年休の協定を入れてもらってください。"
             : "時間単位で申請できるのは、子の看護等休暇と介護休暇と、労使協定のある会社の年次有給休暇です。",
         ),
         "leave",
