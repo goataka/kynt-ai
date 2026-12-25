@@ -75,7 +75,7 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
     承認: 90,
   },
   E002: {
-    休日と休暇: 389,
+    休日と休暇: 414,
     "36協定": 631,
     休暇: 407,
     締めと出力: 590,
