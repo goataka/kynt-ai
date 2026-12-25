@@ -344,6 +344,26 @@ export function problems({
   return found;
 }
 
+/**
+ * 着手の報告（S13）と比べる、そのPRの作業の最初のコミットの時刻。
+ * 先に同じ先のブランチへマージされた別のPRに入っていたコミットは、そのPRの作業で、そのPRの S13 で確かめ済みなので数えない。
+ * 前のPRのブランチの上に作ったPRで、前のPRのコミットを最初のコミットに数えて、守れている報告を「後」としていた（#518）。
+ * 数えないのは、別のPRがマージ済み（merged_at がある）で、先がこのPRと同じ時だけ。閉じただけのPRや、先の違うPRに入ったコミットは数える。
+ * オーナーの指示（2026-12-25 18:33）「業務的に正しい状態かどうかで判断して」を受けたマネージャーの判断（19:01）
+ */
+export function ownFirstCommitAt(commits, pullsOf, { number, baseRef }) {
+  const own = commits.find(
+    ({ sha }) =>
+      !pullsOf(sha).some(
+        (pull) =>
+          pull.number !== number &&
+          Boolean(pull.merged_at) &&
+          pull.base?.ref === baseRef,
+      ),
+  );
+  return own?.date;
+}
+
 function ghJson(path) {
   const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], {
     encoding: "utf8",
@@ -419,9 +439,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     filesSince,
     sameOwnChange,
     baseRef: pr.base.ref,
-    firstCommitAt: ghJson(
-      `repos/${repo}/pulls/${number}/commits?per_page=100`,
-    )[0]?.commit.committer.date,
+    firstCommitAt: ownFirstCommitAt(
+      ghJson(`repos/${repo}/pulls/${number}/commits?per_page=100`).map((c) => ({
+        sha: c.sha,
+        date: c.commit.committer.date,
+      })),
+      (sha) => ghJson(`repos/${repo}/commits/${sha}/pulls`),
+      { number: Number(number), baseRef: pr.base.ref },
+    ),
   });
   if (found.length > 0) {
     console.error(

@@ -6,6 +6,7 @@ import {
   parseReview,
   problems,
   startReportProblem,
+  ownFirstCommitAt,
   stepLines,
 } from "./check-pr-record.mjs";
 
@@ -480,6 +481,102 @@ describe("S13 着手の報告", () => {
     expect(run("対象外（公開の記録）")).toMatch(
       /^S13：着手の報告は対象外にできません/,
     );
+  });
+
+  describe("着手の報告と比べる最初のコミット（#518）", () => {
+    // 5dcd0bb は先に main へマージした #517 にも入っていたコミット。#518 の作業は 0379dbd から
+    const commits = [
+      { sha: "5dcd0bb", date: "2026-12-25T05:42:00Z" },
+      { sha: "0379dbd", date: "2026-12-25T06:07:00Z" },
+    ];
+    const pr518 = { number: 518, baseRef: "main" };
+    const pullsWith = (pulls) => (sha) =>
+      sha === "5dcd0bb"
+        ? pulls
+        : [{ number: 518, merged_at: null, base: { ref: "main" } }];
+
+    it("先に同じ先へマージされた別のPRのコミットは数えず、そのPRの作業の最初のコミットと比べる", () => {
+      const first = ownFirstCommitAt(
+        commits,
+        pullsWith([
+          {
+            number: 517,
+            merged_at: "2026-12-25T07:19:00Z",
+            base: { ref: "main" },
+          },
+          { number: 518, merged_at: null, base: { ref: "main" } },
+        ]),
+        pr518,
+      );
+      expect(first).toBe("2026-12-25T06:07:00Z");
+      // 日本時間 15:01 の報告は、作業の最初のコミット（15:07）より先なので通る
+      expect(
+        startReportProblem("2026-12-25 15:01 にスレッドで報告", {
+          firstCommitAt: first,
+        }),
+      ).toBeUndefined();
+    });
+
+    it("わざと遅らせた報告は、今までどおり落とす", () => {
+      const first = ownFirstCommitAt(
+        commits,
+        pullsWith([
+          {
+            number: 517,
+            merged_at: "2026-12-25T07:19:00Z",
+            base: { ref: "main" },
+          },
+        ]),
+        pr518,
+      );
+      expect(
+        startReportProblem("2026-12-25 15:30 にスレッドで報告", {
+          firstCommitAt: first,
+        }),
+      ).toBe(
+        "S13：着手の報告（2026-12-25 15:30）が、最初のコミット（2026-12-25 15:07）より後です。着手する時に報告します",
+      );
+    });
+
+    it("閉じただけのPR、先の違うPR、このPR自身に入ったコミットは数えたままにし、見せかけでは避けられない", () => {
+      for (const pulls of [
+        // 別のPRを作って閉じただけ（マージしていない）
+        [{ number: 600, merged_at: null, base: { ref: "main" } }],
+        // 別の先（release など）へマージしたPR
+        [
+          {
+            number: 601,
+            merged_at: "2026-12-25T07:00:00Z",
+            base: { ref: "release" },
+          },
+        ],
+        // このPR自身
+        [
+          {
+            number: 518,
+            merged_at: "2026-12-25T07:00:00Z",
+            base: { ref: "main" },
+          },
+        ],
+        // どのPRにも入っていない
+        [],
+      ]) {
+        expect(ownFirstCommitAt(commits, pullsWith(pulls), pr518)).toBe(
+          "2026-12-25T05:42:00Z",
+        );
+      }
+    });
+
+    it("どのコミットも先に入った別のPRのものなら、比べるコミットは無い", () => {
+      const merged = () => [
+        {
+          number: 517,
+          merged_at: "2026-12-25T07:19:00Z",
+          base: { ref: "main" },
+        },
+      ];
+      expect(ownFirstCommitAt(commits, merged, pr518)).toBeUndefined();
+    });
   });
 
   it("#502 着手の報告の漏れは、書くことがそろい、レビュー役が確かめた時だけ通る", () => {
