@@ -63,13 +63,14 @@ describe("toCsv の数式の注入を防ぐ", () => {
         earlyCount: 0,
         earlyMinutes: 0,
         absentDays: 0,
+        noRecordDays: 0,
         onCallDays: 0,
         annualLeaveHours: 0,
       },
     ]);
 
     expect(bodyOf(csv)[1]).toBe(
-      "X1,'=試し,2026-12,20,9600,120,60,0,30,0,0,1.5,9600,'=営業,固定,固定時間,0,0,0,0,0,0,0",
+      "X1,'=試し,2026-12,20,9600,120,60,0,30,0,0,1.5,9600,'=営業,固定,固定時間,0,0,0,0,0,0,0,0",
     );
   });
 

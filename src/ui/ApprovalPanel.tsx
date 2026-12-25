@@ -82,17 +82,23 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     const corrected = r.correctedPunch;
     if (!corrected) return undefined;
     // 勤務の日（始業した日）の打刻と比べる。0時を越えた退勤は「翌」を付ける（新-54）
-    const times = (
+    const punches =
       workDateGroupsOf(
         state.dependencies,
         r.applicantId,
         effectivePunchesOf(state.dependencies, r.applicantId),
-      ).get(r.targetDate) ?? []
-    )
-      .filter((p) => p.kind === corrected.kind)
-      .map((p) => timeOnWorkDate(p.punchedAt, r.targetDate))
-      .join("、");
-    return `今の${punchKindLabels[corrected.kind]}の打刻：${times === "" ? "なし" : times}`;
+      ).get(r.targetDate) ?? [];
+    // 休憩の始まりと終わりを1つの申請で直す時は、両方の今の打刻を出す（AC-D33）
+    return [corrected, r.breakEndPunch]
+      .filter((punch) => punch !== undefined)
+      .map(({ kind }) => {
+        const times = punches
+          .filter((p) => p.kind === kind)
+          .map((p) => timeOnWorkDate(p.punchedAt, r.targetDate))
+          .join("、");
+        return `今の${punchKindLabels[kind]}の打刻：${times === "" ? "なし" : times}`;
+      })
+      .join("　");
   };
   /**
    * 承認すると未確定に戻る月を、承認の前に知らせる。確定や承認をやり直すことを、承認する人が知ってから決められるようにする

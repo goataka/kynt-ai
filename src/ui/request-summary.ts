@@ -37,8 +37,9 @@ export function requestSummary(
       request.leave.typeId;
     parts.push(`（${name}、${leaveUnitText(request.leave)}）`);
   }
-  const corrected = request.correctedPunch;
-  if (corrected) {
+  // 休憩の始まりと終わりを1つの申請で直す時は、両方を出す（AC-D33）
+  for (const corrected of [request.correctedPunch, request.breakEndPunch]) {
+    if (!corrected) continue;
     parts.push(
       `${punchKindLabels[corrected.kind]} ${timeOnWorkDate(corrected.punchedAt, request.targetDate)}`,
     );

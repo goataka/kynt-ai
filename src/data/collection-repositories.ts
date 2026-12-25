@@ -14,6 +14,7 @@ import type { MonthlyClose } from "../domain/monthly-close";
 import type { ShiftAssignment } from "../domain/shift";
 import type { HealthInterviewRequest } from "../domain/health-interview";
 import type { HealthMeasureRecord } from "../domain/health-measure";
+import type { AbsenceDecision } from "../domain/absence-decision";
 import type { OnCallDuty } from "../domain/on-call";
 import type { PcLog } from "../domain/pc-log";
 import { withFamilyLeaveTypes } from "../domain/family-leave";
@@ -180,6 +181,22 @@ export function createCollectionRepositories(
         store
           .read<OnCallDuty>(CollectionName.onCallDuties)
           .filter((duty) => duty.employeeId === employeeId)
+          .toSorted((a, b) => a.date.localeCompare(b.date)),
+    },
+    absenceDecisions: {
+      save: (decision) =>
+        upsert(store, CollectionName.absenceDecisions, decision),
+      remove: (id) =>
+        store.write(
+          CollectionName.absenceDecisions,
+          store
+            .read<AbsenceDecision>(CollectionName.absenceDecisions)
+            .filter((decision) => decision.id !== id),
+        ),
+      listByEmployee: (employeeId) =>
+        store
+          .read<AbsenceDecision>(CollectionName.absenceDecisions)
+          .filter((decision) => decision.employeeId === employeeId)
           .toSorted((a, b) => a.date.localeCompare(b.date)),
     },
     healthMeasures: {

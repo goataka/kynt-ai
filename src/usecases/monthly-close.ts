@@ -443,6 +443,12 @@ export function changeCloseStage(
   if (input.action === CloseAction.close) {
     rejectCloseAfterOpenSettlement(dependencies, input);
   }
+  // 欠勤の数え方は、未確定から確定した時に今の数え方にし、承認と締めと締めの解除に引き継ぐ（新-77、AC-A17）
+  const absenceRule =
+    from === CloseStage.open
+      ? "decided"
+      : repositories.monthlyCloses.find(input.employeeId, input.month)
+          ?.absenceRule;
   repositories.monthlyCloses.save({
     id: monthlyCloseIdOf(input.employeeId, input.month),
     employeeId: input.employeeId,
@@ -450,6 +456,7 @@ export function changeCloseStage(
     stage: to,
     updatedAt: dependencies.now().toISOString(),
     updatedBy: actor.id,
+    ...(to !== CloseStage.open && absenceRule !== undefined && { absenceRule }),
     // 締めた月の割増の分が、後の賃金の変更で変わらないよう、締めた時の賃金を残す（D-059）
     ...(to === CloseStage.closed && {
       hourlyWage: target.hourlyWage ?? null,

@@ -65,6 +65,8 @@ export type PayrollRow = Readonly<{
   earlyCount: number;
   earlyMinutes: number;
   absentDays: number;
+  /** 記録なしの日の数。欠勤と決めていない、打刻も休暇も無い過ぎた出勤日。新-77、受け入れ基準 AC-A18 */
+  noRecordDays: number;
   /** オンコールの待機の日数。手当の元。要件 B-11、受け入れ基準 AC-B38 */
   onCallDays: number;
 }>;
@@ -96,6 +98,7 @@ export const payrollColumns: readonly (readonly [string, keyof PayrollRow])[] =
     ["欠勤日数", "absentDays"],
     ["オンコールの待機日数", "onCallDays"],
     ["有休の時間単位の時間数", "annualLeaveHours"],
+    ["記録なし日数", "noRecordDays"],
   ];
 
 /**
@@ -138,7 +141,9 @@ export const payrollColumnNotes: Readonly<Record<keyof PayrollRow, string>> = {
   earlyMinutes:
     "早退した時間の合計。控除の元なので、時間の小数は切り捨てる（働かなかった時間より多く控除しない）",
   absentDays:
-    "過ぎた出勤日に、打刻も休暇も無い日（勤務表の記録なし）の数。打刻を全部忘れて働いた日も入るので、控除に使う前に勤務表の要確認の記録なしを直す",
+    "本人か上長、人事・労務が勤務表で欠勤と決めた日の数。控除の元。記録なしの日は入れない。この数え方ができる前に確定した月は、前の数え方（記録なしの日も入れる）のまま",
+  noRecordDays:
+    "過ぎた出勤日に、打刻も休暇も無く、まだ欠勤と決めていない日（勤務表の記録なし）の数。打刻を忘れて働いた日もあるので控除に使わず、締める前に打刻修正か欠勤と決めるかで直す",
   onCallDays:
     "シフトの画面で印を付けたオンコールの待機の日の数。待機の手当の元。呼び出されて働いた時間はほかの列に入る",
 };
@@ -262,7 +267,13 @@ export function closedPayrollOf(
   const close = dependencies.repositories.monthlyCloses.find(employeeId, month);
   if (close?.stage !== CloseStage.closed || close.payroll === undefined)
     return undefined;
-  return { ...close.payroll, employeeId, month } as unknown as PayrollRow;
+  // 記録なし日数の列ができる前に残した値には、その列が無い。その時の欠勤日数は記録なしの日も数えていたので、0 にする
+  return {
+    noRecordDays: 0,
+    ...close.payroll,
+    employeeId,
+    month,
+  } as unknown as PayrollRow;
 }
 
 /** 締めた時の値と今の計算が違う列の名前。締めた後の版で計算を直した時に、勤務表で知らせる（新-72、AC-G23） */
@@ -347,6 +358,8 @@ function payrollRowOf(
     workStyleName: style.name,
     workStyleKind: workStyleKindLabels[style.kind],
     ...deduction,
+    // 記録なしは控除の元ではなく、締める前に直す日の数なので、フレックスの人も出す
+    noRecordDays: totals.noRecordDays,
     onCallDays: dependencies.repositories.onCallDuties
       .listByEmployee(employee.id)
       .filter(

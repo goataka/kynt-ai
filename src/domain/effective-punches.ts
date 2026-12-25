@@ -1,6 +1,6 @@
 import type { EmployeeId } from "./employee";
 import type { Punch } from "./punch";
-import type { AttendanceRequest } from "./request";
+import type { AttendanceRequest, CorrectedPunch } from "./request";
 
 /**
  * 承認された打刻修正を打刻にする
@@ -9,15 +9,15 @@ import type { AttendanceRequest } from "./request";
 function toPunch(
   request: AttendanceRequest,
   originals: ReadonlyMap<string, Punch>,
-): Punch | undefined {
-  const corrected = request.correctedPunch;
-  if (!corrected) return undefined;
+  corrected: CorrectedPunch,
+  id: string,
+): Punch {
   const { kind, location, punchedAt, replacesPunchId } = corrected;
   const original =
     replacesPunchId === undefined ? undefined : originals.get(replacesPunchId);
   const sameKind = original?.kind === kind;
   return {
-    id: request.id,
+    id,
     employeeId: request.applicantId,
     kind,
     location,
@@ -27,6 +27,23 @@ function toPunch(
       : {}),
     ...(sameKind && original?.away === true ? { away: true as const } : {}),
   };
+}
+
+/** 休憩の終わりの打刻の番号。申請の番号に付けて、始まりの打刻と分ける。AC-D33 */
+export const breakEndPunchId = (requestId: string) => `${requestId}:break-end`;
+
+/** 打刻修正の申請で直す打刻と、その番号。休憩の始まりと終わりを1つの申請で直す時は2つになる。AC-D33 */
+export function correctedPunchesOf(
+  request: Pick<AttendanceRequest, "id" | "correctedPunch" | "breakEndPunch">,
+): readonly { id: string; punch: CorrectedPunch }[] {
+  return [
+    ...(request.correctedPunch
+      ? [{ id: request.id, punch: request.correctedPunch }]
+      : []),
+    ...(request.breakEndPunch
+      ? [{ id: breakEndPunchId(request.id), punch: request.breakEndPunch }]
+      : []),
+  ];
 }
 
 function isApprovedCorrection(
@@ -53,12 +70,16 @@ export function effectivePunches(
     isApprovedCorrection(r, employeeId),
   );
   const replaced = new Set(
-    corrections.map((r) => r.correctedPunch?.replacesPunchId),
+    corrections.flatMap((r) =>
+      correctedPunchesOf(r).map(({ punch }) => punch.replacesPunchId),
+    ),
   );
   const originals = new Map(punches.map((p) => [p.id, p]));
-  const added = corrections
-    .map((r) => toPunch(r, originals))
-    .filter((p) => p !== undefined);
+  const added = corrections.flatMap((r) =>
+    correctedPunchesOf(r).map(({ id, punch }) =>
+      toPunch(r, originals, punch, id),
+    ),
+  );
   return [...punches.filter((p) => !replaced.has(p.id)), ...added].sort(
     (a, b) => a.punchedAt.localeCompare(b.punchedAt),
   );
@@ -100,17 +121,13 @@ export function punchHistory(
   const corrections = requests
     .filter((r) => r.applicantId === employeeId && r.kind === "punchCorrection")
     .flatMap((r) =>
-      r.correctedPunch
-        ? [
-            {
-              id: r.id,
-              kind: r.correctedPunch.kind,
-              punchedAt: r.correctedPunch.punchedAt,
-              requestStatus: r.status,
-              used: used.has(r.id),
-            },
-          ]
-        : [],
+      correctedPunchesOf(r).map(({ id, punch }) => ({
+        id,
+        kind: punch.kind,
+        punchedAt: punch.punchedAt,
+        requestStatus: r.status,
+        used: used.has(id),
+      })),
     );
   return [...original, ...corrections].sort((a, b) =>
     a.punchedAt.localeCompare(b.punchedAt),
