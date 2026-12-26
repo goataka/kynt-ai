@@ -151,18 +151,27 @@ test(
     await expect(clockOut).toBeEnabled();
     await expectNoSideScroll(page);
 
-    // 勤務表：日付の欄が1字ずつ縦に折れず、1行で読める。画面の切り替えは下に留まる
+    // 勤務表：日付の欄が1字ずつ縦に折れない。画面の切り替えは下に留まる
     await openTab(page, "勤務表");
-    const firstDate = page
-      .getByRole("table", { name: /勤務表/ })
-      // 要確認の日は、日付の横に印と「申請へ」のボタンが入る。入っても行は1行に収まる（AC-K73）
-      .getByRole("cell", {
-        name: /^2026-12-01( 要確認)?( 2026-12-01の申請へ)?$/,
-      });
+    const table = page.getByRole("table", { name: /勤務表/ });
+    // 要確認の日は、日付と印の下の2行目に「申請へ」などのボタンが入る。年は隠す（AC-K73、AC-K84）
+    const firstDate = table.getByRole("cell", {
+      name: /^(2026-)?12-01( 要確認)?( 2026-12-01の申請へ)?( 2026-12-01を欠勤にする)?$/,
+    });
     const cell = await firstDate.boundingBox();
     expect(cell).not.toBeNull();
     if (cell === null) return;
-    expect(cell.height).toBeLessThan(48);
+    expect(cell.height).toBeLessThan(96);
+    // 日付の列が狭く、出勤と退勤の列が横に動かさずに見える（AC-K84）
+    for (const name of ["出勤", "退勤"]) {
+      const header = await table
+        .getByRole("columnheader", { name, exact: true })
+        .boundingBox();
+      expect(header, name).not.toBeNull();
+      expect((header?.x ?? 0) + (header?.width ?? 0), name).toBeLessThanOrEqual(
+        page.viewportSize()?.width ?? 0,
+      );
+    }
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(
       page.getByRole("navigation", { name: "画面の切り替え" }),

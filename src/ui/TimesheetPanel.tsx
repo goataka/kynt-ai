@@ -427,8 +427,10 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
                       .join(" ") || undefined
                   }
                 >
-                  <td>
-                    {day.date}
+                  <td className="day-cell">
+                    {/* スマートフォンでは年を隠し、ボタンを2行目に送って、出勤と退勤の列を見えるようにする（AC-K84） */}
+                    <span className="date-year">{day.date.slice(0, 5)}</span>
+                    {day.date.slice(5)}
                     <span className="weekday" aria-hidden="true">
                       （{weekdayNames[weekdayOf(day.date)]}）
                     </span>
@@ -436,62 +438,64 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
                     {attention.length > 0 && (
                       <span className="day-flag">要確認</span>
                     )}
-                    {/* 本人の勤務表では、直す申請の欄へ日と種類を入れて進める（PURE の P-6、AC-K73） */}
-                    {onRequest &&
-                      target.id === user.id &&
-                      (() => {
-                        const request = attention
-                          .map(attentionRequestOf)
-                          .find((r) => r !== undefined);
-                        return (
-                          request && (
-                            <button
-                              type="button"
-                              className="link-button"
-                              aria-label={`${day.date}の申請へ`}
-                              onClick={() =>
-                                onRequest({
-                                  date: day.date,
-                                  ...request,
-                                  scheduledTime:
-                                    request.punchKind === "clockOut"
-                                      ? styleOn(day.date).endTime
-                                      : request.punchKind === "clockIn"
-                                        ? styleOn(day.date).startTime
-                                        : undefined,
-                                })
-                              }
-                            >
-                              申請へ
-                            </button>
-                          )
-                        );
-                      })()}
-                    {/* 記録なしの日を欠勤と決める。打刻を忘れた日は申請へで直す。締めた月は変えない（新-77、AC-A17） */}
-                    {canDecide &&
-                      stage !== CloseStage.closed &&
-                      tardiness.days.get(day.date)?.noRecord && (
-                        <button
-                          type="button"
-                          className="link-button"
-                          aria-label={`${day.date}を欠勤にする`}
-                          onClick={() => decideAbsence(day.date, true)}
-                        >
-                          欠勤にする
-                        </button>
-                      )}
-                    {canDecide &&
-                      stage !== CloseStage.closed &&
-                      absenceDecisions.some((d) => d.date === day.date) && (
-                        <button
-                          type="button"
-                          className="link-button"
-                          aria-label={`${day.date}の欠勤を取り消す`}
-                          onClick={() => decideAbsence(day.date, false)}
-                        >
-                          欠勤を取り消す
-                        </button>
-                      )}
+                    <span className="day-actions">
+                      {/* 本人の勤務表では、直す申請の欄へ日と種類を入れて進める（PURE の P-6、AC-K73） */}
+                      {onRequest &&
+                        target.id === user.id &&
+                        (() => {
+                          const request = attention
+                            .map(attentionRequestOf)
+                            .find((r) => r !== undefined);
+                          return (
+                            request && (
+                              <button
+                                type="button"
+                                className="link-button"
+                                aria-label={`${day.date}の申請へ`}
+                                onClick={() =>
+                                  onRequest({
+                                    date: day.date,
+                                    ...request,
+                                    scheduledTime:
+                                      request.punchKind === "clockOut"
+                                        ? styleOn(day.date).endTime
+                                        : request.punchKind === "clockIn"
+                                          ? styleOn(day.date).startTime
+                                          : undefined,
+                                  })
+                                }
+                              >
+                                申請へ
+                              </button>
+                            )
+                          );
+                        })()}
+                      {/* 記録なしの日を欠勤と決める。打刻を忘れた日は申請へで直す。締めた月は変えない（新-77、AC-A17） */}
+                      {canDecide &&
+                        stage !== CloseStage.closed &&
+                        tardiness.days.get(day.date)?.noRecord && (
+                          <button
+                            type="button"
+                            className="link-button"
+                            aria-label={`${day.date}を欠勤にする`}
+                            onClick={() => decideAbsence(day.date, true)}
+                          >
+                            欠勤にする
+                          </button>
+                        )}
+                      {canDecide &&
+                        stage !== CloseStage.closed &&
+                        absenceDecisions.some((d) => d.date === day.date) && (
+                          <button
+                            type="button"
+                            className="link-button"
+                            aria-label={`${day.date}の欠勤を取り消す`}
+                            onClick={() => decideAbsence(day.date, false)}
+                          >
+                            欠勤を取り消す
+                          </button>
+                        )}
+                    </span>
                   </td>
                   <td>{dayTypeLabelOf(day)}</td>
                   {isShift && <td>{shiftLabelOf(day.date)}</td>}

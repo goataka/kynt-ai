@@ -26,6 +26,7 @@ import { toBusinessDate } from "../domain/business-date";
 import { addDays, DayType, dayTypeOf, weekdayOf } from "../domain/calendar";
 import { defaultCompanySettings } from "../domain/company-settings";
 import { payrollColumns } from "../usecases/payroll";
+import { toEmployeeCsv } from "../usecases/employees";
 import { App } from "./App";
 import { doublePressGuard } from "./PunchPanel";
 import { createMemorySession, createStorageSession } from "./session";
@@ -2753,6 +2754,18 @@ describe("申請と承認の画面", () => {
     expect(await screen.findByText(/月の上限の7割に届く人は/)).toBeTruthy();
   });
 
+  it("AC-K84 勤務表の日付の欄は、年と、申請へなどのボタンを分けて置き、スマートフォンで年を隠しボタンを2行目に送れる", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const [request] = screen.getAllByRole("button", { name: /の申請へ$/ });
+    if (request === undefined) throw new Error("申請へのボタンが無い");
+    const cell = request.closest("td") as HTMLTableCellElement;
+    expect(cell.className).toBe("day-cell");
+    expect(cell.querySelector(".date-year")?.textContent).toMatch(/^\d{4}-$/);
+    expect(request.closest(".day-actions")).not.toBeNull();
+    expect(cell.querySelector(".day-flag")?.closest(".day-actions")).toBeNull();
+  });
+
   it("AC-G24 締めと出力の締め日と書き出しの設定はたたんで出し、見出しに今の締め日と書き出しの決まりを出す", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
@@ -2833,6 +2846,75 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("group", { name: "この人の所定休日の曜日" }).className,
     ).toBe("weekday-choices");
+  });
+
+  it("AC-K87 従業員のタブで、CSVの書き出しと読み込みは一覧の後ろにたたんで置き、登録は一覧の前に残す", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    const table = screen.getByRole("table", { name: "従業員の一覧" });
+    const add = screen.getByRole("button", { name: "新しい従業員を登録する" });
+    const summary = screen.getByText("CSVで書き出す、読み込む");
+    const details = summary.closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    const follows = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(add, table)).toBe(true);
+    expect(follows(table, details)).toBe(true);
+    expect(
+      details.contains(
+        screen.getByRole("button", { name: "従業員をCSVで書き出す" }),
+      ),
+    ).toBe(true);
+  });
+
+  it("AC-K87 登録が1人の時はCSVの欄が開いていて、CSVで人を足した後も開いたまま結果が見える", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    fireEvent.change(screen.getByLabelText("会社の名前（必須）"), {
+      target: { value: "試し商店" },
+    });
+    fireEvent.change(screen.getByLabelText("管理者の番号（必須）"), {
+      target: { value: "A001" },
+    });
+    fireEvent.change(screen.getByLabelText("管理者の氏名（必須）"), {
+      target: { value: "試し 管理" },
+    });
+    fireEvent.change(screen.getByLabelText(/管理者のパスワード/), {
+      target: { value: "kanri-2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "登録して始める" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "登録して始める" }),
+      ).toBeNull(),
+    );
+    await loginAs("A001", "kanri-2026");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    const details = screen
+      .getByText("CSVで書き出す、読み込む")
+      .closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(true);
+
+    const [admin] = createCollectionRepositories(store).employees.list();
+    if (admin === undefined) throw new Error("管理者が無い");
+    const csv = toEmployeeCsv([
+      admin,
+      {
+        ...admin,
+        id: "A002",
+        name: "試し 社員",
+        roles: ["employee"],
+        managerId: "A001",
+      },
+    ]);
+    fireEvent.change(screen.getByLabelText("従業員のCSVを読み込む"), {
+      target: {
+        files: [new File([csv], "employees.csv", { type: "text/csv" })],
+      },
+    });
+    const result = await within(details).findByText(/^CSVから1人を登録し/);
+    expect(details.open).toBe(true);
+    expect(details.contains(result)).toBe(true);
   });
 
   it("AC-K83 休日や休息、承認の段などを決めるタブは「会社のルール」という名前で、見出しも同じ", async () => {
