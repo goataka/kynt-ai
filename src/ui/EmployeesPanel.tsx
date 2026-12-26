@@ -868,7 +868,7 @@ function HolidayWeekdaysFields({
               ))}
             </select>
           </label>
-          <fieldset>
+          <fieldset className="weekday-choices">
             <legend>この人の所定休日の曜日</legend>
             {/* 法定休日の曜日も出す。保存前の入力なので、法定休日に変えた曜日が所定休日に残っていても、ここで外せる。重なりは保存で断る（AC-H19） */}
             {weekdayOptions.map(({ day, label }) => (

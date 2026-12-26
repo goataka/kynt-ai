@@ -2815,6 +2815,14 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-K88 会社のルールの所定休日の曜日は、横に並べて折り返す欄にまとめる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    const group = screen.getByRole("group", { name: "所定休日の曜日" });
+    expect(group.className).toBe("weekday-choices");
+    expect(within(group).getAllByRole("checkbox")).toHaveLength(6);
+  });
+
   it("AC-K83 休日や休息、承認の段などを決めるタブは「会社のルール」という名前で、見出しも同じ", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
