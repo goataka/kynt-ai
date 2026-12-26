@@ -1416,6 +1416,10 @@ details summary {
   text-align: center;
 }
 
+.tab-count::after {
+  content: attr(data-count);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

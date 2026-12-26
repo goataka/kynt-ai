@@ -2922,11 +2922,12 @@ describe("申請と承認の画面", () => {
     const tab = screen.getByRole("button", { name: /^承認（\d+件）$/ });
     const count = tab.querySelector(".tab-count");
     expect(count?.getAttribute("aria-hidden")).toBe("true");
-    expect(tab.querySelector(".tab-label")?.firstChild?.textContent).toBe(
-      "承認",
-    );
+    // 見える文字は「承認」だけ（数字は CSS で出す）なので、読み上げの名前に含まれる（WCAG 2.5.3）
+    expect(tab.textContent).toBe("承認");
     expect(
-      screen.getByRole("button", { name: `承認（${count?.textContent}件）` }),
+      screen.getByRole("button", {
+        name: `承認（${count?.getAttribute("data-count")}件）`,
+      }),
     ).toBe(tab);
   });
 

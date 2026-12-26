@@ -495,9 +495,12 @@ export function App({
                         {t === Tab.approval && approvalCount > 0 ? (
                           <span className="tab-label">
                             {tabLabels[t]}
-                            <span className="tab-count" aria-hidden="true">
-                              {approvalCount}
-                            </span>
+                            {/* 数字は CSS で出し、見える文字を「承認」だけにして、読み上げの名前「承認（2件）」に含まれるようにする（WCAG 2.5.3） */}
+                            <span
+                              className="tab-count"
+                              aria-hidden="true"
+                              data-count={approvalCount}
+                            />
                           </span>
                         ) : (
                           <span className="tab-label">{labelOf(t)}</span>
