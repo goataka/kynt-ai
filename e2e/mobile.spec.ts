@@ -108,7 +108,7 @@ test(
     expect(box.width).toBeGreaterThanOrEqual(viewport.width * 0.8);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     // 打刻のボタンより上の帯（名前と知らせ、お知らせ）は、画面の高さの40%以下（使いやすさの目標 T-1）。
-    // E004 は打刻漏れの知らせがある人で、知らせが出ていても収まることを確かめる
+    // E004 は打刻漏れの知らせがある人で、知らせが出ていても収まることを確かめる。知らせの帯を低くした AC-K85 も、この高さで確かめる
     const bands = await page.evaluate(() =>
       ["header", ".notices", ".tab-groups"]
         .map((selector) => {
@@ -256,3 +256,78 @@ test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で�
   expect(box.x).toBeGreaterThan(name.x);
   await logScreenshot(page, "header-roles-phone", "jpeg");
 });
+
+test(
+  "AC-K90 スマートフォンの幅でシフトの表を開くと、日付の欄は年を隠し、勤務パターンの欄が横に動かさずに見える",
+  { tag: ["@UC-12", "@P-03", "@P-05"] },
+  async ({ page }) => {
+    await at(page, "2026-12-01T09:00");
+    await openWithTestData(page);
+    await login(page, "E008");
+    await openTab(page, "シフト");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
+    const table = page.getByRole("table", { name: /のシフト$/ });
+    await expect(
+      table.getByRole("cell", { name: "12-01", exact: true }),
+    ).toBeVisible();
+    for (const target of [
+      table.getByRole("columnheader", { name: "勤務パターン", exact: true }),
+      page.getByLabel("2026-12-01の勤務パターン"),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box).not.toBeNull();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+        page.viewportSize()?.width ?? 0,
+      );
+    }
+    await expectNoSideScroll(page);
+  },
+);
+
+test(
+  "AC-K88 スマートフォンの幅で会社のルールを開くと、所定休日の曜日のチェックは1つずつ縦に並ばず、横に並ぶ",
+  { tag: ["@UC-03", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-01T09:00");
+    await openWithTestData(page);
+    await login(page, "E001");
+    await openTab(page, "会社のルール");
+    const choices = page
+      .getByRole("group", { name: "所定休日の曜日" })
+      .locator("label");
+    const tops = await choices.evaluateAll((labels) =>
+      labels.map((label) => Math.round(label.getBoundingClientRect().top)),
+    );
+    expect(tops.length).toBeGreaterThan(1);
+    // 同じ行に並ぶチェックがあり、行の数はチェックの数より少ない
+    expect(new Set(tops).size, tops.join(" ")).toBeLessThan(tops.length);
+    await expectNoSideScroll(page);
+  },
+);
+
+test(
+  "AC-K89 スマートフォンの下の帯で、承認のタブの件数の丸はタブの中に収まり、切れずに見える",
+  { tag: ["@UC-09", "@P-03"] },
+  async ({ page }) => {
+    await at(page, "2026-12-28T10:00");
+    await openWithTestData(page);
+    await login(page, "E003");
+    const tab = page
+      .getByRole("navigation", { name: "画面の切り替え" })
+      .getByRole("button", { name: /^承認（\d+件）$/ });
+    await expect(tab).toBeVisible();
+    const tabBox = await tab.boundingBox();
+    const badgeBox = await tab.locator(".tab-count").boundingBox();
+    expect(tabBox).not.toBeNull();
+    expect(badgeBox).not.toBeNull();
+    if (tabBox === null || badgeBox === null) return;
+    expect(badgeBox.width).toBeGreaterThan(0);
+    expect(badgeBox.x).toBeGreaterThanOrEqual(tabBox.x);
+    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(
+      tabBox.x + tabBox.width,
+    );
+    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(
+      page.viewportSize()?.width ?? 0,
+    );
+  },
+);

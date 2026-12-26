@@ -704,6 +704,15 @@ thead th {
   white-space: nowrap;
 }
 
+/*
+ * 表の中の注意の文は長いので折り返す。折り返さないと、その列が注意の文の長さまで伸び、
+ * スマートフォンの幅で横に大きく動かさないと見えなくなる。1字ずつ縦に折れないよう幅の下限を持たせる（D-077、AC-K90）
+ */
+.table-scroll td p.hint {
+  white-space: normal;
+  min-width: 14em;
+}
+
 .table-scroll tr > :first-child {
   position: sticky;
   left: 0;
