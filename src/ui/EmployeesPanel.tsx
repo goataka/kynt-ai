@@ -103,6 +103,8 @@ export function EmployeesPanel({ state, user, onError }: Props) {
   }>();
   const [status, setStatus] = useStatusMessage();
   const [csvStatus, setCsvStatus] = useStatusMessage();
+  // 開くかどうかは最初に開いた時だけ決める。読み込みで人が増えても欄を閉じず、結果を見せたままにする
+  const [csvOpenAtFirst] = useState(() => everyone.length <= 1);
   const styleName = (id: string) =>
     styles.find((style) => style.id === id)?.name ?? "未設定";
 
@@ -273,7 +275,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
        * CSV は年に数回の道具なので、毎日使う一覧の下にたたむ。登録が1人以下の初めの時は、まとめて入れられるよう開いておく。AC-K87
        * 読み込んだ結果は、押した所の近くに出す
        */}
-      <details className="agreement-view" open={everyone.length <= 1}>
+      <details className="agreement-view" open={csvOpenAtFirst}>
         <summary>CSVで書き出す、読み込む</summary>
         <div className="buttons">
           <button
