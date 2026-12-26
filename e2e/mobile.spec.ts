@@ -208,6 +208,30 @@ test("AC-K37 スマートフォンで、版の切り替えは押す所の高さ�
   }
 });
 
+test("AC-K86 スマートフォンで、上の帯は、製品と会社の名前の横に版の切り替えを置き、名前とログアウトの行と合わせて2行になる", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  await login(page, "E004");
+  const title = await page.locator(".app-bar-title").boundingBox();
+  const switcher = await page
+    .locator("header.app-bar")
+    .getByRole("group", { name: "版の切り替え" })
+    .boundingBox();
+  const name = await page.locator(".signed-in-name").boundingBox();
+  expect(title).not.toBeNull();
+  expect(switcher).not.toBeNull();
+  expect(name).not.toBeNull();
+  if (title === null || switcher === null || name === null) return;
+  // 切り替えは名前の右で、名前と同じ行にある
+  expect(switcher.x).toBeGreaterThan(title.x);
+  expect(switcher.y).toBeLessThan(title.y + title.height);
+  // ログインしている人の行は、その下の1行
+  expect(name.y).toBeGreaterThanOrEqual(
+    Math.max(title.y + title.height, switcher.y + switcher.height) - 1,
+  );
+});
+
 test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で出る", async ({
   page,
 }) => {

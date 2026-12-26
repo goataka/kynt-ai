@@ -3592,6 +3592,31 @@ describe("ホームの知らせと、退職した人のログインの状態", (
   const noticesText = () =>
     screen.queryByRole("region", { name: "お知らせ" })?.textContent ?? "";
 
+  it("AC-K85 知らせが1件の時は箇条書きの印を付けず、打刻修正のボタンは日付を読み上げの名前にだけ入れる", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const clockedInAt = new Date(Date.now() - 2 * dayMs);
+    createCollectionRepositories(store).punches.append({
+      id: "AC-K85-clockIn",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: clockedInAt.toISOString(),
+    });
+    const date = toBusinessDate(clockedInAt);
+
+    await loginAs("E010");
+    const region = screen.getByRole("region", { name: "お知らせ" });
+    const list = region.querySelector("ul") as HTMLUListElement;
+    expect(list.children).toHaveLength(1);
+    expect(list.className).toBe("single");
+    const button = within(region).getByRole("button", {
+      name: `${date}の打刻修正を申請する`,
+    });
+    expect(button.textContent).toBe("打刻修正を申請する");
+  });
+
   it("AC-K50 本人の打刻漏れの知らせから、その日の退勤の打刻修正を1回で開ける", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);

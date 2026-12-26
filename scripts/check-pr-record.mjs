@@ -165,6 +165,19 @@ function japanTime(iso) {
 }
 
 /**
+ * S3 の根拠に書いた試験のファイルのうち、このPRで変えていないもの。
+ * 「試験を足した」と書いたのに入れ忘れた記録を見つける（D-076）。前からある試験を名前で挙げるだけの時は、根拠にファイルの名前を書かない
+ */
+export function unchangedTestFiles(evidence, prFiles) {
+  const named = [
+    ...evidence.matchAll(
+      /(?:src|e2e|scripts|tests?)\/[\w./-]*?\.(?:test|spec)\.[cm]?[jt]sx?/g,
+    ),
+  ].map((m) => m[0]);
+  return [...new Set(named)].filter((f) => !prFiles.includes(f));
+}
+
+/**
  * 着手の報告（S13）の根拠を確かめる。オーナーの指摘（2026-12-24 19:27）
  * 要るPRでは対象外にできない（#502 のレビュー。「対象外」と書けば通る抜け道を塞ぐ）。
  * 報告した時刻（日本時間の 時:分、日付は省ける）が、PRの最初のコミットより後なら、作り終えてからの報告として落とす
@@ -252,6 +265,14 @@ export function problems({
       // 印だけでは書き忘れが通るので、作業記録と使用量の記録の両方に行を足したかをファイルで確かめる（D-021）
       found.push(
         `S7：${missingRecordFiles(prFiles).join("、")} に行を足していません（docs/changes/ の追記でもよい）`,
+      );
+    else if (
+      id === "S3" &&
+      unchangedTestFiles(step.evidence, prFiles).length > 0
+    )
+      // 試験を足したと書いて、そのファイルを変えていない記録を通さない（D-076）
+      found.push(
+        `S3：根拠に書いた試験のファイル（${unchangedTestFiles(step.evidence, prFiles).join("、")}）を、このPRで変えていません`,
       );
     else if (id === "S13") {
       const problem = startReportProblem(step.evidence, { firstCommitAt });
