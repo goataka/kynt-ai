@@ -225,7 +225,7 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
           ))}
         </select>
       </label>
-      <fieldset>
+      <fieldset className="weekday-choices">
         <legend>所定休日の曜日</legend>
         {weekdays
           .filter(({ day }) => day !== calendar.legalHolidayWeekday)
