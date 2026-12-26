@@ -1158,12 +1158,17 @@ details summary {
     white-space: nowrap;
   }
 
-  /* 製品の名前と会社の名前は1行に並べ、上の帯を低くする（使いやすさの目標 T-3） */
+  /*
+   * 製品の名前と会社の名前は左に重ね、版の切り替えを同じ行の右に置き、上の帯を2行にする（使いやすさの目標 T-3、AC-K86）
+   * 幅が足りない時（320ピクセルなど）は、切り替えが次の行に回る
+   */
   .app-bar-title {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
-    align-items: baseline;
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+
+  .app-bar > .site-switch {
+    flex-shrink: 0;
   }
 
   /* 人と月の欄は、見出しの横の残りの幅を使い、狭い時は次の行に回る */
