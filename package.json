@@ -34,6 +34,7 @@
     "lint:site-links": "node scripts/check-site-links.mjs",
     "lint:unique-ids": "node scripts/check-unique-ids.mjs",
     "pr:body": "node scripts/check-pr-body.mjs",
+    "pr:build": "node scripts/build-pr-body.mjs",
     "prepare": "husky",
     "e2e": "playwright test"
   },
