@@ -121,6 +121,33 @@ describe("1画面の説明の文字の量", () => {
 });
 
 describe("長い説明の要約と「くわしく」", () => {
+  // AC-K81 の対象のタブのどれも、長い説明は要約の一文と、閉じた「くわしく」に分かれている（D-076 の水平展開）
+  it.each([
+    "会社のルール",
+    "36協定",
+    "休暇",
+    "締めと出力",
+    "状況",
+    "パスワード",
+    "従業員",
+  ])(
+    "AC-K81 人事・労務の%sのタブで、長い説明は要約の一文と、閉じた「くわしく」に分かれている",
+    async (name) => {
+      await loginWithDemo("E002");
+      const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
+      fireEvent.click(within(nav).getByRole("button", { name }));
+      const mores = [
+        ...document.querySelectorAll<HTMLDetailsElement>("details.hint-more"),
+      ];
+      expect(mores.length, name).toBeGreaterThan(0);
+      for (const more of mores) {
+        expect(more.open).toBe(false);
+        expect(more.previousElementSibling?.matches("p.hint")).toBe(true);
+        expect(more.querySelector("summary")?.textContent).toBe("くわしく");
+      }
+    },
+  );
+
   it("AC-K81 人事・労務の休暇のタブで、長い説明は要約の一文だけが見え、くわしい説明と条文は「くわしく」を開くと読める", async () => {
     await loginWithDemo("E002");
     const nav = screen.getByRole("navigation", { name: "画面の切り替え" });

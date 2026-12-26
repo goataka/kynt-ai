@@ -1076,6 +1076,11 @@ table.dense th:nth-child(-n + 2) {
   padding-left: var(--space-6);
 }
 
+.notices ul.single {
+  padding-left: 0;
+  list-style: none;
+}
+
 .notices summary {
   margin-top: var(--space-2);
   color: var(--warn-text);
@@ -1192,6 +1197,7 @@ details summary {
 
   /* 知らせは本文と同じ16pxにする（使いやすさの目標 T-8、採点 X-12） */
   .notices {
+    margin: var(--space-2) 0;
     padding: var(--space-2) var(--space-3);
   }
 
