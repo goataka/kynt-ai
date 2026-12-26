@@ -2821,6 +2821,18 @@ describe("申請と承認の画面", () => {
     const group = screen.getByRole("group", { name: "所定休日の曜日" });
     expect(group.className).toBe("weekday-choices");
     expect(within(group).getAllByRole("checkbox")).toHaveLength(6);
+
+    // 従業員の登録の欄の「この人の所定休日の曜日」も同じ並びにする
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい従業員を登録する" }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /会社と違う曜日に休む/ }),
+    );
+    expect(
+      screen.getByRole("group", { name: "この人の所定休日の曜日" }).className,
+    ).toBe("weekday-choices");
   });
 
   it("AC-K83 休日や休息、承認の段などを決めるタブは「会社のルール」という名前で、見出しも同じ", async () => {
