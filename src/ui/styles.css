@@ -1395,6 +1395,20 @@ details summary {
 }
 
 /* 画面には出さず、読み上げだけで読む文字 */
+/* タブの名前の横の件数。主の色の丸に数字を出す。差し色（--brand）は飾りの線だけに使う決まりなので使わない（visual-guidelines） */
+.tab-count {
+  display: inline-block;
+  min-width: 1.25rem;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+  text-align: center;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

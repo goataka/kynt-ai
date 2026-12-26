@@ -485,7 +485,20 @@ export function App({
                         }}
                       >
                         <Icon name={t} />
-                        <span className="tab-label">{labelOf(t)}</span>
+                        {/* 件数は丸の数字で出し、下の帯でも「承認（2…」と切れないようにする。読み上げは「承認（2件）」のまま。AC-K89 */}
+                        {t === Tab.approval && approvalCount > 0 ? (
+                          <span className="tab-label">
+                            {tabLabels[t]}
+                            <span className="tab-count" aria-hidden="true">
+                              {approvalCount}
+                            </span>
+                            <span className="sr-only">
+                              （{approvalCount}件）
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="tab-label">{labelOf(t)}</span>
+                        )}
                       </button>
                     ))}
                   </div>
