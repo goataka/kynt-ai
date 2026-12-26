@@ -4,6 +4,7 @@
 // 出どころ：オーナーの指示（2026-12-26 12:15）「リポジトリのトークン効率を改善する案を考えて実行して。」を受けたAIの案3。
 // PRごとに同じ決まり文句を書き、書く量が多かった
 import { execFileSync } from "node:child_process";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { requiredSteps } from "./check-pr-record.mjs";
@@ -90,7 +91,10 @@ export function buildBody({ note, template, branch, records, firstCommit }) {
 }
 
 function git(...args) {
-  return execFileSync("git", args, { encoding: "utf8" }).trim();
+  return execFileSync("git", args, {
+    encoding: "utf8",
+    maxBuffer: execMaxBuffer,
+  }).trim();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -114,6 +118,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         ["log", "-1", "--format=%cd", "--date=format-local:%H:%M:%S", first],
         {
           encoding: "utf8",
+          maxBuffer: execMaxBuffer,
           env: { ...process.env, TZ: "Asia/Tokyo" },
         },
       ).trim()
