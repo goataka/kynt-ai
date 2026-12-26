@@ -1595,4 +1595,11 @@ details summary {
     flex-wrap: wrap;
     gap: var(--space-1);
   }
+
+  /* 日ごとの表は左右の余白も詰め、iPhone の幅でも出勤と退勤の列が横に動かさずに入るようにする（AC-K84） */
+  table.dense th,
+  table.dense td {
+    padding-right: var(--space-1);
+    padding-left: var(--space-1);
+  }
 }
