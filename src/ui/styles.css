@@ -1627,6 +1627,16 @@ details summary {
     display: none;
   }
 
+  /*
+   * スマートフォンの幅では、表の中の注意の文を折り返す。折り返さないと、その列が注意の文の長さまで伸び、
+   * 横に大きく動かさないと見えなくなる。1字ずつ縦に折れないよう幅の下限を持たせる（D-077、AC-K90）。
+   * パソコンの幅は、表のセルを1行で読む決まり（AC-K56）のまま
+   */
+  .table-scroll td p.hint {
+    white-space: normal;
+    min-width: 14em;
+  }
+
   .day-cell .day-actions {
     display: flex;
     flex-wrap: wrap;
