@@ -1,12 +1,13 @@
 // 状況の要約を作る。AIの定期の確認（毎日7時と17時）で、計画、PR、点検、監視をまとめて読まずに済むようにする
 // 使い方：GH_TOKEN=… GH_REPO=owner/name node scripts/status-digest.mjs > digest.md
-// 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、受け入れ基準のテストの数
+// 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、受け入れ基準のテストの数。火曜は、直近7日のやり直しの多い所も
 // 根拠：作業記録 2026-12-15（オーナーの指示「チェックなどもGHAに移譲できる部分はそちらをうまく利用してください。」）
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { previousJapanDay, rowsByRole, usagePath } from "./daily-report.mjs";
+import { reworkSection } from "./rework-ranking.mjs";
 
 export const planPath = "docs/plan/release-plan.md";
 export const rolesPath = "docs/team-roles.md";
@@ -23,6 +24,14 @@ export function japanDate(now = new Date()) {
     weekday: jst.getUTCDay(),
   };
 }
+
+/** コスト管理の役が、使う量をまとめる曜日（火曜）。docs/team-roles.md */
+const reworkWeekday = 2;
+
+const isoOf = ({ year, month, day }) =>
+  [year, String(month).padStart(2, "0"), String(day).padStart(2, "0")].join(
+    "-",
+  );
 
 /** 計画の日ごとの行を、今日の行と、日付が過ぎて済んだと書いていない行に分ける */
 export function planRows(markdown, today) {
@@ -260,6 +269,17 @@ function main() {
     summary = `${error.stdout ?? ""}- **確かめ**：落ちた。${String(error.stderr ?? "").split("\n")[0]}`;
   }
   out.push("## 受け入れ基準のテスト", "", summary.trim(), "");
+
+  // コスト管理の点検の日（毎週火曜）だけ、やり直しの多い所を足す。読めなくても、ほかの要約は出す
+  if (today.weekday === reworkWeekday)
+    out.push(
+      ...attempt(
+        errors,
+        "やり直しの多い所を集められない",
+        ["## やり直しの多い所", "", "- 集められなかった", ""],
+        () => reworkSection(gh, repo, isoOf(today)),
+      ),
+    );
 
   // 朝（日本時間の正午より前）の要約だけで、前の日に活動があれば日次レポートの報告を理由に足す。夕方に二度動かないため
   const morning = (new Date().getUTCHours() + 9) % 24 < 12;

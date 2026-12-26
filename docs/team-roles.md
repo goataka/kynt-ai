@@ -75,6 +75,7 @@ AIが毎回読まずに済むように、機械で確かめられるものは Gi
 | 変えたファイルから影響するユースケースを決め、そのE2Eを Firefox と Safari でも流す | [E2E](../.github/workflows/e2e.yml) | PRごと |
 | 変更の種類ごとの手順の記録と根拠、作った者と別のセッションのレビュー | [PRの記録](../.github/workflows/pr-record.yml) | PRごと、レビューのたび |
 | 動く理由の有無（異常と、今日の計画と毎週と毎月の点検）、開いているPR、今日の点検、受け入れ基準のテストの数 | [状況の要約](../.github/workflows/status-digest.yml) | 毎日 6:30 と 16:30（日本時間） |
+| 直近7日のやり直しの多い所（差し戻しと再レビューの回数、変更の種類ごと、PRごとの上位3件と、ツール呼び出しの目安の多い作業の上位3件）。GitHub の記録から数えた実測と、書いた目安の推定を分けて出す。コスト管理の役が上位の1つか2つだけを選び、次の週に直す | 状況の要約の `scripts/rework-ranking.mjs` | 毎週火曜の状況の要約 |
 | 前の日の役割ごとの日次レポート | [状況の要約](../.github/workflows/status-digest.yml)の `scripts/daily-report.mjs` | 毎日 6:30（日本時間）。16:30 は同じ日を作り直す |
 | 公開中の画面 | [監視](../.github/workflows/monitor.yml) | 毎日 6:00 |
 | セキュリティの自動の分 | [セキュリティの確認](../.github/workflows/security-check.yml) | 毎月1日 |
