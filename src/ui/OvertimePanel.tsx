@@ -25,12 +25,15 @@ import {
   HealthMeasureSection,
 } from "./HealthInterviewPanel";
 import { MonthPicker } from "./MonthPicker";
+import { PersonTimesheet } from "./PersonTimesheet";
 import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 名前から開いた勤務表から戻った時の月。AC-K91 */
+  initialMonth?: string | undefined;
 }>;
 
 /** 36協定の画面で全員を見る役割。ほかの上長は直属の部下だけ */
@@ -55,9 +58,11 @@ export const canSeeOvertime = (user: Employee) =>
   );
 
 /** 36協定の状況。画面 S-12 */
-export function OvertimePanel({ state, user, onError }: Props) {
+export function OvertimePanel({ state, user, onError, initialMonth }: Props) {
   const { dependencies } = state;
-  const [month, setMonth] = useState(() => currentMonthOf(dependencies));
+  const [month, setMonth] = useState(
+    () => initialMonth ?? currentMonthOf(dependencies),
+  );
   const today = toBusinessDate(dependencies.now());
   const employees = overtimeTargetsOf(
     user,
@@ -170,7 +175,11 @@ export function OvertimePanel({ state, user, onError }: Props) {
               ({ employee, status, forecastMinutes, healthExcessMinutes }) => (
                 <tr key={employee.id}>
                   <td>{employee.id}</td>
-                  <td className="nowrap">{employee.name}</td>
+                  <td className="nowrap">
+                    <PersonTimesheet employeeId={employee.id} month={month}>
+                      {employee.name}
+                    </PersonTimesheet>
+                  </td>
                   {status ? (
                     <>
                       <td>{formatMinutes(status.monthlyMinutes)}</td>

@@ -20,11 +20,14 @@ import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
 import { MonthPicker } from "./MonthPicker";
+import { PersonTimesheet } from "./PersonTimesheet";
 
 type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 名前から開いた勤務表から戻った時の月。AC-K91 */
+  initialMonth?: string | undefined;
 }>;
 
 /**
@@ -37,7 +40,7 @@ export const auditPageSize = 500;
  * 監査ログの検索と書き出し。要件 I-01 から I-03
  * 監査ログを直したり消したりする操作は置かない（AC-I03）
  */
-export function AuditPanel({ state, user, onError }: Props) {
+export function AuditPanel({ state, user, onError, initialMonth }: Props) {
   const today = toBusinessDate(state.dependencies.now());
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
@@ -173,7 +176,7 @@ export function AuditPanel({ state, user, onError }: Props) {
           続きの{Math.min(rest, auditPageSize)}件を出す
         </button>
       )}
-      <CorrectionRanking state={state} />
+      <CorrectionRanking state={state} initialMonth={initialMonth} />
     </section>
   );
 }
@@ -182,8 +185,13 @@ export function AuditPanel({ state, user, onError }: Props) {
  * 打刻の修正が多い人と、打刻と申告やパソコンの記録の違いが大きい人。調べる人の当たりを付ける
  * 要件 I-05、受け入れ基準 AC-I08、対応表の L-32
  */
-function CorrectionRanking({ state }: Readonly<{ state: AppState }>) {
-  const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
+function CorrectionRanking({
+  state,
+  initialMonth,
+}: Readonly<{ state: AppState; initialMonth?: string | undefined }>) {
+  const [month, setMonth] = useState(
+    () => initialMonth ?? currentMonthOf(state.dependencies),
+  );
   const rows = correctionRankingOf(state.dependencies, month);
   const caption = `${month}分の、修正と違いの多い人`;
   return (
@@ -212,7 +220,11 @@ function CorrectionRanking({ state }: Readonly<{ state: AppState }>) {
               {rows.map((row) => (
                 <tr key={row.employee.id}>
                   <td>{row.employee.id}</td>
-                  <td>{row.employee.name}</td>
+                  <td>
+                    <PersonTimesheet employeeId={row.employee.id} month={month}>
+                      {row.employee.name}
+                    </PersonTimesheet>
+                  </td>
                   <td>{row.corrections}</td>
                   <td>{row.discrepancyDays}</td>
                   <td>{row.pcGapDays}</td>

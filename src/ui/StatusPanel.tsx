@@ -8,8 +8,14 @@ import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
 import { MonthPicker } from "./MonthPicker";
 import { LongHint } from "./LongHint";
+import { PersonTimesheet } from "./PersonTimesheet";
 
-type Props = Readonly<{ state: AppState; user: Employee }>;
+type Props = Readonly<{
+  state: AppState;
+  user: Employee;
+  /** 名前から開いた勤務表から戻った時の月。AC-K91 */
+  initialMonth?: string | undefined;
+}>;
 
 // 当てはまる人は、読点でつながった文にせず1人1行にし、多い時は初めの数人だけを出す（PURE の P-13、AC-M08）
 const shownPeople = 5;
@@ -18,14 +24,19 @@ const personText = (p: PersonRef) => `${p.name}（${p.employeeId}）`;
 function PeopleList({
   people,
   all,
-}: Readonly<{ people: readonly PersonRef[]; all: boolean }>) {
+  month,
+}: Readonly<{ people: readonly PersonRef[]; all: boolean; month: string }>) {
   if (people.length === 0) return <>なし</>;
   const shown = all ? people : people.slice(0, shownPeople);
   const rest = people.length - shown.length;
   return (
     <ul className="people-list">
       {shown.map((p, i) => (
-        <li key={`${p.employeeId}-${i}`}>{personText(p)}</li>
+        <li key={`${p.employeeId}-${i}`}>
+          <PersonTimesheet employeeId={p.employeeId} month={month}>
+            {personText(p)}
+          </PersonTimesheet>
+        </li>
       ))}
       {rest > 0 && <li className="hint">ほか{rest}人</li>}
     </ul>
@@ -59,13 +70,13 @@ function AllPeopleToggle({
 const wideRoles = ["hr", "executive"] as const;
 
 /** 状況の一覧。人事、経営者、上長が、報告を待たずに見る。要件 M-01 */
-export function StatusPanel({ state, user }: Props) {
+export function StatusPanel({ state, user, initialMonth }: Props) {
   const { dependencies } = state;
   const thisMonth = toBusinessDate(dependencies.now()).slice(
     0,
     "YYYY-MM".length,
   );
-  const [month, setMonth] = useState(thisMonth);
+  const [month, setMonth] = useState(initialMonth ?? thisMonth);
   const [allToday, setAllToday] = useState(false);
   const [allItems, setAllItems] = useState(false);
   const [allStages, setAllStages] = useState(false);
@@ -99,7 +110,11 @@ export function StatusPanel({ state, user }: Props) {
                 <td>{group.label}</td>
                 <td>{group.people.length}人</td>
                 <td>
-                  <PeopleList people={group.people} all={allToday} />
+                  <PeopleList
+                    people={group.people}
+                    all={allToday}
+                    month={thisMonth}
+                  />
                 </td>
               </tr>
             ))}
@@ -137,7 +152,11 @@ export function StatusPanel({ state, user }: Props) {
                   {isCountedByCase(item.kind) ? "件" : "人"}
                 </td>
                 <td>
-                  <PeopleList people={item.people} all={allItems} />
+                  <PeopleList
+                    people={item.people}
+                    all={allItems}
+                    month={month}
+                  />
                 </td>
               </tr>
             ))}
@@ -173,7 +192,11 @@ export function StatusPanel({ state, user }: Props) {
                 <td>{stage.label}</td>
                 <td>{stage.people.length}人</td>
                 <td>
-                  <PeopleList people={stage.people} all={allStages} />
+                  <PeopleList
+                    people={stage.people}
+                    all={allStages}
+                    month={month}
+                  />
                 </td>
               </tr>
             ))}
