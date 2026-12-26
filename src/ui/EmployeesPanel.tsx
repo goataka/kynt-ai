@@ -102,6 +102,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
     isNew: boolean;
   }>();
   const [status, setStatus] = useStatusMessage();
+  const [csvStatus, setCsvStatus] = useStatusMessage();
   const styleName = (id: string) =>
     styles.find((style) => style.id === id)?.name ?? "未設定";
 
@@ -115,7 +116,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
 
   const importCsv = async (file: File | undefined) => {
     if (!file) return;
-    setStatus(undefined);
+    setCsvStatus(undefined);
     const csv = await file.text();
     let result = { created: 0, updated: 0 };
     const message = state.run(() => {
@@ -123,7 +124,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
     });
     onError(message);
     if (message === undefined) {
-      setStatus(
+      setCsvStatus(
         `CSVから${result.created}人を登録し、${result.updated}人を変えました。${
           result.created > 0
             ? "18歳未満の人と自動車の運転の業務の人は、CSVでは入らないので、一覧の「変える」から印を付けてください。"
@@ -140,26 +141,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
         <button type="button" onClick={startNew}>
           新しい従業員を登録する
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            downloadCsv("kynt-ai-employees.csv", toEmployeeCsv(everyone))
-          }
-        >
-          従業員をCSVで書き出す
-        </button>
       </div>
-      <label>
-        従業員のCSVを読み込む
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          onChange={(event) => void importCsv(event.target.files?.[0])}
-        />
-      </label>
-      <LongHint summary="書き出したCSVをひな形に使えます。18歳未満と運転の業務の印はCSVに入らないので、読み込んだ後に一人ずつ付けます。">
-        権限は「;」で区切ります。パスワードはCSVに入れず、パスワードの画面で発行します。従業員の役割だけの人は人事・労務も、ほかの人はシステム管理者が発行します。
-      </LongHint>
       <StatusMessage shown={status} />
       {editing && (
         <EmployeeForm
@@ -287,6 +269,35 @@ export function EmployeesPanel({ state, user, onError }: Props) {
           </tbody>
         </table>
       </TableScroll>
+      {/*
+       * CSV は年に数回の道具なので、毎日使う一覧の下にたたむ。登録が1人以下の初めの時は、まとめて入れられるよう開いておく。AC-K87
+       * 読み込んだ結果は、押した所の近くに出す
+       */}
+      <details className="agreement-view" open={everyone.length <= 1}>
+        <summary>CSVで書き出す、読み込む</summary>
+        <div className="buttons">
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv("kynt-ai-employees.csv", toEmployeeCsv(everyone))
+            }
+          >
+            従業員をCSVで書き出す
+          </button>
+        </div>
+        <label>
+          従業員のCSVを読み込む
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            onChange={(event) => void importCsv(event.target.files?.[0])}
+          />
+        </label>
+        <LongHint summary="書き出したCSVをひな形に使えます。18歳未満と運転の業務の印はCSVに入らないので、読み込んだ後に一人ずつ付けます。">
+          権限は「;」で区切ります。パスワードはCSVに入れず、パスワードの画面で発行します。従業員の役割だけの人は人事・労務も、ほかの人はシステム管理者が発行します。
+        </LongHint>
+        <StatusMessage shown={csvStatus} />
+      </details>
       <OutOfScopeNote id="L-24" />
     </section>
   );

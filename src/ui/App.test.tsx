@@ -2815,6 +2815,25 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-K87 従業員のタブで、CSVの書き出しと読み込みは一覧の後ろにたたんで置き、登録は一覧の前に残す", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    const table = screen.getByRole("table", { name: "従業員の一覧" });
+    const add = screen.getByRole("button", { name: "新しい従業員を登録する" });
+    const summary = screen.getByText("CSVで書き出す、読み込む");
+    const details = summary.closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    const follows = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(add, table)).toBe(true);
+    expect(follows(table, details)).toBe(true);
+    expect(
+      details.contains(
+        screen.getByRole("button", { name: "従業員をCSVで書き出す" }),
+      ),
+    ).toBe(true);
+  });
+
   it("AC-K83 休日や休息、承認の段などを決めるタブは「会社のルール」という名前で、見出しも同じ", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
