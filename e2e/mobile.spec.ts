@@ -256,3 +256,30 @@ test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で�
   expect(box.x).toBeGreaterThan(name.x);
   await logScreenshot(page, "header-roles-phone", "jpeg");
 });
+
+test(
+  "AC-K90 スマートフォンの幅でシフトの表を開くと、日付の欄は年を隠し、勤務パターンの欄が横に動かさずに見える",
+  { tag: ["@UC-12", "@P-03", "@P-05"] },
+  async ({ page }) => {
+    await at(page, "2026-12-01T09:00");
+    await openWithTestData(page);
+    await login(page, "E008");
+    await openTab(page, "シフト");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
+    const table = page.getByRole("table", { name: /のシフト$/ });
+    await expect(
+      table.getByRole("cell", { name: "12-01", exact: true }),
+    ).toBeVisible();
+    for (const target of [
+      table.getByRole("columnheader", { name: "勤務パターン", exact: true }),
+      page.getByLabel("2026-12-01の勤務パターン"),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box).not.toBeNull();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+        page.viewportSize()?.width ?? 0,
+      );
+    }
+    await expectNoSideScroll(page);
+  },
+);
