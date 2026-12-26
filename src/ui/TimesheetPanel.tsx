@@ -71,6 +71,7 @@ import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { PrintableTimesheet } from "./PrintableTimesheet";
 import type { AppState } from "./useAppState";
+import type { TimesheetTarget } from "./PersonTimesheet";
 import type { RequestPrefill } from "./RequestPanel";
 import { TableScroll } from "./TableScroll";
 import {
@@ -86,6 +87,10 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
   /** 要確認の日から、直す申請の欄へ進む（PURE の P-6、AC-K73） */
   onRequest?: (prefill: RequestPrefill) => void;
+  /** ほかの画面の人の名前から開いた時の、その人と月。AC-K91 */
+  initial?: TimesheetTarget | undefined;
+  /** 開く前の画面へ戻る操作 */
+  back?: Readonly<{ label: string; onBack: () => void }> | undefined;
 }>;
 
 /**
@@ -119,9 +124,18 @@ const detailColumns = [
 const minutesOrBlank = (minutes: number) =>
   minutes === 0 ? "" : formatMinutes(minutes);
 
-export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
+export function TimesheetPanel({
+  state,
+  user,
+  onError,
+  onRequest,
+  initial,
+  back,
+}: Props) {
   const today = toBusinessDate(state.dependencies.now());
-  const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
+  const [month, setMonth] = useState(
+    () => initial?.month ?? currentMonthOf(state.dependencies),
+  );
   // 確定が済んだことを、読み上げにも知らせる。押したボタンは消えるため。AC-K31
   const [status, setStatus] = useStatusMessage();
   const targets = visibleEmployeesOf(
@@ -130,7 +144,7 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
     timesheetWideRoles,
     today,
   );
-  const [targetId, setTargetId] = useState(user.id);
+  const [targetId, setTargetId] = useState(initial?.employeeId ?? user.id);
   const [printing, setPrinting] = useState(false);
   // 値の無い詳しい列（所定外、深夜、休日）は最初は出さない。勤務表の列が多く、実労働の列が右に隠れていたため（PURE の P-3、AC-K77）
   const [showAllColumns, setShowAllColumns] = useState(false);
@@ -319,6 +333,11 @@ export function TimesheetPanel({ state, user, onError, onRequest }: Props) {
   return (
     <section aria-labelledby="timesheet-heading">
       {/* 見出しと、人と月を選ぶ欄を1本の帯に並べ、日の行を1画面目に入れる（使いやすさの目標 T-3） */}
+      {back && (
+        <button type="button" className="back-button" onClick={back.onBack}>
+          {`${back.label}に戻る`}
+        </button>
+      )}
       <div className="month-bar">
         <h2 id="timesheet-heading">勤務表</h2>
         {targets.length > 1 && (

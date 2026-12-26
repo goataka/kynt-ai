@@ -185,3 +185,42 @@ test(
     );
   },
 );
+
+test(
+  "名前から勤務表へ 上長が状況の一覧と承認から、その人のその月の勤務表を開き、元の画面の同じ所へ戻る（AC-K91）",
+  { tag: ["@UC-06", "@UC-07", "@P-03"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T18:30");
+    await openWithTestData(page);
+    await login(page, "E003");
+    const person = page.getByLabel("対象の人");
+    const month = page.getByLabel("月", { exact: true });
+
+    await test.step("状況の気をつけることで名前を押すと、その人の勤務表が開き、戻ると押した名前に戻る", async () => {
+      await openTab(page, "状況");
+      const name = page
+        .getByRole("table", { name: /の気をつけること$/ })
+        .getByRole("button", { name: "田中 翔太（E004）" })
+        .first();
+      await name.click();
+      await expect(person).toHaveValue("E004");
+      await expect(month).toHaveValue("2026-12");
+      await page.getByRole("button", { name: "状況に戻る" }).click();
+      await expect(name).toBeFocused();
+      await expect(name).toBeInViewport();
+    });
+
+    await test.step("承認の月の確定で「勤務表を見る」を押すと、確定した月が開き、承認に戻れる", async () => {
+      await openTab(page, /^承認/);
+      await page
+        .getByRole("button", { name: "伊藤 大輔の2026-11の勤務表を見る" })
+        .click();
+      await expect(person).toHaveValue("E005");
+      await expect(month).toHaveValue("2026-11");
+      await page.getByRole("button", { name: "承認に戻る" }).click();
+      await expect(
+        page.getByRole("button", { name: "月の確定を承認する" }),
+      ).toBeVisible();
+    });
+  },
+);

@@ -5207,4 +5207,83 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
       screen.getByRole("button", { name: "出勤の状況の、人を5人までにする" }),
     ).toBeTruthy();
   });
+
+  const timesheetTarget = () => ({
+    person: (screen.getByLabelText("対象の人") as HTMLSelectElement).value,
+    month: (screen.getByLabelText("月") as HTMLInputElement).value,
+  });
+  const openTabOf = (name: string | RegExp) =>
+    fireEvent.click(
+      within(
+        screen.getByRole("navigation", { name: "画面の切り替え" }),
+      ).getByRole("button", { name }),
+    );
+
+  it("AC-K91 状況の一覧で人の名前を押すと、その人のその月の勤務表が開き、戻ると同じ月と押した名前に戻る", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E003");
+    // 月をまたいでから、先月の分を見る
+    vi.setSystemTime(new Date("2027-01-04T10:00:00+09:00"));
+    openTabOf("状況");
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    const items = () =>
+      screen.getByRole("table", { name: /の気をつけること$/ });
+    fireEvent.click(
+      within(items()).getAllByRole("button", {
+        name: "田中 翔太（E004）",
+      })[0] as HTMLElement,
+    );
+    expect(timesheetTarget()).toEqual({ person: "E004", month: "2026-12" });
+
+    fireEvent.click(screen.getByRole("button", { name: "状況に戻る" }));
+    expect((screen.getByLabelText("月") as HTMLInputElement).value).toBe(
+      "2026-12",
+    );
+    expect(document.activeElement).toBe(
+      within(items()).getAllByRole("button", { name: "田中 翔太（E004）" })[0],
+    );
+    // タブから開き直した時は、いつもの自分の今月から始まり、戻る操作は出ない
+    openTabOf("勤務表");
+    expect(timesheetTarget()).toEqual({ person: "E003", month: "2027-01" });
+    expect(screen.queryByRole("button", { name: "状況に戻る" })).toBeNull();
+  });
+
+  it("AC-K91 承認の月の確定で「勤務表を見る」を押すと、確定した人のその月の勤務表が開き、承認に戻れる", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E003");
+    openTabOf(/^承認/);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "伊藤 大輔の2026-11の勤務表を見る",
+      }),
+    );
+    expect(timesheetTarget()).toEqual({ person: "E005", month: "2026-11" });
+    fireEvent.click(screen.getByRole("button", { name: "承認に戻る" }));
+    expect(screen.getByRole("heading", { name: "承認" })).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("勤務表を見る");
+  });
+
+  it.each([
+    ["E002", "36協定", /の時間外と休日労働$/],
+    ["E002", "締めと出力", /分の給与向けの集計/],
+    ["E010", "監査ログ", /の、修正と違いの多い人$/],
+  ])(
+    "AC-K91 %s が%sの表で人の名前を押すと、その人の勤務表が開く",
+    async (id, tabName, table) => {
+      vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+      await renderWithDemoData(id);
+      openTabOf(tabName);
+      fireEvent.click(
+        within(screen.getByRole("table", { name: table })).getByRole("button", {
+          name: "田中 翔太",
+        }),
+      );
+      expect(timesheetTarget()).toEqual({ person: "E004", month: "2026-12" });
+      expect(
+        screen.getByRole("button", { name: `${tabName}に戻る` }),
+      ).toBeTruthy();
+    },
+  );
 });

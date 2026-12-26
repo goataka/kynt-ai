@@ -1590,6 +1590,22 @@ details summary {
   font-size: var(--text-sm, 0.875rem);
 }
 
+/* 人の名前から勤務表を開くボタン。表や一覧の中で名前として読めるよう、枠を付けずに下線で押せることを示す（AC-K91） */
+.person-link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.back-button {
+  margin-bottom: var(--space-2);
+}
+
 /* まとめて締める欄と、締める前の確かめの行（PURE の P-11） */
 .bulk-close {
   margin: var(--space-3) 0;
