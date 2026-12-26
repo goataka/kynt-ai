@@ -2917,6 +2917,20 @@ describe("申請と承認の画面", () => {
     expect(details.contains(result)).toBe(true);
   });
 
+  it("AC-K89 承認のタブの件数は丸の数字で出し、読み上げの名前は「承認（N件）」のまま", async () => {
+    await renderWithDemoData("E003");
+    const tab = screen.getByRole("button", { name: /^承認（\d+件）$/ });
+    const count = tab.querySelector(".tab-count");
+    expect(count?.getAttribute("aria-hidden")).toBe("true");
+    // 見える文字は「承認」だけ（数字は CSS で出す）なので、読み上げの名前に含まれる（WCAG 2.5.3）
+    expect(tab.textContent).toBe("承認");
+    expect(
+      screen.getByRole("button", {
+        name: `承認（${count?.getAttribute("data-count")}件）`,
+      }),
+    ).toBe(tab);
+  });
+
   it("AC-K83 休日や休息、承認の段などを決めるタブは「会社のルール」という名前で、見出しも同じ", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));

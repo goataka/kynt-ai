@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** 試しのデータの全員のパスワード。架空の会社のもので、本物の情報ではない */
 export const testPassword = "kynt-demo";
@@ -44,6 +44,19 @@ export async function switchUser(
 ) {
   await page.getByRole("button", { name: "ログアウト" }).click();
   await login(page, id, password);
+}
+
+/**
+ * ボタンの読み上げの名前を並べる。件数を丸の数字で出すタブは、見える文字（承認3）と名前（承認（3件））が違うため、
+ * aria-label があればそれを使う（AC-K89）
+ */
+export async function buttonNames(buttons: Locator) {
+  return buttons.evaluateAll((elements) =>
+    elements.map(
+      (element) =>
+        element.getAttribute("aria-label") ?? element.textContent ?? "",
+    ),
+  );
 }
 
 export async function openTab(page: Page, name: string | RegExp) {

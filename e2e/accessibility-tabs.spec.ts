@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { at, login, openWithTestData } from "./helpers";
+import { at, buttonNames, login, openWithTestData } from "./helpers";
 
 /**
  * ログインした後の全てのタブの、使いやすさの自動の確認（リリース計画 Q-04）
@@ -52,7 +52,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await login(page, user.id);
 
         const nav = page.getByRole("navigation");
-        const tabs = await nav.getByRole("button").allTextContents();
+        const tabs = await buttonNames(nav.getByRole("button"));
         expect(tabs.length).toBeGreaterThan(0);
         const found: Found[] = [];
         for (const tab of tabs) {
