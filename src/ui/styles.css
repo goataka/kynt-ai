@@ -940,6 +940,13 @@ table.dense th:nth-child(-n + 2) {
   display: block;
 }
 
+/* 曜日のチェックは横に並べて折り返し、縦に7行を取らない（使いやすさの採点 P-4、AC-K88） */
+.weekday-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+
 .start-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));

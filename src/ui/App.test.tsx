@@ -2828,6 +2828,26 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-K88 会社のルールの所定休日の曜日は、横に並べて折り返す欄にまとめる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    const group = screen.getByRole("group", { name: "所定休日の曜日" });
+    expect(group.className).toBe("weekday-choices");
+    expect(within(group).getAllByRole("checkbox")).toHaveLength(6);
+
+    // 従業員の登録の欄の「この人の所定休日の曜日」も同じ並びにする
+    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい従業員を登録する" }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /会社と違う曜日に休む/ }),
+    );
+    expect(
+      screen.getByRole("group", { name: "この人の所定休日の曜日" }).className,
+    ).toBe("weekday-choices");
+  });
+
   it("AC-K87 従業員のタブで、CSVの書き出しと読み込みは一覧の後ろにたたんで置き、登録は一覧の前に残す", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "従業員" }));
