@@ -153,6 +153,67 @@ export function sameChangedLines(before, after) {
 }
 
 /**
+ * 足した行と消した行だけの比べを使ってよい文書。行を足していくだけの表で、ほかのPRと隣り合って衝突しやすいもの。
+ * 規則と手順（Agent.md、CLAUDE.md、docs/process.md など）、決定の記録、リリースの判断書は、前後の行で意味が変わりうるため入れない
+ */
+export const ownLinesDocs = [
+  "docs/requirements/acceptance-criteria.md",
+  "docs/manual/feature-reference.md",
+  "docs/requirements/requirements-list.md",
+];
+
+/**
+ * パッチの、足した行と消した行を順のまま並べる。足した行には、その行の上でいちばん近い見出し（# で始まる行）を添える。
+ * 見出しは、ファイルの全文（text）とパッチの位置の番号から求める。前後の行（文脈）は見ない
+ */
+export function ownLinesOf(patch, text) {
+  const lines = text.split("\n");
+  const headingAt = (n) => {
+    for (let k = n - 1; k >= 0; k -= 1) {
+      if (/^#{1,6} /.test(lines[k] ?? "")) return lines[k];
+    }
+    return "";
+  };
+  const own = [];
+  let next = 0;
+  for (const line of patch.split("\n")) {
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (hunk) {
+      next = Number(hunk[1]);
+      continue;
+    }
+    if (line.startsWith("+")) {
+      own.push(`${headingAt(next - 1)}\n${line}`);
+      next += 1;
+    } else if (line.startsWith("-")) {
+      own.push(line);
+    } else {
+      next += 1;
+    }
+  }
+  return own;
+}
+
+/**
+ * 決めた文書（ownLinesDocs）は、足した行と消した行が、順と見出しを含めて同じなら、同じ変更とみなす。
+ * 受け入れ基準の表のように、ほかのPRが隣に行を足すと、main を取り込むたびに前後の行が変わり、
+ * 中身の同じ変更に再レビューを求めていた（トークン効率の見直し 2026-12-26）。コードと試験、ほかの文書は前後の行まで比べる
+ */
+export function sameOwnLinesInDocs(file, before, after) {
+  if (!ownLinesDocs.includes(file)) return false;
+  if (
+    !before?.patch ||
+    !after?.patch ||
+    before.text === undefined ||
+    after.text === undefined
+  )
+    return false;
+  const a = ownLinesOf(before.patch, before.text);
+  const b = ownLinesOf(after.patch, after.text);
+  return a.length > 0 && a.length === b.length && a.every((l, k) => l === b[k]);
+}
+
+/**
  * 欠けているものを返す。空なら通る
  * filesSince(commit)：見たコミットから今までに変わったファイル
  * sameOwnChange(commit, file)：そのファイルの、このPRの変更（パッチの中身を、位置の番号のほかは順のまま）が、見たコミットの時と今とで同じか。
@@ -448,11 +509,28 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     return patchCache.get(commit);
   };
-  const sameOwnChange = (commit, file) =>
-    sameChangedLines(
-      patchesAt(commit).get(file),
-      patchesAt(pr.head.sha).get(file),
+  // 決めた文書の、そのコミットでの全文。見出しを求めるのに使う
+  const textAt = (commit, file) => {
+    try {
+      const [content] = ghJson(
+        `repos/${repo}/contents/${encodeURI(file)}?ref=${commit}`,
+      );
+      return Buffer.from(content.content, "base64").toString("utf8");
+    } catch {
+      return undefined;
+    }
+  };
+  const sameOwnChange = (commit, file) => {
+    const before = patchesAt(commit).get(file);
+    const after = patchesAt(pr.head.sha).get(file);
+    if (sameChangedLines(before, after)) return true;
+    if (!ownLinesDocs.includes(file)) return false;
+    return sameOwnLinesInDocs(
+      file,
+      { patch: before, text: textAt(commit, file) },
+      { patch: after, text: textAt(pr.head.sha, file) },
     );
+  };
   const found = problems({
     body: pr.body ?? "",
     reviews,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isTrustedReview,
   sameChangedLines,
+  sameOwnLinesInDocs,
   chosenKinds,
   parseReview,
   problems,
@@ -681,5 +682,114 @@ describe("S3 の試験のファイル（D-076）", () => {
     ).toContain(
       "S3：根拠に書いた試験のファイル（src/ui/App.test.tsx）を、このPRで変えていません",
     );
+  });
+});
+
+describe("文書の、足した行と消した行だけの比べ（トークン効率の見直し）", () => {
+  const file = "docs/requirements/acceptance-criteria.md";
+  const lines = (...rows) => rows.join("\n");
+  const before = {
+    patch:
+      "@@ -3,3 +3,4 @@\n | AC-K83 | 前 |\n | AC-K85 | 前 |\n+| AC-K86 | 足した行 |\n ## L その他",
+    text: lines(
+      "# 受け入れ基準",
+      "## K 使いやすさ",
+      "| AC-K83 | 前 |",
+      "| AC-K85 | 前 |",
+      "| AC-K86 | 足した行 |",
+      "## L その他",
+      "| AC-L01 | 後 |",
+    ),
+  };
+  // main を取り込み、隣に別のPRの行（AC-K84）が入った後
+  const after = {
+    patch:
+      "@@ -4,3 +4,4 @@\n | AC-K84 | 別のPR |\n | AC-K85 | 前 |\n+| AC-K86 | 足した行 |\n ## L その他",
+    text: lines(
+      "# 受け入れ基準",
+      "## K 使いやすさ",
+      "| AC-K83 | 前 |",
+      "| AC-K84 | 別のPR |",
+      "| AC-K85 | 前 |",
+      "| AC-K86 | 足した行 |",
+      "## L その他",
+      "| AC-L01 | 後 |",
+    ),
+  };
+
+  it("決めた文書で、足した行と見出しが同じなら、前後の行が変わっても同じ変更とみなす", () => {
+    expect(sameChangedLines(before.patch, after.patch)).toBe(false);
+    expect(sameOwnLinesInDocs(file, before, after)).toBe(true);
+  });
+
+  it("足した行の中身が変わると、同じ変更とみなさない", () => {
+    const edited = {
+      patch: after.patch.replace("足した行", "書き換えた行"),
+      text: after.text.replace("足した行", "書き換えた行"),
+    };
+    expect(sameOwnLinesInDocs(file, before, edited)).toBe(false);
+  });
+
+  it("足した行が増えると、同じ変更とみなさない", () => {
+    const more = {
+      patch: after.patch.replace(
+        " ## L その他",
+        "+| AC-K87 | 増やした行 |\n ## L その他",
+      ),
+      text: after.text.replace(
+        "## L その他",
+        "| AC-K87 | 増やした行 |\n## L その他",
+      ),
+    };
+    expect(sameOwnLinesInDocs(file, before, more)).toBe(false);
+  });
+
+  it("足した行を別の見出しの下へ動かすと、同じ変更とみなさない", () => {
+    const moved = {
+      patch: "@@ -7,1 +7,2 @@\n | AC-L01 | 後 |\n+| AC-K86 | 足した行 |",
+      text: lines(
+        "# 受け入れ基準",
+        "## K 使いやすさ",
+        "| AC-K83 | 前 |",
+        "| AC-K84 | 別のPR |",
+        "| AC-K85 | 前 |",
+        "## L その他",
+        "| AC-L01 | 後 |",
+        "| AC-K86 | 足した行 |",
+      ),
+    };
+    expect(sameOwnLinesInDocs(file, before, moved)).toBe(false);
+  });
+
+  it("足した行の並びを入れ替えると、同じ変更とみなさない", () => {
+    const head = lines("# 受け入れ基準", "## K 使いやすさ", "| AC-K83 | 前 |");
+    const two = {
+      patch:
+        "@@ -3,1 +3,3 @@\n | AC-K83 | 前 |\n+| AC-K86 | 一 |\n+| AC-K87 | 二 |",
+      text: lines(head, "| AC-K86 | 一 |", "| AC-K87 | 二 |"),
+    };
+    const swapped = {
+      patch:
+        "@@ -3,1 +3,3 @@\n | AC-K83 | 前 |\n+| AC-K87 | 二 |\n+| AC-K86 | 一 |",
+      text: lines(head, "| AC-K87 | 二 |", "| AC-K86 | 一 |"),
+    };
+    expect(sameOwnLinesInDocs(file, two, swapped)).toBe(false);
+  });
+
+  it("規則と手順、決定の記録、判断書、コードと試験、決めていない文書には使わない", () => {
+    for (const other of [
+      "Agent.md",
+      "CLAUDE.md",
+      "docs/process.md",
+      "docs/records/decisions/0048-approval-criteria.md",
+      "docs/release-decision/0.9.0.md",
+      "src/ui/App.test.tsx",
+      "docs/compliance/legal-matrix.md",
+    ]) {
+      expect(sameOwnLinesInDocs(other, before, after), other).toBe(false);
+    }
+    expect(
+      sameOwnLinesInDocs(file, before, { patch: undefined, text: "" }),
+    ).toBe(false);
   });
 });
