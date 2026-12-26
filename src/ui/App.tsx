@@ -348,6 +348,16 @@ export function App({
       ? `${tabLabels[t]}（${approvalCount}件）`
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
+  /** 日と種類を入れた申請の欄へ進む。勤務表の要確認の日（AC-K73）と休暇の画面（AC-K92）から使う */
+  const openRequest = (prefill: RequestPrefill) => {
+    setCorrection((c) => ({
+      date: undefined,
+      prefill,
+      n: (c?.n ?? 0) + 1,
+    }));
+    setTab(Tab.request);
+    setTabChosen((n) => n + 1);
+  };
   const barTabs = bottomBarTabs(tabs);
   // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
   const shownGroups = tabGroups
@@ -532,15 +542,7 @@ export function App({
                     state={state}
                     user={user}
                     onError={setError}
-                    onRequest={(prefill) => {
-                      setCorrection((c) => ({
-                        date: undefined,
-                        prefill,
-                        n: (c?.n ?? 0) + 1,
-                      }));
-                      setTab(Tab.request);
-                      setTabChosen((n) => n + 1);
-                    }}
+                    onRequest={openRequest}
                   />
                 )}
                 {shownTab === Tab.request && (
@@ -594,7 +596,12 @@ export function App({
                   />
                 )}
                 {shownTab === Tab.leave && (
-                  <LeavePanel state={state} user={user} onError={setError} />
+                  <LeavePanel
+                    state={state}
+                    user={user}
+                    onError={setError}
+                    onRequest={openRequest}
+                  />
                 )}
                 {shownTab === Tab.overtime && (
                   <OvertimePanel state={state} user={user} onError={setError} />
