@@ -468,6 +468,12 @@ export function App({
                         key={t}
                         type="button"
                         aria-pressed={t === shownTab}
+                        // 件数を丸の数字で出す時も、読み上げは「承認（2件）」にする。文字の間に空きが入らないよう、名前で渡す。AC-K89
+                        aria-label={
+                          t === Tab.approval && approvalCount > 0
+                            ? labelOf(t)
+                            : undefined
+                        }
                         className={
                           barTabs.includes(t) ? undefined : "tab-secondary"
                         }
@@ -485,15 +491,12 @@ export function App({
                         }}
                       >
                         <Icon name={t} />
-                        {/* 件数は丸の数字で出し、下の帯でも「承認（2…」と切れないようにする。読み上げは「承認（2件）」のまま。AC-K89 */}
+                        {/* 件数は丸の数字で出し、下の帯でも「承認（2…」と切れないようにする。読み上げはボタンの名前で渡す。AC-K89 */}
                         {t === Tab.approval && approvalCount > 0 ? (
                           <span className="tab-label">
                             {tabLabels[t]}
                             <span className="tab-count" aria-hidden="true">
                               {approvalCount}
-                            </span>
-                            <span className="sr-only">
-                              （{approvalCount}件）
                             </span>
                           </span>
                         ) : (
