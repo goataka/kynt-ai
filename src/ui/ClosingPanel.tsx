@@ -60,6 +60,18 @@ type FormProps = Props &
 
 const monthEnd = "end";
 
+/** たたんだ設定の見出し。開かなくても今の締め日と書き出しの決まりが分かるようにする（AC-G24） */
+function closingSettingsSummary(state: AppState) {
+  const settings = state.dependencies.repositories.settings.get();
+  const day =
+    settings.closingDay === undefined ? "月末" : `${settings.closingDay}日`;
+  const rule =
+    settings.closedPayrollExportOnly === true
+      ? "全員を締めた月だけ"
+      : "締めていない月も未確定で書き出せる";
+  return `締め日と書き出しの設定（締め日：${day}、給与向けのCSV：${rule}）`;
+}
+
 /** 表の見出しで、時間がどの形かを短く言う */
 const timeUnitLabels: Readonly<Record<PayrollTimeFormat, string>> = {
   minutes: "分",
@@ -204,32 +216,37 @@ export function ClosingPanel({ state, user, onError }: Props) {
           </li>
         </ol>
       </details>
-      {canManage ? (
-        <>
-          <ClosingDayForm
-            state={state}
-            user={user}
-            onError={onError}
-            onDone={setStatus}
-          />
-          <PayrollExportRuleForm
-            state={state}
-            user={user}
-            onError={onError}
-            onDone={setStatus}
-          />
-        </>
-      ) : (
+      {!canManage && (
         <p className="hint">
           給与の担当は、締めの状態を見て給与向けのCSVを書き出せます。締めと解除、締め日や書き出しの決まりは、人事・労務が行います。
         </p>
       )}
-      <PayrollLayoutForm
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={setStatus}
-      />
+      {/* 締め日と書き出しの決まりと列は年に数回しか変えないため、たたんで出す。毎月の締めの表を先に読めるようにする（AC-G24） */}
+      <details className="agreement-view">
+        <summary>{closingSettingsSummary(state)}</summary>
+        {canManage && (
+          <>
+            <ClosingDayForm
+              state={state}
+              user={user}
+              onError={onError}
+              onDone={setStatus}
+            />
+            <PayrollExportRuleForm
+              state={state}
+              user={user}
+              onError={onError}
+              onDone={setStatus}
+            />
+          </>
+        )}
+        <PayrollLayoutForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+      </details>
       {canManage && (
         <PcLogImport
           state={state}
