@@ -1622,7 +1622,8 @@ details summary {
 }
 
 @media (max-width: 37.5rem) {
-  .day-cell .date-year {
+  .day-cell .date-year,
+  .shift-table .date-year {
     display: none;
   }
 

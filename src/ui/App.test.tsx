@@ -2931,6 +2931,15 @@ describe("申請と承認の画面", () => {
     ).toBe(tab);
   });
 
+  it("AC-K90 シフトの表の日付の欄は年を分けて置き、スマートフォンの幅で隠せる", async () => {
+    await renderWithDemoData("E003");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    const table = document.querySelector("table.shift-table");
+    expect(table).not.toBeNull();
+    const year = table?.querySelector("tbody td .date-year");
+    expect(year?.textContent).toMatch(/^\d{4}-$/);
+  });
+
   it("AC-K83 休日や休息、承認の段などを決めるタブは「会社のルール」という名前で、見出しも同じ", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
