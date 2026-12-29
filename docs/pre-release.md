@@ -58,6 +58,7 @@ RP は Release Preparation の略です。
 
 ### RP-04 リリース候補を作る
 
+- **前の版で候補に足したコミットがある時**：`release` に、main と中身が同じで別のコミットが入っていて、リリースPRが衝突することがある（版 0.10.0）。足したPRがどれも main にあることを確かめてから、候補のブランチで `git merge -s ours origin/release` をして取り込む。取り込んだ後に `git diff 版を付けたPRのマージのSHA HEAD` が空であることを確かめる
 - **下書きで出す**：リリースPRは下書きで出し、RP-13 のレビューが「問題なし」になってから、RP-14 の依頼の直前に下書きを外す。下書きを外した後は、本文の直しやレビューのたびに「PRの記録」が動き、欠けがあると失敗の知らせが届くため（不具合の記録 D-038）
 - **先の確かめで試す**：リリースPRの「PRの記録」は、不正を防ぐため、先の `release` にある前の版のスクリプトで動く。前の版の後に確かめの仕組みが変わったかを、`git fetch origin release && git diff --stat origin/release rc/版 -- .github/workflows/pr-record.yml scripts/check-pr-record.mjs scripts/exec-buffer.mjs` で出し、結果を実行の記録に書く。差がある時は、下書きを外す前に、`release` の版のスクリプトでリリースPRを手元で確かめる（`git worktree add /tmp/release-check origin/release` で `release` の版を別の場所に出し、そこで `GITHUB_REPOSITORY` と `PR_NUMBER` を付けて `node scripts/check-pr-record.mjs` を動かす。スクリプトはほかのファイルを読み込むので、1つのファイルだけを出しても動かない。版 0.5.0 の振り返りの RT-04）。レビューの欠けのほかで落ちる時は、RP-14 に進まずオーナーに知らせる
 
