@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parseNote } from "./build-pr-body.mjs";
 import { isTrustedReview, parseReview } from "./check-pr-record.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
+import { gitIn, squashHeads, whyNotTake } from "./take-changes.mjs";
 
 /** 今の日本の日付と時刻 */
 export function japanNow(now = Date.now()) {
@@ -217,24 +218,27 @@ export const pullsToTake = (text) =>
     ? text.split("、").map((n) => Number(n.slice(1)))
     : undefined;
 
-/** Dependabot のPRの差分を、今のブランチに当てる。ほかの人のPRは、中身を読んでから手で入れるものなので受けない */
-function takePulls(numbers) {
-  for (const number of numbers) {
+/** Dependabot の開いているPRの差分を、今のブランチに当てる。ほかの人のPRは、中身を読んでから手で入れるものなので受けない */
+function takePulls(git, numbers) {
+  const heads = numbers.map((number) => {
     const pull = gh(`repos/${repo}/pulls/${number}`);
-    if (pull.user.login !== "dependabot[bot]" || pull.base.ref !== "main")
-      fail([`#${number} は、main への Dependabot のPRではありません`]);
-    run("git", ["fetch", "-q", "origin", `pull/${number}/head`]);
-    check(
-      `#${number} の取り込み`,
-      "git",
-      ["-c", "merge.autoStash=false", "merge", "-q", "--squash", "FETCH_HEAD"],
-      { undo: () => run("git", ["reset", "-q", "--merge"]) },
-    );
-    // 続けて当てられるように、いったん置く。最後に1つのコミットにまとめる
-    run("git", ["commit", "-q", "--no-verify", "-m", pull.title]);
-    console.log(`#${number}（${pull.title}）を当てました`);
+    if (
+      pull.user.login !== "dependabot[bot]" ||
+      pull.base.ref !== "main" ||
+      pull.state !== "open"
+    )
+      fail([
+        `#${number} は、main への Dependabot の開いているPRではありません`,
+      ]);
+    git("fetch", "-q", "origin", `pull/${number}/head`);
+    return { title: `#${number}（${pull.title}）`, sha: pull.head.sha };
+  });
+  try {
+    squashHeads(git, heads);
+  } catch (error) {
+    fail([error.message]);
   }
-  run("git", ["reset", "-q", "--soft", "origin/main"]);
+  console.log(`${heads.map((h) => h.title).join("、")} を当てました`);
 }
 
 /** 決まった作業の差分か Dependabot のPRを、今のブランチに当てる。もう自分のコミットがある時（直しを足す時）は当てない */
@@ -245,13 +249,16 @@ function takeRoutine(task) {
     fail([
       `「取り込む」は、${Object.keys(routinePaths).join("、")} か、Dependabot のPRの番号（#1、#2）だけです`,
     ]);
-  if (run("git", ["log", "--format=%h", "origin/main..HEAD"]) !== "") {
+  const git = gitIn(process.cwd());
+  git("fetch", "-q", "origin", "main");
+  const reason = whyNotTake(git);
+  if (reason) {
     console.log(
-      `もうコミットがあるので、「${task}」は当てていません。入れ直す時は、新しいブランチで動かします`,
+      `${reason}、「${task}」は当てていません。入れ直す時は、新しいブランチで動かします`,
     );
     return;
   }
-  if (numbers) return takePulls(numbers);
+  if (numbers) return takePulls(git, numbers);
   run("git", ["fetch", "-q", "origin", "routine"]);
   const show = (path) =>
     execFileSync("git", ["show", `FETCH_HEAD:${path}`], {
