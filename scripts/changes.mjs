@@ -2,7 +2,7 @@
 // リリースノート、リリース情報のページの更新の履歴、作業記録、使用量の記録は、どのPRも同じ所に行を足すため、
 // 1件マージするたびに残りのPRが衝突し、取り込みと再レビューを繰り返していた。取り込みの道具が、両方で変えた行を
 // 2行とも残す誤りも出た（2026-12-25、#510、#515）。PRごとのファイルなら衝突しない。書き方は docs/changes/README.md
-// 使い方：node scripts/changes.mjs assemble（追記を元のファイルへ集め、追記のファイルを消す）
+// 使い方：node scripts/changes.mjs assemble "### 第10版で変えたこと"（追記を元のファイルへ集め、追記のファイルを消す。リリースノートの行は、その見出しの終わりに足す。ふつうは release-version.mjs が呼ぶ）
 //         node scripts/changes.mjs list（次の版に入るリリースノートの行を、書いた日の順に見せる。どのファイルも変えない）
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
@@ -356,7 +356,7 @@ export function assemble(heading) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv[2] === "assemble") assemble();
+  if (process.argv[2] === "assemble") assemble(process.argv[3]);
   else if (process.argv[2] === "list")
     console.log(
       nextVersionDraft(
@@ -367,7 +367,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ),
     );
   else {
-    console.error("使い方：node scripts/changes.mjs assemble か list");
+    console.error("使い方：node scripts/changes.mjs assemble 見出し か list");
     process.exit(2);
   }
 }

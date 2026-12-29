@@ -62,11 +62,13 @@ describe("リリースの記録の下書き", () => {
       version: "v",
       sha: "s",
       run: "r",
+      items: ["SEC-01", "SEC-02", "SEC-09", "SEC-10", "SEC-11", "SEC-12"],
       table:
         "| SEC-01 | 満たす | x | |\n| SEC-02 | 満たさない | y | |\n| SEC-09 | 確かめられない | z | |\n",
     });
     expect(text).toContain("| SEC-02 | 満たさない | y | |");
-    for (const id of ["SEC-09", "SEC-11", "SEC-12"])
+    // ログから読めなかった項目も、行を消さずに書く所を残す
+    for (const id of ["SEC-09", "SEC-10", "SEC-11", "SEC-12"])
       expect(text).toContain(`| ${id} | （書く） | （書く） | |`);
   });
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  decidedBy,
   decisionResult,
+  failedCount,
   japanTime,
   notesPublished,
   openTasks,
@@ -66,19 +68,55 @@ describe("公開の後の記録", () => {
     ).toBe("| RP-15 | 公開 | 済み | t | r | $1 件 | e |\n");
     const done = "| RP-13 | レビュー | 済み | 1 | a | b | c |\n";
     expect(recordDone(done, "RP-13", row)).toBe(done);
+    expect(() => recordDone(done, "RP-15", row)).toThrow("RP-15");
   });
 
-  it("判断書は、まだか空の行だけを替え、照らし合わせの結果は触らない", () => {
-    const text =
-      "| 公開の仕組み | まだ | |\n| 公開の判定の照らし合わせ | 対象外 | x |\n| 振り返り | まだ | |\n";
+  it("判断書は、6の節のまだの行だけを替え、行が無ければ止まる", () => {
+    const three = "| 公開の仕組み | 公開の後 | 3の表 | x |\n";
+    const six = (row) => `${three}\n## 6. 公開の後の結果\n\n${row}\n`;
+    const text = six("| 公開の仕組み | まだ | |");
     expect(decisionResult(text, "公開の仕組み", "済み", "根拠")).toBe(
-      text.replace(
-        "| 公開の仕組み | まだ | |",
-        "| 公開の仕組み | 済み | 根拠 |",
-      ),
+      six("| 公開の仕組み | 済み | 根拠 |"),
     );
-    const done = "| 公開の仕組み | 通った | 根拠 |\n";
+    const done = six("| 公開の仕組み | 通った | 根拠 |");
     expect(decisionResult(done, "公開の仕組み", "x", "y")).toBe(done);
+    expect(() => decisionResult(three, "公開の仕組み", "x", "y")).toThrow("6");
+  });
+
+  it("公開を決めたものが見つからない時は、起きたことにしない", () => {
+    const headSha = "b58eeb7c816fa65f60172874c8a36512becf4cef";
+    const by = (reviews) =>
+      decidedBy({ reviews, owner: "goataka", headSha, pr: 617 });
+    const verdict = (result, sha = "b58eeb7") => ({
+      user: { login: "goabot" },
+      author_association: "COLLABORATOR",
+      state: "COMMENTED",
+      submitted_at: "2026-12-29T10:00:00Z",
+      commit_id: headSha,
+      body: `## 公開の判定\n\n- 役割：レビュー\n- レビューしたセッション：session_x\n- 見たコミット：${sha}\n- 11 重い不具合：クリア\n- 12 検証の結果：クリア\n- 14 費用：クリア\n- 結果：${result}`,
+    });
+    expect(by([])).toBeUndefined();
+    expect(by([verdict("公開しない")])).toBeUndefined();
+    expect(by([verdict("公開してよい", "1234567")])).toBeUndefined();
+    expect(by([verdict("公開してよい")])).toMatchObject({ approved: false });
+    const approve = {
+      user: { login: "goataka" },
+      author_association: "OWNER",
+      state: "APPROVED",
+      submitted_at: "2026-12-29T10:51:26Z",
+      commit_id: headSha,
+      body: "",
+    };
+    expect(by([approve])).toEqual({
+      approved: true,
+      text: "オーナーが #617 を Approve した（2026-12-29 19:51）",
+    });
+  });
+
+  it("落ちた件数は、全部の台の分を足す", () => {
+    expect(
+      failedCount(["  5 failed\n  66 passed", "11 failed", "78 passed"]),
+    ).toBe(16);
   });
 
   it("E2E の件数は、1台でも読めなければ数えない", () => {

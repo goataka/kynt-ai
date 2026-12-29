@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { addHistoryEntries } from "./changes.mjs";
 import { isTrustedReview, parseReview } from "./check-pr-record.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
-import { ownerStand } from "./release-criteria.mjs";
+import { ownerStand, verdictRecord } from "./release-criteria.mjs";
 import { prNumbers } from "./release-prs.mjs";
 import { reworkOf } from "./rework-ranking.mjs";
 
@@ -66,22 +66,69 @@ export function pagePublished(page, { version, date }) {
   );
 }
 
-/** 実行の記録の、手順の行を済みにする。もう済みの行は変えない */
-export function recordDone(record, id, { at, role, result, evidence }) {
+/** 実行の記録の、手順の行を書く。もう済みの行は変えない。行が無い時は、書いたつもりで抜けないように止める */
+export function recordDone(
+  record,
+  id,
+  { at, role, result, evidence, state = "済み" },
+) {
+  const line = new RegExp(`^\\| ${id} \\| ([^|]+) \\| ([^|]+) \\|.*$`, "m");
+  const found = line.exec(record);
+  if (!found) throw new Error(`実行の記録に ${id} の行がありません`);
+  if (!["まだ", "途中"].includes(found[2].trim())) return record;
   return record.replace(
-    new RegExp(`^\\| ${id} \\| ([^|]+) \\| (?:まだ|途中) \\|.*$`, "m"),
-    (_, name) =>
-      `| ${id} | ${name.trim()} | 済み | ${at} | ${role} | ${result} | ${evidence} |`,
+    line,
+    () =>
+      `| ${id} | ${found[1].trim()} | ${state} | ${at} | ${role} | ${result} | ${evidence} |`,
   );
 }
 
-/** 判断書の「6. 公開の後の結果」の行。「まだ」の行だけを替える */
+/** 判断書の「6. 公開の後の結果」の行。「まだ」か空の行だけを替える。行が無い時は止める */
 export function decisionResult(decision, item, result, evidence) {
-  return decision.replace(
-    new RegExp(`^\\| ${item} \\| (?:まだ)? ?\\|.*$`, "m"),
-    () => `| ${item} | ${result} | ${evidence} |`,
+  const start = decision.indexOf("\n## 6. ");
+  if (start === -1)
+    throw new Error("判断書に「6. 公開の後の結果」がありません");
+  const head = decision.slice(0, start);
+  const section = decision.slice(start);
+  const line = new RegExp(`^\\| ${item} \\| *([^|]*)\\|.*$`, "m");
+  const found = line.exec(section);
+  if (!found) throw new Error(`判断書の6に「${item}」の行がありません`);
+  if (!["", "まだ"].includes(found[1].trim())) return decision;
+  return (
+    head + section.replace(line, () => `| ${item} | ${result} | ${evidence} |`)
   );
 }
+
+/**
+ * 公開を決めたもの。オーナーの Approve か、先頭を見た「公開してよい」の判定の記録。
+ * どちらも無ければ undefined（起きていない判定を書かない）
+ */
+export function decidedBy({ reviews, owner, headSha, pr }) {
+  if (ownerStand(reviews, { owner, headSha }) === "approved") {
+    const approval = reviews.findLast(
+      (r) => r.user.login === owner && r.state === "APPROVED",
+    );
+    return {
+      approved: true,
+      text: `オーナーが #${pr} を Approve した（${japanTime(approval.submitted_at)}）`,
+    };
+  }
+  const verdict = verdictRecord(reviews, headSha);
+  if (!verdict || verdict.problem || !/^公開してよい/.test(verdict.result))
+    return undefined;
+  return {
+    approved: false,
+    text: `レビューの役（${verdict.session}）が #${pr} の先頭に「公開の判定：${verdict.result}」を記録した`,
+  };
+}
+
+/** E2E のログの、落ちた件数 */
+export const failedCount = (logs) =>
+  logs.reduce(
+    (sum, log) =>
+      sum + Number([...log.matchAll(/^.*?(\d+) failed/gm)].at(-1)?.[1] ?? 0),
+    0,
+  );
 
 /** E2E のログから、通った件数を足す。1台でも読めなければ undefined */
 export function passedCount(logs) {
@@ -187,31 +234,42 @@ function main() {
       r.path === ".github/workflows/deploy.yml" && r.conclusion === "success",
   );
   if (!deploy) stop(`${sha.slice(0, 7)} の Deploy の成功がありません`);
-  // 公開の後の E2E は、Deploy が終わった後に main の上で動く。公開した版を見た実行だけを使う
+  // リリースPRのマージの後に動いた公開の画面の E2E。落ちた実行も、理由を書く所と一緒に残す
   let e2e;
-  for (const candidate of runs(
-    `created=${encodeURIComponent(`>=${deploy.updated_at}`)}`,
-  ).filter(
-    (r) =>
-      r.path === ".github/workflows/e2e.yml" &&
-      ["workflow_run", "workflow_dispatch"].includes(r.event) &&
-      r.conclusion === "success",
-  )) {
+  const failures = [];
+  const checks = ["workflow_run", "workflow_dispatch"]
+    .flatMap(
+      (event) =>
+        gh(
+          `repos/${repo}/actions/workflows/e2e.yml/runs?event=${event}&created=${encodeURIComponent(`>=${pull.merged_at}`)}&per_page=100`,
+        ).workflow_runs,
+    )
+    .filter((r) => ["success", "failure"].includes(r.conclusion))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  for (const candidate of checks) {
+    // 公開した版の確かめが通った後の実行は、確認用の場所の更新の確かめ
+    if (e2e && Date.parse(candidate.created_at) > Date.parse(e2e.updated_at))
+      break;
     const jobs = gh(
       `repos/${repo}/actions/runs/${candidate.id}/jobs?per_page=100`,
     ).jobs.filter(
-      (j) => /^e2e-part/.test(j.name) && j.conclusion === "success",
+      (j) =>
+        /^e2e-part/.test(j.name) &&
+        ["success", "failure"].includes(j.conclusion),
     );
     const logs = jobs.map((j) =>
       run("gh", ["api", `repos/${repo}/actions/jobs/${j.id}/logs`]),
     );
-    if (
-      logs.length > 0 &&
+    if (logs.length === 0) continue;
+    if (candidate.conclusion === "failure")
+      failures.push({ ...candidate, failed: failedCount(logs) });
+    // 成功は、Deploy が終わった後に始まり、公開した版を見た実行だけを使う
+    else if (
+      !e2e &&
+      Date.parse(candidate.created_at) >= Date.parse(deploy.updated_at) &&
       logs.every((log) => log.includes(`公開中の版：${sha}`))
-    ) {
+    )
       e2e = { ...candidate, passed: passedCount(logs) };
-      break;
-    }
   }
   if (!e2e?.passed)
     stop(
@@ -220,20 +278,15 @@ function main() {
 
   const merged = japanTime(pull.merged_at);
   const date = merged.slice(0, 10);
-  const approved =
-    ownerStand(reviews, { owner, headSha: pull.head.sha }) === "approved";
-  const approval = reviews.findLast(
-    (r) => r.user.login === owner && r.state === "APPROVED",
-  );
-  const verdict = reviews.findLast(
-    (r) => isTrustedReview(r) && /^## 公開の判定/m.test(r.body ?? ""),
-  );
+  const decision = decidedBy({ reviews, owner, headSha: pull.head.sha, pr });
+  if (!decision)
+    stop(
+      `#${pr} の先頭に、オーナーの Approve も「公開してよい」の判定の記録も見つかりません。何が公開を決めたかを先に確かめます`,
+    );
+  const { approved, text: decided } = decision;
   const edit = (path, change) =>
     writeFileSync(path, change(readFileSync(path, "utf8")));
-  const decided = approved
-    ? `オーナーが #${pr} を Approve した（${japanTime(approval.submitted_at)}）`
-    : `レビューの役が #${pr} に「公開の判定」を記録した（${japanTime(verdict?.submitted_at ?? pull.merged_at)}）`;
-  const published = `Deploy（公開版の更新）が成功し、${japanTime(deploy.updated_at)} に公開した。公開の後の E2E が、公開中の版が \`${sha.slice(0, 7)}\` になったのを確かめ、${e2e.passed}件すべて通った（${japanTime(e2e.updated_at)}）`;
+  const published = `Deploy（公開版の更新）が成功し、${japanTime(deploy.updated_at)} に公開した。公開の後の E2E が、公開中の版が \`${sha.slice(0, 7)}\` になったのを確かめ、${e2e.passed}件すべて通った（${japanTime(e2e.updated_at)}）${failures.map((f) => `。落ちた実行：[${japanTime(f.created_at)} に始まった E2E](${url}/actions/runs/${f.id})で ${f.failed}件。理由：（書く）`).join("")}`;
   const evidence = `[Deploy](${url}/actions/runs/${deploy.id})、[E2E](${url}/actions/runs/${e2e.id})`;
 
   edit("docs/release-notes.md", (t) =>
@@ -288,9 +341,10 @@ function main() {
       [
         "RP-17",
         {
-          at: now,
+          // 振り返りを書き終えた時に、時刻と結果を書く
+          at: "（書く）",
           role: "計画",
-          result: "観点リストの全部の観点を確かめ、タスクを書いた",
+          result: "観点リストの全部の観点を確かめ、タスクを（書く）件出した",
           evidence: `[振り返り](../retrospectives/${version}.md)`,
         },
       ],
@@ -300,7 +354,7 @@ function main() {
     ["公開の仕組み", `${decided}。${published}`, evidence],
     [
       "振り返り",
-      "全部の観点を確かめ、タスクを書いた",
+      "観点リストの全部の観点を確かめ、タスクを（書く）件出した",
       `[版 ${version} の振り返り](../records/retrospectives/${version}.md)`,
     ],
     // 判定で公開した版では、マネージャーが照らし合わせて書く

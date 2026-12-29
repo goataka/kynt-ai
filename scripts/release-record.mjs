@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { execMaxBuffer } from "./exec-buffer.mjs";
-import { criteria } from "./release-criteria.mjs";
+import { criteria, securityItems } from "./release-criteria.mjs";
 import { japanTime, passedCount, recordDone } from "./release-published.mjs";
 import { prNumbers } from "./release-prs.mjs";
 
@@ -118,18 +118,19 @@ export function complianceDraft({
   ].join("\n");
 }
 
-/** セキュリティの確認の下書き。Security check の実行の表を写し、機械で確かめられない行は、読んで書く */
-export function securityDraft({ date, version, sha, run, table }) {
-  const rows = [
-    ...table.matchAll(/^\| (SEC-\d+) \| ([^|]+) \| ([^|]*) \|/gm),
-  ].map(([, id, result, note]) =>
-    result.trim() === "確かめられない"
-      ? `| ${id} | ${todo} | ${todo} | |`
-      : `| ${id} | ${result.trim()} | ${note.trim()} | |`,
+/** セキュリティの確認の下書き。Security check の実行の表を写す。チェックリストの項目は必ず全部の行を作り、読めない行と、機械で確かめられない行は、読んで書く */
+export function securityDraft({ date, version, sha, run, table, items }) {
+  const found = new Map(
+    [...table.matchAll(/^\| (SEC-\d+) \| ([^|]+) \| ([^|]*) \|/gm)].map(
+      ([, id, result, note]) => [id, [result.trim(), note.trim()]],
+    ),
   );
-  const known = new Set(rows.map((r) => r.slice(2, 8)));
-  for (const id of ["SEC-11", "SEC-12"])
-    if (!known.has(id)) rows.push(`| ${id} | ${todo} | ${todo} | |`);
+  const rows = items.map((id) => {
+    const [result, note] = found.get(id) ?? [];
+    return result === "満たす" || result === "満たさない"
+      ? `| ${id} | ${result} | ${note} | |`
+      : `| ${id} | ${todo} | ${todo} | |`;
+  });
   return [
     `# ${date} 情報セキュリティの確認（版 ${version} のリリースの前）`,
     "",
@@ -345,12 +346,23 @@ function main() {
       version,
       sha,
       table: securityLog,
+      items: securityItems(readFileSync("docs/security/checklist.md", "utf8")),
       run: securityRun
-        ? `${link("Security check", securityRun.id)}（main の ${securityRun.head_sha.slice(0, 7)}、${japanTime(securityRun.created_at)}）`
+        ? `${link("Security check", securityRun.id)}（main の ${securityRun.head_sha.slice(0, 7)}、${japanTime(securityRun.created_at)}）${git("diff", "--name-only", `${securityRun.head_sha}..${head}`) === "" ? "" : `。候補と違うコミットの実行なので、間の変更を見て決める：${todo}`}`
         : todo,
     }),
   );
 
+  // release を取り込んだ候補では、release だけの直しが黙って消えていないかを、人が見る
+  const main = git("rev-parse", `${head}^1`);
+  const mergedRelease =
+    git("rev-list", "--parents", "-n1", head).split(" ").length === 3;
+  const releaseOnly = mergedRelease
+    ? git("log", "--no-merges", "--format=%h", release, "--not", main)
+        .split("\n")
+        .filter(Boolean)
+        .join("、")
+    : "";
   const role = "リリース管理";
   const rows = {
     "RP-01": [
@@ -370,7 +382,7 @@ function main() {
     ],
     "RP-04": [
       role,
-      `先頭は \`${sha}\`。確かめの仕組みは、前の版の後に${checksChanged ? ` ${checksChanged.split("\n").join("、")} が変わっている` : "変わっていない"}`,
+      `先頭は \`${sha}\`。確かめの仕組みは、前の版の後に${checksChanged ? ` ${checksChanged.split("\n").join("、")} が変わっている` : "変わっていない"}${releaseOnly ? `。\`release\` を取り込んだ。\`release\` だけにあるコミット（${releaseOnly}）が、どれも main にもあること：${todo}` : ""}`,
       pullLink(pr),
     ],
     "RP-05": [
@@ -400,7 +412,7 @@ function main() {
     ],
     "RP-10": [
       "文書、利用者目線、導入支援",
-      `リリースノートとリリース情報のページの版と機能の名前が合う（公開の基準の5：${results[5]?.[0] ?? todo}）。文書は各PRで直した`,
+      `リリースノートとリリース情報のページの版と機能の名前が合う（公開の基準の5：${results[5]?.[0] ?? todo}）。画面と文書が合うかを見た結果：${todo}`,
       "[リリースノート](../../release-notes.md)",
     ],
     "RP-11": [
@@ -429,7 +441,15 @@ function main() {
     targets.record,
     Object.entries(rows).reduce(
       (text, [id, [who, result, evidence]]) =>
-        recordDone(text, id, { at: today, role: who, result, evidence }),
+        recordDone(text, id, {
+          at: today,
+          role: who,
+          result,
+          evidence,
+          // 公開の基準8がクリアでなければ、入るPRの確かめは済んでいない
+          state:
+            id === "RP-05" && results[8]?.[0] !== "クリア" ? "途中" : "済み",
+        }),
       record,
     ),
   );
