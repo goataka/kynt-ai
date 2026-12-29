@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  checkSetupFiles,
   isTrustedReview,
   sameChangedLines,
   chosenKinds,
@@ -201,6 +203,32 @@ describe("PRの記録の欠け", () => {
         p.includes(`レビューの後に変わったファイルがあります（${file}）`),
       ),
     ).toBe(true);
+  });
+
+  it("PRの記録と公開の判定のスクリプトが読み込むものは、全部、確かめの仕組みのファイルの一覧にある", () => {
+    const seen = new Set();
+    const visit = (file) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const source = readFileSync(`scripts/${file}`, "utf8");
+      for (const [, next] of source.matchAll(
+        /(?:from|import)\s*\(?\s*"\.\/([^"]+)"/g,
+      ))
+        visit(next);
+    };
+    for (const file of [
+      "check-pr-record.mjs",
+      "release-criteria.mjs",
+      "check-security.mjs",
+      "security-audit-report.mjs",
+    ])
+      visit(file);
+    expect(seen.has("changes.mjs")).toBe(true);
+    expect(
+      [...seen].filter(
+        (file) => !checkSetupFiles.some((p) => p.test(`scripts/${file}`)),
+      ),
+    ).toEqual([]);
   });
 
   it("確かめの仕組みのファイルを変えたPRは、レビューの記録に確かめの変更を求める", () => {

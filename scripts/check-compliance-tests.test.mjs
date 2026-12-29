@@ -2,6 +2,7 @@ import {
   allCriteria,
   designedCriteria,
   malformedCells,
+  missingInTable,
   missingTests,
 } from "./check-compliance-tests.mjs";
 
@@ -16,6 +17,14 @@ describe("designedCriteria", () => {
     expect(designedCriteria(matrix)).toEqual([
       { id: "L-01", criteria: ["AC-C01", "AC-C05"] },
     ]);
+  });
+});
+
+describe("missingInTable", () => {
+  it("対応表にあるのに、受け入れ基準の表に行が無い基準を見つける", () => {
+    const rows = [{ id: "L-06", criteria: ["AC-C01", "AC-C31"] }];
+    expect(missingInTable(rows, ["AC-C01"])).toEqual(["L-06 AC-C31"]);
+    expect(missingInTable(rows, ["AC-C01", "AC-C31"])).toEqual([]);
   });
 });
 

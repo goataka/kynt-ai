@@ -112,6 +112,13 @@ export function testedCriteria() {
   return found;
 }
 
+/** 対応表にあるのに、受け入れ基準の表に行が無いもの。行が無いと、公開の基準7（受け入れ基準のテスト）でも見つからない */
+export function missingInTable(rows, all) {
+  return rows.flatMap(({ id, criteria }) =>
+    criteria.filter((ac) => !all.includes(ac)).map((ac) => `${id} ${ac}`),
+  );
+}
+
 /** 対応表の基準のうち、テストが無く、理由も無いもの */
 export function missingTests(rows, tested, exemptions = exempt) {
   const missing = [];
@@ -131,6 +138,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const rows = designedCriteria(readFileSync(matrixPath, "utf8"));
+  const noRow = missingInTable(
+    rows,
+    allCriteria(readFileSync(criteriaPath, "utf8")),
+  );
+  if (noRow.length > 0) {
+    console.error(
+      `対応表の基準で、受け入れ基準の表に行が無いものがあります：${noRow.join("、")}`,
+    );
+    process.exit(1);
+  }
   const tested = testedCriteria();
   const missing = missingTests(rows, tested);
   if (process.argv.includes("--summary")) {

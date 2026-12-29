@@ -4,7 +4,8 @@ name: 公開の基準
 # - リリースPRの CI、E2E、Leaks、PRの記録が終わるたびと、手動で動く。公開リポジトリの GitHub Actions は無料で、費用はかからない
 # - 結果は実行の要約と成果物「release-criteria」に出す。AIがリリース判断書の「1. 公開の基準」に写す
 # - 判定のスクリプトは main の版で動かす。リリース候補のファイルは読むだけで、そこにあるスクリプトも依存も動かさない（CodeQL の指摘、キャッシュの汚染を防ぐ）
-# - 書き込みの権限は持たない。落ちる項目があっても、この実行は失敗にしない（合否は判断書でオーナーに示す）
+# - 書き込みは、先頭のコミットに付ける「公開の判定」の印だけ。落ちる項目があっても、この実行は失敗にしない
+# - 「公開の判定」は、機械の項目がすべてクリアで、作った役と別のレビューの役が「公開してよい」と記録した時だけ成功にする（背景は docs/references/0054-release-by-criteria.md）
 # 出どころは、オーナーの指示（2026-12-24 19:26）「判断は曖昧なので、基準をクリアしているかを次からはお願いします。」と、
 # 14項目の案（AIが作った）へのオーナーの👍（2026-12-24 20:59）
 
@@ -28,9 +29,10 @@ concurrency:
 jobs:
   criteria:
     # このリポジトリの rc/ のブランチから出たPRの実行だけを受ける
+    # レビューが出た時、直された時、取り消された時（pull_request_review）にも、判定をやり直す
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.event == 'pull_request' &&
+      (contains(fromJSON('["pull_request", "pull_request_review"]'), github.event.workflow_run.event) &&
       startsWith(github.event.workflow_run.head_branch, 'rc/') &&
       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
@@ -41,6 +43,10 @@ jobs:
       pull-requests: read
       # 4 の依存の脆弱性を、リリースPRの check の段の結果から読む
       actions: read
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+      state: ${{ steps.verdict.outputs.state }}
+      missing: ${{ steps.verdict.outputs.missing }}
     steps:
       - id: pr
         name: リリースPRを決める
@@ -89,13 +95,50 @@ jobs:
         # 成果物を取れない環境からも読めるよう、ログにも出す
         run: |
           set -euo pipefail
-          git -C ../rc fetch --no-tags origin release:refs/remotes/origin/release
-          node scripts/release-criteria.mjs --pr "$PR" --rc ../rc > ../release-criteria.md
+          git -C ../rc fetch --no-tags origin +release:refs/remotes/origin/release +main:refs/remotes/origin/main
+          node scripts/release-criteria.mjs --pr "$PR" --rc ../rc --verdict ../verdict.json > ../release-criteria.md
           cat ../release-criteria.md >> "$GITHUB_STEP_SUMMARY"
           cat ../release-criteria.md
+      - if: steps.pr.outputs.number
+        id: verdict
+        name: 公開の判定を次のジョブに渡す
+        env:
+          SHA: ${{ steps.pr.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(jq -r .sha verdict.json)" = "$SHA"
+          jq -r 'if .ok == true then "state=success" else "state=failure" end, "missing=\(.problems | length)"' verdict.json >> "$GITHUB_OUTPUT"
       - if: steps.pr.outputs.number
         uses: actions/upload-artifact@v7.0.2
         with:
           name: release-criteria
           path: release-criteria.md
           retention-days: 90
+
+  # リリース候補のファイルを読むジョブには書き込みの権限を渡さず、印を付けるだけのジョブを分ける
+  # 判定の途中で落ちた時は「判定できなかった」の印を付け、前の判定の成功を残さない
+  verdict:
+    needs: criteria
+    if: ${{ !cancelled() && needs.criteria.outputs.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: 先頭のコミットに「公開の判定」の印を付ける
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.criteria.outputs.sha }}
+          STATE: ${{ needs.criteria.outputs.state || 'error' }}
+          MISSING: ${{ needs.criteria.outputs.missing }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$STATE" = "success" ]; then
+            description="基準を満たし、別の役が公開してよいと判定した"
+          elif [ "$STATE" = "error" ]; then
+            description="判定できなかった。実行のログを見る"
+          else
+            description="足りないこと ${MISSING}件。実行の要約を見る"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="公開の判定" -f description="$description" -f target_url="$RUN_URL" --silent
