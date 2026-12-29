@@ -4,7 +4,7 @@ import { problems } from "./check-use-cases.mjs";
 import { globToRegExp, parseUseCases, tagsIn } from "./use-cases.mjs";
 
 const markdown = [
-  "| UC | 利用者像 | 目的 | 主な流れ | 要件と受け入れ基準 | 検証のシナリオ | 影響する場所 |",
+  "| UC | 利用者像 | 目的 | 主な流れ | 要件 | 検証のシナリオ | 影響する場所 |",
   "| --- | --- | --- | --- | --- | --- | --- |",
   "| UC-01 | P-01 経営者 | 目的 | 流れ | K-12 | V-01 | `public/index.html`、`public/about/**` |",
   "| UC-02 | P-07 監査 | 目的 | 流れ | I-01 | V-11、V-27 | `src/ui/AuditPanel.tsx` |",
@@ -91,6 +91,7 @@ describe("一覧とタグの食い違い", () => {
     useCasesMarkdown: markdown,
     personasMarkdown: "| P-01 | 経営者 |\n| P-07 | 監査 |",
     scenariosMarkdown: "| V-01 | a |\n| V-11 | b |\n| V-27 | c |",
+    criteriaMarkdown: "| AC-A01 | 条件 | 結果 | A-01、UC-01 |",
     e2eTags: [{ file: "e2e/a.spec.ts", tags: ["UC-01", "UC-02", "P-01"] }],
     files: [
       "public/index.html",
@@ -103,6 +104,21 @@ describe("一覧とタグの食い違い", () => {
 
   it("食い違いが無ければ空", () => {
     expect(problems(base)).toEqual([]);
+  });
+
+  it("受け入れ基準の要件の欄に一覧に無いユースケースがある時と、一覧に受け入れ基準の番号を書いた時に見つける", () => {
+    expect(
+      problems({
+        ...base,
+        criteriaMarkdown:
+          "| AC-A01 | UC-99 の人 | 出る | A-01、UC-01、UC-98 |\n| AC-A02 | 条件 | 結果 | A-02 |",
+      }),
+    ).toEqual(["AC-A01：UC-98 は一覧にありません"]);
+
+    const written = markdown.replace("| K-12 |", "| K-12、AC-A01 |");
+    expect(problems({ ...base, useCasesMarkdown: written })).toEqual([
+      "UC-01：受け入れ基準の番号は、一覧でなく docs/requirements/acceptance-criteria.md の「要件」の欄に UC-01 と書きます",
+    ]);
   });
 
   it("タグの無いユースケース、一覧に無いタグ、無いシナリオ、無いパスを見つける", () => {

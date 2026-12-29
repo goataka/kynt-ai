@@ -114,6 +114,11 @@ export type AttendanceRequest = Readonly<{
   targetDate: string;
   reason: string;
   correctedPunch: CorrectedPunch | undefined;
+  /**
+   * 休憩の始まりを直す申請と一緒に足す、休憩の終わりの打刻。始まりと終わりを1つの申請で直し、承認も1回で済ませる
+   * 休憩の始まり（correctedPunch の種類が休憩開始）の申請にだけ付く。前の版の申請には無い。PURE P-4、AC-D33
+   */
+  breakEndPunch?: CorrectedPunch | undefined;
   /** 休暇の申請の種類と単位。休暇でない申請には無い */
   leave?: LeaveDetail | undefined;
   /** 残業と休日出勤の申請の、予定の時間（分）。前の版の申請には無い */

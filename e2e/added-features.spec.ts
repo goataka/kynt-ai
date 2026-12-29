@@ -168,6 +168,36 @@ test(
 );
 
 test(
+  "監査ログ 検索の条件のすぐ下に結果が出て、書き換えの確かめは開いて使う（AC-K94）",
+  { tag: ["@UC-14", "@P-07"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E010");
+    await openTab(page, "監査ログ");
+    const conditions = await page
+      .getByRole("group", { name: "検索の条件" })
+      .boundingBox();
+    const table = await page
+      .getByRole("table", { name: "監査ログの検索の結果" })
+      .boundingBox();
+    // 条件の枠の下の端から表の上の端まで。間に入るのは、たたんだ1行、件数、書き出しのボタンだけ
+    const gap =
+      (table?.y ?? Infinity) -
+      ((conditions?.y ?? 0) + (conditions?.height ?? 0));
+    expect(gap).toBeLessThan(200);
+
+    await page.getByText("書き換えの確かめ", { exact: true }).click();
+    await page
+      .getByRole("button", { name: "監査ログの書き換えを確かめる" })
+      .click();
+    await expect(
+      page.getByText(/件を確かめました。書き換えと削除の跡はありません。/),
+    ).toBeVisible();
+  },
+);
+
+test(
   "勤務先ごとの時間 出勤の打刻に勤務先を入れると、人事の状況の一覧に勤務先ごとの時間が出る（AC-M06）",
   { tag: ["@UC-02", "@P-02"] },
   async ({ page }) => {
@@ -183,5 +213,64 @@ test(
     await expect(table.getByRole("row", { name: /渋谷店/ })).toContainText(
       "1日",
     );
+  },
+);
+
+test(
+  "休暇の画面から申請へ 残りを見た従業員が、そのまま休暇を申請できる（AC-K92）",
+  { tag: ["@UC-09", "@P-04"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "休暇");
+    await page.getByRole("button", { name: "休暇を申請する" }).click();
+    await expect(page.getByLabel("申請の種類")).toHaveValue("leave");
+    await page.getByLabel("対象の日").fill("2026-12-25");
+    await page.getByRole("button", { name: "申請する", exact: true }).click();
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "2026-12-25 休暇" }),
+    ).toContainText("承認待ち");
+  },
+);
+
+test(
+  "名前から勤務表へ 上長が状況の一覧と承認から、その人のその月の勤務表を開き、元の画面の同じ所へ戻る（AC-K91）",
+  { tag: ["@UC-06", "@UC-07", "@P-03"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T18:30");
+    await openWithTestData(page);
+    await login(page, "E003");
+    // 開いている間は元の画面も隠れて残るので、勤務表の中だけを見る
+    const timesheet = page.getByRole("region", { name: "勤務表" });
+    const person = timesheet.getByLabel("対象の人");
+    const month = timesheet.getByLabel("月", { exact: true });
+
+    await test.step("状況の気をつけることで名前を押すと、その人の勤務表が開き、戻ると押した名前に戻る", async () => {
+      await openTab(page, "状況");
+      const name = page
+        .getByRole("table", { name: /の気をつけること$/ })
+        .getByRole("button", { name: "田中 翔太（E004）" })
+        .first();
+      await name.click();
+      await expect(person).toHaveValue("E004");
+      await expect(month).toHaveValue("2026-12");
+      await page.getByRole("button", { name: "状況に戻る" }).click();
+      await expect(name).toBeFocused();
+      await expect(name).toBeInViewport();
+    });
+
+    await test.step("承認の月の確定で「勤務表を見る」を押すと、確定した月が開き、承認に戻れる", async () => {
+      await openTab(page, /^承認/);
+      await page
+        .getByRole("button", { name: "伊藤 大輔の2026-11の勤務表を見る" })
+        .click();
+      await expect(person).toHaveValue("E005");
+      await expect(month).toHaveValue("2026-11");
+      await page.getByRole("button", { name: "承認に戻る" }).click();
+      await expect(
+        page.getByRole("button", { name: "月の確定を承認する" }),
+      ).toBeVisible();
+    });
   },
 );

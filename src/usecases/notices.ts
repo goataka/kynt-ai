@@ -147,14 +147,20 @@ function proxyCorrectionNotices(
         months.includes(r.targetDate.slice(0, "YYYY-MM".length)),
     )
     .map((r) => {
-      const punch = r.correctedPunch!;
+      const punchText = [r.correctedPunch, r.breakEndPunch]
+        .filter((punch) => punch !== undefined)
+        .map(
+          (punch) =>
+            `${punchKindLabels[punch.kind]} ${toBusinessTime(punch.punchedAt)}`,
+        )
+        .join("、");
       const state =
         r.status === RequestStatus.approved ? "承認されました" : "承認待ちです";
       return {
         employeeId: employee.id,
         level: "warning",
         audience: { manager: false, executive: false },
-        message: `${employee.name}（${employee.id}）：${nameOf(r.proxyId ?? "")}さんが、${r.targetDate}の打刻修正（${punchKindLabels[punch.kind]} ${toBusinessTime(punch.punchedAt)}）を代わりに申請し、${state}。覚えている時刻と違う時は、上長か人事・労務に伝えてください。`,
+        message: `${employee.name}（${employee.id}）：${nameOf(r.proxyId ?? "")}さんが、${r.targetDate}の打刻修正（${punchText}）を代わりに申請し、${state}。覚えている時刻と違う時は、上長か人事・労務に伝えてください。`,
       };
     });
 }

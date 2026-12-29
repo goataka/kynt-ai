@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** 試しのデータの全員のパスワード。架空の会社のもので、本物の情報ではない */
 export const testPassword = "kynt-demo";
@@ -46,9 +46,22 @@ export async function switchUser(
   await login(page, id, password);
 }
 
+/**
+ * ボタンの読み上げの名前を並べる。件数を丸の数字で出すタブは、見える文字（承認3）と名前（承認（3件））が違うため、
+ * aria-label があればそれを使う（AC-K89）
+ */
+export async function buttonNames(buttons: Locator) {
+  return buttons.evaluateAll((elements) =>
+    elements.map(
+      (element) =>
+        element.getAttribute("aria-label") ?? element.textContent ?? "",
+    ),
+  );
+}
+
 export async function openTab(page: Page, name: string | RegExp) {
   const nav = page.getByRole("navigation", { name: "画面の切り替え" });
-  // 名前の頭で探す。「休暇」と「休日と休暇」のように、名前の中に別の名前を含む画面があるため
+  // 名前の頭で探す。名前の中に別の画面の名前を含む画面があっても取り違えないため
   const pattern =
     typeof name === "string"
       ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)
@@ -104,6 +117,20 @@ export async function blurFocus(page: Page) {
   await page.evaluate(() => {
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
+  });
+}
+
+/**
+ * 紹介ページの画像を撮る時の書体。日本語の設定の Linux では、画面の書体（system-ui）が太字の無い書体になり、見出しとボタンが細く写る。
+ * 利用者の Windows や Mac では太字で出るので、太字のある書体に替えてから撮る（RT-25）。動きの試験には使わない
+ */
+export async function useBoldCapableFont(page: Page) {
+  await page.evaluate(async () => {
+    document.documentElement.style.setProperty(
+      "--font",
+      '"Noto Sans CJK JP", "Noto Sans JP", sans-serif',
+    );
+    await document.fonts.ready;
   });
 }
 

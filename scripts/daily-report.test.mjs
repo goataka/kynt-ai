@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dailyReport, previousJapanDay, rowsByRole } from "./daily-report.mjs";
+import { branchOfChangeFile, markBranch } from "./changes.mjs";
+import {
+  dailyReport,
+  previousJapanDay,
+  prLookup,
+  rowsByRole,
+  usagePath,
+  usageText,
+} from "./daily-report.mjs";
 
 const log = [
   "| 日付 | 開始 | 終了 | 作業 | 担当 | トークン | 目安 | PR | 備考 |",
@@ -49,5 +57,69 @@ describe("日次レポートを決まった手順で作る", () => {
     expect(previousJapanDay(new Date("2026-12-22T14:00:00Z"))).toBe(
       "2026-12-21",
     );
+  });
+});
+
+describe("完了・未完了と PR を、PR の状態から出す", () => {
+  const pulls = [
+    { number: 10, head: { ref: "feat/a" }, state: "closed", merged_at: "x" },
+    { number: 11, head: { ref: "feat/b" }, state: "open", merged_at: null },
+    { number: 12, head: { ref: "feat/c" }, state: "closed", merged_at: null },
+    { number: 3, head: { ref: "docs/b" }, state: "closed", merged_at: "x" },
+  ];
+  const row = (pr, note) =>
+    `| 2026-12-25 | 10:00 | 10:10 | 作業 | 開発 | - | 目安：5回 | ${pr} | ${note} |`;
+
+  it("追記のファイル名からブランチの印を入れ、マージした PR は完了、開いている PR は未完了、閉じた PR は閉じたと出す", () => {
+    expect(branchOfChangeFile("docs/changes/feat-a.usage-log.md")).toBe(
+      "feat-a",
+    );
+    const lines = [
+      markBranch(row("-", "未完了（レビュー待ち）"), "feat-a"),
+      markBranch(row("-", "未完了（レビュー待ち）"), "feat-b"),
+      markBranch(row("-", "-"), "feat-c"),
+      row("#3", "未完了（レビュー待ち）"),
+      markBranch(row("-", "未完了（レビュー待ち）"), "feat-none"),
+    ].join("\n");
+    const rows = rowsByRole(lines, "2026-12-25", prLookup(pulls)).get("開発");
+    expect(rows?.map((r) => [r.pr, r.status])).toEqual([
+      ["#10", "完了（#10 をマージ）"],
+      ["#11", "未完了（レビュー待ち）"],
+      ["#12", "未完了（#12 を閉じた）"],
+      ["#3", "完了（#3 をマージ）"],
+      ["ブランチ feat-none", "未完了（レビュー待ち）"],
+    ]);
+  });
+
+  it("同じブランチ名の PR が複数ある時は、一覧の先の（更新の新しい）方を引く", () => {
+    const lookup = prLookup([
+      { number: 20, head: { ref: "feat/a" }, state: "open", merged_at: null },
+      { number: 10, head: { ref: "feat/a" }, state: "closed", merged_at: "x" },
+    ]);
+    expect(lookup("ブランチ feat-a")?.number).toBe(20);
+  });
+
+  it("PR の欄に番号がある行には、ブランチの印を入れない", () => {
+    expect(markBranch(row("#3", "-"), "feat-a")).toContain("| #3 |");
+  });
+});
+
+describe("使用量の記録の全文", () => {
+  it("D-078 まとめた記録に無く、PRごとの記録だけにある日の活動も見つける", () => {
+    const table = (row) =>
+      `| 日付 | 開始 | 終了 | 作業 | 担当 | トークン | 目安 | PR | 備考 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${row}\n`;
+    const texts = {
+      [usagePath]: table(
+        "| 2026-12-25 | 09:00 | 09:10 | 前の日の作業 | 開発 | - | 目安 | #1 | 完了 |",
+      ),
+      "docs/changes/feat-a.usage-log.md": table(
+        "| 2026-12-26 | 10:00 | 10:10 | 今日の作業 | 開発 | - | 目安 | - | 完了 |",
+      ),
+      "docs/changes/feat-a.work-log.md": "- 10:10 AI、開発：今日の作業",
+    };
+    const text = usageText(Object.keys(texts).slice(1), (path) => texts[path]);
+    expect(rowsByRole(texts[usagePath], "2026-12-26").size).toBe(0);
+    expect(rowsByRole(text, "2026-12-26").size).toBe(1);
+    expect(rowsByRole(text, "2026-12-25").size).toBe(1);
   });
 });

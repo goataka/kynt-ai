@@ -377,16 +377,19 @@ test(
         scheduledHoliday: string;
       }>,
     ) {
-      const cells = tableRow(
-        page.getByRole("table", { name: "渡辺 拓也さんの2026-12の勤務表" }),
-        date,
-      ).getByRole("cell");
-      await expect(cells.nth(1)).toHaveText(expected.dayType);
-      await expect(cells.nth(5)).toHaveText(expected.actual);
-      // 裁量労働には所定外が無い
-      await expect(cells.nth(6)).toHaveText("");
-      await expect(cells.nth(7)).toHaveText(expected.overtime);
-      await expect(cells.nth(10)).toHaveText(expected.scheduledHoliday);
+      const table = page.getByRole("table", {
+        name: "渡辺 拓也さんの2026-12の勤務表",
+      });
+      // 時間の無い詳しい列は隠れるので、列は見出しの名前で探す（AC-K77）
+      const headers = await table.getByRole("columnheader").allTextContents();
+      const cells = tableRow(table, date).getByRole("cell");
+      const cell = (name: string) => cells.nth(headers.indexOf(name));
+      await expect(cell("区分")).toHaveText(expected.dayType);
+      await expect(cell("実労働")).toHaveText(expected.actual);
+      // 裁量労働には所定外が無いので、所定外の列は出ない
+      expect(headers).not.toContain("所定外");
+      await expect(cell("法定外")).toHaveText(expected.overtime);
+      await expect(cell("所定休日")).toHaveText(expected.scheduledHoliday);
     }
 
     async function expectWeek(page: Page) {
@@ -442,6 +445,8 @@ test(
     await openWithTestData(page);
     await login(page, "E002");
     await openTab(page, "締めと出力");
+    // 締め日の設定はたたんであるので開く（AC-G24）
+    await page.getByText(/^締め日と書き出しの設定/).click();
 
     await test.step("E004 の11月を締めてあるので、締め日を20日に変えられず、理由が出る（AC-G05 L-21）", async () => {
       await page.getByRole("combobox", { name: /^締め日/ }).selectOption("20");

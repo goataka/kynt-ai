@@ -80,7 +80,6 @@ test(
     await page.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
     await page.getByRole("button", { name: "登録して始める" }).click();
     await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
-    await login(page, "A001", "e2e-admin-pass");
     await openTab(page, "データ管理");
     const beforeImport = await storedCollections(page);
     await page.getByLabel(/JSONを読み込む/).setInputFiles(path);

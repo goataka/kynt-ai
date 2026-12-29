@@ -6,6 +6,7 @@ import {
   parseReview,
   problems,
   startReportProblem,
+  unchangedTestFiles,
   ownFirstCommitAt,
   stepLines,
 } from "./check-pr-record.mjs";
@@ -626,5 +627,59 @@ describe("レビューの書き手", () => {
     expect(isTrustedReview(review("CONTRIBUTOR"))).toBe(false);
     expect(isTrustedReview(review("FIRST_TIME_CONTRIBUTOR"))).toBe(false);
     expect(isTrustedReview(review("COLLABORATOR", "DISMISSED"))).toBe(false);
+  });
+});
+
+describe("S3 の試験のファイル（D-076）", () => {
+  it("根拠に書いた試験のファイルをPRで変えていないと挙げる", () => {
+    expect(
+      unchangedTestFiles(
+        "AC-K85（src/ui/App.test.tsx）と AC-K86（e2e/mobile.spec.ts）",
+        ["src/ui/Notices.tsx", "e2e/mobile.spec.ts"],
+      ),
+    ).toEqual(["src/ui/App.test.tsx"]);
+  });
+
+  it("書いた試験のファイルをすべて変えていれば無い", () => {
+    expect(
+      unchangedTestFiles("AC-K85（src/ui/App.test.tsx）", [
+        "src/ui/App.test.tsx",
+      ]),
+    ).toEqual([]);
+  });
+
+  it("ファイルの名前を書いていない根拠は見ない", () => {
+    expect(unchangedTestFiles("対象外（文書だけ）", [])).toEqual([]);
+  });
+
+  it("機能のPRで、S3 に書いた試験のファイルを変えていないと通らない", () => {
+    const text = [
+      "## 変更の種類",
+      "",
+      "- [x] 機能",
+      "",
+      "## 手順の記録",
+      "",
+      "- [x] S1 誰のどの課題：P-04",
+      "- [x] S2 シナリオ：src/ui の試験が通った",
+      "- [x] S3 試験：AC-K85（src/ui/App.test.tsx）",
+      "- [x] S4 法令：変えない",
+      "- [x] S5 文書：docs/manual/feature-reference.md",
+      "- [x] S6 秘密：無い",
+      "- [x] S7 記録：docs/changes/ の行",
+      "- [x] S13 着手の報告：08:51",
+      "",
+      "作ったセッション：session-a",
+    ].join("\n");
+    expect(
+      problems({
+        ...ok,
+        prFiles: [...ok.prFiles, "src/ui/Notices.tsx"],
+        body: text,
+        firstCommitAt: undefined,
+      }),
+    ).toContain(
+      "S3：根拠に書いた試験のファイル（src/ui/App.test.tsx）を、このPRで変えていません",
+    );
   });
 });

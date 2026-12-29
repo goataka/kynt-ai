@@ -1,15 +1,22 @@
 // 状況の要約を作る。AIの定期の確認（毎日7時と17時）で、計画、PR、点検、監視をまとめて読まずに済むようにする
 // 使い方：GH_TOKEN=… GH_REPO=owner/name node scripts/status-digest.mjs > digest.md
-// 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、受け入れ基準のテストの数
+// 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、スプリントの目標と振り返り、受け入れ基準のテストの数。火曜は、直近7日のやり直しの多い所も
 // 根拠：作業記録 2026-12-15（オーナーの指示「チェックなどもGHAに移譲できる部分はそちらをうまく利用してください。」）
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { previousJapanDay, rowsByRole, usagePath } from "./daily-report.mjs";
+import { previousJapanDay, rowsByRole, usageText } from "./daily-report.mjs";
+import { reworkSection } from "./rework-ranking.mjs";
+import {
+  missingSprintRecords,
+  sprintSection,
+  workLogText,
+} from "./sprints.mjs";
 
 export const planPath = "docs/plan/release-plan.md";
 export const rolesPath = "docs/team-roles.md";
+
 const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 const donePattern = /済ませた|済んだ|済み|前倒し/;
 
@@ -24,6 +31,14 @@ export function japanDate(now = new Date()) {
   };
 }
 
+/** コスト管理の役が、使う量をまとめる曜日（火曜）。docs/team-roles.md */
+const reworkWeekday = 2;
+
+const isoOf = ({ year, month, day }) =>
+  [year, String(month).padStart(2, "0"), String(day).padStart(2, "0")].join(
+    "-",
+  );
+
 /** 計画の日ごとの行を、今日の行と、日付が過ぎて済んだと書いていない行に分ける */
 export function planRows(markdown, today) {
   const todayRows = [];
@@ -37,6 +52,8 @@ export function planRows(markdown, today) {
       );
     if (!match) continue;
     const [, m1, d1, m2, d2, work] = match;
+    // 使わないと決めた行（年末の凍結など）は、今日の行にも遅れにも出さない
+    if (work.trim().startsWith("（使わない")) continue;
     const from = key(Number(m1), Number(d1));
     const to = m2 ? key(Number(m2), Number(d2)) : from;
     const text = `${m1}/${d1}${m2 ? `から${m2}/${d2}` : ""}：${work.trim().slice(0, 80)}`;
@@ -80,6 +97,7 @@ export function reasonsOf({
   errors = [],
   todayPlan = [],
   rolesDue = [],
+  missingSprints = [],
   dailyReportDay,
 }) {
   return [
@@ -90,6 +108,11 @@ export function reasonsOf({
     ...errors.map((e) => `要約の確かめが落ちた：${e}`),
     ...todayPlan.map((r) => `今日の計画：${r}`),
     ...rolesDue.map((r) => `今日の点検：${r}`),
+    ...(missingSprints.length > 0
+      ? [
+          `スプリントの書き漏れ：${missingSprints.join("、")}。後から作らず、漏れたことを次の振り返りに書く`,
+        ]
+      : []),
     ...(dailyReportDay
       ? [
           `日次レポート：${dailyReportDay} の分がある。マネージャーが reports ブランチの daily-report.md をそのままオーナーに届ける`,
@@ -259,14 +282,27 @@ function main() {
   }
   out.push("## 受け入れ基準のテスト", "", summary.trim(), "");
 
+  // コスト管理の点検の日（毎週火曜）だけ、やり直しの多い所を足す。読めなくても、ほかの要約は出す
+  if (today.weekday === reworkWeekday)
+    out.push(
+      ...attempt(
+        errors,
+        "やり直しの多い所を集められない",
+        ["## やり直しの多い所", "", "- 集められなかった", ""],
+        () => reworkSection(gh, repo, isoOf(today)),
+      ),
+    );
+
   // 朝（日本時間の正午より前）の要約だけで、前の日に活動があれば日次レポートの報告を理由に足す。夕方に二度動かないため
   const morning = (new Date().getUTCHours() + 9) % 24 < 12;
   const yesterday = previousJapanDay();
   const hadActivity = attempt(errors, "使用量の記録を読めない", false, () =>
-    morning
-      ? rowsByRole(readFileSync(usagePath, "utf8"), yesterday).size > 0
-      : false,
+    morning ? rowsByRole(usageText(), yesterday).size > 0 : false,
   );
+  const workLog = attempt(errors, "作業記録を読めない", "", () =>
+    workLogText(),
+  );
+  out.push(...sprintSection(workLog, yesterday));
   const reasons = reasonsOf({
     overdue: plan.overdue,
     monitorOpen: monitor.map((i) => i.number),
@@ -280,6 +316,8 @@ function main() {
         includeDaily: false,
       }),
     ),
+    // 日次レポートと同じく、朝の要約だけで知らせる
+    missingSprints: morning ? missingSprintRecords(workLog, yesterday) : [],
     dailyReportDay: hadActivity ? yesterday : undefined,
   });
   console.log([...reasonLines(reasons, label), ...out].join("\n"));

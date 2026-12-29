@@ -4,11 +4,15 @@ import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
 import { toBusinessDate } from "../domain/business-date";
 import { hasRetiredBy, type Employee } from "../domain/employee";
+import { timesheetWideRoles, visibleEmployeesOf } from "../domain/visibility";
 import {
   autoLogoutMessage,
   logout,
   logoutUnrecordedMessage,
   mustChangePassword,
+  recordRememberedLoginResumed,
+  rememberedLoginProblemOf,
+  type RememberedLogin,
 } from "../usecases/auth";
 import {
   canApproveAnyClose,
@@ -29,6 +33,7 @@ import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
 import { SiteSwitch } from "./SiteSwitch";
 import { Icon } from "./Icon";
+import { firstSetupTab, SetupSteps } from "./SetupSteps";
 import { StartPanel } from "./StartPanel";
 import { TryAsPanel, tryAsFirstButtonId } from "./TryAsPanel";
 import { StatusPanel } from "./StatusPanel";
@@ -37,6 +42,7 @@ import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { WelcomePanel } from "./WelcomePanel";
 import { PasswordPanel } from "./PasswordPanel";
 import { createMemorySession, type Session } from "./session";
+import type { Dependencies } from "../usecases/dependencies";
 import { canSeeCompany, CompanyPanel } from "./CompanyPanel";
 import { DataPanel } from "./DataPanel";
 import { errorMessageId, ShownErrorContext } from "./field-error";
@@ -45,6 +51,7 @@ import { RequestPanel, type RequestPrefill } from "./RequestPanel";
 import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
+import { OpenTimesheetContext, type PressedName } from "./PersonTimesheet";
 import { featureReferenceUrl, manualSectionOfTab } from "./manual-links";
 import { Tab, bottomBarTabs, tabGroups, tabLabels } from "./tabs";
 import { useAppState } from "./useAppState";
@@ -67,7 +74,7 @@ export function canOpen(
   if (tab === Tab.password) return true;
   if (tab === Tab.status) return canSeeStatusSummary(user, employees, today);
   if (tab === Tab.shifts) return canSeeShifts(user, employees, today);
-  if (tab === Tab.overtime) return canSeeOvertime(user);
+  if (tab === Tab.overtime) return canSeeOvertime(user, employees, today);
   if (tab === Tab.closing) return canSeeClosing(user);
   if (tab === Tab.audit) return canSeeAuditLogs(user);
   if (tab === Tab.employees) return canSeeEmployees(user);
@@ -84,6 +91,34 @@ type AppProps = Readonly<{
   storageUsage?: () => number | undefined;
 }>;
 
+/**
+ * 開いた時のログインの状態を決める。端末に残したログインは、期限、パスワードの変更、役割、自動ログアウトの時間を確かめる（AC-K78）
+ * - resumedId：端末に残したログインで開いた人。監査ログに残す
+ * - idleId：自動ログアウトの時間より長く操作が無かった人。理由を出してログアウトする
+ */
+function openingOf(
+  dependencies: Dependencies,
+  session: Session,
+): Readonly<{
+  userId: string | undefined;
+  resumedId?: string | undefined;
+  idleId?: string | undefined;
+}> {
+  const userId = session.get();
+  const remembered = session.remembered();
+  if (userId === undefined || remembered === undefined) return { userId };
+  const problem = rememberedLoginProblemOf(dependencies, userId, remembered);
+  if (problem === "ended") {
+    session.clear();
+    return { userId: undefined };
+  }
+  if (problem === "idle") return { userId: undefined, idleId: userId };
+  if (!session.resumed()) return { userId };
+  // このタブでのログインにして、同じタブで開き直した時に監査ログを重ねない
+  session.set(userId, remembered);
+  return { userId, resumedId: userId };
+}
+
 export function App({
   store,
   session: givenSession,
@@ -91,7 +126,9 @@ export function App({
 }: AppProps) {
   const state = useAppState(store);
   const [session] = useState(() => givenSession ?? createMemorySession());
-  const [userId, setUserId] = useState(session.get);
+  // 端末に残したログインは、最初の描画の前に確かめる。後から上長などになった人の画面を、一瞬でも描かないように（AC-K78）
+  const [opening] = useState(() => openingOf(state.dependencies, session));
+  const [userId, setUserId] = useState(opening.userId);
   const [tab, setTab] = useState<Tab>(Tab.punch);
   // スマートフォンの下の帯で「その他」を開いているか
   const [moreOpen, setMoreOpen] = useState(false);
@@ -114,6 +151,18 @@ export function App({
     setCorrection((c) =>
       c?.date || c?.prefill ? { date: undefined, n: c.n + 1 } : c,
     );
+  // 人の名前から開いた勤務表と、開く前の画面。開いている間は元の画面を隠して残し、
+  // 戻ると、選んだ月、絞り込み、出していた人のまま、押した名前の所から続けられる。AC-K91
+  const [visit, setVisit] = useState<{
+    n: number;
+    pressed?: PressedName;
+    from?: Tab;
+    /** 勤務表から元の画面へ戻った後か */
+    returned?: boolean;
+  }>({ n: 0 });
+  const clearVisit = () =>
+    // n も進め、勤務表のタブを押し直した時は、自分の今月から開き直す
+    setVisit((v) => (v.pressed === undefined ? v : { n: v.n + 1 }));
   const panelRef = useRef<HTMLDivElement>(null);
   // 誤りは画面の上に出るので、下の欄で操作した時も見えるところまで動く
   const alertRef = useRef<HTMLParagraphElement>(null);
@@ -138,6 +187,13 @@ export function App({
   }, [tryFocus]);
   useEffect(() => {
     if (tabChosen === 0) return;
+    // 名前から開いた勤務表から戻った時は、見出しではなく、押した名前へ戻す
+    const name = visit.returned ? visit.pressed?.button : undefined;
+    if (name?.isConnected) {
+      name.scrollIntoView?.({ block: "center" });
+      name.focus();
+      return;
+    }
     const heading = panelRef.current?.querySelector<HTMLElement>("h2");
     if (!heading) return;
     heading.tabIndex = -1;
@@ -189,10 +245,15 @@ export function App({
       panel.removeEventListener("focusin", remember);
     };
   }, [signedIn]);
-  const signIn = (employeeId: string, startTab: Tab = Tab.punch) => {
+  const signIn = (
+    employeeId: string,
+    startTab: Tab = Tab.punch,
+    remembered?: RememberedLogin,
+  ) => {
     showStart(undefined);
     clearCorrection();
-    session.set(employeeId);
+    clearVisit();
+    session.set(employeeId, remembered);
     setUserId(employeeId);
     setTab(startTab);
   };
@@ -247,6 +308,47 @@ export function App({
       events.forEach((name) => window.removeEventListener(name, restart));
     };
   }, [signedInId, autoLogoutMinutes]);
+  // 端末に残したログインで開いた時は監査ログに残す。自動ログアウトの時間より長く操作が無かった時は、理由を出してログアウトを残す（AC-K78）
+  const handledOpening = useRef(false);
+  useEffect(() => {
+    if (handledOpening.current) return;
+    handledOpening.current = true;
+    if (opening.resumedId !== undefined)
+      state.run(() =>
+        recordRememberedLoginResumed(state.dependencies, opening.resumedId!),
+      );
+    const idle = employees.find(({ id }) => id === opening.idleId);
+    if (idle !== undefined && autoLogoutMinutes !== undefined)
+      signOut(idle, autoLogoutMinutes);
+  });
+  // 端末に残したログインの、最後に操作した時を進める。書き込みは1分に1回まで
+  useEffect(() => {
+    if (signedInId === undefined || session.remembered() === undefined) return;
+    let last = 0;
+    const touch = () => {
+      const now = state.dependencies.now().getTime();
+      if (now - last < 60_000) return;
+      last = now;
+      session.touch(now);
+    };
+    const events = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
+    events.forEach((name) =>
+      window.addEventListener(name, touch, { passive: true }),
+    );
+    return () =>
+      events.forEach((name) => window.removeEventListener(name, touch));
+  }, [signedInId, session, state.dependencies]);
+  // 本人が自分のパスワードを変えた時は、端末に残したログインを続ける。仮のパスワードの初回の変更で切れないように（AC-K78）
+  const keepRememberedLogin = () => {
+    const remembered = session.remembered();
+    const credential =
+      user && state.dependencies.repositories.credentials.find(user.id);
+    if (user && remembered && credential)
+      session.set(user.id, {
+        ...remembered,
+        credentialChangedAt: credential.changedAt,
+      });
+  };
   const demoLoaded = () => {
     showStart(
       `試しのデータを読み込みました。下の「役割を選んで試す」で役割を選ぶと、その人で入れます。番号で入る時は、従業員番号（E001 から E011 と、E021 から E040）とパスワード「${testPassword}」を入れます。`,
@@ -269,6 +371,46 @@ export function App({
       ? `${tabLabels[t]}（${approvalCount}件）`
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
+  /** 日と種類を入れた申請の欄へ進む。勤務表の要確認の日（AC-K73）と休暇の画面（AC-K92）から使う */
+  const openRequest = (prefill: RequestPrefill) => {
+    setCorrection((c) => ({
+      date: undefined,
+      prefill,
+      n: (c?.n ?? 0) + 1,
+    }));
+    setTab(Tab.request);
+    setTabChosen((n) => n + 1);
+  };
+  // 名前から勤務表を開いている間は、元の画面も隠して残す
+  const keeps = (t: Tab) =>
+    shownTab === t || (shownTab === Tab.timesheet && visit.from === t);
+  const goBack = () => {
+    if (visit.from === undefined) return;
+    setVisit((v) => ({ ...v, returned: true }));
+    setTab(visit.from);
+    setTabChosen((n) => n + 1);
+  };
+  const visibleIds = new Set(
+    user &&
+      visibleEmployeesOf(user, employees, timesheetWideRoles, today).map(
+        ({ id }) => id,
+      ),
+  );
+  const openTimesheet = {
+    canOpen: (id: string) => visibleIds.has(id),
+    open: (pressed: PressedName) => {
+      setVisit((v) => ({ n: v.n + 1, pressed, from: shownTab }));
+      setTab(Tab.timesheet);
+      setTabChosen((n) => n + 1);
+    },
+  };
+  const openTab = (t: Tab) => {
+    clearCorrection();
+    clearVisit();
+    setTab(t);
+    setMoreOpen(false);
+    setTabChosen((n) => n + 1);
+  };
   const barTabs = bottomBarTabs(tabs);
   // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
   const shownGroups = tabGroups
@@ -320,6 +462,7 @@ export function App({
                 state={state}
                 onError={setError}
                 onDemoLoaded={demoLoaded}
+                onStarted={(id) => signIn(id, firstSetupTab)}
               />
             )}
             <StatusMessage shown={startShown} />
@@ -328,7 +471,11 @@ export function App({
             )}
             {/* 従業員がまだいない時は、誰も入れないため、ログインの欄は出さない（使いやすさの採点 X-05） */}
             {employees.length > 0 && (
-              <LoginPanel state={state} onLogin={signIn} onError={setError} />
+              <LoginPanel
+                state={state}
+                onLogin={(id, remembered) => signIn(id, Tab.punch, remembered)}
+                onError={setError}
+              />
             )}
           </div>
           <WelcomePanel />
@@ -336,7 +483,12 @@ export function App({
       ) : (
         <>
           {mustChange ? (
-            <FirstPasswordPanel state={state} user={user} onError={setError} />
+            <FirstPasswordPanel
+              state={state}
+              user={user}
+              onError={setError}
+              onOwnPasswordChanged={keepRememberedLogin}
+            />
           ) : (
             // パソコンでは、左に画面の切り替え、右に知らせと画面を並べる
             <div className="workspace">
@@ -380,6 +532,12 @@ export function App({
                         key={t}
                         type="button"
                         aria-pressed={t === shownTab}
+                        // 件数を丸の数字で出す時も、読み上げは「承認（2件）」にする。文字の間に空きが入らないよう、名前で渡す。AC-K89
+                        aria-label={
+                          t === Tab.approval && approvalCount > 0
+                            ? labelOf(t)
+                            : undefined
+                        }
                         className={
                           barTabs.includes(t) ? undefined : "tab-secondary"
                         }
@@ -389,15 +547,23 @@ export function App({
                             "--bar-order": barTabs.indexOf(t) + 1 || 50,
                           } as CSSProperties
                         }
-                        onClick={() => {
-                          clearCorrection();
-                          setTab(t);
-                          setMoreOpen(false);
-                          setTabChosen((n) => n + 1);
-                        }}
+                        onClick={() => openTab(t)}
                       >
                         <Icon name={t} />
-                        <span className="tab-label">{labelOf(t)}</span>
+                        {/* 件数は丸の数字で出し、下の帯でも「承認（2…」と切れないようにする。読み上げはボタンの名前で渡す。AC-K89 */}
+                        {t === Tab.approval && approvalCount > 0 ? (
+                          <span className="tab-label">
+                            {tabLabels[t]}
+                            {/* 数字は CSS で出し、見える文字を「承認」だけにして、読み上げの名前「承認（2件）」に含まれるようにする（WCAG 2.5.3） */}
+                            <span
+                              className="tab-count"
+                              aria-hidden="true"
+                              data-count={approvalCount}
+                            />
+                          </span>
+                        ) : (
+                          <span className="tab-label">{labelOf(t)}</span>
+                        )}
                       </button>
                     ))}
                   </div>
@@ -416,86 +582,134 @@ export function App({
                   </button>
                 )}
               </nav>
-              <div ref={panelRef} className="panel-card">
-                {shownTab === Tab.punch && (
-                  <PunchPanel state={state} user={user} onError={setError} />
-                )}
-                {shownTab === Tab.timesheet && (
-                  <TimesheetPanel
+              <OpenTimesheetContext.Provider value={openTimesheet}>
+                <div ref={panelRef} className="panel-card">
+                  <SetupSteps
                     state={state}
                     user={user}
-                    onError={setError}
-                    onRequest={(prefill) => {
-                      setCorrection((c) => ({
-                        date: undefined,
-                        prefill,
-                        n: (c?.n ?? 0) + 1,
-                      }));
-                      setTab(Tab.request);
-                      setTabChosen((n) => n + 1);
-                    }}
+                    shownTab={shownTab}
+                    onOpen={openTab}
                   />
-                )}
-                {shownTab === Tab.request && (
-                  <RequestPanel
-                    key={correction?.n ?? 0}
-                    state={state}
-                    user={user}
-                    onError={setError}
-                    correctionDate={correction?.date}
-                    prefill={correction?.prefill}
-                  />
-                )}
-                {shownTab === Tab.approval && (
-                  <ApprovalPanel state={state} user={user} onError={setError} />
-                )}
-                {shownTab === Tab.status && (
-                  <StatusPanel state={state} user={user} />
-                )}
-                {shownTab === Tab.shifts && (
-                  <ShiftPanel state={state} user={user} onError={setError} />
-                )}
-                {shownTab === Tab.closing && (
-                  <ClosingPanel state={state} user={user} onError={setError} />
-                )}
-                {shownTab === Tab.audit && (
-                  <AuditPanel state={state} user={user} onError={setError} />
-                )}
-                {shownTab === Tab.workStyles && (
-                  <WorkStylesPanel
-                    state={state}
-                    user={user}
-                    onError={setError}
-                  />
-                )}
-                {shownTab === Tab.company && (
-                  <CompanyPanel state={state} user={user} onError={setError} />
-                )}
-                {shownTab === Tab.employees && (
-                  <EmployeesPanel
-                    state={state}
-                    user={user}
-                    onError={setError}
-                  />
-                )}
-                {shownTab === Tab.data && (
-                  <DataPanel
-                    state={state}
-                    user={user}
-                    onError={setError}
-                    storageUsage={storageUsage}
-                  />
-                )}
-                {shownTab === Tab.leave && (
-                  <LeavePanel state={state} user={user} onError={setError} />
-                )}
-                {shownTab === Tab.overtime && (
-                  <OvertimePanel state={state} user={user} onError={setError} />
-                )}
-                {shownTab === Tab.password && (
-                  <PasswordPanel state={state} user={user} onError={setError} />
-                )}
-              </div>
+                  {shownTab === Tab.punch && (
+                    <PunchPanel state={state} user={user} onError={setError} />
+                  )}
+                  {shownTab === Tab.timesheet && (
+                    <TimesheetPanel
+                      key={visit.n}
+                      state={state}
+                      user={user}
+                      onError={setError}
+                      initial={visit.pressed}
+                      back={
+                        visit.from && {
+                          label: tabLabels[visit.from],
+                          onBack: goBack,
+                        }
+                      }
+                      onRequest={openRequest}
+                    />
+                  )}
+                  {shownTab === Tab.request && (
+                    <RequestPanel
+                      key={correction?.n ?? 0}
+                      state={state}
+                      user={user}
+                      onError={setError}
+                      correctionDate={correction?.date}
+                      prefill={correction?.prefill}
+                    />
+                  )}
+                  {keeps(Tab.approval) && (
+                    <div hidden={shownTab !== Tab.approval}>
+                      <ApprovalPanel
+                        state={state}
+                        user={user}
+                        onError={setError}
+                      />
+                    </div>
+                  )}
+                  {keeps(Tab.status) && (
+                    <div hidden={shownTab !== Tab.status}>
+                      <StatusPanel state={state} user={user} />
+                    </div>
+                  )}
+                  {shownTab === Tab.shifts && (
+                    <ShiftPanel state={state} user={user} onError={setError} />
+                  )}
+                  {keeps(Tab.closing) && (
+                    <div hidden={shownTab !== Tab.closing}>
+                      <ClosingPanel
+                        state={state}
+                        user={user}
+                        onError={setError}
+                      />
+                    </div>
+                  )}
+                  {keeps(Tab.audit) && (
+                    <div hidden={shownTab !== Tab.audit}>
+                      <AuditPanel
+                        state={state}
+                        user={user}
+                        onError={setError}
+                      />
+                    </div>
+                  )}
+                  {shownTab === Tab.workStyles && (
+                    <WorkStylesPanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                    />
+                  )}
+                  {shownTab === Tab.company && (
+                    <CompanyPanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                    />
+                  )}
+                  {shownTab === Tab.employees && (
+                    <EmployeesPanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                    />
+                  )}
+                  {shownTab === Tab.data && (
+                    <DataPanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                      storageUsage={storageUsage}
+                    />
+                  )}
+                  {shownTab === Tab.leave && (
+                    <LeavePanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                      onRequest={openRequest}
+                    />
+                  )}
+                  {keeps(Tab.overtime) && (
+                    <div hidden={shownTab !== Tab.overtime}>
+                      <OvertimePanel
+                        state={state}
+                        user={user}
+                        onError={setError}
+                      />
+                    </div>
+                  )}
+                  {shownTab === Tab.password && (
+                    <PasswordPanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                      onOwnPasswordChanged={keepRememberedLogin}
+                    />
+                  )}
+                </div>
+              </OpenTimesheetContext.Provider>
               <div className="page-foot">
                 <p className="about-link">
                   <a href={featureReferenceUrl(manualSectionOfTab[shownTab])}>

@@ -1,3 +1,5 @@
+import { isPrivilegedEmployee } from "../domain/privileged-employee";
+import { Role } from "../domain/role";
 import { RecordedFailure, storageFullNextStep } from "../data/collection-store";
 import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import { loginLockedUntil, loginLockMinutes } from "../domain/login-lock";
@@ -46,7 +48,77 @@ export type LoginResult = Readonly<{
   employee: Employee;
   /** 監査ログに残せたか。保存の容量がいっぱいの時は false で、ログインは通す。AC-K14 */
   recorded: boolean;
+  /** この端末でログインしたままにする時の中身。選ばなかった時と、選べない人の時は無い。AC-K78 */
+  remembered?: RememberedLogin | undefined;
 }>;
+
+/**
+ * この端末でログインしたままにする時に、端末に残す中身。従業員番号のほかは、秘密を含まない
+ * - credentialChangedAt：残した時のパスワードの変更の日時。変わったら（変更、再発行）切る
+ * - expiresAt、lastActiveAt：残す期限と、最後に操作した時（どちらもミリ秒）
+ */
+export type RememberedLogin = Readonly<{
+  credentialChangedAt: string;
+  expiresAt: number;
+  lastActiveAt: number;
+}>;
+
+/**
+ * 端末に残したログインで開いた時に、監査ログに残す。内部監査で、残したログインの使われ方を追えるように（AC-K78）
+ * 保存の容量がいっぱいで残せない時も、開くのは止めない
+ */
+export function recordRememberedLoginResumed(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+) {
+  return recordAuditIfRoom(dependencies, {
+    actorId: employeeId,
+    action: "login",
+    targetId: employeeId,
+    detail: "端末に残したログインで開いた",
+  });
+}
+
+/** ログインしたままにできる長さ */
+export const rememberedLoginDays = 30;
+
+/**
+ * この端末でログインしたままにできる人か。従業員の役割だけで、上長、代理承認者でない人だけ
+ * 管理者、人事・労務、上長などはほかの人のデータの変更や承認ができ、端末に残ったログインを使われた時の影響が大きいため（AC-K78）
+ */
+export function canStayLoggedIn(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+) {
+  return !isPrivilegedEmployee(
+    dependencies.repositories.employees.list(),
+    employeeId,
+  );
+}
+
+/**
+ * 端末に残したログインを、開いた時に使ってよいかを確かめる。使えない時は理由を返す（AC-K78）
+ * - idle：会社が決めた自動ログアウトの時間より長く、操作が無かった
+ * - ended：期限が過ぎた。パスワードが変わった。退職した。上長や管理などの役割が付いた
+ */
+export function rememberedLoginProblemOf(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  remembered: RememberedLogin,
+): "idle" | "ended" | undefined {
+  const now = dependencies.now().getTime();
+  const credential = dependencies.repositories.credentials.find(employeeId);
+  if (
+    now > remembered.expiresAt ||
+    credential?.changedAt !== remembered.credentialChangedAt ||
+    !canStayLoggedIn(dependencies, employeeId)
+  )
+    return "ended";
+  const minutes = dependencies.repositories.settings.get().autoLogoutMinutes;
+  if (minutes !== undefined && now - remembered.lastActiveAt > minutes * 60_000)
+    return "idle";
+  return undefined;
+}
 
 export class PasswordRuleError extends Error {}
 
@@ -125,6 +197,7 @@ export async function login(
   dependencies: Dependencies,
   employeeId: EmployeeId,
   password: string,
+  remember = false,
 ): Promise<LoginResult> {
   const { employees, credentials } = dependencies.repositories;
   const employee = employees.list().find(({ id }) => id === employeeId);
@@ -154,14 +227,23 @@ export async function login(
     throw new LoginLockedError(lockedUntil);
   }
   const ok = (await matches(credential, password)) && employee !== undefined;
+  const remembered =
+    ok && remember && credential && canStayLoggedIn(dependencies, employeeId)
+      ? {
+          credentialChangedAt: credential.changedAt,
+          expiresAt:
+            dependencies.now().getTime() + rememberedLoginDays * 86_400_000,
+          lastActiveAt: dependencies.now().getTime(),
+        }
+      : undefined;
   const recorded = recordAuditIfRoom(dependencies, {
     actorId: loggedId,
     action: ok ? "login" : "loginFailed",
     targetId: loggedId,
-    detail: "",
+    detail: remembered ? "この端末でログインしたままにする" : "",
   });
   if (!ok || !employee) throw new LoginFailedError(recorded);
-  return { employee, recorded };
+  return { employee, recorded, remembered };
 }
 
 /**
@@ -293,6 +375,7 @@ export async function createCredential(
   password: string,
   changedAt: string,
   mustChange = false,
+  issuedByHr = false,
 ): Promise<Credential> {
   const salt = toHex(crypto.getRandomValues(new Uint8Array(saltBytes)));
   return {
@@ -303,6 +386,7 @@ export async function createCredential(
     changedAt,
     // 仮のパスワードの時だけ印を付ける。本人が決めたものには付けない
     ...(mustChange ? { mustChange: true } : {}),
+    ...(issuedByHr ? { issuedByHr: true as const } : {}),
   };
 }
 
@@ -323,13 +407,17 @@ async function savePassword(
   password: string,
   action: string,
   mustChange = false,
+  // 人事・労務が発行した印。決めない時は今の印を引き継ぐ（本人が変えても残す。AC-K75）
+  issuedByHr: boolean | undefined = undefined,
 ) {
-  dependencies.repositories.credentials.save(
+  const { credentials } = dependencies.repositories;
+  credentials.save(
     await createCredential(
       employeeId,
       password,
       dependencies.now().toISOString(),
       mustChange,
+      issuedByHr ?? credentials.find(employeeId)?.issuedByHr === true,
     ),
   );
   recordAudit(dependencies, {
@@ -373,8 +461,31 @@ export async function changePassword(
 }
 
 /**
- * システム管理者が、従業員のパスワードを発行または再設定する
- * 発行したものは仮のパスワードとし、本人が次のログインで自分のパスワードに変える。AC-K34
+ * 人事・労務が仮のパスワードを発行できる相手か。新しく入った人を登録した人事・労務が、システム管理者を待たずに使い始めてもらうため（PURE P-10、AC-K75）
+ * なりすましを防ぐため、次の両方を満たす人だけにする
+ * - まだパスワードが一度も発行されていない人。まだログインしたことがなく、その人の名前で残った記録が無い。パスワードを忘れた人の再設定は、システム管理者だけが行う
+ * - 従業員の役割だけを持ち、誰の上長でも代理承認者でもない人。発行したパスワードで、上長として申請や月の確定を承認したり、人事・労務やシステム管理者の権限を使ったりできないようにする
+ * 自分の分は発行できない。それ以外は、今までどおりシステム管理者が発行する
+ */
+export function canHrIssuePasswordFor(
+  dependencies: Dependencies,
+  actorId: EmployeeId,
+  employeeId: EmployeeId,
+) {
+  const { employees, credentials } = dependencies.repositories;
+  const list = employees.list();
+  const target = list.find(({ id }) => id === employeeId);
+  return (
+    target !== undefined &&
+    employeeId !== actorId &&
+    credentials.find(employeeId) === undefined &&
+    !isPrivilegedEmployee(list, employeeId)
+  );
+}
+
+/**
+ * システム管理者が、従業員のパスワードを発行または再設定する。人事・労務は、canHrIssuePasswordFor に当たる人にだけ発行できる
+ * 発行したものは仮のパスワードとし、本人が次のログインで自分のパスワードに変える。AC-K34、AC-K75
  */
 export async function resetPassword(
   dependencies: Dependencies,
@@ -384,13 +495,24 @@ export async function resetPassword(
 ) {
   const employees = dependencies.repositories.employees.list();
   const admin = actorOf(dependencies, adminId, "パスワードを再設定");
-  if (!admin.roles.includes("admin")) {
+  if (!admin.roles.includes(Role.admin) && !admin.roles.includes(Role.hr)) {
     throw new PasswordRuleError(
       "パスワードの再設定はシステム管理者だけができます。",
     );
   }
   if (!employees.some(({ id }) => id === employeeId)) {
     throw new PasswordRuleError("その番号の従業員はいません。");
+  }
+  if (
+    !admin.roles.includes(Role.admin) &&
+    !(
+      admin.roles.includes(Role.hr) &&
+      canHrIssuePasswordFor(dependencies, adminId, employeeId)
+    )
+  ) {
+    throw new PasswordRuleError(
+      "人事・労務が発行できるのは、まだパスワードの無い、従業員の役割だけの人（上長と代理承認者を除く）です。この人の発行と再設定は、システム管理者に頼んでください。",
+    );
   }
   checkLength(password, "password");
   await savePassword(
@@ -400,6 +522,8 @@ export async function resetPassword(
     password,
     "passwordReset",
     true,
+    // システム管理者が発行し直すと、人事・労務が発行した印は外れる
+    !admin.roles.includes(Role.admin),
   );
 }
 

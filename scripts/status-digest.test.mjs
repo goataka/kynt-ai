@@ -22,6 +22,17 @@ describe("planRows", () => {
     });
   });
 
+  it("使わないと書いた行は、今日の行にも遅れにも出さない", () => {
+    const unused = [
+      "| 12/25 | （使わない。年末の凍結はしない）予備 | 条件 |",
+      "| 12/26 | （使わない。年末の凍結はしない）凍結 | 条件 |",
+    ].join("\n");
+    expect(planRows(unused, { month: 12, day: 26 })).toEqual({
+      today: [],
+      overdue: [],
+    });
+  });
+
   it("期間の行は、その間ずっと今日の行にする", () => {
     expect(planRows(plan, { month: 12, day: 28 }).today).toEqual([
       "12/27から12/28：受け入れと切り替え",
@@ -92,6 +103,17 @@ describe("動く理由", () => {
       "- 確かめが落ちている：deploy.yml（release、https://example.com/run）",
     );
     expect(lines).toContain("- 今日の点検：利用者目線：画面を通す");
+  });
+});
+
+describe("スプリントの書き漏れ", () => {
+  it("漏れがある時だけ、動く理由に1行で出す", () => {
+    expect(
+      reasonsOf({ missingSprints: ["12/28 昼 の目標", "12/28 昼 の振り返り"] }),
+    ).toEqual([
+      "スプリントの書き漏れ：12/28 昼 の目標、12/28 昼 の振り返り。後から作らず、漏れたことを次の振り返りに書く",
+    ]);
+    expect(reasonsOf({ missingSprints: [] })).toEqual([]);
   });
 });
 

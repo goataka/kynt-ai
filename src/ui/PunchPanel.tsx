@@ -10,7 +10,7 @@ import {
 } from "../domain/punch";
 import { effectivePunchesOf } from "../usecases/attendance";
 import { currentMonthOf } from "../usecases/monthly-close";
-import { recordPunch } from "../usecases/punch";
+import { initialPunchLocationOf, recordPunch } from "../usecases/punch";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
 import { formatMinutes } from "./format";
 import { dayLabel, punchStatusOf } from "./punch-status";
@@ -38,7 +38,10 @@ export const doublePressGuard = 2_000;
  * 利用者：P-04 従業員、P-05 シフト・短時間（U-13、U-16）。受け入れ基準 AC-K44
  */
 export function PunchPanel({ state, user, onError }: Props) {
-  const [location, setLocation] = useState<WorkLocation>(WorkLocation.office);
+  // 最後の打刻の場所で始める。在宅が多い人が毎回選び直さずに済む（PURE P-2、AC-K76）
+  const [location, setLocation] = useState<WorkLocation>(() =>
+    initialPunchLocationOf(state.dependencies, user.id),
+  );
   const [place, setPlace] = useState("");
   // 会社の勤務先の一覧。場所の名前の書き方をそろえる。要件 A-13
   const workSites =
@@ -155,9 +158,8 @@ export function PunchPanel({ state, user, onError }: Props) {
             </datalist>
           )}
           <p id="place-hint" className="hint">
-            店舗、現場、訪問先の名前を入れると、打刻に残ります。
-            {workSites.length > 0 && "会社の勤務先の一覧から選べます。"}
-            訪問先を入れると「訪問の開始」を押せます。利用者の名前ではなく、番号や地名にします。
+            {workSites.length > 0 && "勤務先の一覧から選べます。"}
+            訪問先を入れると「訪問の開始」が出ます。利用者の名前は入れず、番号や地名にします。
           </p>
         </div>
         <div className="punch-buttons">
@@ -195,7 +197,7 @@ export function PunchPanel({ state, user, onError }: Props) {
         {(status.primary === PunchKind.breakStart ||
           status.others.includes(PunchKind.breakStart)) && (
           <p id="away-hint" className="hint">
-            私用で仕事を抜ける時は「中抜けの開始」を押し、戻ったら「休憩の終了」を押します。中抜けは休憩と同じく労働時間に入らず、勤務表に分けて出ます。
+            私用で抜ける時は「中抜けの開始」、戻ったら「休憩の終了」を押します。労働時間に入りません。
           </p>
         )}
         <StatusMessage shown={done} />
@@ -243,7 +245,7 @@ export function PunchPanel({ state, user, onError }: Props) {
           </div>
         </dl>
         <p className="hint">
-          押し間違えた時は、元の打刻を残したまま、申請のタブの「打刻修正」で直します。
+          押し間違えは、申請のタブの「打刻修正」で直します。
         </p>
       </div>
     </section>

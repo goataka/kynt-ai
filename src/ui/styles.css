@@ -832,6 +832,15 @@ thead th {
   margin: 0;
 }
 
+/* 今月を開いている時に、先月が残っていることを知らせる行。文とボタンを1行に並べ、狭い幅では折り返す（AC-K93） */
+.previous-month {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin: var(--space-3) 0;
+}
+
 .summary-tiles {
   display: grid;
   /* 枠の数（勤務表は4つ、打刻は3つ）によらず、1行に同じ幅で並べ、スマートフォンでも行を増やさない */
@@ -938,6 +947,13 @@ table.dense th:nth-child(-n + 2) {
 /* 打刻の右の列は狭いため、合計の名前の下に値を置く */
 .punch-side .summary-tiles div {
   display: block;
+}
+
+/* 曜日のチェックは横に並べて折り返し、縦に7行を取らない（使いやすさの採点 P-4、AC-K88） */
+.weekday-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
 }
 
 .start-choices {
@@ -1055,6 +1071,13 @@ table.dense th:nth-child(-n + 2) {
   font-size: var(--text-sm);
 }
 
+/* 長い説明の「くわしく」。要約の一文の下に小さく置き、開いた時だけ読む。AC-K81 */
+.hint-more > summary {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
 /* 知らせの一覧。注意の色の帯にまとめ、画面の上でまとめて目に入るようにする */
 .notices {
   margin: var(--space-3) 0;
@@ -1067,6 +1090,11 @@ table.dense th:nth-child(-n + 2) {
 .notices ul {
   margin: 0;
   padding-left: var(--space-6);
+}
+
+.notices ul.single {
+  padding-left: 0;
+  list-style: none;
 }
 
 .notices summary {
@@ -1146,12 +1174,17 @@ details summary {
     white-space: nowrap;
   }
 
-  /* 製品の名前と会社の名前は1行に並べ、上の帯を低くする（使いやすさの目標 T-3） */
+  /*
+   * 製品の名前と会社の名前は左に重ね、版の切り替えを同じ行の右に置き、上の帯を2行にする（使いやすさの目標 T-3、AC-K86）
+   * 幅が足りない時（320ピクセルなど）は、切り替えが次の行に回る
+   */
   .app-bar-title {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
-    align-items: baseline;
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+
+  .app-bar > .site-switch {
+    flex-shrink: 0;
   }
 
   /* 人と月の欄は、見出しの横の残りの幅を使い、狭い時は次の行に回る */
@@ -1185,6 +1218,7 @@ details summary {
 
   /* 知らせは本文と同じ16pxにする（使いやすさの目標 T-8、採点 X-12） */
   .notices {
+    margin: var(--space-2) 0;
     padding: var(--space-2) var(--space-3);
   }
 
@@ -1377,6 +1411,24 @@ details summary {
 }
 
 /* 画面には出さず、読み上げだけで読む文字 */
+/* タブの名前の横の件数。主の色の丸に数字を出す。差し色（--brand）は飾りの線だけに使う決まりなので使わない（visual-guidelines） */
+.tab-count {
+  display: inline-block;
+  min-width: 1.25rem;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.tab-count::after {
+  content: attr(data-count);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -1431,12 +1483,14 @@ details summary {
 
 /* カードの最初の見出しは、カードの上の余白と重ねない */
 .panel-card > :first-child,
-.panel-card > :first-child > :first-child {
+.panel-card > :first-child > :first-child,
+.panel-card > div:first-child > section > :first-child {
   margin-top: 0;
 }
 
 /* 承認の絞り込みと、表示中をすべて選ぶ欄は、1行に並べる（PURE の P-7） */
-.approval-filters {
+.approval-filters,
+.list-filters {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
@@ -1467,6 +1521,15 @@ details summary {
 
 .history {
   margin-top: var(--space-6);
+}
+
+/* 畳んだ前の分や、休暇を申請するボタンのすぐ下に表が続く時に、くっつけない */
+.history + .table-scroll-wrap {
+  margin-top: var(--space-4);
+}
+
+.leave-request {
+  margin-bottom: var(--space-4);
 }
 
 /* 働き方を選んで試す。役割を選ぶことを主にするため畳む。T-11 */
@@ -1546,6 +1609,29 @@ details summary {
   font-size: var(--text-sm, 0.875rem);
 }
 
+/* 人の名前から勤務表を開くボタン。表や一覧の中で名前として読めるよう、枠を付けずに下線で押せることを示す（AC-K91） */
+.person-link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+
+/* スマートフォンでは、縦に続く名前の隣を押し違えないよう、ほかのボタンと同じ高さにする（使いやすさの目標 T-8） */
+@media (max-width: 37.5rem) {
+  .person-link {
+    min-height: 44px;
+  }
+}
+
+.back-button {
+  margin-bottom: var(--space-2);
+}
+
 /* まとめて締める欄と、締める前の確かめの行（PURE の P-11） */
 .bulk-close {
   margin: var(--space-3) 0;
@@ -1560,4 +1646,49 @@ details summary {
   position: sticky;
   left: 0;
   max-width: min(40rem, 90vw);
+}
+
+/* 状況の一覧の当てはまる人は、1人1行で並べる。AC-M08 */
+.people-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * スマートフォンの勤務表では、日付の年を隠し、申請へなどのボタンを2行目に送る
+ * 日付の列を狭くし、出勤と退勤の時刻を横に動かさずに見えるようにする（AC-K84）
+ */
+.day-actions:empty {
+  display: none;
+}
+
+@media (max-width: 37.5rem) {
+  .day-cell .date-year,
+  .shift-table .date-year {
+    display: none;
+  }
+
+  /*
+   * スマートフォンの幅では、表の中の注意の文を折り返す。折り返さないと、その列が注意の文の長さまで伸び、
+   * 横に大きく動かさないと見えなくなる。1字ずつ縦に折れないよう幅の下限を持たせる（D-077、AC-K90）。
+   * パソコンの幅は、表のセルを1行で読む決まり（AC-K56）のまま
+   */
+  .table-scroll td p.hint {
+    white-space: normal;
+    min-width: 14em;
+  }
+
+  .day-cell .day-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  /* 日ごとの表は左右の余白も詰め、iPhone の幅でも出勤と退勤の列が横に動かさずに入るようにする（AC-K84） */
+  table.dense th,
+  table.dense td {
+    padding-right: var(--space-1);
+    padding-left: var(--space-1);
+  }
 }

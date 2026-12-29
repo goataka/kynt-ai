@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, login, openTab, openWithTestData } from "./helpers";
+import { at, buttonNames, login, openTab, openWithTestData } from "./helpers";
 
 /**
  * スマートフォンの幅で、ログインした後の全てのタブが横にはみ出さないかを確かめる（使いやすさの見直し2、要件 K-05、受け入れ基準 AC-K06）
@@ -76,7 +76,7 @@ for (const { label, viewport } of widths) {
       const nav = page.getByRole("navigation", { name: "画面の切り替え" });
       // 下の帯に無い画面も含めて、全部の画面を順に開く。「その他」は画面ではないので除く（AC-K55）
       const tabs = (
-        await nav.getByRole("button", { includeHidden: true }).allTextContents()
+        await buttonNames(nav.getByRole("button", { includeHidden: true }))
       ).filter((name) => name !== "その他" && name !== "閉じる");
       expect(tabs.length).toBeGreaterThan(0);
       const found: string[] = [];

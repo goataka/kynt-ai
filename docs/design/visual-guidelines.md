@@ -146,5 +146,5 @@ UI/UX デザインの役が、[役割と点検](../team-roles.md#役割と点検
   - 明るい配色、暗い配色、スマートフォンの幅で、崩れや読みにくさが無いか
   - スマートフォンで日常の操作がしやすいか。1画面目でその画面の主の操作に親指で届くか
   - [他社の画面](../references/competitor-ui.md)と並べて見劣りしないか。これはレビュー役が判定する（[使いやすさの評価の基準](ux-evaluation.md#外との比べ)）
-- **画像の撮り方**：[e2e/visual-screenshots.spec.ts](../../e2e/visual-screenshots.spec.ts) が、すべての画面をパソコンとスマートフォンの幅で、主な画面を暗い配色でも撮る。成果物 `e2e-report` の `test-results/visual/` から取り出す。取り出せない時は、同じ画像が E2E のログに文字で出ているので、`gh api repos/goataka/kynt-ai/actions/jobs/<E2E のジョブの番号>/logs | node scripts/extract-visual-images.mjs 出す先のフォルダ` で戻す
+- **画像の撮り方**：[e2e/visual-screenshots.spec.ts](../../e2e/visual-screenshots.spec.ts) が、すべての画面をパソコンとスマートフォンの幅で、主な画面を暗い配色でも撮る。成果物（`e2e-report-1` から `e2e-report-3`）の `test-results/visual/` から取り出す。取り出せない時は、同じ画像が E2E のログに文字で出ているので、`gh api repos/goataka/kynt-ai/actions/jobs/<E2E のジョブの番号>/logs | node scripts/extract-visual-images.mjs 出す先のフォルダ` で戻す
 - **結果の残し方**：見た目を変えるPRは、変える前と後の画像を並べて本文に添える。点検の結果は[使いやすさの見直し](../references/usability-review.md)に残す

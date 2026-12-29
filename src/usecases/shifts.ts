@@ -32,6 +32,7 @@ import {
 import type { Dependencies } from "./dependencies";
 import { isClosedOn, reopenChangedMonths } from "./monthly-close";
 import { workStyleOf } from "./timesheet";
+import { addMonthsTo } from "../domain/overtime-agreement";
 
 /**
  * シフトの割り当て。要件 B-02、受け入れ基準 AC-B05
@@ -80,6 +81,29 @@ const datesOf = (period: Period) =>
   Array.from({ length: daysOf(period) }, (_, i) => addDays(period.first, i));
 
 /** その月の日ごとの割り当て。割り当ての無い日は空の文字 */
+/**
+ * 前の月の割り当て。前の月の終わりの続きから周期を繰り返す時に使う。要件 B-02、新-78、AC-B42
+ * 前の月と勤務形態が違う人は、勤務パターンの番号が別の物を指すので返さない（D-067）
+ */
+export function previousShiftMonthOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): readonly string[] | undefined {
+  const period = periodOf(dependencies, month);
+  const before = periodOf(dependencies, addMonthsTo(month, -1));
+  const style = workStyleOf(dependencies, employee, period.first);
+  if (workStyleOf(dependencies, employee, before.first).id !== style.id)
+    return undefined;
+  const assigned = new Map(
+    usableAssignmentsOf(dependencies, employee).map((a) => [
+      a.date,
+      a.patternId,
+    ]),
+  );
+  return datesOf(before).map((date) => assigned.get(date) ?? "");
+}
+
 export function shiftMonthOf(
   dependencies: Dependencies,
   employee: Employee,

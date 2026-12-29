@@ -137,7 +137,7 @@ const otherScreens = [
   { id: "E002", tab: "36協定", name: "overtime" },
   { id: "E001", tab: "締めと出力", name: "closing" },
   { id: "E001", tab: "監査ログ", name: "audit" },
-  { id: "E001", tab: "休日と休暇", name: "company" },
+  { id: "E001", tab: "会社のルール", name: "company" },
   { id: "E001", tab: "勤務形態", name: "work-styles" },
   { id: "E001", tab: "データ管理", name: "data" },
 ] as const;

@@ -13,6 +13,8 @@ import {
 import type { AppState } from "./useAppState";
 
 const weekdayNames = ["日曜", "月曜", "火曜", "水曜", "木曜", "金曜", "土曜"];
+/** 繰り返す日数の選択肢。2日から、4週の28日まで */
+const cycleChoices = Array.from({ length: 27 }, (_, i) => i + 2);
 /** 曜日のパターンの欄の「そのまま」。その曜日は今の割り当てを変えない */
 const keep = "keep";
 
@@ -24,7 +26,7 @@ type Fill = Readonly<{
 }>;
 
 /**
- * シフトをまとめて入れる道具。曜日ごとのパターンで月に入れる、最初の7日を残りの日に繰り返す。要件 B-02、AC-B41
+ * シフトをまとめて入れる道具。曜日ごとのパターンで月に入れる、最初の n 日を残りの日に繰り返す、前の月の続きで繰り返す。要件 B-02、AC-B41、AC-B42
  * 入れる前に、変わる日の数と、入っている割り当てを変える日の数を示し、変える時は確かめる。保存はシフトを保存するボタンで行う
  * 在籍していない日と休業などの日には入れない（AC-B40）
  */
@@ -33,14 +35,24 @@ export function ShiftFillTools({
   dates,
   patterns,
   current,
+  previous,
   onApply,
 }: Readonly<{
   employee: Employee;
   dates: readonly string[];
   patterns: readonly ShiftPattern[];
   current: Readonly<Record<string, string>>;
+  /** 前の月の日ごとの勤務パターン。前の月と勤務形態が違う時は無い（D-067） */
+  previous?: readonly string[] | undefined;
   onApply: (next: Readonly<Record<string, string>>) => void;
 }>) {
+  // 繰り返す日数。2交替の14日、介護の4日のように、曜日とずれる周期でも1日ずつ選ばずに済むようにする（新-78、AC-B42）
+  const [cycle, setCycle] = useState(7);
+  const tail = previous?.slice(-cycle) ?? [];
+  const canContinue =
+    previous !== undefined &&
+    previous.length >= cycle &&
+    tail.some((value) => value !== "");
   const [weekly, setWeekly] = useState<string[]>(() =>
     weekdayNames.map(() => keep),
   );
@@ -118,17 +130,46 @@ export function ShiftFillTools({
           曜日ごとのパターンをこの月に入れる
         </button>
       </fieldset>
-      <button
-        type="button"
-        onClick={() => {
-          const planned = plan((_, index) =>
-            index < 7 ? undefined : (current[dates[index % 7] ?? ""] ?? ""),
-          );
-          if (planned.overwritten === 0) report(planned);
-        }}
-      >
-        最初の7日を、残りの日に繰り返す
-      </button>
+      <fieldset>
+        <legend>周期で繰り返す</legend>
+        <label>
+          繰り返す日数
+          <select
+            value={cycle}
+            onChange={(event) => setCycle(Number(event.target.value))}
+          >
+            {cycleChoices.map((n) => (
+              <option key={n} value={n}>
+                {n}日
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={() => {
+            const planned = plan((_, index) =>
+              index < cycle
+                ? undefined
+                : (current[dates[index % cycle] ?? ""] ?? ""),
+            );
+            if (planned.overwritten === 0) report(planned);
+          }}
+        >
+          最初の{cycle}日を、残りの日に繰り返す
+        </button>
+        {canContinue && (
+          <button
+            type="button"
+            onClick={() => {
+              const planned = plan((_, index) => tail[index % cycle] ?? "");
+              if (planned.overwritten === 0) report(planned);
+            }}
+          >
+            前の月の終わりの{cycle}日の続きで、この月を繰り返す
+          </button>
+        )}
+      </fieldset>
       {fill && (
         <p role="alert">
           {`${fill.changed}日が変わり、そのうち${fill.overwritten}日は入っている割り当てを変えます。`}

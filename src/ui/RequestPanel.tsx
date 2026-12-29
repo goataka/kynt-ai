@@ -70,13 +70,13 @@ type CorrectionForm = Readonly<{
 }>;
 
 /**
- * 勤務表の要確認の日から進んだ時に入れておく、申請の日と種類（PURE の P-6、AC-K73）
+ * 勤務表の要確認の日や、休暇の画面から進んだ時に入れておく、申請の日と種類（PURE の P-6、AC-K73、AC-K92）
  * 決まった始業や終業の時刻は、時刻の欄に入れず、参考として文字で見せるだけにする。
  * 入れておくとそのまま申請され、実際より短い労働時間が残るおそれがあるため（労働時間の適正な把握のガイドライン）
  */
 export type RequestPrefill = Readonly<{
   date: string;
-  kind: "punchCorrection" | "overtime" | "holidayWork";
+  kind: "punchCorrection" | "overtime" | "holidayWork" | "leave";
   punchKind?: "clockIn" | "clockOut" | "breakStart" | undefined;
   scheduledTime?: string | undefined;
 }>;
@@ -114,6 +114,18 @@ export function RequestPanel({
     prefill?.date ?? correctionDate ?? toBusinessDate(dependencies.now()),
   );
   const [reason, setReason] = useState("");
+  // 自分で入れた日は、申請の種類を変えた時に空にする。前の種類の日のまま出さないように（PURE の P-5、AC-K79）
+  // 勤務表の「申請へ」から入れた日と、最初の今日の日は残す
+  const [dateTouched, setDateTouched] = useState(false);
+  const [dateCleared, setDateCleared] = useState(false);
+  const changeKind = (next: RequestKind) => {
+    setKind(next);
+    if (dateTouched && targetDate !== prefill?.date) {
+      setTargetDate("");
+      setDateCleared(true);
+    }
+    setDateTouched(false);
+  };
   const firstPunchKind =
     prefill?.punchKind !== undefined
       ? PunchKind[prefill.punchKind]
@@ -127,6 +139,8 @@ export function RequestPanel({
     location: WorkLocation.office,
     replacesPunchId: "",
   });
+  // 休憩の始まりと一緒に直す、休憩の終わりの時刻。空なら始まりだけを直す（AC-D33）
+  const [breakEndTime, setBreakEndTime] = useState("");
   const [leave, setLeave] = useState<LeaveDetail>({
     typeId: annualLeaveTypeId,
     unit: LeaveUnit.full,
@@ -198,6 +212,20 @@ export function RequestPanel({
               ? toCorrectedPunch(targetDate, correction)
               : undefined
             : undefined,
+          breakEndPunch:
+            isCorrection &&
+            correction.kind === PunchKind.breakStart &&
+            isDateText(targetDate) &&
+            breakEndTime !== ""
+              ? {
+                  ...toCorrectedPunch(targetDate, {
+                    ...correction,
+                    time: breakEndTime,
+                  }),
+                  kind: PunchKind.breakEnd,
+                  replacesPunchId: undefined,
+                }
+              : undefined,
           leave: isLeave ? leave : undefined,
           plannedMinutes: isWork
             ? Number(plannedHours) * 60 + Number(plannedRestMinutes)
@@ -250,7 +278,7 @@ export function RequestPanel({
           申請の種類
           <select
             value={kind}
-            onChange={(e) => setKind(e.target.value as RequestKind)}
+            onChange={(e) => changeKind(e.target.value as RequestKind)}
           >
             {Object.values(RequestKind).map((value) => (
               <option key={value} value={value}>
@@ -269,11 +297,20 @@ export function RequestPanel({
             type="date"
             max={dateInputMax}
             value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
+            onChange={(e) => {
+              setTargetDate(e.target.value);
+              setDateTouched(true);
+              setDateCleared(false);
+            }}
             required
             {...fieldProps("targetDate")}
           />
         </label>
+        {dateCleared && targetDate === "" && (
+          <p className="hint" role="status">
+            申請の種類を変えたので、日を入れ直してください。
+          </p>
+        )}
         {isSwap && (
           <fieldset>
             <legend>振替休日</legend>
@@ -357,15 +394,37 @@ export function RequestPanel({
               />
             </label>
             <p className="hint" id="corrected-time-hint">
-              実際に働いた時刻を入れてください。
+              実際に働いた時刻を入れてください。元の打刻は消えずに残ります。
               {prefill?.scheduledTime !== undefined &&
                 prefill.date === targetDate &&
                 `決まった時刻は ${prefill.scheduledTime} です（参考）。`}
             </p>
-            {(correction.kind === PunchKind.breakStart ||
-              correction.kind === PunchKind.breakEnd) && (
+            {correction.kind === PunchKind.breakStart && (
+              <>
+                <label>
+                  休憩の終わりの時刻
+                  <input
+                    type="time"
+                    value={breakEndTime}
+                    onChange={(e) => setBreakEndTime(e.target.value)}
+                    {...fieldProps("breakEndPunch", {
+                      hint: "break-end-hint",
+                    })}
+                  />
+                </label>
+                <p
+                  className="hint"
+                  id="break-end-hint"
+                  role="note"
+                  aria-label="休憩の打刻修正の注意"
+                >
+                  休憩の終わりも忘れた時は、終わりの時刻も入れると、1つの申請で両方を直せます。休憩不足は、休憩の開始と終了の両方がそろい、承認されると消えます。
+                </p>
+              </>
+            )}
+            {correction.kind === PunchKind.breakEnd && (
               <p className="hint" role="note" aria-label="休憩の打刻修正の注意">
-                打刻修正は1件で1つの打刻を直します。休憩不足は、休憩の開始と終了の両方がそろうと消えるので、もう一方も申請してください。
+                休憩の始まりも忘れた時は、打刻の種類を「休憩開始」にすると、始まりと終わりを1つの申請で直せます。休憩不足は、休憩の開始と終了の両方がそろい、承認されると消えます。
               </p>
             )}
             <label>

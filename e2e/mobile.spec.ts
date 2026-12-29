@@ -7,6 +7,7 @@ import {
   openTab,
   openWithTestData,
   switchUser,
+  useBoldCapableFont,
 } from "./helpers";
 
 /** ページ全体が横に広がらず、横に動かさずに使える */
@@ -79,6 +80,7 @@ test("紹介ページに載せる、スマートフォンでの打刻の画像�
     page.getByRole("heading", { name: "打刻", exact: true }),
   ).toBeVisible();
   // ログインの後に下へ動いていることがあるので、画面の上から撮る
+  await useBoldCapableFont(page);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/about-images/punch-phone.png" });
   // 紹介ページの画像の大きさ（540×1099）は Pixel 7 の幅と高さで決めてあるため、iPhone の回はログに出さない
@@ -108,7 +110,7 @@ test(
     expect(box.width).toBeGreaterThanOrEqual(viewport.width * 0.8);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     // 打刻のボタンより上の帯（名前と知らせ、お知らせ）は、画面の高さの40%以下（使いやすさの目標 T-1）。
-    // E004 は打刻漏れの知らせがある人で、知らせが出ていても収まることを確かめる
+    // E004 は打刻漏れの知らせがある人で、知らせが出ていても収まることを確かめる。知らせの帯を低くした AC-K85 も、この高さで確かめる
     const bands = await page.evaluate(() =>
       ["header", ".notices", ".tab-groups"]
         .map((selector) => {
@@ -151,18 +153,27 @@ test(
     await expect(clockOut).toBeEnabled();
     await expectNoSideScroll(page);
 
-    // 勤務表：日付の欄が1字ずつ縦に折れず、1行で読める。画面の切り替えは下に留まる
+    // 勤務表：日付の欄が1字ずつ縦に折れない。画面の切り替えは下に留まる
     await openTab(page, "勤務表");
-    const firstDate = page
-      .getByRole("table", { name: /勤務表/ })
-      // 要確認の日は、日付の横に印と「申請へ」のボタンが入る。入っても行は1行に収まる（AC-K73）
-      .getByRole("cell", {
-        name: /^2026-12-01( 要確認)?( 2026-12-01の申請へ)?$/,
-      });
+    const table = page.getByRole("table", { name: /勤務表/ });
+    // 要確認の日は、日付と印の下の2行目に「申請へ」などのボタンが入る。年は隠す（AC-K73、AC-K84）
+    const firstDate = table.getByRole("cell", {
+      name: /^(2026-)?12-01( 要確認)?( 2026-12-01の申請へ)?( 2026-12-01を欠勤にする)?$/,
+    });
     const cell = await firstDate.boundingBox();
     expect(cell).not.toBeNull();
     if (cell === null) return;
-    expect(cell.height).toBeLessThan(48);
+    expect(cell.height).toBeLessThan(96);
+    // 日付の列が狭く、出勤と退勤の列が横に動かさずに見える（AC-K84）
+    for (const name of ["出勤", "退勤"]) {
+      const header = await table
+        .getByRole("columnheader", { name, exact: true })
+        .boundingBox();
+      expect(header, name).not.toBeNull();
+      expect((header?.x ?? 0) + (header?.width ?? 0), name).toBeLessThanOrEqual(
+        page.viewportSize()?.width ?? 0,
+      );
+    }
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(
       page.getByRole("navigation", { name: "画面の切り替え" }),
@@ -199,6 +210,30 @@ test("AC-K37 スマートフォンで、版の切り替えは押す所の高さ�
   }
 });
 
+test("AC-K86 スマートフォンで、上の帯は、製品と会社の名前の横に版の切り替えを置き、名前とログアウトの行と合わせて2行になる", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  await login(page, "E004");
+  const title = await page.locator(".app-bar-title").boundingBox();
+  const switcher = await page
+    .locator("header.app-bar")
+    .getByRole("group", { name: "版の切り替え" })
+    .boundingBox();
+  const name = await page.locator(".signed-in-name").boundingBox();
+  expect(title).not.toBeNull();
+  expect(switcher).not.toBeNull();
+  expect(name).not.toBeNull();
+  if (title === null || switcher === null || name === null) return;
+  // 切り替えは名前の右で、名前と同じ行にある
+  expect(switcher.x).toBeGreaterThan(title.x);
+  expect(switcher.y).toBeLessThan(title.y + title.height);
+  // ログインしている人の行は、その下の1行
+  expect(name.y).toBeGreaterThanOrEqual(
+    Math.max(title.y + title.height, switcher.y + switcher.height) - 1,
+  );
+});
+
 test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で出る", async ({
   page,
 }) => {
@@ -223,3 +258,99 @@ test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で�
   expect(box.x).toBeGreaterThan(name.x);
   await logScreenshot(page, "header-roles-phone", "jpeg");
 });
+
+test(
+  "AC-K90 スマートフォンの幅でシフトの表を開くと、日付の欄は年を隠し、勤務パターンの欄が横に動かさずに見える",
+  { tag: ["@UC-12", "@P-03", "@P-05"] },
+  async ({ page }) => {
+    await at(page, "2026-12-01T09:00");
+    await openWithTestData(page);
+    await login(page, "E008");
+    await openTab(page, "シフト");
+    await page.getByLabel("月", { exact: true }).fill("2026-12");
+    const table = page.getByRole("table", { name: /のシフト$/ });
+    await expect(
+      table.getByRole("cell", { name: "12-01", exact: true }),
+    ).toBeVisible();
+    for (const target of [
+      table.getByRole("columnheader", { name: "勤務パターン", exact: true }),
+      page.getByLabel("2026-12-01の勤務パターン"),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box).not.toBeNull();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+        page.viewportSize()?.width ?? 0,
+      );
+    }
+    await expectNoSideScroll(page);
+  },
+);
+
+test(
+  "AC-K88 スマートフォンの幅で会社のルールを開くと、所定休日の曜日のチェックは1つずつ縦に並ばず、横に並ぶ",
+  { tag: ["@UC-03", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-01T09:00");
+    await openWithTestData(page);
+    await login(page, "E001");
+    await openTab(page, "会社のルール");
+    const choices = page
+      .getByRole("group", { name: "所定休日の曜日" })
+      .locator("label");
+    const tops = await choices.evaluateAll((labels) =>
+      labels.map((label) => Math.round(label.getBoundingClientRect().top)),
+    );
+    expect(tops.length).toBeGreaterThan(1);
+    // 同じ行に並ぶチェックがあり、行の数はチェックの数より少ない
+    expect(new Set(tops).size, tops.join(" ")).toBeLessThan(tops.length);
+    await expectNoSideScroll(page);
+  },
+);
+
+test(
+  "AC-K89 スマートフォンの下の帯で、承認のタブの件数の丸はタブの中に収まり、切れずに見える",
+  { tag: ["@UC-09", "@P-03"] },
+  async ({ page }) => {
+    await at(page, "2026-12-28T10:00");
+    await openWithTestData(page);
+    await login(page, "E003");
+    const tab = page
+      .getByRole("navigation", { name: "画面の切り替え" })
+      .getByRole("button", { name: /^承認（\d+件）$/ });
+    await expect(tab).toBeVisible();
+    const tabBox = await tab.boundingBox();
+    const badgeBox = await tab.locator(".tab-count").boundingBox();
+    expect(tabBox).not.toBeNull();
+    expect(badgeBox).not.toBeNull();
+    if (tabBox === null || badgeBox === null) return;
+    expect(badgeBox.width).toBeGreaterThan(0);
+    expect(badgeBox.x).toBeGreaterThanOrEqual(tabBox.x);
+    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(
+      tabBox.x + tabBox.width,
+    );
+    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(
+      page.viewportSize()?.width ?? 0,
+    );
+  },
+);
+
+test(
+  "AC-K91 スマートフォンの幅で、状況の一覧の人の名前は44ピクセル以上の高さで並び、隣の人と押し違えない",
+  { tag: ["@UC-07", "@P-03"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T18:30");
+    await openWithTestData(page);
+    await login(page, "E003");
+    await openTab(page, "状況");
+    const names = page
+      .getByRole("table", { name: /の出勤の状況$/ })
+      .getByRole("listitem")
+      .getByRole("button");
+    const heights = await names.evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect().height),
+    );
+    expect(heights.length).toBeGreaterThan(1);
+    expect(Math.min(...heights), heights.join(" ")).toBeGreaterThanOrEqual(44);
+    await expectNoSideScroll(page);
+  },
+);

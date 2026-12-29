@@ -15,7 +15,7 @@ export const manualSectionOfTab = {
   closing: "締めと出力",
   audit: "監査ログ",
   employees: "従業員の管理",
-  company: "休日と休暇",
+  company: "会社のルール",
   workStyles: "勤務形態",
   data: "データ管理",
   password: "パスワード",

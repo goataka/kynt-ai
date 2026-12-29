@@ -34,7 +34,7 @@ function startApp() {
     return (
       <App
         store={createBrowserStore()}
-        session={createStorageSession(appSessionStorage())}
+        session={createStorageSession(appSessionStorage(), appLocalStorage())}
         storageUsage={() => storageUsageRatio(appLocalStorage())}
       />
     );

@@ -20,6 +20,7 @@ import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
 import { MonthPicker } from "./MonthPicker";
+import { PersonTimesheet } from "./PersonTimesheet";
 
 type Props = Readonly<{
   state: AppState;
@@ -212,7 +213,11 @@ function CorrectionRanking({ state }: Readonly<{ state: AppState }>) {
               {rows.map((row) => (
                 <tr key={row.employee.id}>
                   <td>{row.employee.id}</td>
-                  <td>{row.employee.name}</td>
+                  <td>
+                    <PersonTimesheet employeeId={row.employee.id} month={month}>
+                      {row.employee.name}
+                    </PersonTimesheet>
+                  </td>
                   <td>{row.corrections}</td>
                   <td>{row.discrepancyDays}</td>
                   <td>{row.pcGapDays}</td>
@@ -234,11 +239,14 @@ type ChainCheckProps = Readonly<{
   onVerify: () => void;
 }>;
 
-/** 監査ログの書き換えと削除の跡を確かめる。要件 I-06、受け入れ基準 AC-I06 */
+/**
+ * 監査ログの書き換えと削除の跡を確かめる。要件 I-06、受け入れ基準 AC-I06
+ * 条件を変えるたびに見る結果を先に出すため、説明とボタンと結果をまとめてたたむ（AC-K94）
+ */
 function ChainCheck({ report, onVerify }: ChainCheckProps) {
   return (
-    <fieldset>
-      <legend>書き換えの確かめ</legend>
+    <details className="agreement-view">
+      <summary>書き換えの確かめ</summary>
       <p className="hint" id="audit-chain-hint">
         記録ごとに、中身と1つ前の記録から作った印（SHA-256）を付けています。中身を書き換えたり、途中の記録を消したりすると、印が合わなくなります。最後の記録の印を控えておくと、後で最後の記録を消された時にも気づけます。この実証版はブラウザに保存するため、印ごと作り直されると気づけません。
       </p>
@@ -250,7 +258,7 @@ function ChainCheck({ report, onVerify }: ChainCheckProps) {
         監査ログの書き換えを確かめる
       </button>
       <div role="status">{report && <ChainResult report={report} />}</div>
-    </fieldset>
+    </details>
   );
 }
 

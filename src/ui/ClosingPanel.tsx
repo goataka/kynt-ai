@@ -28,6 +28,7 @@ import {
   closeWarningsOf,
   closeStageOf,
   currentMonthOf,
+  previousMonthLeftOf,
 } from "../usecases/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import {
@@ -44,6 +45,9 @@ import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { ChangeNote } from "../domain/rule-change";
 import { PremiumWageSection } from "./PremiumWageSection";
 import { MonthPicker } from "./MonthPicker";
+import { PreviousMonthNote } from "./PreviousMonthNote";
+import { PersonTimesheet } from "./PersonTimesheet";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -58,6 +62,18 @@ type FormProps = Props &
   Readonly<{ onDone: (message: string | undefined) => void }>;
 
 const monthEnd = "end";
+
+/** たたんだ設定の見出し。開かなくても今の締め日と書き出しの決まりが分かるようにする（AC-G24） */
+function closingSettingsSummary(state: AppState) {
+  const settings = state.dependencies.repositories.settings.get();
+  const day =
+    settings.closingDay === undefined ? "月末" : `${settings.closingDay}日`;
+  const rule =
+    settings.closedPayrollExportOnly === true
+      ? "全員を締めた月だけ"
+      : "締めていない月も未確定で書き出せる";
+  return `締め日と書き出しの設定（締め日：${day}、給与向けのCSV：${rule}）`;
+}
 
 /** 表の見出しで、時間がどの形かを短く言う */
 const timeUnitLabels: Readonly<Record<PayrollTimeFormat, string>> = {
@@ -77,6 +93,12 @@ export function ClosingPanel({ state, user, onError }: Props) {
   // 給与の担当は書き出しだけを行い、締めは変えない（職務を分ける）。要件 K-32
   const canManage = canManageClosing(user);
   const monthState = payrollMonthStateOf(state.dependencies, month, rows);
+  // 月が変わった後も、先月の締めが残っていれば知らせる。AC-K93
+  const previous = previousMonthLeftOf(
+    state.dependencies,
+    state.dependencies.repositories.employees.list(),
+    [CloseStage.open, CloseStage.confirmed, CloseStage.approved],
+  );
   // 未確定のまま書き出すかを確かめている月。月を変えると確かめ直す
   const [confirmingMonth, setConfirmingMonth] = useState<string>();
   // 締める前の確かめ。期間の途中や要確認の日がある月は、締める前に知らせる。AC-G12
@@ -179,6 +201,15 @@ export function ClosingPanel({ state, user, onError }: Props) {
     );
   };
 
+  const premiumWage = (
+    <PremiumWageSection
+      state={state}
+      user={user}
+      month={month}
+      onError={onError}
+    />
+  );
+
   return (
     <section aria-labelledby="closing-heading">
       <h2 id="closing-heading">月の締めと給与向けの出力</h2>
@@ -203,32 +234,37 @@ export function ClosingPanel({ state, user, onError }: Props) {
           </li>
         </ol>
       </details>
-      {canManage ? (
-        <>
-          <ClosingDayForm
-            state={state}
-            user={user}
-            onError={onError}
-            onDone={setStatus}
-          />
-          <PayrollExportRuleForm
-            state={state}
-            user={user}
-            onError={onError}
-            onDone={setStatus}
-          />
-        </>
-      ) : (
+      {!canManage && (
         <p className="hint">
           給与の担当は、締めの状態を見て給与向けのCSVを書き出せます。締めと解除、締め日や書き出しの決まりは、人事・労務が行います。
         </p>
       )}
-      <PayrollLayoutForm
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={setStatus}
-      />
+      {/* 締め日と書き出しの決まりと列は年に数回しか変えないため、たたんで出す。毎月の締めの表を先に読めるようにする（AC-G24） */}
+      <details className="agreement-view">
+        <summary>{closingSettingsSummary(state)}</summary>
+        {canManage && (
+          <>
+            <ClosingDayForm
+              state={state}
+              user={user}
+              onError={onError}
+              onDone={setStatus}
+            />
+            <PayrollExportRuleForm
+              state={state}
+              user={user}
+              onError={onError}
+              onDone={setStatus}
+            />
+          </>
+        )}
+        <PayrollLayoutForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+      </details>
       {canManage && (
         <PcLogImport
           state={state}
@@ -238,6 +274,14 @@ export function ClosingPanel({ state, user, onError }: Props) {
         />
       )}
       <MonthPicker label="対象月" value={month} onChange={setMonth} />
+      {month === currentMonthOf(state.dependencies) &&
+        previous.employeeIds.length > 0 && (
+          <PreviousMonthNote
+            month={previous.month}
+            text={`は、締めていない人が${previous.employeeIds.length}人います。`}
+            onOpen={setMonth}
+          />
+        )}
       <p>
         集計期間：{period.first}から{period.last}
       </p>
@@ -371,7 +415,18 @@ export function ClosingPanel({ state, user, onError }: Props) {
               <Fragment key={row.employeeId}>
                 <tr>
                   {payrollColumns.slice(0, 2).map(([label, key]) => (
-                    <td key={label}>{payrollValueOf(row, key, timeFormat)}</td>
+                    <td key={label}>
+                      {key === "name" ? (
+                        <PersonTimesheet
+                          employeeId={row.employeeId}
+                          month={month}
+                        >
+                          {row.name}
+                        </PersonTimesheet>
+                      ) : (
+                        payrollValueOf(row, key, timeFormat)
+                      )}
+                    </td>
                   ))}
                   <CloseCells
                     canChange={canManage}
@@ -431,12 +486,16 @@ export function ClosingPanel({ state, user, onError }: Props) {
           ))}
         </dl>
       </details>
-      <PremiumWageSection
-        state={state}
-        user={user}
-        month={month}
-        onError={onError}
-      />
+      {monthState.beforeStart ? (
+        // 使い始める前の月は打刻が無く、「賃金が未登録」の行が直すことに見えるので、たたむ。
+        // 人ごとの表は、前の月を締める時と5分で試す手順で使うので、たたまない。AC-K96
+        <details className="agreement-view">
+          <summary>割増賃金の分を開く（打刻の記録が無いため0）</summary>
+          {premiumWage}
+        </details>
+      ) : (
+        premiumWage
+      )}
     </section>
   );
 }
@@ -471,10 +530,10 @@ function PcLogImport({ state, user, onError, onDone }: FormProps) {
           onChange={(event) => void importCsv(event.target.files?.[0])}
         />
       </label>
-      <p className="hint">
+      <LongHint summary="パソコンのログオンとログオフを読み込み、出勤や退勤と30分以上離れた日に、勤務表で「パソコンとの差」の印を付けます。">
         会社のパソコンの管理の仕組みから、「{pcLogCsvHeader.join(",")}
-        」の4列で、人と日ごとに最初のログオンと最後のログオフ（時:分）を書き出して読み込みます。ログオンより出勤が、またはログオフより退勤が30分以上離れている日に、勤務表で「パソコンとの差」の印を付けます。同じ人と日は読み込み直しで置き換えます。
-      </p>
+        」の4列で、人と日ごとに最初のログオンと最後のログオフ（時:分）を書き出して読み込みます。同じ人と日は読み込み直しで置き換えます。
+      </LongHint>
     </>
   );
 }
@@ -519,9 +578,9 @@ function PayrollExportRuleForm({ state, user, onError, onDone }: FormProps) {
         />
         全員を締めた月だけ給与向けのCSVを書き出す
       </label>
-      <p className="hint">
-        入れると、締めていない人がいる月は、確かめても書き出せません。途中の数が給与に使われることを防ぎたい会社のための決まりです。
-      </p>
+      <LongHint summary="入れると、締めていない人がいる月は、確かめても書き出せません。">
+        途中の数が給与に使われることを防ぎたい会社のための決まりです。
+      </LongHint>
       <ChangeNoteFields
         subject="給与向けのCSVの書き出しの決まり"
         note={note}

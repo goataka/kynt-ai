@@ -13,6 +13,7 @@ import {
 } from "../domain/work-style";
 import {
   canAssignShiftsOf,
+  previousShiftMonthOf,
   saveShiftMonth,
   shiftEmployeesFor,
   shiftMonthOf,
@@ -308,6 +309,7 @@ function ShiftMonthForm({
           dates={days.map(({ date }) => date)}
           patterns={patterns}
           current={patternIds}
+          previous={previousShiftMonthOf(state.dependencies, employee, month)}
           onApply={(next) => setPatternIds({ ...next })}
         />
       )}
@@ -326,7 +328,7 @@ function ShiftMonthForm({
         />
       )}
       <TableScroll label={`${employee.name}さんの${month}のシフト`}>
-        <table>
+        <table className="shift-table">
           <caption>{`${employee.name}さんの${month}のシフト`}</caption>
           <thead>
             <tr>
@@ -339,7 +341,11 @@ function ShiftMonthForm({
           <tbody>
             {days.map(({ date }) => (
               <tr key={date}>
-                <td>{date}</td>
+                {/* スマートフォンの幅では年を隠し、勤務パターンの欄を広く取る（勤務表の AC-K84 と同じ形）。AC-K90 */}
+                <td>
+                  <span className="date-year">{date.slice(0, 5)}</span>
+                  {date.slice(5)}
+                </td>
                 <td>{dayTypeLabels[dayTypeOf(date)]}</td>
                 <td>
                   <select

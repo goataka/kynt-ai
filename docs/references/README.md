@@ -19,5 +19,9 @@
 
 - **勤怠の他社の画面との比べ**：[competitor-ui.md](competitor-ui.md)。デザインの方針を作る時に比べた相手、比べた点、取り込んだ点
 - **手順の重さの採点（PURE）**：[pure-scorecard.md](pure-scorecard.md)。役割ごとの主な作業の手順の重さと、直す順
+- **差し戻しと再レビューの理由**：[rework-causes.md](rework-causes.md)。レビューのやり直しの理由の内訳と、出す前に防ぐ案、減る見込み、量り方
+- **返事を待つ工程**：[owner-waits.md](owner-waits.md)。オーナーの返事を待つ工程の洗い出しと、待ちを減らす形
+- **組織と統制の文書を分ける案**：[team-repo-split.md](team-repo-split.md)。kynt-ai-team へ移すものと残すもの、順番、同じ事実を1か所にする案
+- **保存先の差し替えの直し方**：[storage-swap-plan.md](storage-swap-plan.md)。2027年1月に予定している、保存先を差し替えられるつくりへの直し方の下書き
 - **実証版の注意の見直し**：[demo-notice-review.md](demo-notice-review.md)。実証版の注意を1か所に集める時に、外すものと残すものとその理由
 - **実証版の仮置きの洗い出し**：[provisional-inventory.md](provisional-inventory.md)。残っていた仮置きを1件ずつ、開発で決めるもの、製品企画が決めるもの、実証版の制約に分けた一覧

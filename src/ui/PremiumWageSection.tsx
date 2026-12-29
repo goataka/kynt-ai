@@ -5,6 +5,7 @@ import { canManageClosing } from "../usecases/payroll";
 import { premiumWageRowsOf, recordHourlyWage } from "../usecases/premium-wage";
 import { TableScroll } from "./TableScroll";
 import type { AppState } from "./useAppState";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -49,13 +50,13 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
   return (
     <section aria-labelledby="premium-wage-heading">
       <h3 id="premium-wage-heading">割増賃金の割増の分</h3>
-      <p className="hint">
-        給与向けの集計の時間に、1時間あたりの賃金を掛けた割増の分です。時間外は
+      <LongHint summary="給与向けの集計の時間に、1時間あたりの賃金を掛けた割増の分です。この実証版には架空の金額だけを入れてください。">
+        時間外は
         {premiumPercents.overtime}%、月60時間を超えた時間外は
         {premiumPercents.overSixtyHours}%、法定休日は
         {premiumPercents.legalHoliday}%、深夜は{premiumPercents.night}
-        %で、深夜は時間外と休日の割増に足します。時間外と休日の時間の通常の賃金（100%）の分は入れていません。1時間あたりの賃金は、家族手当、通勤手当、住宅手当などを除いた賃金から出します。円未満は月の合計で四捨五入します（労働基準法第37条）。この実証版には架空の金額だけを入れてください。
-      </p>
+        %で、深夜は時間外と休日の割増に足します。時間外と休日の時間の通常の賃金（100%）の分は入れていません。1時間あたりの賃金は、家族手当、通勤手当、住宅手当などを除いた賃金から出します。円未満は月の合計で四捨五入します（労働基準法第37条）。
+      </LongHint>
       {canManageClosing(user) && (
         <form onSubmit={submit}>
           <fieldset>

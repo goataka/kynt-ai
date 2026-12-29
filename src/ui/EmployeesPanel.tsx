@@ -1,3 +1,4 @@
+import { canHrIssuePasswordFor } from "../usecases/auth";
 import type { DatePeriod } from "../domain/date-period";
 import { CancelButton } from "./CancelButton";
 import { dateInputMax } from "./date-input";
@@ -48,6 +49,7 @@ import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { TableScroll } from "./TableScroll";
+import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
   state: AppState;
@@ -100,6 +102,9 @@ export function EmployeesPanel({ state, user, onError }: Props) {
     isNew: boolean;
   }>();
   const [status, setStatus] = useStatusMessage();
+  const [csvStatus, setCsvStatus] = useStatusMessage();
+  // 開くかどうかは最初に開いた時だけ決める。読み込みで人が増えても欄を閉じず、結果を見せたままにする
+  const [csvOpenAtFirst] = useState(() => everyone.length <= 1);
   const styleName = (id: string) =>
     styles.find((style) => style.id === id)?.name ?? "未設定";
 
@@ -113,7 +118,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
 
   const importCsv = async (file: File | undefined) => {
     if (!file) return;
-    setStatus(undefined);
+    setCsvStatus(undefined);
     const csv = await file.text();
     let result = { created: 0, updated: 0 };
     const message = state.run(() => {
@@ -121,7 +126,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
     });
     onError(message);
     if (message === undefined) {
-      setStatus(
+      setCsvStatus(
         `CSVから${result.created}人を登録し、${result.updated}人を変えました。${
           result.created > 0
             ? "18歳未満の人と自動車の運転の業務の人は、CSVでは入らないので、一覧の「変える」から印を付けてください。"
@@ -138,26 +143,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
         <button type="button" onClick={startNew}>
           新しい従業員を登録する
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            downloadCsv("kynt-ai-employees.csv", toEmployeeCsv(everyone))
-          }
-        >
-          従業員をCSVで書き出す
-        </button>
       </div>
-      <label>
-        従業員のCSVを読み込む
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          onChange={(event) => void importCsv(event.target.files?.[0])}
-        />
-      </label>
-      <p className="hint">
-        書き出したCSVをひな形に使えます。権限は「;」で区切ります。パスワードはCSVに入れず、システム管理者がパスワードの画面で発行します。18歳未満かと運転の業務かはCSVに入らないので、読み込んだ後に一人ずつ印を付けます。
-      </p>
       <StatusMessage shown={status} />
       {editing && (
         <EmployeeForm
@@ -192,7 +178,7 @@ export function EmployeesPanel({ state, user, onError }: Props) {
               setEditing(undefined);
               setStatus(
                 editing.isNew
-                  ? `${employee.id}を登録しました。パスワードはシステム管理者が発行します。`
+                  ? `${employee.id}を登録しました。${newEmployeePasswordNote(state, user, employee.id)}`
                   : `${employee.id}を変えました。${reopenedNoticeOf(confirmedBefore, confirmedMonthCountOf(state.dependencies))}`,
               );
             }
@@ -285,6 +271,35 @@ export function EmployeesPanel({ state, user, onError }: Props) {
           </tbody>
         </table>
       </TableScroll>
+      {/*
+       * CSV は年に数回の道具なので、毎日使う一覧の下にたたむ。登録が1人以下の初めの時は、まとめて入れられるよう開いておく。AC-K87
+       * 読み込んだ結果は、押した所の近くに出す
+       */}
+      <details className="agreement-view" open={csvOpenAtFirst}>
+        <summary>CSVで書き出す、読み込む</summary>
+        <div className="buttons">
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv("kynt-ai-employees.csv", toEmployeeCsv(everyone))
+            }
+          >
+            従業員をCSVで書き出す
+          </button>
+        </div>
+        <label>
+          従業員のCSVを読み込む
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            onChange={(event) => void importCsv(event.target.files?.[0])}
+          />
+        </label>
+        <LongHint summary="書き出したCSVをひな形に使えます。18歳未満と運転の業務の印はCSVに入らないので、読み込んだ後に一人ずつ付けます。">
+          権限は「;」で区切ります。パスワードはCSVに入れず、パスワードの画面で発行します。従業員の役割だけの人は人事・労務も、ほかの人はシステム管理者が発行します。
+        </LongHint>
+        <StatusMessage shown={csvStatus} />
+      </details>
       <OutOfScopeNote id="L-24" />
     </section>
   );
@@ -866,7 +881,7 @@ function HolidayWeekdaysFields({
               ))}
             </select>
           </label>
-          <fieldset>
+          <fieldset className="weekday-choices">
             <legend>この人の所定休日の曜日</legend>
             {/* 法定休日の曜日も出す。保存前の入力なので、法定休日に変えた曜日が所定休日に残っていても、ここで外せる。重なりは保存で断る（AC-H19） */}
             {weekdayOptions.map(({ day, label }) => (
@@ -1446,4 +1461,22 @@ function TransferFields({
       </label>
     </fieldset>
   );
+}
+
+/**
+ * 登録した後に、パスワードを誰がどこで発行するかを添える。人事・労務も、新しく入った従業員には続けて発行できる（PURE P-10、AC-K75）
+ */
+function newEmployeePasswordNote(
+  state: AppState,
+  user: Employee,
+  employeeId: string,
+) {
+  if (
+    user.roles.includes("admin") ||
+    (user.roles.includes("hr") &&
+      canHrIssuePasswordFor(state.dependencies, user.id, employeeId))
+  ) {
+    return "続けて「パスワード」のタブで、仮のパスワードを発行できます。";
+  }
+  return "パスワードはシステム管理者が発行します。";
 }
