@@ -7,6 +7,7 @@ import {
   logScreenshot,
   openTab,
   openWithTestData,
+  useBoldCapableFont,
 } from "./helpers";
 
 /**
@@ -27,6 +28,7 @@ async function prepare(page: Page, id: string) {
 }
 
 async function shoot(page: Page, name: string) {
+  await useBoldCapableFont(page);
   // タブの並びを上の端にして、タブと開いた画面が入るようにする
   await page.evaluate(() => {
     const nav = document.querySelector("nav");
