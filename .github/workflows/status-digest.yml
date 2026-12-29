@@ -37,7 +37,6 @@ jobs:
       issues: write
       pull-requests: read
       actions: read
-      discussions: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}

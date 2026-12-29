@@ -200,11 +200,15 @@ export function complianceResult(file) {
   return [CLEAR, `満たさない行が0件（${file[0]}、${rows.length}行）`];
 }
 
+/** セキュリティのチェックリストの項目の番号 */
+export const securityItems = (checklist) =>
+  auditRows(checklist, "SEC-").map(([id]) => id);
+
 /**
  * セキュリティは、追加のトークンなしで確かめられる項目をすべて満たした時だけクリアにする
  * secret scanning と push protection は SEC-08 の範囲の外で、記録の SEC-08 の行に名前が残る（オーナーの指示、2026-12-24 23:34）
  */
-export function securityResult(file) {
+export function securityResult(file, expected = []) {
   if (!file)
     return [
       UNKNOWN,
@@ -213,11 +217,16 @@ export function securityResult(file) {
   const rows = auditRows(file[1], "SEC-");
   if (rows.length === 0) return [UNKNOWN, `項目の表を読めない（${file[0]}）`];
   const of = (r) => rows.filter(([, x]) => x === r).map(([id]) => id);
+  // 表に無い項目を、満たしたことにしない
+  const listed = new Set(rows.map(([id]) => id));
+  const absent = expected.filter((id) => !listed.has(id));
   if (of("満たさない").length > 0)
     return [
       FAILED,
       `満たさない項目：${of("満たさない").join("、")}（${file[0]}）`,
     ];
+  if (absent.length > 0)
+    return [UNKNOWN, `確認の表に無い項目：${absent.join("、")}（${file[0]}）`];
   const rest = rows.filter(([, r]) => r !== "満たす").map(([id]) => id);
   if (rest.length > 0)
     return [UNKNOWN, `確かめられない項目：${rest.join("、")}（${file[0]}）`];
@@ -592,6 +601,7 @@ function main() {
   );
   results[10] = securityResult(
     auditFor(audits("docs/security/audits"), headSha),
+    securityItems(readFileSync("docs/security/checklist.md", "utf8")),
   );
   const reviews = ghPages(`repos/${repo}/pulls/${pr}/reviews`);
   results[13] = reviewResult(reviews, { headSha, author: authors[0][1] });

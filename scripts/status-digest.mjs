@@ -85,7 +85,8 @@ export function rolesDueToday(markdown, today, { includeDaily = true } = {}) {
 
 /**
  * 定期の確認でAIが動く理由の一覧。どれも無ければ、AIは要約の1行目を読むだけで終える
- * 異常（着手漏れ、監視、main と release の確かめの失敗、新しい不具合の報告や要望、要約の失敗）と、
+ * 異常（着手漏れ、監視、main と release の確かめの失敗、要約の失敗）と、
+ * Discussions は、当面見ない。オーナーの指示（2026-12-29 19:52）「Discussions は当面気にしなくて良いです。」
  * 決めた時機のやること（今日の計画、今日点検する役割）を数える
  * オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
  */
@@ -93,7 +94,6 @@ export function reasonsOf({
   overdue = [],
   monitorOpen = [],
   failedRuns = [],
-  newDiscussions = [],
   errors = [],
   todayPlan = [],
   rolesDue = [],
@@ -104,7 +104,6 @@ export function reasonsOf({
     ...overdue.map((r) => `計画の着手漏れ：${r}`),
     ...monitorOpen.map((n) => `監視の Issue が開いている：#${n}`),
     ...failedRuns.map((r) => `確かめが落ちている：${r}`),
-    ...newDiscussions.map((d) => `新しい不具合の報告や要望：${d}`),
     ...errors.map((e) => `要約の確かめが落ちた：${e}`),
     ...todayPlan.map((r) => `今日の計画：${r}`),
     ...rolesDue.map((r) => `今日の点検：${r}`),
@@ -245,30 +244,6 @@ function main() {
       failedRuns.push(`${workflow}（${branch}、${run.html_url}）`);
   }
 
-  const since = Date.now() - 24 * 3600 * 1000;
-  const [owner, name] = String(repo).split("/");
-  const discussions = attempt(
-    errors,
-    "Discussions を読めない",
-    [],
-    () =>
-      JSON.parse(
-        execFileSync(
-          "gh",
-          [
-            "api",
-            "graphql",
-            "-f",
-            `query=query { repository(owner: "${owner}", name: "${name}") { discussions(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number createdAt category { name } } } } }`,
-          ],
-          { encoding: "utf8", maxBuffer: execMaxBuffer },
-        ),
-      ).data.repository.discussions.nodes,
-  );
-  const newDiscussions = discussions
-    .filter((d) => Date.parse(d.createdAt) >= since)
-    .map((d) => `Discussions #${d.number}（${d.category.name}）`);
-
   let summary;
   try {
     summary = execFileSync(
@@ -307,7 +282,6 @@ function main() {
     overdue: plan.overdue,
     monitorOpen: monitor.map((i) => i.number),
     failedRuns,
-    newDiscussions,
     errors,
     // 済んだと書いた計画の行と、毎日の点検は数えない。毎日の点検は、この要約と自動の確認が代わりに見る
     todayPlan: plan.today.filter((r) => !donePattern.test(r)),
