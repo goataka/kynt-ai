@@ -190,16 +190,26 @@ export function unchangedTestFiles(evidence, prFiles) {
  */
 export const startReportMissPattern = /^漏れ：/;
 
-/** 着手の知らせのワークフロー。この実行の始まりの時刻は GitHub が付けるので、本人の申告より強い記録になる */
+/** 着手の知らせのワークフロー。届いた時刻は GitHub が付けるので、本人の申告より強い記録になる */
 export const startWorkflowPath = ".github/workflows/notice.yml";
+
+/** Slack に送れた時だけ動く手順の名前。設定が無くて送らなかった実行も成功になるので、実行の結果では見分けられない */
+export const sentStepName = "Slack に届いた";
+
+/** 実行の仕事の一覧から、Slack に届いた時刻。届いていなければ undefined。やり直した実行では、最後の回の時刻になる */
+export const sentAtOf = (jobs) =>
+  jobs
+    .flatMap((job) => job.steps ?? [])
+    .find((s) => s.name === sentStepName && s.conclusion === "success")
+    ?.completed_at;
 
 /** S13 の根拠に書いた、着手の知らせの実行の番号 */
 export const startRunIds = (evidence) =>
   [...evidence.matchAll(/\/actions\/runs\/(\d+)/g)].map((m) => m[1]);
 
 /**
- * 着手の知らせの実行で確かめる。知らせのワークフローが main の上で手動で動き、成功し、最初のコミットより前に始まったこと
- * run は GitHub の実行。読めない時は undefined
+ * 着手の知らせの実行で確かめる。知らせのワークフローが main の上で手動で動き、最初のコミットより前に Slack に届いたこと
+ * run は GitHub の実行に、届いた時刻（sentAt）を足したもの。読めない時は undefined
  */
 export function startRunProblem(run, { id, firstCommitAt }) {
   if (!run) return `S13：着手の知らせの実行 ${id} を読めません`;
@@ -211,8 +221,10 @@ export function startRunProblem(run, { id, firstCommitAt }) {
     return `S13：実行 ${id} は、着手の知らせではありません`;
   if (run.conclusion !== "success")
     return `S13：着手の知らせの実行 ${id} が ${run.conclusion ?? run.status} です。届いていないかもしれません`;
-  if (firstCommitAt && Date.parse(run.created_at) > Date.parse(firstCommitAt)) {
-    const started = japanTime(run.created_at);
+  if (!run.sentAt)
+    return `S13：着手の知らせの実行 ${id} は、Slack に届いていません（設定が無い時は送らない）。スレッドに報告した時刻を書きます`;
+  if (firstCommitAt && Date.parse(run.sentAt) > Date.parse(firstCommitAt)) {
+    const started = japanTime(run.sentAt);
     const first = japanTime(firstCommitAt);
     return `S13：着手の知らせ（${started.date} ${started.time}）が、最初のコミット（${first.date} ${first.time}）より後です。着手する時に知らせます`;
   }
@@ -519,7 +531,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ),
     startRunOf: (id) => {
       try {
-        return ghJson(`repos/${repo}/actions/runs/${id}`)[0];
+        const run = ghJson(`repos/${repo}/actions/runs/${id}`)[0];
+        const [{ jobs }] = ghJson(`repos/${repo}/actions/runs/${id}/jobs`);
+        // 別の作業の知らせを書いていないかを、レビューで見られるように題名を出す
+        console.log(`S13 の実行 ${id}：${run.display_title}`);
+        return { ...run, sentAt: sentAtOf(jobs) };
       } catch {
         return undefined;
       }

@@ -128,11 +128,14 @@ jobs:
           name: notice
           path: notice
       - name: Slack に送る
+        id: slack
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: node scripts/slack-notice.mjs notice/text.md
-      # 同じ知らせを2回送らないための印。送れた時だけ付く
-      - name: 知らせたコミットに印を付ける
+      # 送れた時だけ動く。着手の時刻の確かめ（S13）は、この手順が済んだ時刻を見る（scripts/check-pr-record.mjs の sentStepName）
+      # 公開の判定と公開の知らせは、同じ知らせを2回送らないよう、知らせたコミットに印も付ける
+      - name: Slack に届いた
+        if: steps.slack.outputs.sent == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

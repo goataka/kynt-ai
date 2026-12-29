@@ -2,7 +2,7 @@
 // 使い方：SLACK_WEBHOOK_URL=… node scripts/slack-notice.mjs <Markdown のファイル>
 // 文は、記録とPRから決まった処理で作った Markdown を、Slack の書き方に直すだけ。AIは書かない
 // 出どころ：オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const repositoryUrl = "https://github.com/goataka/kynt-ai";
@@ -76,14 +76,26 @@ export function messagesOf(markdown, limit = 3500) {
 }
 
 /** 設定が無ければ送らずに終える。送れない時は止まる。URL は、どの文にも出さない */
-export async function send(messages, { url, post = fetch, log = console.log }) {
+export async function send(
+  messages,
+  {
+    url: given,
+    post = fetch,
+    log = console.log,
+    // Slack は、続けて送ると断ることがある（1秒に1通まで）
+    wait = () => new Promise((resolve) => setTimeout(resolve, 1200)),
+  },
+) {
+  // 画面で貼り付けた時に付く、前後の空白と改行を除く
+  const url = given?.trim();
   if (!url) {
     log("::notice::Slack の設定（SLACK_WEBHOOK_URL）が無いので、送らない");
     return false;
   }
   if (!/^https:\/\/hooks\.slack\.com\/services\/\S+$/.test(url))
     throw new Error("SLACK_WEBHOOK_URL が Slack の Webhook の形ではありません");
-  for (const text of messages) {
+  for (const [i, text] of messages.entries()) {
+    if (i > 0) await wait();
     let status;
     try {
       const response = await post(url, {
@@ -119,9 +131,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(2);
   }
   try {
-    await send(messagesOf(readFileSync(file, "utf8")), {
+    const sent = await send(messagesOf(readFileSync(file, "utf8")), {
       url: process.env.SLACK_WEBHOOK_URL,
     });
+    // 送った時だけ、届いたことを残す手順を動かす
+    if (sent && process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, "sent=true\n");
   } catch (error) {
     console.error(`::error::${error.message}`);
     process.exit(1);

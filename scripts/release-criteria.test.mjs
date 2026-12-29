@@ -13,11 +13,13 @@ import {
   report,
   reviewResult,
   schemaResult,
-  strayCommitsOf,
   securityItems,
   securityResult,
+  strayCommitsOf,
   verdictProblems,
+  verdictRecord,
   verdictWasChecked,
+  withVerdict,
 } from "./release-criteria.mjs";
 
 describe("checkRunResult", () => {
@@ -306,6 +308,33 @@ describe("公開の判定", () => {
 
   it("機械の項目がすべてクリアで、別のセッションの判定が「公開してよい」なら、足りないことは無い", () => {
     expect(problemsOf()).toEqual([]);
+  });
+
+  it("報告には、レビューの役の判定も入れ、14項目のすべてをクリアか未達で出す", () => {
+    const shown = (reviews, results = allClear, options = {}) =>
+      report({
+        version: "0.11.0",
+        pr: "1",
+        headSha,
+        results: withVerdict(results, verdictRecord(reviews, headSha), options),
+      })
+        .split("\n")
+        .filter((l) => /^\| \d+ \|/.test(l))
+        .map((l) => l.split("|")[3].trim());
+    expect(shown([verdict()])).toEqual(Array(14).fill(CLEAR));
+    const costly = verdict((b) =>
+      b.replace("14 費用：クリア", "14 費用：未達"),
+    );
+    expect(shown([costly]).at(-1)).toBe(FAILED);
+    // 記録が無い間は、クリアに見せない
+    expect(shown([]).filter((r) => r === CLEAR)).toHaveLength(11);
+    // 保存の形が変わった版は、レビューの役がクリアとした時だけクリアになる
+    const changed = { ...allClear, 6: [UNKNOWN, "形が変わった"] };
+    const options = { schemaChanged: true };
+    expect(shown([verdict()], changed, options)[5]).toBe(UNKNOWN);
+    const covered = verdict((b) => `${b.trimEnd()}\n- 6 保存の形：クリア\n`);
+    expect(shown([covered], changed, options)[5]).toBe(CLEAR);
+    expect(shown([covered], changed)[5]).toBe(UNKNOWN);
   });
 
   it("未達も「確かめられない」も公開しない", () => {

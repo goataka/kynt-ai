@@ -76,7 +76,13 @@ describe("Slack へ送る", () => {
 
   it("呼び出しを解釈しない形で、順に送る", async () => {
     const post = vi.fn(async () => ({ status: 200 }));
-    expect(await send(["a", "b"], { url, post, log: vi.fn() })).toBe(true);
+    const wait = vi.fn(async () => undefined);
+    // 貼り付けで付いた改行は除いて送る
+    expect(
+      await send(["a", "b"], { url: `${url}\n`, post, log: vi.fn(), wait }),
+    ).toBe(true);
+    expect(wait).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls.map(([to]) => to)).toEqual([url, url]);
     expect(post.mock.calls.map(([, o]) => JSON.parse(o.body))).toMatchObject([
       { text: "a", parse: "none", link_names: false },
       { text: "b" },

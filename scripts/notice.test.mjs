@@ -45,6 +45,33 @@ describe("日次レポートの知らせ", () => {
   });
 });
 
+it("長い日次レポートは、役割ごとの件数と作業の名前にまとめ、くわしい表へのリンクを付ける", () => {
+  const row = (work, status) =>
+    `| 09:00から09:10 | ${work} | 目安：ツール呼び出し 約3回 | ${status} | #1 |`;
+  const report = [
+    "# 題",
+    "",
+    "## 開発",
+    "",
+    "| 時刻 | 作業 | トークン | 完了・未完了 | PR |",
+    "| --- | --- | --- | --- | --- |",
+    row("画面A", "未完了（レビュー待ち）"),
+    row("画面A", "完了（#1 をマージ）"),
+    row("画面B", "未完了（レビュー待ち）"),
+    "",
+    "## レビュー",
+    "",
+    "- レビューの記録：2件",
+  ].join("\n");
+  expect(dailyNotice(report, 7)).toContain("| 09:00から09:10 | 画面A |");
+  const short = dailyNotice(report, 7, 100);
+  expect(short).toContain(
+    "## 開発\n作業 2件（完了 1件、未完了 1件）、ツール呼び出しの目安 約9回\n- 完了：画面A\n- 未完了：画面B",
+  );
+  expect(short).toContain("- レビューの記録：2件");
+  expect(short).toContain("[くわしいレポート](https://github.com/goataka/");
+});
+
 describe("公開の判定の知らせ", () => {
   const report = (end) =>
     `## 公開の基準の確かめ（版 0.11.0、リリースPR #700、先頭 abc1234）\n\n| 番号 | 基準 | 結果 | 根拠 |\n| --- | --- | --- | --- |\n| 1 | lint | クリア | x |\n| 8 | 手順 | 未達 | y |\n\n${end}\n`;

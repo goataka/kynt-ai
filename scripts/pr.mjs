@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseNote } from "./build-pr-body.mjs";
-import { isTrustedReview, parseReview } from "./check-pr-record.mjs";
+import { isTrustedReview, parseReview, sentAtOf } from "./check-pr-record.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 
 /** 今の日本の日付と時刻 */
@@ -457,6 +457,13 @@ function start(args) {
     if (found?.status !== "completed") continue;
     if (found.conclusion !== "success")
       fail([`着手の知らせが ${found.conclusion} です：${found.html_url}`]);
+    const { jobs } = gh(`repos/${repo}/actions/runs/${found.id}/jobs`);
+    if (!sentAtOf(jobs)) {
+      console.log(
+        `Slack の設定が無いので、送っていません。スレッドに「着手：」で報告します：${found.html_url}`,
+      );
+      return;
+    }
     console.log(`S13：着手の知らせ ${found.html_url}`);
     return;
   }

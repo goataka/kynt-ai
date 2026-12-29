@@ -66,13 +66,50 @@ export function startNotice({ number, title, who, reason }, priorities) {
   ].join("\n");
 }
 
-/** 日次レポート。朝の1回だけ、前の日に活動があった時に送る。マネージャー向けの前置きは外す */
-export function dailyNotice(report, japanHour) {
+const dailyReportUrl =
+  "https://github.com/goataka/kynt-ai/blob/reports/daily-report.md";
+
+/** 日次レポートの1つの役割の表を、件数、完了、目安の合計、作業の名前にまとめる。1つの作業は、直しの行が続くので名前でまとめる */
+function roleSummary(section) {
+  const [heading, ...lines] = section.split("\n");
+  const rows = lines
+    .filter((l) => /^\| \d{2}:\d{2}から/.test(l))
+    .map((l) =>
+      l
+        .split("|")
+        .slice(1, -1)
+        .map((c) => c.trim()),
+    );
+  if (rows.length === 0) return section.trimEnd();
+  const works = new Map();
+  let calls = 0;
+  for (const [, work, estimate, status] of rows) {
+    // 同じ作業の後の行が、今の状態
+    works.set(work, /^完了/.test(status));
+    calls += Number(/約\s*(\d+)\s*回/.exec(estimate)?.[1] ?? 0);
+  }
+  const done = [...works.values()].filter(Boolean).length;
+  return [
+    heading,
+    `作業 ${works.size}件（完了 ${done}件、未完了 ${works.size - done}件）、ツール呼び出しの目安 約${calls}回`,
+    ...[...works].map(([work, ok]) => `- ${ok ? "完了" : "未完了"}：${work}`),
+    "",
+  ].join("\n");
+}
+
+/** 日次レポート。朝の1回だけ、前の日に活動があった時に送る。長い日は役割ごとにまとめ、くわしい表はリンクで見る。前置きは外す */
+export function dailyNotice(report, japanHour, limit = 3000) {
   if (japanHour >= 12 || /^活動なし$/m.test(report)) return "";
   const [title, ...sections] = report.split(/^(?=## )/m);
-  return sections.length === 0
-    ? report
-    : [title.split("\n")[0], "", ...sections].join("\n");
+  if (sections.length === 0) return report;
+  const full = [title.split("\n")[0], "", ...sections].join("\n");
+  if (full.length <= limit) return full;
+  return [
+    title.split("\n")[0],
+    "",
+    ...sections.map(roleSummary),
+    `[くわしいレポート](${dailyReportUrl})`,
+  ].join("\n");
 }
 
 /** 公開の判定の結果。レビューの役の判定の記録がまだ無い間（途中の実行）は送らない */
