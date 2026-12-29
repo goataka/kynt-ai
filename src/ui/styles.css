@@ -1523,6 +1523,15 @@ details summary {
   margin-top: var(--space-6);
 }
 
+/* 畳んだ前の分や、休暇を申請するボタンのすぐ下に表が続く時に、くっつけない */
+.history + .table-scroll-wrap {
+  margin-top: var(--space-4);
+}
+
+.leave-request {
+  margin-bottom: var(--space-4);
+}
+
 /* 働き方を選んで試す。役割を選ぶことを主にするため畳む。T-11 */
 .try-as-styles {
   margin-top: var(--space-4);

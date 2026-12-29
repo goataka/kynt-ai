@@ -70,13 +70,13 @@ type CorrectionForm = Readonly<{
 }>;
 
 /**
- * 勤務表の要確認の日から進んだ時に入れておく、申請の日と種類（PURE の P-6、AC-K73）
+ * 勤務表の要確認の日や、休暇の画面から進んだ時に入れておく、申請の日と種類（PURE の P-6、AC-K73、AC-K92）
  * 決まった始業や終業の時刻は、時刻の欄に入れず、参考として文字で見せるだけにする。
  * 入れておくとそのまま申請され、実際より短い労働時間が残るおそれがあるため（労働時間の適正な把握のガイドライン）
  */
 export type RequestPrefill = Readonly<{
   date: string;
-  kind: "punchCorrection" | "overtime" | "holidayWork";
+  kind: "punchCorrection" | "overtime" | "holidayWork" | "leave";
   punchKind?: "clockIn" | "clockOut" | "breakStart" | undefined;
   scheduledTime?: string | undefined;
 }>;
