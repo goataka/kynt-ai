@@ -25,6 +25,7 @@ import {
 } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { PersonTimesheet } from "./PersonTimesheet";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { dateTimeText, reasonText, requestSummary } from "./request-summary";
 
@@ -60,6 +61,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
   const pending = pendingApprovals(state, user);
   // 月の確定の承認の前に、要確認の日の数と中身を出す。勤務表へ行かずに当たりを付けられる（PURE の P-8、AC-G21）
+  // 中身を見る時は「勤務表を見る」で、その人のその月を開く（AC-K91）
   const attentionSummaryText = (employeeId: string, month: string) => {
     const employee = employees.find((e) => e.id === employeeId);
     if (!employee) return "";
@@ -72,7 +74,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       ? "要確認の日はありません。"
       : `要確認の日が${days}日あります（${labels
           .map(([label, count]) => `${label}${count}日`)
-          .join("、")}）。中身は勤務表で見られます。`;
+          .join("、")}）。`;
   };
   /**
    * 打刻修正の判断の材料に、その日の今の打刻（同じ種類）を出す。直す前と後を比べて承認できるようにする
@@ -450,7 +452,14 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               {nameOf(c.employeeId)}：{c.month}分の勤務表を確定しました
             </p>
             <p className="hint">
-              {attentionSummaryText(c.employeeId, c.month)}
+              {attentionSummaryText(c.employeeId, c.month)}{" "}
+              <PersonTimesheet
+                employeeId={c.employeeId}
+                month={c.month}
+                label={`${nameOf(c.employeeId)}の${c.month}の勤務表を見る`}
+              >
+                勤務表を見る
+              </PersonTimesheet>
             </p>
             <button
               type="button"
