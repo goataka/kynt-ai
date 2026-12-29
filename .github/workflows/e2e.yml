@@ -87,15 +87,22 @@ jobs:
           echo "確かめる版：$sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-  e2e:
+  # 試験を3台に分けて同時に動かす。PRごとの待ちを短くするため。合否は、下の e2e がまとめる
+  # 1台の中で同時に動かす数は増やさない。4つにすると、1件の時間が上限（60秒）に近づいた（最長57秒、#609）
+  e2e-part:
     needs: target
-    # PR では target が動かないので、always ではなく !cancelled() で e2e を動かす
+    # PR では target が動かないので、always ではなく !cancelled() で動かす
     if: >-
       !cancelled() &&
       (github.event_name == 'pull_request' ||
       (needs.target.result == 'success' && needs.target.outputs.sha != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      # 1台が落ちても、ほかの台の結果を最後まで見る
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     env:
       # 公開の後と手動の時は、公開中の画面を確かめる
       E2E_BASE_URL: ${{ github.event_name != 'pull_request' && 'https://goataka.github.io/kynt-ai/' || '' }}
@@ -192,15 +199,33 @@ jobs:
         run: |
           if [ -z "$E2E_BASE_URL" ]; then unset E2E_BASE_URL; fi
           if [ -z "$E2E_AFFECTED_GREP" ]; then unset E2E_AFFECTED_GREP; fi
-          pnpm e2e
+          pnpm e2e --shard=${{ matrix.part }}/${{ strategy.job-total }}
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.part }}
           path: |
             playwright-report/
             test-results/
           retention-days: 7
+
+  # 3台の結果をまとめる。必須の確かめ（ルールセット）と公開の基準2は、この名前（e2e）を見る
+  # 1台でも成功でなければ（落ちた、取り消された、飛ばされた）落とす。取り消しの時も動かすため always() を使う
+  e2e:
+    needs: [target, e2e-part]
+    if: >-
+      always() &&
+      (github.event_name == 'pull_request' ||
+      (needs.target.result == 'success' && needs.target.outputs.sha != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 3台とも成功したかを見る
+        env:
+          RESULT: ${{ needs.e2e-part.result }}
+        run: |
+          echo "画面の自動確認の結果：$RESULT"
+          [ "$RESULT" = "success" ]
 
   # 確認用の場所（/preview/）を、公開版の確かめとは別に確かめる。開けることと、版が公開した版と合うことだけを見る
   # ここが落ちても、公開版（/）の確かめ（e2e）の結果は変わらない。公開版の切り戻しの理由にしない
