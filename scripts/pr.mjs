@@ -26,30 +26,67 @@ export function addWorkLogRow(text, { branch, date, time, role, record }) {
   return `${next}- ${time} AI、${role}：${record}\n`;
 }
 
-/** 使用量の記録の追記に1行足す。始まりは、この日の前の行の終わりか、着手の時刻 */
-export function addUsageRow(text, { branch, date, time, start, work, calls }) {
+/** 使用量の記録の追記に1行足す。始まりは、メモの「開始」か、無ければ「着手」の時刻。前の行の終わりで埋めると、レビューを待った時間まで入る */
+export function addUsageRow(
+  text,
+  { branch, date, time, start, role, work, calls },
+) {
   const next =
     text ||
     `# 使用量の記録の追記（${branch}）\n\n| 日付 | 開始 | 終了 | 作業 | 担当 | トークン | 目安 | PR | 備考 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n`;
-  const before = [
-    ...next.matchAll(/^\| ([\d-]{10}) \| [^|]+ \| ([\d:]{5}) \|/gm),
-  ]
-    .filter(([, day]) => day === date)
-    .at(-1)?.[2];
-  const from = before ?? start?.slice(0, 5) ?? time;
-  return `${next}| ${date} | ${from > time ? time : from} | ${time} | ${work} | 開発 | - | 目安：ツール呼び出し 約${calls}回 | - | 完了 |\n`;
+  const from = start.slice(0, 5);
+  return `${next}| ${date} | ${from > time ? time : from} | ${time} | ${work} | ${role} | - | 目安：ツール呼び出し 約${calls}回 | - | 未完了（レビュー待ち） |\n`;
 }
 
-/** メモに足りない欄 */
-export function noteProblems(fields) {
-  return ["題名", "種類", "セッション", "記録", "作業", "回数"]
+/** メモに足りない欄。logs は、記録の行を足す前の { work, usage } の中身 */
+export function noteProblems(fields, { work, usage } = {}) {
+  const found = ["題名", "種類", "セッション", "記録", "作業", "回数"]
     .filter((name) => !fields.get(name))
-    .map((name) => `メモに「${name}：」がありません`)
-    .concat(
-      fields.get("回数") && !/^\d+$/.test(fields.get("回数"))
-        ? ["メモの「回数：」は数字だけにします"]
-        : [],
+    .map((name) => `メモに「${name}：」がありません`);
+  if (fields.get("回数") && !/^\d+$/.test(fields.get("回数")))
+    found.push("メモの「回数：」は数字だけにします");
+  if (usage && !fields.get("開始"))
+    found.push(
+      "2回目からは、メモに今回の直しを始めた時刻「開始：HH:MM」を書きます",
     );
+  if (!usage && !fields.get("開始") && !fields.get("着手"))
+    found.push("メモに「着手：」か「開始：」がありません");
+  if (fields.get("記録") && work?.includes(`：${fields.get("記録")}\n`))
+    found.push("メモの「記録：」が前と同じです。今回したことに書き換えます");
+  return found;
+}
+
+/** 最後のレビューの記録。{ id, at, role, session, commit, result … } */
+export function lastReview(reviews) {
+  return reviews
+    .filter(isTrustedReview)
+    .flatMap((r) => {
+      const record = parseReview(r.body);
+      return record
+        ? [{ id: r.id, at: Date.parse(r.submitted_at), ...record }]
+        : [];
+    })
+    .at(-1);
+}
+
+/**
+ * 記録の形でない、止める意思のあるレビュー。人ごとの最後の判断が「変更を求める」のものと、
+ * 最後の記録より後にオーナーが書いたもの。どちらも、読んで直すか、取り消されるまで進まない
+ */
+export function blockingReviews(reviews, last) {
+  const trusted = reviews.filter(isTrustedReview);
+  const latestBy = new Map(
+    trusted
+      .filter((r) => ["APPROVED", "CHANGES_REQUESTED"].includes(r.state))
+      .map((r) => [r.user?.login, r]),
+  );
+  return trusted.filter(
+    (r) =>
+      (r.state === "CHANGES_REQUESTED" && latestBy.get(r.user?.login) === r) ||
+      (r.author_association === "OWNER" &&
+        r.state !== "APPROVED" &&
+        Date.parse(r.submitted_at) > (last?.at ?? 0)),
+  );
 }
 
 /** マージの前に足りないもの。reviews は GitHub のレビューの一覧（古い順） */
@@ -60,11 +97,13 @@ export function landProblems({ pull, reviews }) {
     found.push(
       "先が main ではありません。リリースPRはこのコマンドで入れません",
     );
-  const last = reviews
-    .filter(isTrustedReview)
-    .map((r) => ({ id: r.id, ...parseReview(r.body) }))
-    .filter((r) => r.result !== undefined || r.role !== undefined)
-    .at(-1);
+  const last = lastReview(reviews);
+  found.push(
+    ...blockingReviews(reviews, last).map(
+      (r) =>
+        `${r.user?.login} のレビュー ${r.id} が止めています：${(r.body ?? "").slice(0, 200) || r.state}`,
+    ),
+  );
   if (!last) return [...found, "レビューの記録がありません"];
   if (last.result !== "問題なし")
     found.push(`最後のレビュー ${last.id} の結果が「${last.result}」です`);
@@ -145,34 +184,44 @@ function pause(seconds) {
 
 function open(noteFile) {
   const { fields } = parseNote(readFileSync(noteFile, "utf8"));
-  fail(noteProblems(fields));
   const branch = run("git", ["branch", "--show-current"]);
   if (!branch || branch === "main" || branch === "release")
     fail(["作業のブランチで動かします"]);
   const name = branch.replaceAll("/", "-");
   const { date, time } = japanNow();
   const changed = run("git", ["status", "--porcelain"]) !== "";
-  const logs = [
-    [`docs/changes/${name}.work-log.md`, addWorkLogRow],
-    [`docs/changes/${name}.usage-log.md`, addUsageRow],
-  ];
+  const workLog = `docs/changes/${name}.work-log.md`;
+  const usageLog = `docs/changes/${name}.usage-log.md`;
+  const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
   if (changed) {
-    const row = {
-      branch,
-      date,
-      time,
-      role: fields.get("役割") ?? "開発",
-      record: fields.get("記録"),
-      work: fields.get("作業"),
-      calls: fields.get("回数"),
-      start: fields.get("着手"),
-    };
-    for (const [path, add] of logs)
-      writeFileSync(
-        path,
-        add(existsSync(path) ? readFileSync(path, "utf8") : "", row),
-      );
-    run("git", ["add", "-A"]);
+    fail(noteProblems(fields, { work: read(workLog), usage: read(usageLog) }));
+    // 一度 push したものは取り消せない。新しいファイルは、自分で git add したものだけを入れる
+    const strangers = run("git", ["ls-files", "--others", "--exclude-standard"])
+      .split("\n")
+      .filter((f) => f && f !== workLog && f !== usageLog);
+    fail(
+      strangers.map(
+        (f) =>
+          `${f} は新しいファイルです。入れるなら git add、要らなければ消します`,
+      ),
+    );
+    const role = fields.get("役割") ?? "開発";
+    const row = { branch, date, time, role };
+    writeFileSync(
+      workLog,
+      addWorkLogRow(read(workLog), { ...row, record: fields.get("記録") }),
+    );
+    writeFileSync(
+      usageLog,
+      addUsageRow(read(usageLog), {
+        ...row,
+        work: fields.get("作業"),
+        calls: fields.get("回数"),
+        start: fields.get("開始") ?? fields.get("着手"),
+      }),
+    );
+    run("git", ["add", "-u"]);
+    run("git", ["add", workLog, usageLog]);
     const trailer = process.env.KYNT_COMMIT_TRAILER;
     const title = fields.get("コミット") ?? fields.get("題名");
     // 書式は、コミットの前の仕組み（lint-staged）が直してからコミットに入れる
@@ -183,6 +232,7 @@ function open(noteFile) {
     ]);
   }
   check("lint", "pnpm", ["-s", "run", "lint"]);
+  check("型の確かめ", "pnpm", ["-s", "run", "typecheck"]);
   const base = run("git", ["merge-base", "origin/main", "HEAD"]);
   for (const script of ["check-append-only", "check-record-times"])
     check(script, "node", [`scripts/${script}.mjs`, base]);
@@ -231,15 +281,10 @@ function open(noteFile) {
 function land(number) {
   const path = `repos/${repo}/pulls/${number}`;
   let pull = gh(path);
-  const reviews = gh(`${path}/reviews?per_page=100`);
+  const readReviews = () => gh(`${path}/reviews?per_page=100`);
+  const reviews = readReviews();
   fail(landProblems({ pull, reviews }));
-  const review = reviews
-    .filter((r) => isTrustedReview(r) && parseReview(r.body))
-    .at(-1);
-  const body = withReviewStep(pull.body, {
-    id: review.id,
-    ...parseReview(review.body),
-  });
+  const body = withReviewStep(pull.body, lastReview(reviews));
   const rewritten = body !== pull.body.replaceAll("\r", "");
   // 本文を直すか下書きを外すと、新しい「PRの記録」が動く。その前の実行は見ない
   const since =
@@ -268,6 +313,8 @@ function land(number) {
     pull = gh(path);
     // clean は、ルールセットの必須の確かめがすべて通った時だけ。通っていなければ、マージせずに待つ
     if (pull.mergeable_state !== "clean") continue;
+    // 待つ間に付いた差し戻しと、動いた先頭を拾う
+    fail(landProblems({ pull, reviews: readReviews() }));
     if (pull.head.sha !== sha) fail(["待つ間に先頭のコミットが変わりました"]);
     const merged = gh(
       "-X",

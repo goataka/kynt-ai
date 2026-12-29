@@ -88,6 +88,8 @@ export const checkSetupFiles = [
   /^\.github\/rulesets\//,
   /^\.github\/CODEOWNERS$/,
   /^scripts\/check-pr-record\.mjs$/,
+  // マージの条件を持つ道具（pnpm run pr:land）
+  /^scripts\/pr\.mjs$/,
   // 公開の判定（release-criteria）と、それが読み込むもの、基準10の記録を作るもの（記録 0054）
   /^scripts\/(release-criteria|release-prs|check-release-info|check-ac-matrix|check-compliance-tests|check-limits|exec-buffer|check-head-checks|changes|check-security|security-audit-report)\.mjs$/,
 ];

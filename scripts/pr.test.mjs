@@ -11,7 +11,13 @@ import {
 
 const base = { branch: "chore/x", date: "2026-12-29", time: "20:10" };
 const work = { ...base, role: "開発", record: "道具を作った" };
-const usage = { ...base, work: "道具を作る", calls: "9", start: "19:50:00" };
+const usage = {
+  ...base,
+  role: "開発",
+  work: "道具を作る",
+  calls: "9",
+  start: "19:50:00",
+};
 
 const review = (result, commit = "abcdef1", over = {}) => ({
   id: 7,
@@ -49,15 +55,37 @@ describe("記録の行を足す", () => {
     expect(next).toContain("\n## 2026-12-30\n\n- 20:10 AI、開発：直した\n");
   });
 
-  it("使用量の始まりは着手の時刻、2行目からは前の行の終わり。終わりより後にはしない", () => {
+  it("使用量の始まりはメモの時刻で、前の行の終わりでは埋めない。終わりより後にはしない", () => {
     const first = addUsageRow("", usage);
-    expect(first).toContain("| 2026-12-29 | 19:50 | 20:10 | 道具を作る |");
-    const second = addUsageRow(first, { ...usage, time: "20:30", calls: "3" });
+    expect(first).toContain(
+      "| 2026-12-29 | 19:50 | 20:10 | 道具を作る | 開発 |",
+    );
+    const second = addUsageRow(first, {
+      ...usage,
+      time: "23:30",
+      start: "23:20",
+    });
     expect(second.startsWith(first)).toBe(true);
-    expect(second).toContain("| 2026-12-29 | 20:10 | 20:30 | 道具を作る |");
+    expect(second).toContain("| 2026-12-29 | 23:20 | 23:30 | 道具を作る |");
     expect(addUsageRow("", { ...usage, start: "21:00" })).toContain(
       "| 20:10 | 20:10 |",
     );
+  });
+
+  it("2回目からは、今回の始まりと、前と違う記録の文が要る", () => {
+    const fields = new Map(
+      ["題名", "種類", "セッション", "作業", "着手"].map((k) => [k, "x"]),
+    )
+      .set("記録", "道具を作った")
+      .set("回数", "3");
+    expect(noteProblems(fields)).toEqual([]);
+    const logs = {
+      work: addWorkLogRow("", work),
+      usage: addUsageRow("", usage),
+    };
+    expect(noteProblems(fields, logs).join()).toMatch(/開始.*前と同じ/);
+    fields.set("開始", "23:20").set("記録", "指摘を直した");
+    expect(noteProblems(fields, logs)).toEqual([]);
   });
 
   it("メモに足りない欄と、数字でない回数を挙げる", () => {
@@ -71,6 +99,7 @@ describe("記録の行を足す", () => {
     expect(noteProblems(fields)).toEqual([
       "メモに「作業：」がありません",
       "メモの「回数：」は数字だけにします",
+      "メモに「着手：」か「開始：」がありません",
     ]);
   });
 });
@@ -100,6 +129,61 @@ describe("マージの前の確かめ", () => {
     ],
   ])("%s時は止まる", (_, reviews, message) => {
     expect(landProblems({ pull, reviews }).join()).toContain(message);
+  });
+
+  const words = (state, association, login, at) => ({
+    id: 9,
+    user: { login },
+    author_association: association,
+    state,
+    body: "これは入れないで",
+    submitted_at: at,
+  });
+  const ok = {
+    ...review("問題なし"),
+    user: { login: "goabot" },
+    submitted_at: "2026-12-29T10:00:00Z",
+  };
+  const later = "2026-12-29T11:00:00Z";
+  const earlier = "2026-12-29T09:00:00Z";
+
+  it.each([
+    ["オーナーの変更の求め", ["CHANGES_REQUESTED", "OWNER", "goataka", later]],
+    [
+      "前に付いた変更の求め",
+      ["CHANGES_REQUESTED", "OWNER", "goataka", earlier],
+    ],
+    [
+      "共同作業者の変更の求め",
+      ["CHANGES_REQUESTED", "COLLABORATOR", "x", later],
+    ],
+    ["記録の後のオーナーのコメント", ["COMMENTED", "OWNER", "goataka", later]],
+  ])("%sがあれば止まり、本文を出す", (_, args) => {
+    const added = words(...args);
+    const reviews = [ok, added].sort((a, b) =>
+      a.submitted_at.localeCompare(b.submitted_at),
+    );
+    expect(landProblems({ pull, reviews }).join()).toContain(
+      "これは入れないで",
+    );
+  });
+
+  it("取り消された求め、後で承認に変えた求め、外の人の求め、記録の前のコメントでは止まらない", () => {
+    const passes = [
+      [words("DISMISSED", "OWNER", "goataka", later)],
+      [
+        words("CHANGES_REQUESTED", "OWNER", "goataka", earlier),
+        words("APPROVED", "OWNER", "goataka", later),
+      ],
+      [words("CHANGES_REQUESTED", "NONE", "y", later)],
+      [words("COMMENTED", "OWNER", "goataka", earlier)],
+    ];
+    for (const added of passes) {
+      const reviews = [ok, ...added].sort((a, b) =>
+        a.submitted_at.localeCompare(b.submitted_at),
+      );
+      expect(landProblems({ pull, reviews })).toEqual([]);
+    }
   });
 
   it("リリースPRと、閉じたPRは入れない", () => {
