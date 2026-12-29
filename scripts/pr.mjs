@@ -56,6 +56,19 @@ export function noteProblems(fields, { work, usage } = {}) {
   return found;
 }
 
+/**
+ * メモの「枝」と今のブランチから、新しいブランチを作るかを決める
+ * 書いた枝でない所にいるまま出さない。前の作業のブランチから、中身の違うPRを出したことがある（#631）
+ */
+export function branchPlan({ wanted, current, dirty }) {
+  if (!wanted || wanted === current) return { make: false };
+  if (current && dirty)
+    return {
+      problem: `今のブランチは ${current} で、コミットしていない変更があります。「枝」に書いた ${wanted} は作っていません`,
+    };
+  return { make: true };
+}
+
 /** 最後のレビューの記録。{ id, at, role, session, commit, result … } */
 export function lastReview(reviews) {
   return reviews
@@ -272,9 +285,16 @@ function takeRoutine(task) {
 
 function open(noteFile) {
   const { fields } = parseNote(readFileSync(noteFile, "utf8"));
-  if (!run("git", ["branch", "--show-current"]) && fields.get("枝")) {
+  const wanted = fields.get("枝");
+  const plan = branchPlan({
+    wanted,
+    current: run("git", ["branch", "--show-current"]),
+    dirty: run("git", ["status", "--porcelain"]) !== "",
+  });
+  if (plan.problem) fail([plan.problem]);
+  if (plan.make) {
     run("git", ["fetch", "-q", "origin", "main"]);
-    run("git", ["switch", "-qc", fields.get("枝"), "origin/main"]);
+    run("git", ["switch", "-qc", wanted, "origin/main"]);
   }
   const branch = run("git", ["branch", "--show-current"]);
   if (!branch || branch === "main" || branch === "release")
