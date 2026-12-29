@@ -14,7 +14,7 @@ type Props = Readonly<{
  */
 export function PreviousMonthNote({ month, text, onOpen }: Props) {
   return (
-    <p role="note" className="previous-month">
+    <p className="previous-month">
       <span>{`${monthLabelOf(month)}${text}`}</span>
       <button
         type="button"
