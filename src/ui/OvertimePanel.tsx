@@ -25,6 +25,7 @@ import {
   HealthMeasureSection,
 } from "./HealthInterviewPanel";
 import { MonthPicker } from "./MonthPicker";
+import { PersonTimesheet } from "./PersonTimesheet";
 import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
@@ -170,7 +171,11 @@ export function OvertimePanel({ state, user, onError }: Props) {
               ({ employee, status, forecastMinutes, healthExcessMinutes }) => (
                 <tr key={employee.id}>
                   <td>{employee.id}</td>
-                  <td className="nowrap">{employee.name}</td>
+                  <td className="nowrap">
+                    <PersonTimesheet employeeId={employee.id} month={month}>
+                      {employee.name}
+                    </PersonTimesheet>
+                  </td>
                   {status ? (
                     <>
                       <td>{formatMinutes(status.monthlyMinutes)}</td>

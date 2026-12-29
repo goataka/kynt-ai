@@ -331,3 +331,24 @@ test(
     );
   },
 );
+
+test(
+  "AC-K91 スマートフォンの幅で、状況の一覧の人の名前は44ピクセル以上の高さで並び、隣の人と押し違えない",
+  { tag: ["@UC-07", "@P-03"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T18:30");
+    await openWithTestData(page);
+    await login(page, "E003");
+    await openTab(page, "状況");
+    const names = page
+      .getByRole("table", { name: /の出勤の状況$/ })
+      .getByRole("listitem")
+      .getByRole("button");
+    const heights = await names.evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect().height),
+    );
+    expect(heights.length).toBeGreaterThan(1);
+    expect(Math.min(...heights), heights.join(" ")).toBeGreaterThanOrEqual(44);
+    await expectNoSideScroll(page);
+  },
+);
