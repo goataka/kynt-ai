@@ -38,12 +38,36 @@ describe("やり直しの多い所の集計", () => {
         review("直してほしい", "2026-12-26T01:00:00Z"),
         review("問題なし", "2026-12-26T02:00:00Z"),
       ]),
-    ).toEqual({ reviews: 3, returned: 1, again: 1 });
-    expect(reworkOf([review("問題なし", "2026-12-26T01:00:00Z")])).toEqual({
+    ).toMatchObject({ reviews: 3, returned: 1, again: 1 });
+    expect(
+      reworkOf([review("問題なし", "2026-12-26T01:00:00Z")]),
+    ).toMatchObject({
       reviews: 1,
       returned: 0,
       again: 0,
     });
+  });
+
+  it("差し戻しの理由を、レビューの記録に書いた種類ごとに数え、書いていないものと決めた言葉でないものも分ける", () => {
+    const { reasons } = reworkOf([
+      review("直してほしい\n- 理由：確かめの落ち", "2026-12-26T01:00:00Z"),
+      review("直してほしい\n- 理由：なんとなく", "2026-12-26T02:00:00Z"),
+      review("直してほしい", "2026-12-26T03:00:00Z"),
+      review("問題なし", "2026-12-26T04:00:00Z"),
+    ]);
+    expect(reasons).toEqual(["確かめの落ち", "書いていない", "書いていない"]);
+    const pr = {
+      number: 1,
+      title: "x",
+      kinds: ["機能"],
+      reviews: 4,
+      returned: 3,
+      again: 0,
+      reasons,
+    };
+    expect(reworkLines([pr], [], week).join("\n")).toContain(
+      "差し戻しの理由：書いていない 2回、確かめの落ち 1回",
+    );
   });
 
   it("外の人のレビュー、取り消したレビュー、記録でないコメントは数えない", () => {
@@ -54,7 +78,7 @@ describe("やり直しの多い所の集計", () => {
         review("直してほしい", at, { state: "DISMISSED" }),
         review("直してほしい", at, { body: "気づき" }),
       ]),
-    ).toEqual({ reviews: 0, returned: 0, again: 0 });
+    ).toMatchObject({ reviews: 0, returned: 0, again: 0 });
   });
 
   it("目安の欄からツール呼び出しの数を読み、期間の外と、書いていない行は入れない", () => {
