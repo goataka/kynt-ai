@@ -14,7 +14,10 @@ export function parseNote(text) {
   const [head, ...rest] = text.split(/^---$/m);
   const fields = new Map();
   for (const line of head.split("\n")) {
-    const m = /^([A-Za-z0-9]+|種類|着手|セッション)：(.*)$/.exec(line.trim());
+    const m =
+      /^([A-Za-z0-9]+|種類|着手|セッション|題名|コミット|役割|記録|作業|回数)：(.*)$/.exec(
+        line.trim(),
+      );
     if (m) fields.set(m[1], m[2].trim());
   }
   return { fields, prose: rest.join("---").trim() };
