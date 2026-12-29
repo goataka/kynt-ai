@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 export const useCasesPath = "docs/requirements/use-cases.md";
+export const criteriaPath = "docs/requirements/acceptance-criteria.md";
 export const personasPath = "docs/requirements/personas.md";
 export const scenariosPath = "docs/verification-scenarios.md";
 export const e2eDir = "e2e";
