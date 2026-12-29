@@ -4,6 +4,7 @@ import { candidateBody, editionSummary } from "./release-candidate.mjs";
 import {
   criteriaOf,
   fillCriteria,
+  fillDoneTimes,
   fillHeader,
   matrixChanges,
   refreshCriteria,
@@ -16,6 +17,23 @@ const table = (no, how, rest) =>
   `| ${no} | 名前 | 満たすこと | ${how} |${rest}`;
 
 describe("リリースの記録の下書き", () => {
+  it("済んだ日時は、書き終えた手順にだけ入れ、もう入っている時刻は変えない", () => {
+    const row = (id, at, result) =>
+      `| ${id} | 名前 | 済み | ${at} | 役 | ${result} | 根拠 |`;
+    const text = [
+      row("RP-01", "2026-12-29 22:44", "凍結した"),
+      row("RP-07", "（書く）", "見た"),
+      row("RP-08", "（書く）", "結果：（書く）"),
+      "| RP-13 | レビュー役の確認 | まだ | | レビュー | | |",
+    ].join("\n");
+    expect(fillDoneTimes(text, "2026-12-29 23:00").split("\n")).toEqual([
+      row("RP-01", "2026-12-29 22:44", "凍結した"),
+      row("RP-07", "2026-12-29 23:00", "見た"),
+      row("RP-08", "（書く）", "結果：（書く）"),
+      "| RP-13 | レビュー役の確認 | まだ | | レビュー | | |",
+    ]);
+  });
+
   const results = criteriaOf(report);
 
   it("機械の項目は結果をそのまま写し、AIの項目は書く所を残す", () => {

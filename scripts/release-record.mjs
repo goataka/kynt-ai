@@ -1,6 +1,6 @@
 // リリースPRの確かめが済んだ後に、実行の記録、リリース判断書、準拠とセキュリティの確認の下書きを作る（リリース前の手順の RP-01 から RP-12）
 // 使い方：node scripts/release-record.mjs <リリースPRの番号>（下書きを作る）
-//         node scripts/release-record.mjs <リリースPRの番号> --refresh（判断書の機械の項目だけを、今の結果に替える。確認の記録とレビューができた後）
+//         node scripts/release-record.mjs <リリースPRの番号> --refresh（判断書の機械の項目を今の結果に替え、書き終えた手順の済んだ日時を入れる。「（書く）」を埋めた後）
 // 機械で決まる値（SHA、件数、実行のリンク、入ったPR、増えた受け入れ基準、保存の形、確かめの仕組みの差）はすべて埋める。
 // AIが読んで決める所だけを「（書く）」で残す。残ったまま出すと lint（check-release-info）が止める
 // 14項目の結果は公開の基準のスクリプトの値で、このスクリプトは合否を決めない
@@ -52,6 +52,18 @@ export function refreshCriteria(decision, results) {
       byMachine.has(Number(no)) && results[no]
         ? `${head} ${results[no].join(" | ")} |`
         : line,
+  );
+}
+
+/**
+ * 実行の記録の、AIが読んで決めた手順（RP-02、RP-07 から RP-12）の済んだ日時を入れる。書く所が残っている行には入れない
+ * 下書きを作った時刻を全部の手順に入れると、済ませた時刻と合わない。凍結の時刻は公開の基準12の条件で、監査でも使う（#651 のレビュー）
+ */
+export function fillDoneTimes(record, at) {
+  return record.replace(
+    /^(\| RP-\d+ \| [^|]+ \| [^|]+ \|) （書く） \|(.*)$/gm,
+    (line, head, rest) =>
+      rest.includes(todo) ? line : `${head} ${at} |${rest}`,
   );
 }
 
@@ -223,7 +235,14 @@ function main() {
       targets.decision,
       refreshCriteria(readFileSync(targets.decision, "utf8"), results),
     );
-    run("npx", ["prettier", "--write", targets.decision]);
+    writeFileSync(
+      targets.record,
+      fillDoneTimes(
+        readFileSync(targets.record, "utf8"),
+        japanTime(new Date().toISOString()),
+      ),
+    );
+    run("npx", ["prettier", "--write", targets.decision, targets.record]);
     const rest = Object.entries(results).filter(
       ([no, [result]]) =>
         result !== "クリア" && ![11, 12, 14].includes(Number(no)),
@@ -370,6 +389,15 @@ function main() {
         .join("、")
     : "";
   const role = "リリース管理";
+  // 済んだ日時。機械で分かる手順は、マージ、PR、実行の時刻。ほかは、書き終えた後の --refresh が入れる
+  const frozenAt = japanTime(versionCommit.split(" ")[1]);
+  const doneAt = {
+    "RP-01": frozenAt,
+    "RP-03": frozenAt,
+    "RP-04": japanTime(pull.created_at),
+    "RP-05": today,
+    "RP-06": japanTime([ci.updated_at, e2e.updated_at].sort().at(-1)),
+  };
   const rows = {
     "RP-01": [
       role,
@@ -448,7 +476,7 @@ function main() {
     Object.entries(rows).reduce(
       (text, [id, [who, result, evidence]]) =>
         recordDone(text, id, {
-          at: today,
+          at: doneAt[id] ?? todo,
           role: who,
           result,
           evidence,
