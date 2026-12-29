@@ -37,6 +37,12 @@ export function removedScreenTexts(files) {
     .filter((text) => !added.includes(text.replaceAll(/\s/g, "")));
 }
 
+/** E2E が出した知らせのうち、紹介ページの写真が今の画面と違うもの。書体や撮り方を変えたPRで、見落として戻ることが2回あった（#612、#621） */
+export const photoNotices = (annotations) =>
+  annotations
+    .filter(({ title }) => title === "紹介ページの写真")
+    .map(({ message }) => message.split("。")[0]);
+
 /** 頼む前に直すこと */
 export function readyProblems({ checkRuns, mergeable }) {
   return [
@@ -79,6 +85,15 @@ function main() {
     `repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`,
   ).check_runs;
   const problems = readyProblems({ checkRuns, mergeable: pr.mergeable });
+  const photos = photoNotices(
+    checkRuns
+      .filter((r) => r.name.startsWith("e2e-part"))
+      .flatMap((r) => pages(`repos/${repo}/check-runs/${r.id}/annotations`)),
+  );
+  if (photos.length > 0)
+    console.log(
+      `紹介ページの写真の知らせが ${photos.length}件あります。画面を変えたためなら、版を出す前に撮り直します。書体や撮り方を変えたPRなら、頼む前に直します：\n${photos.map((t) => `- ${t}`).join("\n")}`,
+    );
   const removed = removedScreenTexts(files);
   if (removed.length > 0)
     console.log(

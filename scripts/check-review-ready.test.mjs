@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readyProblems, removedScreenTexts } from "./check-review-ready.mjs";
+import {
+  readyProblems,
+  removedScreenTexts,
+  photoNotices,
+} from "./check-review-ready.mjs";
 
 const run = (name, conclusion, status = "completed") => ({
   name,
@@ -62,5 +66,17 @@ describe("レビューを頼める状態か", () => {
     expect(removedScreenTexts(files)).toEqual([
       "時間単位で取った分は、年5日の取得には数えません。",
     ]);
+  });
+});
+
+describe("紹介ページの写真の知らせ", () => {
+  it("写真の知らせだけを、初めの文で出す", () => {
+    expect(
+      photoNotices([
+        { title: "紹介ページの写真", message: "a.webp が違います。撮り直す" },
+        { title: "ほか", message: "x" },
+        { title: null, message: "y" },
+      ]),
+    ).toEqual(["a.webp が違います"]);
   });
 });
