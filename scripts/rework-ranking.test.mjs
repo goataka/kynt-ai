@@ -6,6 +6,7 @@ import {
   reworkLines,
   reworkOf,
   reworkSection,
+  trendLine,
   weekBefore,
 } from "./rework-ranking.mjs";
 
@@ -68,6 +69,14 @@ describe("やり直しの多い所の集計", () => {
     expect(reworkLines([pr], [], week).join("\n")).toContain(
       "差し戻しの理由：書いていない 2回、確かめの落ち 1回",
     );
+  });
+
+  it("マージ1件あたりの先週の値、基準、差を1行で出す", () => {
+    const pr = (returned, again) => ({ returned, again });
+    expect(trendLine([pr(1, 0), pr(0, 1), pr(0, 1), pr(0, 1)])).toBe(
+      "- **マージ1件あたり**：差し戻し 0.25回（基準 0.53回、差 -0.28回）、再レビュー 0.75回（基準 0.46回、差 +0.29回）",
+    );
+    expect(trendLine([])).toContain("比べない");
   });
 
   it("外の人のレビュー、取り消したレビュー、記録でないコメントは数えない", () => {

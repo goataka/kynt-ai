@@ -92,10 +92,28 @@ export function estimatesOf(rows, { first, last }) {
   });
 }
 
+/** マージ1件あたりの回数の基準。2026-12-20 から 12-26 の値（差し戻し115回、再レビュー101回、マージ219件） */
+export const baseline = { returned: 115 / 219, again: 101 / 219 };
+
+/** 先週の値、基準、差の1行。オーナーに毎週伝える */
+export function trendLine(merged) {
+  const part = (label, key) => {
+    const now = merged.reduce((n, pr) => n + pr[key], 0) / merged.length;
+    const [nowText, baseText] = [now, baseline[key]].map((x) => x.toFixed(2));
+    const diff = Number(nowText) - Number(baseText);
+    const sign = diff > 0 ? "+" : diff < 0 ? "-" : "±";
+    return `${label} ${nowText}回（基準 ${baseText}回、差 ${sign}${Math.abs(diff).toFixed(2)}回）`;
+  };
+  return merged.length === 0
+    ? "- **マージ1件あたり**：マージが無いので比べない"
+    : `- **マージ1件あたり**：${part("差し戻し", "returned")}、${part("再レビュー", "again")}`;
+}
+
 /** まとめの節。merged は { number, title, kinds, reviews, returned, again } の一覧 */
 export function reworkLines(merged, estimates, { first, last }) {
   const out = [`## やり直しの多い所（${first} から ${last}）`, ""];
   const sum = (list, key) => list.reduce((n, x) => n + x[key], 0);
+  out.push(trendLine(merged));
   out.push(
     `- **実測（GitHub の記録）**：マージ ${merged.length}件、レビュー ${sum(merged, "reviews")}回、差し戻し ${sum(merged, "returned")}回、問題なしの後の再レビュー ${sum(merged, "again")}回`,
   );
