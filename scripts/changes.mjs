@@ -3,6 +3,7 @@
 // 1件マージするたびに残りのPRが衝突し、取り込みと再レビューを繰り返していた。取り込みの道具が、両方で変えた行を
 // 2行とも残す誤りも出た（2026-12-25、#510、#515）。PRごとのファイルなら衝突しない。書き方は docs/changes/README.md
 // 使い方：node scripts/changes.mjs assemble（追記を元のファイルへ集め、追記のファイルを消す）
+//         node scripts/changes.mjs list（次の版に入るリリースノートの行を、書いた日の順に見せる。どのファイルも変えない）
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import {
@@ -244,6 +245,25 @@ export function changeFiles(dir = changesDir) {
     .sort();
 }
 
+/** 次の版に入るリリースノートの行を、書いた日の順に並べた文。changes は { path, text } の一覧 */
+export function nextVersionDraft(changes) {
+  const releases = changes
+    .filter(({ path }) => kindOfChangeFile(path) === "release")
+    .map(({ path, text }) => ({ path, ...parseReleaseChange(text) }))
+    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+  const notes = releases.flatMap((r) => r.notes);
+  const dates = [...new Set(releases.map((r) => r.date))];
+  return [
+    `# 次の版の下書き（追記 ${releases.length}件、リリースノート ${notes.length}行）`,
+    ...dates.flatMap((date) => [
+      "",
+      `## ${date ?? "日付なし"}`,
+      "",
+      ...releases.filter((r) => r.date === date).flatMap((r) => r.notes),
+    ]),
+  ].join("\n");
+}
+
 function assemble() {
   const files = changeFiles();
   // 読めない行が1つでもあれば、どのファイルも書き換えずに止める。行が消えないように
@@ -318,8 +338,17 @@ function assemble() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === "assemble") assemble();
+  else if (process.argv[2] === "list")
+    console.log(
+      nextVersionDraft(
+        changeFiles().map((path) => ({
+          path,
+          text: readFileSync(path, "utf8"),
+        })),
+      ),
+    );
   else {
-    console.error("使い方：node scripts/changes.mjs assemble");
+    console.error("使い方：node scripts/changes.mjs assemble か list");
     process.exit(2);
   }
 }
