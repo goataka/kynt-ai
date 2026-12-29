@@ -1857,6 +1857,48 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText(/対象：全員（31人）/)).toBeTruthy();
   });
 
+  it("AC-F47 AC-F46 「上長」の役割が無い代理承認者も36協定のタブを開け、代理で承認する人だけが出る。期間が過ぎるとタブが出ない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { employees } = createCollectionRepositories(store);
+    const delegateToE004 = (from: string, until: string) => {
+      const manager = employees.list().find(({ id }) => id === "E008")!;
+      employees.save({
+        ...manager,
+        delegateId: "E004",
+        delegatePeriod: { from, until },
+      });
+    };
+    delegateToE004("2020-01-01", "2099-12-31");
+    await loginAs("E004");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(screen.getByText(/対象：代理で承認する人（\d人）/)).toBeTruthy();
+    const names = within(screen.getByRole("table"))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.every((text) => /代理（上長は中村 浩二）/.test(text))).toBe(
+      true,
+    );
+    // 協定の内容は変えられない
+    expect(
+      screen.queryByRole("button", { name: "36協定を登録する", hidden: true }),
+    ).toBeNull();
+
+    delegateToE004("2020-01-01", "2020-01-31");
+    await switchUser("E004");
+    expect(screen.queryByRole("button", { name: "36協定" })).toBeNull();
+
+    // 変えられる人事・労務には出る。上の「出ない」の探し方が合っていることの確かめ
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(
+      screen.getByRole("button", { name: "36協定を登録する", hidden: true }),
+    ).toBeTruthy();
+  });
+
   it("従業員には36協定のタブが出ない", async () => {
     await renderWithDemoData();
 
