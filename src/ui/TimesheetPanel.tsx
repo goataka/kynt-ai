@@ -591,7 +591,10 @@ export function TimesheetPanel({
           )
         );
       })()}
-      <AttentionGuideList guides={attentionGuidesOf(attentionByDate)} />
+      <AttentionGuideList
+        guides={attentionGuidesOf(attentionByDate)}
+        isSelf={isSelf}
+      />
       {absenceDecisions.length > 0 && (
         <section aria-labelledby="absence-decisions-heading">
           <h3 id="absence-decisions-heading">欠勤と決めた日</h3>
@@ -829,8 +832,17 @@ export function TimesheetPanel({
  */
 function AttentionGuideList({
   guides,
-}: Readonly<{ guides: readonly (AttentionGuide & { days: number })[] }>) {
+  isSelf,
+}: Readonly<{
+  guides: readonly (AttentionGuide & { days: number })[];
+  /** 本人が自分の勤務表を見ているか */
+  isSelf: boolean;
+}>) {
   if (guides.length === 0) return null;
+  // 見ている人がすることを先に出し、もう一方は1か所にたたむ。AC-K95
+  const [mine, theirs] = isSelf
+    ? (["self", "manager"] as const)
+    : (["manager", "self"] as const);
   return (
     <section aria-labelledby="attention-guide-heading">
       <h3 id="attention-guide-heading">要確認の日と、すること</h3>
@@ -839,12 +851,22 @@ function AttentionGuideList({
           <li key={guide.label}>
             <strong>{`${guide.label}（${guide.days}日）`}</strong>：{guide.what}
             <br />
-            本人：{guide.self}
-            <br />
-            上長と人事・労務：{guide.manager}
+            すること：{guide[mine]}
           </li>
         ))}
       </ul>
+      <details>
+        <summary>
+          {isSelf ? "上長と人事・労務がすること" : "本人がすること"}
+        </summary>
+        <ul>
+          {guides.map((guide) => (
+            <li key={guide.label}>
+              {guide.label}：{guide[theirs]}
+            </li>
+          ))}
+        </ul>
+      </details>
     </section>
   );
 }
