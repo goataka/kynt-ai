@@ -832,6 +832,15 @@ thead th {
   margin: 0;
 }
 
+/* 今月を開いている時に、先月が残っていることを知らせる行。文とボタンを1行に並べ、狭い幅では折り返す（AC-K93） */
+.previous-month {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin: var(--space-3) 0;
+}
+
 .summary-tiles {
   display: grid;
   /* 枠の数（勤務表は4つ、打刻は3つ）によらず、1行に同じ幅で並べ、スマートフォンでも行を増やさない */

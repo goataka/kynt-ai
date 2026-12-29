@@ -5344,3 +5344,58 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     },
   );
 });
+
+describe("先月の残りの知らせ", () => {
+  const nextMonth = () =>
+    vi.setSystemTime(new Date("2027-01-04T10:00:00+09:00"));
+  const heading = (name: string) => screen.getByRole("heading", { name });
+
+  it("AC-K93 従業員が月初に勤務表を開くと、先月が確定していないことが出て、その月を開いて確定できる", async () => {
+    vi.setSystemTime(new Date("2026-12-28T10:00:00+09:00"));
+    await renderWithDemoData("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    // 今月を使い始めた会社では、使い始める前の月を知らせない
+    expect(screen.queryByRole("button", { name: /を開く$/ })).toBeNull();
+
+    nextMonth();
+    fireEvent.click(screen.getByRole("button", { name: "打刻" }));
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(
+      screen.getByText("2026年12月の勤務表は、まだ確定していません。"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "2026年12月を開く" }));
+    expect(screen.getByLabelText<HTMLInputElement>("月").value).toBe("2026-12");
+    expect(
+      screen.queryByRole("button", { name: "2026年12月を開く" }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(heading("勤務表"));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    // 要確認の日が残る月は、確かめてから進む
+    const proceed = screen.queryByRole("button", {
+      name: /^(このまま)?確定する$/,
+    });
+    if (proceed) fireEvent.click(proceed);
+    fireEvent.click(screen.getByRole("button", { name: "次の月" }));
+    expect(
+      screen.queryByText("2026年12月の勤務表は、まだ確定していません。"),
+    ).toBeNull();
+  });
+
+  it("AC-K93 人事・労務が月初に締めと出力を開くと、先月を締めていない人数が出て、その月を開ける", async () => {
+    vi.setSystemTime(new Date("2026-12-28T10:00:00+09:00"));
+    await renderWithDemoData("E002");
+    nextMonth();
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    expect(
+      screen.getByText(/^2026年12月は、締めていない人が\d+人います。$/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "2026年12月を開く" }));
+    expect(screen.getByLabelText<HTMLInputElement>("対象月").value).toBe(
+      "2026-12",
+    );
+    expect(document.activeElement).toBe(heading("月の締めと給与向けの出力"));
+  });
+});
