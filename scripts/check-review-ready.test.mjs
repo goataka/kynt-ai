@@ -38,6 +38,12 @@ describe("レビューを頼める状態か", () => {
     ]);
   });
 
+  it("main との重なりを GitHub がまだ計算中の時は、重なりが無いとは言わずに止める", () => {
+    expect(readyProblems({ checkRuns: passing, mergeable: null })).toEqual([
+      expect.stringContaining("まだ計算中です"),
+    ]);
+  });
+
   it("画面から無くなった文だけを出す。動かしただけの文、注釈、試験の文は出さない", () => {
     const files = [
       {

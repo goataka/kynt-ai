@@ -44,6 +44,12 @@ export function readyProblems({ checkRuns, mergeable }) {
     ...(mergeable === false
       ? ["main と重なっています。取り込んでから頼みます"]
       : []),
+    // GitHub は push や main が進んだ直後に、重なりを計算中として null で返す
+    ...(typeof mergeable !== "boolean"
+      ? [
+          "main との重なりを GitHub がまだ計算中です。少し待ってもう一度動かします",
+        ]
+      : []),
   ];
 }
 
@@ -61,7 +67,13 @@ function main() {
       if (items.length < 100) return all;
     }
   };
-  const pr = gh(`repos/${repo}/pulls/${number}`);
+  const readPull = () => gh(`repos/${repo}/pulls/${number}`);
+  let pr = readPull();
+  // 計算は数秒で終わるので、3秒おきに5回まで取り直す
+  for (let i = 0; i < 5 && pr.mergeable === null; i += 1) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
+    pr = readPull();
+  }
   const files = pages(`repos/${repo}/pulls/${number}/files`);
   const checkRuns = gh(
     `repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`,
