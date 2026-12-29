@@ -260,7 +260,7 @@ test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で�
 });
 
 test(
-  "AC-K90 スマートフォンの幅でシフトの表を開くと、日付の欄は年を隠し、勤務パターンの欄が横に動かさずに見える",
+  "AC-K90 AC-B43 スマートフォンの幅でシフトの表を開くと、日付の欄は年を隠して曜日を出し、勤務パターンの欄が横に動かさずに見える",
   { tag: ["@UC-12", "@P-03", "@P-05"] },
   async ({ page }) => {
     await at(page, "2026-12-01T09:00");
@@ -270,7 +270,7 @@ test(
     await page.getByLabel("月", { exact: true }).fill("2026-12");
     const table = page.getByRole("table", { name: /のシフト$/ });
     await expect(
-      table.getByRole("cell", { name: "12-01", exact: true }),
+      table.getByRole("cell", { name: /^12-01\s?（火）$/ }),
     ).toBeVisible();
     for (const target of [
       table.getByRole("columnheader", { name: "勤務パターン", exact: true }),

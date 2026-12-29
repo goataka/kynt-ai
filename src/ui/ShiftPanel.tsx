@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { addDays, DayType, dayTypeLabels } from "../domain/calendar";
+import {
+  addDays,
+  DayType,
+  dayTypeLabels,
+  weekdayNames,
+  weekdayOf,
+} from "../domain/calendar";
 import type { Employee } from "../domain/employee";
 import { minorShiftNoteOf, minorShiftProblemsOf } from "../domain/minor-worker";
 import { patternLabelOf } from "../domain/shift";
@@ -341,10 +347,13 @@ function ShiftMonthForm({
           <tbody>
             {days.map(({ date }) => (
               <tr key={date}>
-                {/* スマートフォンの幅では年を隠し、勤務パターンの欄を広く取る（勤務表の AC-K84 と同じ形）。AC-K90 */}
+                {/* スマートフォンの幅では年を隠して曜日を2行目に送り、勤務パターンの欄を広く取る（勤務表の AC-K84 と同じ形）。AC-K90 */}
                 <td>
                   <span className="date-year">{date.slice(0, 5)}</span>
                   {date.slice(5)}
+                  <span className="date-weekday">
+                    （{weekdayNames[weekdayOf(date)]}）
+                  </span>
                 </td>
                 <td>{dayTypeLabels[dayTypeOf(date)]}</td>
                 <td>
