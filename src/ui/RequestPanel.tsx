@@ -1,3 +1,4 @@
+import { leaveTextOn } from "../usecases/leave-text";
 import { HealthInterviewRequestSection } from "./HealthInterviewPanel";
 import { dateInputMax } from "./date-input";
 import { workDateGroupsOf } from "../usecases/work-dates";
@@ -564,7 +565,11 @@ export function RequestPanel({
                   )
                   .map((unit) => (
                     <option key={unit} value={unit}>
-                      {leaveUnitLabels[unit]}
+                      {unit === LeaveUnit.hours
+                        ? leaveUnitLabels[unit]
+                        : leaveTextOn(dependencies, applicant.id, targetDate, {
+                            unit,
+                          })}
                     </option>
                   ))}
               </select>
@@ -619,8 +624,15 @@ export function RequestPanel({
       <ul aria-label="自分の申請">
         {mine.map((r) => (
           <li key={r.id}>
-            {requestSummary(r, leaveTypes, mine)}：
-            {requestStatusLabels[r.status]}
+            {requestSummary(r, leaveTypes, mine, (request, detail) =>
+              leaveTextOn(
+                dependencies,
+                request.applicantId,
+                request.targetDate,
+                detail,
+              ),
+            )}
+            ：{requestStatusLabels[r.status]}
             {r.status === "pending" &&
               r.firstDeciderId !== undefined &&
               "（1段目は承認済み）"}

@@ -1,3 +1,4 @@
+import { leaveTextOn } from "../usecases/leave-text";
 import { absenceKindLabels, absenceOn } from "../domain/absence";
 import { closedPayrollChangesOf } from "../usecases/payroll";
 import { finalizedUntilOf } from "../usecases/work-dates";
@@ -21,7 +22,6 @@ import {
   annualLeaveTypeId,
   isTakenBy,
   leaveDaysOf,
-  leaveUnitText,
 } from "../domain/leave";
 import { PunchKind, punchKindLabels } from "../domain/punch";
 import type { DailyResult } from "../domain/time-calculation";
@@ -288,7 +288,7 @@ export function TimesheetPanel({
         .filter((leave) => leave.date === date)
         .map(
           (leave) =>
-            `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveUnitText(leave)}）`,
+            `${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? leave.typeId}（${leaveTextOn(state.dependencies, target.id, date, leave)}）`,
         ),
     ];
   };

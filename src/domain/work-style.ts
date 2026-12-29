@@ -106,7 +106,7 @@ export type ShiftPattern = Readonly<{
 }>;
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
-const minutesOf = (time: string) => {
+export const minutesOf = (time: string) => {
   const [hours = 0, minutes = 0] = time.split(":").map(Number);
   return hours * 60 + minutes;
 };
