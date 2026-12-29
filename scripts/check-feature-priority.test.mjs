@@ -42,14 +42,14 @@ describe("機能の優先順位の表", () => {
     ]);
   });
 
-  it("#541 新しい候補を足す節で、別の候補に使った番号を使うと知らせる", () => {
+  it("#541 新しい候補を足す節の小見出しの下の表でも、別の候補に使った番号を使うと知らせる", () => {
     const row = (name) =>
       `| 新-72 | ${name} | 3 | 1 | 1 | 1 | 1 | 1 | 1 | 20 | - |`;
     const table = (name) =>
       `${head.replaceAll("| 順位 ", "").replace("\n| --- ", "\n")}\n${row(name)}\n`;
     expect(
       priorityProblems(
-        `### 0.8.0 の後に足した候補\n\n${table("甲")}\n## PURE の後に足した候補\n\n${table("乙")}`,
+        `### 0.8.0 の後に足した候補\n\n${table("甲")}\n## PURE の後に足した候補\n\n### 点数\n\n${table("乙")}`,
       ),
     ).toEqual([
       expect.stringContaining(

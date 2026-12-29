@@ -19,13 +19,18 @@ export const weights = {
 /** 表にどれも列がある時だけ、合計を計算できる */
 const basicAxes = ["法令", "人数", "重さ", "頻度", "手間"];
 
-/** 候補の表。節の見出し、行の番号、列の名前ごとの値を持つ */
+/** 候補の表。上の見出し（大きい順に全部）、行の番号、列の名前ごとの値を持つ */
 export function candidateTables(markdown) {
   const tables = [];
-  let heading = "";
+  let headings = [];
   let table;
   markdown.split("\n").forEach((line, index) => {
-    if (line.startsWith("#")) heading = line.replace(/^#+ /, "");
+    const [, marks, text] = /^(#+) (.*)$/.exec(line) ?? [];
+    // 同じ大きさか小さい見出しを外して足す。小見出しの下の表も、上の節の表と分かるようにする
+    if (marks) {
+      headings = headings.filter(({ level }) => level < marks.length);
+      headings.push({ level: marks.length, text });
+    }
     if (!line.startsWith("|")) {
       table = undefined;
       return;
@@ -35,7 +40,11 @@ export function candidateTables(markdown) {
       .slice(1, -1)
       .map((cell) => cell.trim());
     if (table === undefined) {
-      table = { heading, columns: cells, rows: [] };
+      table = {
+        headings: headings.map(({ text }) => text),
+        columns: cells,
+        rows: [],
+      };
       if (cells.includes("要件") && cells.includes("合計")) tables.push(table);
       return;
     }
@@ -71,10 +80,15 @@ export function priorityProblems(markdown) {
   const added = new Map();
   const tables = candidateTables(markdown);
   // 並びを見るのは、今使っている（最後の）順位の表だけ。前の版の後の表は、その時の記録として残す
-  const current = tables.findLast(({ columns }) => columns.includes("順位"));
+  const isScored = ({ columns }) =>
+    basicAxes.every((axis) => columns.includes(axis));
+  const current = tables.findLast(
+    (table) => table.columns.includes("順位") && isScored(table),
+  );
   for (const table of tables) {
-    const { heading, columns, rows } = table;
-    const scored = basicAxes.every((axis) => columns.includes(axis));
+    const { headings, columns, rows } = table;
+    const addedIn = headings.find((text) => /足した候補$/.test(text));
+    const scored = isScored(table);
     rows.forEach((row, i) => {
       const at = `${path}:${row.line} ${row["要件"]}`;
       if (scored) {
@@ -99,13 +113,13 @@ export function priorityProblems(markdown) {
           );
       }
       // 新しい候補を足す節では、番号は1つの候補だけに使う
-      if (/足した候補$/.test(heading)) {
+      if (addedIn) {
         const first = added.get(row["要件"]);
         if (first)
           problems.push(
             `${at}：番号が「${first.heading}」の「${first.name}」に使われています`,
           );
-        else added.set(row["要件"], { heading, name: row["内容"] });
+        else added.set(row["要件"], { heading: addedIn, name: row["内容"] });
       }
     });
   }
