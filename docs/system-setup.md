@@ -261,7 +261,7 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`kynt-ai-通知`（#general とは別。ほかの名前でもよい）
 2. **Slack のアプリを作る**：<https://api.slack.com/apps> →「Create New App」→ 機能を選んで作る方（「From scratch」。「Continue」が出たら押す）→ App Name：`kynt-ai 通知`、Pick a workspace：知らせを受けるワークスペース →「Create App」
 3. **Webhook を作る**：左の「Incoming Webhooks」→「Activate Incoming Webhooks」：On → 下の「Add New Webhook to Workspace」→ 1で作ったチャンネルを選ぶ →「Authorize」（「許可する」）→「Webhook URLs for Your Workspace」に出た URL の「Copy」
-4. **GitHub の環境を作る**：この製品の Settings → Environments →「New environment」→ Name：`slack-notice` →「Configure environment」
+4. **GitHub の環境を作る**：この製品の Settings → Environments →「New environment」→ Name：`slack-notice` →「Configure environment」（知らせのワークフローが先に動いて、もう一覧に `slack-notice` があれば、それを開く）
    - Deployment branches and tags：「Selected branches and tags」→「Add deployment branch or tag rule」→ Ref type：Branch、Name pattern：`main` →「Add rule」
    - Required reviewers、Wait timer：オフのまま
 5. **Webhook URL を入れる**：同じ画面の Environment secrets →「Add environment secret」→ Name：`SLACK_WEBHOOK_URL`、Value：3でコピーした URL →「Add secret」
