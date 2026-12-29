@@ -15,6 +15,7 @@ import {
   schemaResult,
   securityResult,
   verdictProblems,
+  verdictWasChecked,
 } from "./release-criteria.mjs";
 
 describe("checkRunResult", () => {
@@ -325,20 +326,57 @@ describe("公開の判定", () => {
     ]);
   });
 
-  it("オーナーが変更を求めている間は公開しない。取り消すか承認すれば止まらない", () => {
-    const owner = (state) => ({
-      state,
-      user: { login: "goataka" },
-      author_association: "OWNER",
-      body: "",
-    });
+  const byOwner = (state, commit_id = headSha) => ({
+    state,
+    commit_id,
+    user: { login: "goataka" },
+    author_association: "OWNER",
+    body: "",
+  });
+
+  it("オーナーが変更を求めている間は、ほかがそろっても公開しない。取り消せば止まらない", () => {
     expect(
-      problemsOf({ reviews: [verdict(), owner("CHANGES_REQUESTED")] }),
+      problemsOf({ reviews: [verdict(), byOwner("CHANGES_REQUESTED")] }),
     ).toEqual(["オーナーが変更を求めている"]);
     expect(
       problemsOf({
-        reviews: [verdict(), owner("CHANGES_REQUESTED"), owner("APPROVED")],
+        reviews: [verdict(), byOwner("DISMISSED")],
       }),
     ).toEqual([]);
+  });
+
+  it("オーナーが先頭のコミットを Approve した時だけ、足りない項目があっても通す", () => {
+    expect(problemsOf({ results: {}, reviews: [byOwner("APPROVED")] })).toEqual(
+      [],
+    );
+    expect(
+      problemsOf({ reviews: [byOwner("APPROVED", "b".repeat(40))] }),
+    ).toEqual(["先頭のコミットを見た「公開の判定」の記録が無い"]);
+  });
+
+  it("保存の形が変わった版は、レビューの役が「6 保存の形」をクリアと書いた時だけ補える。変わっていないのに読めない時は補えない", () => {
+    const results = { ...allClear, 6: [UNKNOWN, "変わった"] };
+    const reviews = [
+      verdict((body) =>
+        body.replace("- 11 ", "- 6 保存の形：クリア（移し替えの試験）\n- 11 "),
+      ),
+    ];
+    const stopped = ["6 保存の形：確かめられない"];
+    expect(problemsOf({ results, reviews, schemaChanged: true })).toEqual([]);
+    expect(problemsOf({ results, schemaChanged: true })).toEqual(stopped);
+    expect(problemsOf({ results, reviews })).toEqual(stopped);
+  });
+
+  it("前の版の照らし合わせが判断書に無ければ、次の版を公開しない", () => {
+    expect(problemsOf({ previousChecked: false })).toEqual([
+      "前の版の公開の判定の照らし合わせが、判断書に無い",
+    ]);
+    const row = (result, evidence) =>
+      `| 項目 | 結果 | 根拠 |\n| --- | --- | --- |\n| 公開の判定の照らし合わせ | ${result} | ${evidence} |\n`;
+    expect(verdictWasChecked(row("合った", "session_x、実行のURL"))).toBe(true);
+    expect(verdictWasChecked(row("合った", ""))).toBe(false);
+    expect(verdictWasChecked(row("合わない", "session_x"))).toBe(false);
+    expect(verdictWasChecked(row("", ""))).toBe(false);
+    expect(verdictWasChecked("")).toBe(false);
   });
 });

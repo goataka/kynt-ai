@@ -265,7 +265,7 @@ export function reviewResult(reviews, { headSha, author }) {
 /** レビューの役が項目ごとに書く、機械で決まらない項目 */
 export const judgedByReviewer = criteria.filter((c) => c.how === "AI");
 
-/** リリースPRのレビューから、先頭のコミットを見た最新の「公開の判定」を読む */
+/** リリースPRのレビューから、先頭のコミットを見た最新の「公開の判定」を読む。item は項目の番号の欄を読む関数 */
 export function verdictRecord(reviews, headSha) {
   return reviews
     .filter(isTrustedReview)
@@ -280,55 +280,84 @@ export function verdictRecord(reviews, headSha) {
         sha: field("見たコミット")?.match(/^`?([0-9a-f]{7,40})/)?.[1],
         session: field("レビューしたセッション")?.split(/\s/)[0],
         result: field("結果"),
-        items: Object.fromEntries(
-          judgedByReviewer.map(({ no, name }) => [no, field(`${no} ${name}`)]),
-        ),
+        clears: ({ no, name }) =>
+          field(`${no} ${name}`)?.startsWith(CLEAR) ?? false,
       };
     })
     .filter((r) => r.sha && headSha.startsWith(r.sha))
     .at(-1);
 }
 
-/**
- * 公開してよいか。足りないことを返し、空の時だけ公開してよい
- * - 機械の項目がすべてクリア（確かめられないはクリアに数えない）
- * - 先頭のコミットを見た「公開の判定」があり、残りの項目がクリアで、結果が「公開してよい」
- * - 判定したセッションが、リリースPRと版に入るPRの作ったセッションのどれとも違う。作ったセッションの分からないPRがあれば止める
- * - オーナーがリリースPRに変更を求めていない（オーナーはこれでいつでも止められる）
- */
-export function verdictProblems({ results, reviews, headSha, authors, owner }) {
-  const problems = criteria
-    .filter((c) => c.how === "機械" && results[c.no]?.[0] !== CLEAR)
-    .map((c) => `${c.no} ${c.name}：${results[c.no]?.[0] ?? UNKNOWN}`);
-  const unknownAuthors = authors.filter(([, session]) => !session);
-  if (unknownAuthors.length > 0)
-    problems.push(
-      `作ったセッションの分からないPR：${unknownAuthors.map(([n]) => `#${n}`).join("、")}`,
-    );
-  const record = verdictRecord(reviews, headSha);
-  if (!record) problems.push("先頭のコミットを見た「公開の判定」の記録が無い");
-  else {
-    for (const { no, name } of judgedByReviewer)
-      if (!record.items[no]?.startsWith(CLEAR))
-        problems.push(`${no} ${name}：判定の記録がクリアでない`);
-    if (record.result !== "公開してよい")
-      problems.push(`公開の判定の結果が「${record.result ?? "無し"}」`);
-    const own = authors.filter(([, session]) => session === record.session);
-    if (!record.session) problems.push("判定したセッションが書いていない");
-    else if (own.length > 0)
-      problems.push(
-        `判定したセッションが、${own.map(([n]) => `#${n}`).join("、")} を作ったセッションと同じ`,
-      );
-  }
-  const ownerReview = reviews
+/** 判断書の「公開の後の結果」に、公開の判定の照らし合わせが「合った」とあるか */
+export const verdictWasChecked = (decision) =>
+  /^\| 公開の判定の照らし合わせ \| 合った[^|]*\| [^|\s][^|]*\|/m.test(
+    decision ?? "",
+  );
+
+/** オーナーの、承認か変更の求めのうち最後のもの。コメントだけのレビューでは変わらない */
+const lastOwnerDecision = (reviews, owner) =>
+  reviews
     .filter(
       (r) =>
         r.user?.login === owner &&
         ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state),
     )
     .at(-1);
-  if (ownerReview?.state === "CHANGES_REQUESTED")
-    problems.push("オーナーが変更を求めている");
+
+/**
+ * 公開してよいか。足りないことを返し、空の時だけ公開してよい（docs/references/0054-release-by-criteria.md）
+ * - オーナーが変更を求めていれば止め、先頭のコミットを承認していれば、足りない項目があっても通す
+ * - 機械の項目がすべてクリア（確かめられないはクリアに数えない）。保存の形が変わった時の6だけは、レビューの役の「6 保存の形：クリア」で補える
+ * - 先頭のコミットを見た「公開の判定」があり、残りの項目がクリアで、結果が「公開してよい」
+ * - 判定したセッションが、リリースPRと版に入るPRの作ったセッションのどれとも違う。作ったセッションの分からないPRがあれば止める
+ * - 前の版も判定だけで公開したなら、その照らし合わせが「合った」と判断書にある
+ */
+export function verdictProblems({
+  results,
+  reviews,
+  headSha,
+  authors,
+  owner,
+  schemaChanged = false,
+  previousChecked = true,
+}) {
+  const ownerDecision = lastOwnerDecision(reviews, owner);
+  if (ownerDecision?.state === "CHANGES_REQUESTED")
+    return ["オーナーが変更を求めている"];
+  if (
+    ownerDecision?.state === "APPROVED" &&
+    ownerDecision.commit_id === headSha
+  )
+    return [];
+
+  const record = verdictRecord(reviews, headSha);
+  const covered = (c) =>
+    c.no === 6 && schemaChanged && (record?.clears(c) ?? false);
+  const problems = criteria
+    .filter(
+      (c) => c.how === "機械" && results[c.no]?.[0] !== CLEAR && !covered(c),
+    )
+    .map((c) => `${c.no} ${c.name}：${results[c.no]?.[0] ?? UNKNOWN}`);
+  const unknownAuthors = authors.filter(([, session]) => !session);
+  if (unknownAuthors.length > 0)
+    problems.push(
+      `作ったセッションの分からないPR：${unknownAuthors.map(([n]) => `#${n}`).join("、")}`,
+    );
+  if (!previousChecked)
+    problems.push("前の版の公開の判定の照らし合わせが、判断書に無い");
+  if (!record)
+    return [...problems, "先頭のコミットを見た「公開の判定」の記録が無い"];
+  for (const item of judgedByReviewer)
+    if (!record.clears(item))
+      problems.push(`${item.no} ${item.name}：判定の記録がクリアでない`);
+  if (record.result !== "公開してよい")
+    problems.push(`公開の判定の結果が「${record.result ?? "無し"}」`);
+  const own = authors.filter(([, session]) => session === record.session);
+  if (!record.session) problems.push("判定したセッションが書いていない");
+  else if (own.length > 0)
+    problems.push(
+      `判定したセッションが、${own.map(([n]) => `#${n}`).join("、")} を作ったセッションと同じ`,
+    );
   return problems;
 }
 
@@ -408,12 +437,19 @@ function main() {
   });
 
   let previous;
+  let schemaChanged = false;
   try {
     previous = run("git", ["rev-parse", "origin/release^2"], rc).trim();
-    results[6] = schemaResult(
-      run("git", ["show", "origin/release:src/data/migrations.ts"], rc),
-      rcFile("src/data/migrations.ts"),
+    const before = run(
+      "git",
+      ["show", "origin/release:src/data/migrations.ts"],
+      rc,
     );
+    const after = rcFile("src/data/migrations.ts");
+    results[6] = schemaResult(before, after);
+    const versions = [before, after].map(schemaVersionOf);
+    schemaChanged =
+      !versions.includes(undefined) && versions[0] !== versions[1];
   } catch {
     results[6] = [UNKNOWN, "前の版（origin/release）を読めません"];
   }
@@ -468,12 +504,41 @@ function main() {
   const reviews = gh(`repos/${repo}/pulls/${pr}/reviews?per_page=100`);
   results[13] = reviewResult(reviews, { headSha, author: authors[0][1] });
 
+  const owner = repo.split("/")[0];
+  // 前の版。オーナーが Approve した版は、照らし合わせが要らない。読めない時は、確かめていないとする
+  const previousVersionChecked = () => {
+    try {
+      const release = run("git", ["rev-parse", "origin/release"], rc).trim();
+      const releasePulls = gh(`repos/${repo}/commits/${release}/pulls`).filter(
+        (p) => p.base.ref === "release" && p.merged_at,
+      );
+      if (releasePulls.length === 0) return false;
+      const approved = releasePulls.some(
+        ({ number }) =>
+          lastOwnerDecision(
+            gh(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
+            owner,
+          )?.state === "APPROVED",
+      );
+      if (approved) return true;
+      const { version } = JSON.parse(
+        run("git", ["show", "origin/release:package.json"], rc),
+      );
+      return verdictWasChecked(
+        readFileSync(`docs/release-decision/${version}.md`, "utf8"),
+      );
+    } catch {
+      return false;
+    }
+  };
   const problems = verdictProblems({
     results,
     reviews,
     headSha,
     authors,
-    owner: repo.split("/")[0],
+    owner,
+    schemaChanged,
+    previousChecked: previousVersionChecked(),
   });
   if (arg("--verdict"))
     writeFileSync(
