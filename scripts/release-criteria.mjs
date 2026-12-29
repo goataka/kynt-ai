@@ -23,7 +23,6 @@ import {
   exempt,
   testedCriteria,
 } from "./check-compliance-tests.mjs";
-import { scopesOf } from "./check-limits.mjs";
 import { prNumbers } from "./release-prs.mjs";
 import { isTrustedReview } from "./check-pr-record.mjs";
 
@@ -126,45 +125,32 @@ export function schemaResult(previous, current) {
 }
 
 /**
- * 受け入れ基準のテスト。テストの名前に番号が無い基準のうち、要件が「済み」で、理由（exempt）も無いものを未達にする
- * まだ作っていない要件の基準は、テストが無くてよい
+ * 受け入れ基準のテスト。テストの名前に番号が無い基準を未達にする
+ * テストが無くてよいのは、除外の一覧（exempt）に理由を書いた基準だけ。まだ作っていない機能の基準も、そこに書く
+ * 要件の一覧の範囲では決めない。作って公開した後も「年末」や「候補」のままの要件があり、テストが消えても気づけないため
  */
 export function acceptanceResult({
   criteriaText,
   matrixText,
-  requirementsText,
   tested,
   exemptions = exempt,
 }) {
   const notInMatrix = missingCriteria(criteriaText, matrixText);
-  const scopes = scopesOf(requirementsText);
-  const requirementOf = new Map(
-    criteriaText
-      .split("\n")
-      .map((line) =>
-        /^\| (AC-[A-Z]\d{2}) \|.*\| ([A-Z]-\d{2}) \|\s*$/.exec(line),
-      )
-      .filter(Boolean)
-      .map((m) => [m[1], m[2]]),
-  );
   const untested = allCriteria(criteriaText).filter(
-    (ac) =>
-      !tested.has(ac) &&
-      !exemptions.has(ac) &&
-      scopes.get(requirementOf.get(ac)) === "済み",
+    (ac) => !tested.has(ac) && !exemptions.has(ac),
   );
   const problems = [
     ...(notInMatrix.length > 0
       ? [`対応表に載らない基準：${notInMatrix.join("、")}`]
       : []),
     ...(untested.length > 0
-      ? [`作った要件の基準でテストが無いもの：${untested.join("、")}`]
+      ? [`テストが無く、除外の理由も無い基準：${untested.join("、")}`]
       : []),
   ];
   if (problems.length > 0) return [FAILED, problems.join("。")];
   return [
     CLEAR,
-    "作った要件の受け入れ基準にはすべてテストがあり、対応表に載っている",
+    "受け入れ基準には、除外の理由を書いたもののほかはすべてテストがあり、対応表に載っている",
   ];
 }
 
@@ -354,7 +340,6 @@ function main() {
   results[7] = acceptanceResult({
     criteriaText: rcFile("docs/requirements/acceptance-criteria.md"),
     matrixText: rcFile("docs/compliance/legal-matrix.md"),
-    requirementsText: rcFile("docs/requirements/requirements-list.md"),
     tested,
   });
 

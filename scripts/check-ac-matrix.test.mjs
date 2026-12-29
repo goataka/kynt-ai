@@ -38,6 +38,12 @@ describe("受け入れ基準と対応表の確かめ（RT-17）", () => {
     ).toEqual([]);
   });
 
+  it("要件の欄のユースケースの番号（UC-10）を、要件の C-10 と取り違えない", () => {
+    const withUseCase = "| AC-Z02 | 何か | 何か | Z-01、UC-10 |";
+    const row = matrix("AC-A01").replace("| A-10 |", "| C-10 |");
+    expect(missingCriteria(withUseCase, row, new Set())).toEqual([]);
+  });
+
   it("確かめを入れた時の例外の基準は見ない", () => {
     expect(
       missingCriteria(criteria, matrix("AC-A01"), new Set(["AC-A14"])),

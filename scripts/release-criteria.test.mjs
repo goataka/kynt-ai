@@ -73,26 +73,30 @@ describe("acceptanceResult", () => {
     "| AC-B01 | 読み込み | 入る | B-10 |",
   ].join("\n");
   const matrixText = "| L-01 | 打刻 | AC-A01 |";
-  const requirementsText = [
-    "| ID | 要件 | 役割 | 範囲 | 法令 |",
-    "| A-01 | 打刻 | ユーザー | 済み | あり |",
-    "| B-10 | 読み込み | ユーザー | 候補 | なし |",
-  ].join("\n");
-
-  it("公開の基準 作った要件の基準にテストが無ければ未達、まだ作っていない要件の基準は問わない", () => {
-    const base = {
-      criteriaText,
+  const statusOf = (tested, exemptions = new Map(), text = criteriaText) =>
+    acceptanceResult({
+      criteriaText: text,
       matrixText,
-      requirementsText,
-      exemptions: new Map(),
-    };
-    expect(acceptanceResult({ ...base, tested: new Set(["AC-A01"]) })[0]).toBe(
+      exemptions,
+      tested: new Set(tested),
+    });
+
+  it("公開の基準 テストの無い受け入れ基準があれば未達。理由を書いて除外した基準だけは問わない", () => {
+    expect(statusOf(["AC-A01", "AC-B01"])[0]).toBe(CLEAR);
+    expect(statusOf(["AC-A01"], new Map([["AC-B01", "未着手"]]))[0]).toBe(
       CLEAR,
     );
-    const [status, evidence] = acceptanceResult({ ...base, tested: new Set() });
+    const [status, evidence] = statusOf(["AC-B01"]);
     expect(status).toBe(FAILED);
     expect(evidence).toContain("AC-A01");
     expect(evidence).not.toContain("AC-B01");
+  });
+
+  it("公開の基準 「要件」の欄にユースケースの番号や2つ以上の要件があっても、テストが無ければ未達", () => {
+    for (const requirement of ["A-01、UC-08", "B-10、A-01", "UC-08", ""])
+      expect(
+        statusOf([], new Map(), `| AC-A01 | 打刻 | 残る | ${requirement} |`)[0],
+      ).toBe(FAILED);
   });
 });
 
