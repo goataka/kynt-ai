@@ -217,6 +217,24 @@ test(
 );
 
 test(
+  "休暇の画面から申請へ 残りを見た従業員が、そのまま休暇を申請できる（AC-K92）",
+  { tag: ["@UC-09", "@P-04"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "休暇");
+    await page.getByRole("button", { name: "休暇を申請する" }).click();
+    await expect(page.getByLabel("申請の種類")).toHaveValue("leave");
+    await page.getByLabel("対象の日").fill("2026-12-25");
+    await page.getByRole("button", { name: "申請する", exact: true }).click();
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "2026-12-25 休暇" }),
+    ).toContainText("承認待ち");
+  },
+);
+
+test(
   "名前から勤務表へ 上長が状況の一覧と承認から、その人のその月の勤務表を開き、元の画面の同じ所へ戻る（AC-K91）",
   { tag: ["@UC-06", "@UC-07", "@P-03"] },
   async ({ page }) => {

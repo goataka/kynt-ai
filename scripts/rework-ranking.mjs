@@ -39,17 +39,35 @@ export function kindsOf(body) {
   return kinds.length > 0 ? kinds : ["種類の記録なし"];
 }
 
+/** 差し戻しの理由の種類。レビューの記録の「理由：」に、この言葉のどれか1つを書く（docs/process.md の「記録の形」） */
+export const returnReasons = [
+  "確かめの落ち",
+  "記録の食い違い",
+  "動きの漏れ",
+  "説明と画像",
+  "そのほか",
+];
+
 /** 1件のPRの、レビューの記録の回数、差し戻しの回数、問題なしの後にもう一度見た回数 */
 export function reworkOf(reviews) {
-  const results = reviews
+  const records = reviews
     .filter(isTrustedReview)
     .filter((r) => r.body?.startsWith("## レビューの記録"))
-    .sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at))
-    .map((r) => /^- 結果：(.+)$/m.exec(r.body)?.[1]?.startsWith("問題なし"));
+    .sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
+  const results = records.map((r) =>
+    /^- 結果：(.+)$/m.exec(r.body)?.[1]?.startsWith("問題なし"),
+  );
   return {
     reviews: results.length,
     returned: results.filter((ok) => !ok).length,
     again: results.slice(0, -1).filter((ok) => ok).length,
+    // 差し戻しの理由。書いていないか、決めた言葉でなければ「書いていない」に数える
+    reasons: records
+      .filter((_, i) => !results[i])
+      .map(({ body }) => {
+        const reason = /^- 理由：\s*(\S+)/m.exec(body)?.[1];
+        return returnReasons.includes(reason) ? reason : "書いていない";
+      }),
   };
 }
 
@@ -74,13 +92,41 @@ export function estimatesOf(rows, { first, last }) {
   });
 }
 
+/** マージ1件あたりの回数の基準。2026-12-20 から 12-26 の値（差し戻し115回、再レビュー101回、マージ219件） */
+export const baseline = { returned: 115 / 219, again: 101 / 219 };
+
+/** 先週の値、基準、差の1行。オーナーに毎週伝える */
+export function trendLine(merged) {
+  const part = (label, key) => {
+    const now = merged.reduce((n, pr) => n + pr[key], 0) / merged.length;
+    const [nowText, baseText] = [now, baseline[key]].map((x) => x.toFixed(2));
+    const diff = Number(nowText) - Number(baseText);
+    const sign = diff > 0 ? "+" : diff < 0 ? "-" : "±";
+    return `${label} ${nowText}回（基準 ${baseText}回、差 ${sign}${Math.abs(diff).toFixed(2)}回）`;
+  };
+  return merged.length === 0
+    ? "- **マージ1件あたり**：マージが無いので比べない"
+    : `- **マージ1件あたり**：${part("差し戻し", "returned")}、${part("再レビュー", "again")}`;
+}
+
 /** まとめの節。merged は { number, title, kinds, reviews, returned, again } の一覧 */
 export function reworkLines(merged, estimates, { first, last }) {
   const out = [`## やり直しの多い所（${first} から ${last}）`, ""];
   const sum = (list, key) => list.reduce((n, x) => n + x[key], 0);
+  out.push(trendLine(merged));
   out.push(
     `- **実測（GitHub の記録）**：マージ ${merged.length}件、レビュー ${sum(merged, "reviews")}回、差し戻し ${sum(merged, "returned")}回、問題なしの後の再レビュー ${sum(merged, "again")}回`,
   );
+  const reasons = new Map();
+  for (const reason of merged.flatMap((pr) => pr.reasons ?? []))
+    reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  if (reasons.size > 0)
+    out.push(
+      `  - 差し戻しの理由：${[...reasons]
+        .sort((a, b) => b[1] - a[1])
+        .map(([reason, n]) => `${reason} ${n}回`)
+        .join("、")}`,
+    );
   const byKind = new Map();
   // 種類が2つ以上のPRは、それぞれの種類に数える
   for (const pr of merged)
