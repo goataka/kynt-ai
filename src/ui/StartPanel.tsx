@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { loadTestData } from "../demo/test-data";
-import { createFirstAdmin, minimumPasswordLength } from "../usecases/auth";
+import {
+  createFirstAdmin,
+  login,
+  loginUnrecordedMessage,
+  minimumPasswordLength,
+} from "../usecases/auth";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 
@@ -9,13 +14,15 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
   /** 試しのデータを読み込めた時 */
   onDemoLoaded: () => void;
+  /** 会社と最初の管理者を登録し、その管理者でログインできた時 */
+  onStarted: (employeeId: string) => void;
 }>;
 
 /**
  * 従業員が1人もいない時の画面。試しのデータを読み込むか、会社と最初の管理者を登録して自社で始めるかを選ぶ。AC-K01、AC-K33
  * 初めて使う会社の担当者が、試しのデータを入れずに、自社の設定を始められるようにする
  */
-export function StartPanel({ state, onError, onDemoLoaded }: Props) {
+export function StartPanel({ state, onError, onDemoLoaded, onStarted }: Props) {
   const [companyName, setCompanyName] = useState("");
   const [id, setId] = useState("");
   const [name, setName] = useState("");
@@ -32,17 +39,21 @@ export function StartPanel({ state, onError, onDemoLoaded }: Props) {
 
   const startEmpty = async (event: React.FormEvent) => {
     event.preventDefault();
+    // 登録に続けてログインする。決めたばかりの番号とパスワードを、もう一度入れなくてよいようにする。AC-K97
+    let signedIn: Awaited<ReturnType<typeof login>> | undefined;
+    const failure = await state.runAsync(async () => {
+      await createFirstAdmin(state.dependencies, {
+        companyName,
+        id,
+        name,
+        password,
+      });
+      signedIn = await login(state.dependencies, id.trim(), password);
+    }, record());
+    if (signedIn) onStarted(signedIn.employee.id);
     onError(
-      await state.runAsync(
-        () =>
-          createFirstAdmin(state.dependencies, {
-            companyName,
-            id,
-            name,
-            password,
-          }),
-        record(),
-      ),
+      failure ??
+        (signedIn?.recorded === false ? loginUnrecordedMessage : undefined),
     );
   };
 
