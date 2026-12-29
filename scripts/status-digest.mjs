@@ -63,6 +63,12 @@ export function planRows(markdown, today) {
   return { today: todayRows, overdue };
 }
 
+/** 送れなかった Slack への知らせ。どの知らせかが分かるよう、実行の名前を出す */
+export const failedNotices = (runs) =>
+  runs
+    .filter((run) => run.conclusion === "failure")
+    .map((run) => `Slack への「${run.display_title}」（${run.html_url}）`);
+
 /** 役割の表から、今日点検する役割を選ぶ */
 export function rolesDueToday(markdown, today, { includeDaily = true } = {}) {
   const section = markdown.split("## 役割と点検")[1]?.split("\n## ")[0] ?? "";
@@ -243,6 +249,17 @@ function main() {
     if (run && run.conclusion === "failure")
       failedRuns.push(`${workflow}（${branch}、${run.html_url}）`);
   }
+
+  // 知らせは、後の1通が届くと前の失敗が隠れるので、最後の1回だけでなく、前の要約からの1日分を見る
+  failedRuns.push(
+    ...attempt(errors, "Slack への知らせの実行を読めない", [], () =>
+      failedNotices(
+        gh(
+          `repos/${repo}/actions/workflows/notice.yml/runs?branch=main&status=failure&created=${encodeURIComponent(`>=${new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 19)}Z`)}&per_page=30`,
+        ).workflow_runs,
+      ),
+    ),
+  );
 
   let summary;
   try {
