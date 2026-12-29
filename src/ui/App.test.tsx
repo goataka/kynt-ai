@@ -245,13 +245,18 @@ describe("App", () => {
       ).toBeNull(),
     );
 
-    await loginAs("A001", "kanri-2026");
-
+    // AC-K97 登録に続けてログインし、勤務形態の画面と、次に登録するものが出る
+    expect(screen.queryByRole("button", { name: "ログイン" })).toBeNull();
     expect(screen.getByRole("button", { name: "データ管理" })).toBeTruthy();
     expect(screen.getByText("試し商店")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "勤務形態" })).toBeTruthy();
 
     // 空で始めても、よく使う勤務形態が入っていて、すぐ従業員を登録できる
-    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      within(
+        screen.getByRole("navigation", { name: "画面の切り替え" }),
+      ).getByRole("button", { name: "従業員" }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "新しい従業員を登録する" }),
     );
@@ -280,6 +285,81 @@ describe("App", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));
     await screen.findByText(/A002を登録しました/);
+  });
+
+  it("AC-K97 自社で始めた管理者に次に登録するものを順に出し、押すとその画面を開く。ほかの人が入れるようになると出さない", async () => {
+    render(<App store={createMemoryStore()} />);
+    for (const [label, value] of [
+      ["会社の名前（必須）", "試し商店"],
+      ["管理者の番号（必須）", " A001 "],
+      ["管理者の氏名（必須）", "試し 管理"],
+      [/管理者のパスワード/, "kanri-2026"],
+    ] as const)
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "登録して始める" }));
+
+    const steps = within(
+      await screen.findByRole("region", { name: "はじめの登録" }),
+    );
+    expect(steps.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "勤務形態",
+      "会社のルール",
+      "36協定",
+      "締め日",
+      "従業員",
+      "仮のパスワード",
+    ]);
+    expect(
+      steps
+        .getByRole("button", { name: "勤務形態" })
+        .getAttribute("aria-current"),
+    ).toBe("step");
+    fireEvent.click(steps.getByRole("button", { name: "締め日" }));
+    expect(document.activeElement?.textContent).toBe(
+      "月の締めと給与向けの出力",
+    );
+
+    // 監査ログに、登録とログインの両方が残る
+    fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
+    const log = within(screen.getAllByRole("table").at(-1)!);
+    expect(log.getAllByText("会社と最初の管理者の登録")).toHaveLength(1);
+    expect(log.getAllByText("ログイン")).toHaveLength(1);
+
+    // 従業員を足し、仮のパスワードを発行するまで出し続ける
+    fireEvent.click(steps.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "新しい従業員を登録する" }),
+    );
+    fireEvent.change(screen.getByLabelText("従業員の番号（必須）"), {
+      target: { value: "A002" },
+    });
+    fireEvent.change(screen.getByLabelText("従業員の氏名（必須）"), {
+      target: { value: "試し 社員" },
+    });
+    fireEvent.change(screen.getByLabelText("入社日（必須）"), {
+      target: { value: "2026-12-01" },
+    });
+    const style =
+      screen.getByLabelText<HTMLSelectElement>("最初の勤務形態（必須）");
+    fireEvent.change(style, { target: { value: style.options[1]!.value } });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await screen.findByText(/A002を登録しました/);
+    fireEvent.click(steps.getByRole("button", { name: "仮のパスワード" }));
+    fireEvent.change(screen.getByLabelText("従業員"), {
+      target: { value: "A002" },
+    });
+    fireEvent.change(screen.getByLabelText("発行するパスワード"), {
+      target: { value: "kari-2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "発行する" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "はじめの登録" })).toBeNull(),
+    );
+  });
+
+  it("AC-K97 試しのデータの経営者（システム管理者）には、次に登録するものを出さない", async () => {
+    await renderWithDemoData("E001");
+    expect(screen.queryByRole("region", { name: "はじめの登録" })).toBeNull();
   });
 
   it("AC-K01 データが無い時は、試しのデータか自社の登録かを選べる", () => {
@@ -1754,13 +1834,69 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
   });
 
-  it("D-009 36協定の画面に、数える範囲と人数を出す。上長は直属の部下、人事は全員", async () => {
-    await renderWithDemoData("E003");
+  it("D-009 AC-F46 36協定の画面に、数える範囲と人数を出す。上長は直属の部下と代理で承認する人、人事は全員", async () => {
+    // E033 は代理承認者ではない上長
+    await renderWithDemoData("E033");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
-    expect(screen.getByText(/対象：直属の部下（7人）/)).toBeTruthy();
+    expect(screen.getByText(/対象：直属の部下（\d人）/)).toBeTruthy();
+    expect(screen.queryByText(/^代理（/)).toBeNull();
+
+    // E003 は E008 の代理承認者。知らせの届く小林 亮（E009）も一覧に出る
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(
+      screen.getByText(/対象：直属の部下と、代理で承認する人（9人）/),
+    ).toBeTruthy();
+    const table = within(screen.getByRole("table"));
+    const rowOf = (name: string) =>
+      table.getByText(name).closest("tr")?.textContent;
+    expect(rowOf("小林 亮")).toMatch(/代理（上長は.+）/);
+    expect(rowOf("田中 翔太")).not.toMatch(/代理/);
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
     expect(screen.getByText(/対象：全員（31人）/)).toBeTruthy();
+  });
+
+  it("AC-F47 AC-F46 「上長」の役割が無い代理承認者も36協定のタブを開け、代理で承認する人だけが出る。期間が過ぎるとタブが出ない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { employees } = createCollectionRepositories(store);
+    const delegateToE004 = (from: string, until: string) => {
+      const manager = employees.list().find(({ id }) => id === "E008")!;
+      employees.save({
+        ...manager,
+        delegateId: "E004",
+        delegatePeriod: { from, until },
+      });
+    };
+    delegateToE004("2020-01-01", "2099-12-31");
+    await loginAs("E004");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(screen.getByText(/対象：代理で承認する人（\d人）/)).toBeTruthy();
+    const names = within(screen.getByRole("table"))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.every((text) => /代理（上長は中村 浩二）/.test(text))).toBe(
+      true,
+    );
+    // 協定の内容は変えられない
+    expect(
+      screen.queryByRole("button", { name: "36協定を登録する", hidden: true }),
+    ).toBeNull();
+
+    delegateToE004("2020-01-01", "2020-01-31");
+    await switchUser("E004");
+    expect(screen.queryByRole("button", { name: "36協定" })).toBeNull();
+
+    // 変えられる人事・労務には出る。上の「出ない」の探し方が合っていることの確かめ
+    await switchUser("E002");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(
+      screen.getByRole("button", { name: "36協定を登録する", hidden: true }),
+    ).toBeTruthy();
   });
 
   it("従業員には36協定のタブが出ない", async () => {
@@ -2948,8 +3084,11 @@ describe("申請と承認の画面", () => {
         screen.queryByRole("button", { name: "登録して始める" }),
       ).toBeNull(),
     );
-    await loginAs("A001", "kanri-2026");
-    fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    fireEvent.click(
+      within(
+        screen.getByRole("navigation", { name: "画面の切り替え" }),
+      ).getByRole("button", { name: "従業員" }),
+    );
     const details = screen
       .getByText("CSVで書き出す、読み込む")
       .closest("details") as HTMLDetailsElement;
@@ -3731,7 +3870,6 @@ describe("JSONの読み込みの前の確かめ", () => {
         screen.queryByRole("button", { name: "登録して始める" }),
       ).toBeNull(),
     );
-    await loginAs("A001", "kanri-2026");
     fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
 
     expect(

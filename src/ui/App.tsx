@@ -33,6 +33,7 @@ import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
 import { SiteSwitch } from "./SiteSwitch";
 import { Icon } from "./Icon";
+import { firstSetupTab, SetupSteps } from "./SetupSteps";
 import { StartPanel } from "./StartPanel";
 import { TryAsPanel, tryAsFirstButtonId } from "./TryAsPanel";
 import { StatusPanel } from "./StatusPanel";
@@ -73,7 +74,7 @@ export function canOpen(
   if (tab === Tab.password) return true;
   if (tab === Tab.status) return canSeeStatusSummary(user, employees, today);
   if (tab === Tab.shifts) return canSeeShifts(user, employees, today);
-  if (tab === Tab.overtime) return canSeeOvertime(user);
+  if (tab === Tab.overtime) return canSeeOvertime(user, employees, today);
   if (tab === Tab.closing) return canSeeClosing(user);
   if (tab === Tab.audit) return canSeeAuditLogs(user);
   if (tab === Tab.employees) return canSeeEmployees(user);
@@ -403,6 +404,13 @@ export function App({
       setTabChosen((n) => n + 1);
     },
   };
+  const openTab = (t: Tab) => {
+    clearCorrection();
+    clearVisit();
+    setTab(t);
+    setMoreOpen(false);
+    setTabChosen((n) => n + 1);
+  };
   const barTabs = bottomBarTabs(tabs);
   // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
   const shownGroups = tabGroups
@@ -454,6 +462,7 @@ export function App({
                 state={state}
                 onError={setError}
                 onDemoLoaded={demoLoaded}
+                onStarted={(id) => signIn(id, firstSetupTab)}
               />
             )}
             <StatusMessage shown={startShown} />
@@ -538,13 +547,7 @@ export function App({
                             "--bar-order": barTabs.indexOf(t) + 1 || 50,
                           } as CSSProperties
                         }
-                        onClick={() => {
-                          clearCorrection();
-                          clearVisit();
-                          setTab(t);
-                          setMoreOpen(false);
-                          setTabChosen((n) => n + 1);
-                        }}
+                        onClick={() => openTab(t)}
                       >
                         <Icon name={t} />
                         {/* 件数は丸の数字で出し、下の帯でも「承認（2…」と切れないようにする。読み上げはボタンの名前で渡す。AC-K89 */}
@@ -581,6 +584,12 @@ export function App({
               </nav>
               <OpenTimesheetContext.Provider value={openTimesheet}>
                 <div ref={panelRef} className="panel-card">
+                  <SetupSteps
+                    state={state}
+                    user={user}
+                    shownTab={shownTab}
+                    onOpen={openTab}
+                  />
                   {shownTab === Tab.punch && (
                     <PunchPanel state={state} user={user} onError={setError} />
                   )}

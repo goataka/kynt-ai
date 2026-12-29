@@ -29,7 +29,7 @@ test.describe("公開した画面の基本の流れ", () => {
   });
 
   test(
-    "AC-K01 AC-K33 会社と最初のシステム管理者を登録してログインでき、会社名が出る",
+    "AC-K01 AC-K33 AC-K97 会社と最初のシステム管理者を登録すると、そのままログインし、会社名と次に登録するものが出る",
     { tag: ["@UC-18", "@P-10"] },
     async ({ page }) => {
       await page.goto("./app/");
@@ -45,9 +45,15 @@ test.describe("公開した画面の基本の流れ", () => {
       await expect(
         page.getByRole("heading", { name: "はじめに" }),
       ).toBeHidden();
-      await login(page, "A001", "e2e-admin-pass");
       await expect(page.getByText("試験 管理者（")).toBeVisible();
       await expect(page.getByText("サンプル商事株式会社")).toBeVisible();
+      await page
+        .getByRole("region", { name: "はじめの登録" })
+        .getByRole("button", { name: "従業員" })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "新しい従業員を登録する" }),
+      ).toBeVisible();
     },
   );
 
@@ -199,7 +205,6 @@ test.describe("公開した画面の基本の流れ", () => {
     await fresh.getByLabel(/管理者のパスワード/).fill("e2e-admin-pass");
     await fresh.getByRole("button", { name: "登録して始める" }).click();
     await expect(fresh.getByRole("heading", { name: "はじめに" })).toBeHidden();
-    await login(fresh, "A001", "e2e-admin-pass");
     await openTab(fresh, "データ管理");
     await fresh.getByLabel(/JSONを読み込む/).setInputFiles(path);
     // 置き換える前の確かめに、画面の中で答える（D-022）

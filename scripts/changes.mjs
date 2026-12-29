@@ -3,6 +3,7 @@
 // 1件マージするたびに残りのPRが衝突し、取り込みと再レビューを繰り返していた。取り込みの道具が、両方で変えた行を
 // 2行とも残す誤りも出た（2026-12-25、#510、#515）。PRごとのファイルなら衝突しない。書き方は docs/changes/README.md
 // 使い方：node scripts/changes.mjs assemble（追記を元のファイルへ集め、追記のファイルを消す）
+//         node scripts/changes.mjs list（次の版に入るリリースノートの行を、書いた日の順に見せる。どのファイルも変えない）
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import {
@@ -219,20 +220,35 @@ const japaneseDate = (date) => {
 const escapeHtml = (text) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** リリース情報のページの更新の履歴の終わりに項目を足す */
+/**
+ * リリース情報のページの更新の履歴に項目を足し、書いた日の順に並べる。同じ日の中は、今の順の後に足す
+ * 終わりに足すだけだと、先に手で書いた項目より前の日の追記があった時に、並びの確かめ（check-release-info）で落ちる
+ */
 export function addHistoryEntries(page, entries) {
   if (entries.length === 0) return page;
   const start = page.indexOf('id="history-heading"');
   const end = page.indexOf("          </dl>", start);
   if (start === -1 || end === -1)
     throw new Error(`${releasesPagePath} の更新の履歴が見つかりません`);
-  const added = entries
-    .map(
-      ({ date, text }) =>
-        `            <div>\n              <dt>${japaneseDate(date)}</dt>\n              <dd>\n                ${escapeHtml(text)}\n              </dd>\n            </div>\n`,
-    )
-    .join("");
-  return page.slice(0, end) + added + page.slice(end);
+  const added = entries.map(
+    ({ date, text }) =>
+      `            <div>\n              <dt>${japaneseDate(date)}</dt>\n              <dd>\n                ${escapeHtml(text)}\n              </dd>\n            </div>\n`,
+  );
+  const listStart = page.indexOf("\n", page.indexOf("<dl", start)) + 1;
+  const items = page
+    .slice(listStart, end)
+    .split(/(?<=\n {12}<\/div>\n)/)
+    .filter(Boolean);
+  const dayOf = (item) => {
+    const [, y, m, d] = /<dt>(\d+)年(\d+)月(\d+)日/.exec(item) ?? [];
+    if (!y)
+      throw new Error(
+        `${releasesPagePath} の更新の履歴に、日付の読めない項目があります`,
+      );
+    return Number(y) * 10000 + Number(m) * 100 + Number(d);
+  };
+  const sorted = [...items, ...added].sort((a, b) => dayOf(a) - dayOf(b));
+  return page.slice(0, listStart) + sorted.join("") + page.slice(end);
 }
 
 /** 追記のファイルの一覧（名前の順） */
@@ -242,6 +258,25 @@ export function changeFiles(dir = changesDir) {
     .map((name) => join(dir, name).replace(/\\/g, "/"))
     .filter((path) => kindOfChangeFile(path))
     .sort();
+}
+
+/** 次の版に入るリリースノートの行を、書いた日の順に並べた文。changes は { path, text } の一覧 */
+export function nextVersionDraft(changes) {
+  const releases = changes
+    .filter(({ path }) => kindOfChangeFile(path) === "release")
+    .map(({ path, text }) => ({ path, ...parseReleaseChange(text) }))
+    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+  const notes = releases.flatMap((r) => r.notes);
+  const dates = [...new Set(releases.map((r) => r.date))];
+  return [
+    `# 次の版の下書き（追記 ${releases.length}件、リリースノート ${notes.length}行）`,
+    ...dates.flatMap((date) => [
+      "",
+      `## ${date ?? "日付なし"}`,
+      "",
+      ...releases.filter((r) => r.date === date).flatMap((r) => r.notes),
+    ]),
+  ].join("\n");
 }
 
 function assemble() {
@@ -318,8 +353,17 @@ function assemble() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === "assemble") assemble();
+  else if (process.argv[2] === "list")
+    console.log(
+      nextVersionDraft(
+        changeFiles().map((path) => ({
+          path,
+          text: readFileSync(path, "utf8"),
+        })),
+      ),
+    );
   else {
-    console.error("使い方：node scripts/changes.mjs assemble");
+    console.error("使い方：node scripts/changes.mjs assemble か list");
     process.exit(2);
   }
 }

@@ -7,9 +7,11 @@ import { execMaxBuffer } from "./exec-buffer.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  branchOfChangeFile,
   collectedLines,
   isRecordOnlyChangeFile,
   kindOfChangeFile,
+  markBranch,
 } from "./changes.mjs";
 
 /** 追記だけにする記録。フォルダは、その中の .md をすべて見る */
@@ -33,6 +35,23 @@ export function firstMissingLine(before, after) {
     j++;
   }
   return undefined;
+}
+
+/**
+ * 集めて消した追記（file）の行のうち、集めた先（collected）に無い最初の行。全部あれば undefined
+ * 使用量の記録は、集める時に PR の欄が空の行へブランチの印が入る（changes.mjs の markBranch）。その形だけは同じ行とみなす。D-080
+ */
+export function lostCollectedLine(file, before, collected) {
+  const kind = kindOfChangeFile(file);
+  const lines = new Set(collected.split(/\r?\n/));
+  return collectedLines(kind, before).find(
+    (line) =>
+      !lines.has(line) &&
+      !(
+        kind === "usage-log" &&
+        lines.has(markBranch(line, branchOfChangeFile(file)))
+      ),
+  );
 }
 
 const git = (args) =>
@@ -94,11 +113,8 @@ function main() {
       kindOfChangeFile(file) === "work-log"
         ? "docs/records/work-log.md"
         : "docs/records/usage-log.md";
-    const collected = readFileSync(target, "utf8").split(/\r?\n/);
     // 見出しと表の見出しを除く、すべての行が元のファイルにあるか
-    const lost = collectedLines(kindOfChangeFile(file), before).find(
-      (l) => !collected.includes(l),
-    );
+    const lost = lostCollectedLine(file, before, readFileSync(target, "utf8"));
     if (lost)
       problems.push(
         `${file}：消した追記の行が ${target} にありません。まとめる道具（node scripts/changes.mjs assemble）で集めます：${lost.slice(0, 80)}`,

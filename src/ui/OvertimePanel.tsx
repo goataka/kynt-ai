@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { dateInputMax } from "./date-input";
 import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf } from "../domain/closing";
-import { employeeOn, type Employee } from "../domain/employee";
+import { approverIdsFor, delegatedManagerIdOf } from "../domain/approval";
+import type { Employee } from "../domain/employee";
 import {
   defaultWarningPercent,
   healthCheckThresholdMinutes,
@@ -34,10 +35,10 @@ type Props = Readonly<{
   onError: (message: string | undefined) => void;
 }>;
 
-/** 36協定の画面で全員を見る役割。ほかの上長は直属の部下だけ */
+/** 36協定の画面で全員を見る役割。ほかの上長は、直属の部下と代理で承認する人 */
 const overtimeWideRoles = ["hr", "executive", "admin"] as const;
 
-/** 見られる人。人事・労務、経営者、システム管理者は全員、上長は部下。要件 J-01 */
+/** 見られる人。人事・労務、経営者、システム管理者は全員、上長は直属の部下と、代理で承認する人。知らせの届く人とそろえる。要件 J-01、AC-F46 */
 export function overtimeTargetsOf(
   user: Employee,
   employees: readonly Employee[],
@@ -47,13 +48,21 @@ export function overtimeTargetsOf(
     return employees;
   }
   // 異動の適用日からは、新しい上長の部下になる。要件 H-06
-  return employees.filter((e) => employeeOn(e, today).managerId === user.id);
+  return employees.filter(
+    (e) =>
+      e.id !== user.id &&
+      approverIdsFor(e.id, employees, today).includes(user.id),
+  );
 }
 
-export const canSeeOvertime = (user: Employee) =>
-  ["hr", "executive", "manager", "admin"].some((role) =>
-    user.roles.includes(role as Employee["roles"][number]),
-  );
+/** タブを開ける人。「上長」の役割が無くても、部下のいる人と代理で承認する人は開ける。承認と状況のタブとそろえる。AC-F47 */
+export const canSeeOvertime = (
+  user: Employee,
+  employees: readonly Employee[],
+  today: string,
+) =>
+  user.roles.includes("manager") ||
+  overtimeTargetsOf(user, employees, today).length > 0;
 
 /** 36協定の状況。画面 S-12 */
 export function OvertimePanel({ state, user, onError }: Props) {
@@ -74,6 +83,15 @@ export function OvertimePanel({ state, user, onError }: Props) {
   const wideOvertime = overtimeWideRoles.some((r) =>
     user.roles.includes(r as never),
   );
+  // 代理承認者として見る人。上長が誰かを氏名の下に添え、直属の部下と分ける。AC-F46
+  const people = dependencies.repositories.employees.list();
+  const managerNameOf = (e: Employee) =>
+    wideOvertime
+      ? undefined
+      : people.find(
+          ({ id }) => id === delegatedManagerIdOf(e.id, user.id, people, today),
+        )?.name;
+  const isDelegated = (e: Employee) => managerNameOf(e) !== undefined;
   const allReports = employees.map((e) =>
     overtimeReportOf(dependencies, e, month, today),
   );
@@ -119,8 +137,15 @@ export function OvertimePanel({ state, user, onError }: Props) {
       <h2 id="overtime-heading">36協定の状況</h2>
       <MonthPicker label="月" value={month} onChange={setMonth} />
       <p>
-        対象：{wideOvertime ? "全員" : "直属の部下"}（{employees.length}
-        人）。見る人の役割で範囲が変わります。
+        対象：
+        {wideOvertime
+          ? "全員"
+          : employees.every((e) => !isDelegated(e))
+            ? "直属の部下"
+            : employees.every(isDelegated)
+              ? "代理で承認する人"
+              : "直属の部下と、代理で承認する人"}
+        （{employees.length}人）。見る人の役割で範囲が変わります。
       </p>
       <p>
         36協定の「1か月」は、締めの期間と同じとみなして数えます。{month}
@@ -175,6 +200,14 @@ export function OvertimePanel({ state, user, onError }: Props) {
                     <PersonTimesheet employeeId={employee.id} month={month}>
                       {employee.name}
                     </PersonTimesheet>
+                    {isDelegated(employee) && (
+                      <>
+                        <br />
+                        <span className="hint">
+                          {`代理（上長は${managerNameOf(employee)}）`}
+                        </span>
+                      </>
+                    )}
                   </td>
                   {status ? (
                     <>
