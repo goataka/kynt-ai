@@ -37,6 +37,28 @@ describe("checkRunResult", () => {
     expect(checkRunResult([run("e2e", "failure")], "e2e")[0]).toBe(FAILED);
   });
 
+  it("D-081 飛ばされた実行が後に始まっていても、中身を確かめた最新の実行で決める", () => {
+    const later = "2026-12-24T11:00:00Z";
+    const name = "PRの記録";
+    const result = (...runs) => checkRunResult(runs, name)[0];
+    expect(result(run(name, "success"), run(name, "skipped", later))).toBe(
+      CLEAR,
+    );
+    // 落ちた実行と動いている実行は、飛ばされた実行で隠さない
+    expect(result(run(name, "failure"), run(name, "skipped", later))).toBe(
+      FAILED,
+    );
+    expect(
+      result(
+        run(name, "success"),
+        { name, status: "in_progress", conclusion: null, started_at: later },
+        run(name, "skipped", "2026-12-24T12:00:00Z"),
+      ),
+    ).toBe(UNKNOWN);
+    // 飛ばされた実行しか無い時は、クリアにしない
+    expect(result(run(name, "skipped"))).toBe(FAILED);
+  });
+
   it("公開の基準 実行が無い、終わっていない時は確かめられない", () => {
     expect(checkRunResult([], "check")[0]).toBe(UNKNOWN);
     expect(

@@ -24,6 +24,16 @@ describe("PR の先頭の確かめの最新の実行", () => {
     ).toEqual(["PRの記録：最新の実行が failure です"]);
   });
 
+  it("D-081 飛ばされた実行が後に始まっていても、中身を確かめた最新の実行で決める", () => {
+    const skippedLast = run("PRの記録", "skipped", "3");
+    expect(
+      failingChecks([...passing, run("PRの記録", "success", "2"), skippedLast]),
+    ).toEqual([]);
+    expect(
+      failingChecks([...passing, run("PRの記録", "failure", "2"), skippedLast]),
+    ).toEqual(["PRの記録：最新の実行が failure です"]);
+  });
+
   it("必ず要る確かめが飛ばされただけなら、通っていないとする", () => {
     expect(
       failingChecks([...passing, run("PRの記録", "skipped", "1")]),
