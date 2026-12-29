@@ -1,0 +1,124 @@
+// 機能の優先順位の表で、点の足し算、順位の並び、候補の番号の使い回しを確かめる
+// 使い方：node scripts/check-feature-priority.mjs
+// 根拠：順位と番号の食い違いで差し戻しになった #363、#373、#541（docs/references/rework-causes.md）
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+export const path = "docs/requirements/feature-priority.md";
+
+/** 軸の重み。文書の「評価の軸と点」の表と同じ */
+export const weights = {
+  法令: 3,
+  広さ: 3,
+  人数: 2,
+  重さ: 2,
+  頻度: 1,
+  手間: 1,
+  選ばれる理由: 2,
+};
+/** 表にどれも列がある時だけ、合計を計算できる */
+const basicAxes = ["法令", "人数", "重さ", "頻度", "手間"];
+
+/** 候補の表。節の見出し、行の番号、列の名前ごとの値を持つ */
+export function candidateTables(markdown) {
+  const tables = [];
+  let heading = "";
+  let table;
+  markdown.split("\n").forEach((line, index) => {
+    if (line.startsWith("#")) heading = line.replace(/^#+ /, "");
+    if (!line.startsWith("|")) {
+      table = undefined;
+      return;
+    }
+    const cells = line
+      .split("|")
+      .slice(1, -1)
+      .map((cell) => cell.trim());
+    if (table === undefined) {
+      table = { heading, columns: cells, rows: [] };
+      if (cells.includes("要件") && cells.includes("合計")) tables.push(table);
+      return;
+    }
+    if (cells.every((cell) => /^:?-+:?$/.test(cell))) return;
+    table.rows.push({
+      line: index + 1,
+      ...Object.fromEntries(table.columns.map((name, i) => [name, cells[i]])),
+    });
+  });
+  return tables;
+}
+
+const sourcesOf = (row) => {
+  const text = row["出した会社や視点"] ?? "-";
+  return text === "-" ? 0 : text.split("、").length;
+};
+/** 「同点の時」の決まりの順。番号の順は、表の書き方が分かれるので見ない */
+const rankKeys = [
+  (row) => Number(row["合計"]),
+  (row) => Number(row["法令"]),
+  (row) => Number(row["広さ"] ?? 0),
+  (row) => Number(row["人数"]),
+  sourcesOf,
+  (row) => Number(row["手間"]),
+];
+const comesFirst = (a, b) => {
+  for (const key of rankKeys) if (key(a) !== key(b)) return key(a) > key(b);
+  return true;
+};
+
+export function priorityProblems(markdown) {
+  const problems = [];
+  const added = new Map();
+  const tables = candidateTables(markdown);
+  // 並びを見るのは、今使っている（最後の）順位の表だけ。前の版の後の表は、その時の記録として残す
+  const current = tables.findLast(({ columns }) => columns.includes("順位"));
+  for (const table of tables) {
+    const { heading, columns, rows } = table;
+    const scored = basicAxes.every((axis) => columns.includes(axis));
+    rows.forEach((row, i) => {
+      const at = `${path}:${row.line} ${row["要件"]}`;
+      if (scored) {
+        const total = Object.entries(weights).reduce(
+          (sum, [axis, weight]) => sum + Number(row[axis] ?? 0) * weight,
+          0,
+        );
+        if (total !== Number(row["合計"]))
+          problems.push(
+            `${at}：合計が${row["合計"]}ですが、軸の点から計算すると${total}です`,
+          );
+      }
+      if (scored && table === current) {
+        if (Number(row["順位"]) !== i + 1)
+          problems.push(
+            `${at}：順位が${row["順位"]}ですが、上から${i + 1}番目です`,
+          );
+        const next = rows[i + 1];
+        if (next && !comesFirst(row, next))
+          problems.push(
+            `${at}：同点の時の決まりでは、次の行の ${next["要件"]} が先です`,
+          );
+      }
+      // 新しい候補を足す節では、番号は1つの候補だけに使う
+      if (/足した候補$/.test(heading)) {
+        const first = added.get(row["要件"]);
+        if (first)
+          problems.push(
+            `${at}：番号が「${first.heading}」の「${first.name}」に使われています`,
+          );
+        else added.set(row["要件"], { heading, name: row["内容"] });
+      }
+    });
+  }
+  return problems;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const problems = priorityProblems(readFileSync(path, "utf8"));
+  if (problems.length > 0) {
+    console.error(
+      `機能の優先順位の食い違い：\n${problems.map((p) => `- ${p}`).join("\n")}`,
+    );
+    process.exit(1);
+  }
+  console.log("機能の優先順位の点、順位、番号は合っています");
+}
