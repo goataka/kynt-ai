@@ -8,11 +8,13 @@ import {
   auditResult,
   checkRunResult,
   complianceResult,
+  criteria,
   pullsResult,
   report,
   reviewResult,
   schemaResult,
   securityResult,
+  verdictProblems,
 } from "./release-criteria.mjs";
 
 describe("checkRunResult", () => {
@@ -230,5 +232,113 @@ describe("report", () => {
     expect(text).toContain("| 2 | 画面の自動確認 | 未達 | b／c |");
     expect(text).toContain("| 11 | 重い不具合 | AIが確かめる |");
     expect(text).toContain("機械で判定した11項目中1項目クリア");
+  });
+});
+
+describe("公開の判定", () => {
+  const headSha = "a".repeat(40);
+  const allClear = Object.fromEntries(
+    criteria.filter((c) => c.how === "機械").map((c) => [c.no, [CLEAR, "x"]]),
+  );
+  const verdict = (change = (body) => body, extra = {}) => ({
+    author_association: "COLLABORATOR",
+    state: "COMMENTED",
+    submitted_at: "2026-12-30T01:00:00Z",
+    user: { login: "goabot" },
+    body: change(`## 公開の判定
+- 役割：レビュー
+- レビューしたセッション：reviewer
+- 見たコミット：${headSha}
+- 11 重い不具合：クリア（開いている重い不具合は無い）
+- 12 検証の結果：クリア（前の版の指摘は直した）
+- 14 費用：クリア（0円）
+- 結果：公開してよい
+`),
+    ...extra,
+  });
+  const problemsOf = (over = {}) =>
+    verdictProblems({
+      results: allClear,
+      reviews: [verdict()],
+      headSha,
+      authors: [
+        [600, "maker"],
+        [598, "maker"],
+      ],
+      owner: "goataka",
+      ...over,
+    });
+
+  it("機械の項目がすべてクリアで、別のセッションの判定が「公開してよい」なら、足りないことは無い", () => {
+    expect(problemsOf()).toEqual([]);
+  });
+
+  it("未達も「確かめられない」も公開しない", () => {
+    expect(
+      problemsOf({
+        results: {
+          ...allClear,
+          2: [FAILED, "e2e の失敗"],
+          9: [UNKNOWN, "記録が無い"],
+        },
+      }),
+    ).toEqual(["2 画面の自動確認：未達", "9 法令の準拠：確かめられない"]);
+    expect(problemsOf({ results: {} })).toHaveLength(11);
+  });
+
+  it("判定の記録が無い、前のコミットを見た、共同作業者でない人が書いた、取り消された時は公開しない", () => {
+    const missing = ["先頭のコミットを見た「公開の判定」の記録が無い"];
+    for (const reviews of [
+      [],
+      [verdict((body) => body.replace(headSha, "b".repeat(40)))],
+      [verdict(undefined, { author_association: "NONE" })],
+      [verdict(undefined, { state: "DISMISSED" })],
+    ])
+      expect(problemsOf({ reviews })).toEqual(missing);
+  });
+
+  it("レビューの役の項目のどれかがクリアでないか、結果が「公開しない」なら公開しない。後の判定で決める", () => {
+    const failed = verdict(
+      (body) =>
+        body
+          .replace("12 検証の結果：クリア", "12 検証の結果：未達")
+          .replace("公開してよい", "公開しない"),
+      { submitted_at: "2026-12-30T02:00:00Z" },
+    );
+    expect(problemsOf({ reviews: [failed, verdict()] })).toEqual([
+      "12 検証の結果：判定の記録がクリアでない",
+      "公開の判定の結果が「公開しない」",
+    ]);
+  });
+
+  it("作った側のセッションの判定と、作ったセッションの分からないPRがある時は公開しない", () => {
+    expect(
+      problemsOf({
+        authors: [
+          [600, "maker"],
+          [598, "reviewer"],
+        ],
+      }),
+    ).toEqual(["判定したセッションが、#598 を作ったセッションと同じ"]);
+    expect(problemsOf({ authors: [[600, undefined]] })).toEqual([
+      "作ったセッションの分からないPR：#600",
+    ]);
+  });
+
+  it("オーナーが変更を求めている間は公開しない。取り消すか承認すれば止まらない", () => {
+    const owner = (state) => ({
+      state,
+      user: { login: "goataka" },
+      author_association: "OWNER",
+      body: "",
+    });
+    expect(
+      problemsOf({ reviews: [verdict(), owner("CHANGES_REQUESTED")] }),
+    ).toEqual(["オーナーが変更を求めている"]);
+    expect(
+      problemsOf({
+        reviews: [verdict(), owner("CHANGES_REQUESTED"), owner("APPROVED")],
+      }),
+    ).toEqual([]);
   });
 });
