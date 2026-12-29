@@ -258,9 +258,9 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 着手、公開の判定と結果、日次レポートを、GitHub Actions から Slack に送るための設定です。
 出どころは、オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」です。承認や設定の依頼、質問、問題の報告は、今までどおりメインのチャットで伝えます。
 
-1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`report`（2026-12-29 20:26 にオーナーが決めた「チャンネル名はreportにします。」。#general とは別）
-2. **Slack のアプリを作る**：<https://api.slack.com/apps> →「Create New App」→ 機能を選んで作る方（「From scratch」。「Continue」が出たら押す）→ App Name：`kynt-ai 通知`、Pick a workspace：知らせを受けるワークスペース →「Create App」
-3. **Webhook を作る**：左の「Incoming Webhooks」→「Activate Incoming Webhooks」：On → 下の「Add New Webhook to Workspace」→ 1で作ったチャンネルを選ぶ →「Authorize」（「許可する」）→「Webhook URLs for Your Workspace」に出た URL の「Copy」
+1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`kint-ai-report`（オーナーが決めた名前。2026-12-29 20:38「kint-ai-report にしました。」。#general とは別。名前を変えても、知らせは届く）
+2. **Slack のアプリを作る**：<https://api.slack.com/apps> →「Create New App」→ 「Pick features」（前の画面では「From scratch」。「Continue」が出たら押す）→ App Name：`kynt-ai 通知`、Pick a workspace：知らせを受けるワークスペース →「Create App」
+3. **Webhook を作る**：左の「Incoming Webhooks」→「Activate Incoming Webhooks」：On（機能を選ぶ画面が出た時も、選ぶのは「Incoming Webhooks」だけ。ほかの項目は触らない）→ 下の「Add New Webhook to Workspace」→ 1で作ったチャンネル（非公開なら、自分が入っているもの）を選ぶ →「Authorize」（「許可する」）→「Webhook URLs for Your Workspace」に出た URL の「Copy」
 4. **GitHub の環境を作る**：この製品の Settings → Environments →「New environment」→ Name：`slack-notice` →「Configure environment」（知らせのワークフローが先に動いて、もう一覧に `slack-notice` があれば、それを開く）
    - Deployment branches and tags：「Selected branches and tags」→「Add deployment branch or tag rule」→ Ref type：Branch、Name pattern：`main` →「Add rule」
    - Required reviewers、Wait timer：オフのまま
