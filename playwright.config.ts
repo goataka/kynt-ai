@@ -21,6 +21,8 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
   retries: 0,
+  // GitHub Actions の仕事の機械は4コア。Playwright の初めの値（コアの半分の2つ）だと、確かめを待つ時間が長い
+  ...(process.env.CI && { workers: 4 }),
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL,
