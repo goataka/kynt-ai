@@ -13,6 +13,7 @@ import {
   report,
   reviewResult,
   schemaResult,
+  strayCommitsOf,
   securityResult,
   verdictProblems,
   verdictWasChecked,
@@ -274,7 +275,7 @@ describe("公開の判定", () => {
     user: { login: "goabot" },
     body: change(`## 公開の判定
 - 役割：レビュー
-- レビューしたセッション：session_01Reviewer0000000000
+- レビューしたセッション：session_01Reviewer00000000000000
 - 見たコミット：${headSha}
 - 11 重い不具合：クリア（開いている重い不具合は無い）
 - 12 検証の結果：クリア（前の版の指摘は直した）
@@ -289,8 +290,8 @@ describe("公開の判定", () => {
       reviews: [verdict()],
       headSha,
       authors: [
-        [600, "session_01Maker000000000000"],
-        [598, "session_01Maker000000000000"],
+        [600, "session_01Maker00000000000000000"],
+        [598, "session_01Maker00000000000000000"],
       ],
       owner: "goataka",
       ...over,
@@ -314,14 +315,20 @@ describe("公開の判定", () => {
   });
 
   it("判定の記録が無い、前のコミットを見た、共同作業者でない人が書いた、取り消された時は公開しない", () => {
-    const missing = ["先頭のコミットを見た「公開の判定」の記録が無い"];
-    for (const reviews of [
-      [],
-      [verdict((body) => body.replace(headSha, "b".repeat(40)))],
-      [verdict(undefined, { author_association: "NONE" })],
-      [verdict(undefined, { state: "DISMISSED" })],
-    ])
-      expect(problemsOf({ reviews })).toEqual(missing);
+    expect(problemsOf({ reviews: [] })).toEqual(["「公開の判定」の記録が無い"]);
+    expect(
+      problemsOf({
+        reviews: [verdict(undefined, { author_association: "NONE" })],
+      }),
+    ).toEqual(["「公開の判定」の記録が無い"]);
+    expect(
+      problemsOf({
+        reviews: [verdict((body) => body.replace(headSha, "b".repeat(40)))],
+      }),
+    ).toEqual(["最新の「公開の判定」が、先頭のコミットを見ていない"]);
+    expect(
+      problemsOf({ reviews: [verdict(undefined, { state: "DISMISSED" })] }),
+    ).toEqual(["最新の「公開の判定」が取り消されている"]);
   });
 
   it("レビューの役の項目のどれかがクリアでないか、結果が「公開しない」なら公開しない。後の判定で決める", () => {
@@ -342,8 +349,8 @@ describe("公開の判定", () => {
     expect(
       problemsOf({
         authors: [
-          [600, "session_01Maker000000000000"],
-          [598, "session_01Reviewer0000000000"],
+          [600, "session_01Maker00000000000000000"],
+          [598, "session_01Reviewer00000000000000"],
         ],
       }),
     ).toEqual(["判定したセッションが、#598 を作ったセッションと同じ"]);
@@ -352,9 +359,9 @@ describe("公開の判定", () => {
     ]);
     // 頭やリンクの形を変えても、同じ会話は同じと見る
     for (const same of [
-      "cse_01Reviewer0000000000",
-      "https://claude.ai/code/session_01Reviewer0000000000",
-      "`session_01Reviewer0000000000`（作った役）",
+      "cse_01Reviewer00000000000000",
+      "https://claude.ai/code/session_01Reviewer00000000000000",
+      "`session_01Reviewer00000000000000`（作った役）",
     ])
       expect(problemsOf({ authors: [[600, same]] })).toEqual([
         "判定したセッションが、#600 を作ったセッションと同じ",
@@ -373,15 +380,30 @@ describe("公開の判定", () => {
     body: "",
   });
 
-  it("オーナーが変更を求めている間は、ほかがそろっても公開しない。取り消せば止まらない", () => {
+  it("オーナーが変更を求めている間は、ほかがそろっても公開しない。消えるのは、オーナー自身が取り消した時だけ", () => {
+    const stopped = ["オーナーが変更を求めている"];
     expect(
       problemsOf({ reviews: [verdict(), byOwner("CHANGES_REQUESTED")] }),
-    ).toEqual(["オーナーが変更を求めている"]);
+    ).toEqual(stopped);
+    const reviews = [verdict(), { ...byOwner("DISMISSED"), id: 7 }];
+    const by = (actor, state = "changes_requested") => [
+      { reviewId: 7, state, actor },
+    ];
+    expect(problemsOf({ reviews, dismissals: by("goataka") })).toEqual([]);
+    // 書き込みの権限があれば取り消せるので、AIの名義で取り消しても止まったまま。記録が無い時も止める
+    expect(problemsOf({ reviews, dismissals: by("goabot") })).toEqual(stopped);
+    expect(problemsOf({ reviews })).toEqual(stopped);
+    // push で取り消された承認は、承認でなくなるだけで、止めはしない
+    expect(
+      problemsOf({ reviews, dismissals: by("goabot", "approved") }),
+    ).toEqual([]);
+    // 承認が取り消されても、その後の変更の求めは残る
     expect(
       problemsOf({
-        reviews: [verdict(), byOwner("DISMISSED")],
+        reviews: [...reviews, byOwner("CHANGES_REQUESTED")],
+        dismissals: by("goabot", "approved"),
       }),
-    ).toEqual([]);
+    ).toEqual(stopped);
   });
 
   it("オーナーが先頭のコミットを Approve した時だけ、足りない項目があっても通す", () => {
@@ -390,7 +412,104 @@ describe("公開の判定", () => {
     );
     expect(
       problemsOf({ reviews: [byOwner("APPROVED", "b".repeat(40))] }),
-    ).toEqual(["先頭のコミットを見た「公開の判定」の記録が無い"]);
+    ).toEqual(["「公開の判定」の記録が無い"]);
+  });
+
+  it("「クリア」の後に別の言葉が続く項目は、クリアに数えない", () => {
+    for (const written of [
+      "クリアでない（1件開いている）",
+      "クリア 以外",
+      "クリアとは言えない",
+      "未達",
+    ])
+      expect(
+        problemsOf({
+          reviews: [
+            verdict((body) =>
+              body.replace(
+                "11 重い不具合：クリア（開いている重い不具合は無い）",
+                `11 重い不具合：${written}`,
+              ),
+            ),
+          ],
+        }),
+      ).toEqual(["11 重い不具合：判定の記録がクリアでない"]);
+  });
+
+  it("後から出した判定の書き方が崩れていても、前の「公開してよい」に戻らない", () => {
+    const later = { submitted_at: "2026-12-30T02:00:00Z" };
+    const no = (body) => body.replace("公開してよい", "公開しない");
+    const broken = [
+      (body) => no(body).replace(/- 見たコミット：.*\n/, ""),
+      (body) => `\n${no(body)}`,
+      (body) => no(body).replace("## 公開", "### 公開"),
+      (body) => `まとめ\n\n${no(body)}`,
+      (body) => `${body}- 結果：公開しない\n`,
+      (body) => no(body).replace("## 公開の判定", "## 判定"),
+      (body) => body.replace("役割：レビュー", "役割：開発"),
+      (body) => body.replace("## 公開の判定", "## 公開の判定の書き方（例）"),
+      (body) => body.replace(headSha, "b".repeat(40)),
+    ];
+    for (const change of broken) {
+      const problems = problemsOf({
+        reviews: [verdict(), verdict(change, later)],
+      });
+      expect(problems, change.toString()).toHaveLength(1);
+      expect(problems[0]).toMatch(/^最新の「公開の判定」/);
+    }
+    expect(
+      problemsOf({
+        reviews: [verdict(), verdict(no, { ...later, state: "DISMISSED" })],
+      }),
+    ).toEqual(["最新の「公開の判定」が取り消されている"]);
+    // ふつうのレビューの記録が「公開の判定」に触れていても、判定とは見なさない
+    const review = verdict(
+      () =>
+        "## レビューの記録\n\n- 結果：問題なし\n- 公開の判定の印は後で見る\n",
+      later,
+    );
+    expect(problemsOf({ reviews: [verdict(), review] })).toEqual([]);
+  });
+
+  it("識別子が途中で切れた時、形が違う時、2つある時は、別の会話と見なさない", () => {
+    const unknown = [
+      "session_01Reviewer0000",
+      "another-review-session-long",
+      "64ed9748-4bff-5be0-95c3-8f569ef3d6c9",
+      "session_01Reviewer00000000000000x",
+      "session_01Reviewer00000000000000、session_01Other000000000000000000",
+    ];
+    for (const session of unknown) {
+      expect(
+        problemsOf({
+          reviews: [
+            verdict((body) =>
+              body.replace("session_01Reviewer00000000000000", session),
+            ),
+          ],
+        }),
+        session,
+      ).toEqual(["判定したセッションの識別子を読めない"]);
+      expect(problemsOf({ authors: [[600, session]] }), session).toEqual([
+        "作ったセッションの分からないPR：#600",
+      ]);
+    }
+  });
+
+  it("main に無い変更がリリース候補に直接入っていれば、公開しない", () => {
+    expect(problemsOf({ strayCommits: ["abc1234"] })).toEqual([
+      "main に無い変更が、リリース候補に直接入っている：abc1234",
+    ]);
+    // 中身がどちらかの親と同じマージは数えず、混ぜたマージと、写しでないコミットは数える
+    const trees = { m1: "T1", p1: "T1", p2: "T2", m2: "T9", p3: "T3" };
+    const parents = { m1: "p1\np2", m2: "p1\np3" };
+    const git = (args) => {
+      if (args.includes("--cherry-pick")) return "c1\n";
+      if (args.includes("--merges")) return "m1\nm2\n";
+      const [name] = args[1].split("^");
+      return args[1].endsWith("^@") ? parents[name] : trees[name];
+    };
+    expect(strayCommitsOf(git)).toEqual(["c1", "m2"]);
   });
 
   it("保存の形が変わった版は、レビューの役が「6 保存の形」をクリアと書いた時だけ補える。変わっていないのに読めない時は補えない", () => {
@@ -414,7 +533,9 @@ describe("公開の判定", () => {
       `| 項目 | 結果 | 根拠 |\n| --- | --- | --- |\n| 公開の判定の照らし合わせ | ${result} | ${evidence} |\n`;
     expect(verdictWasChecked(row("合った", "session_x、実行のURL"))).toBe(true);
     expect(verdictWasChecked(row("合った", ""))).toBe(false);
+    expect(verdictWasChecked(row("合った（3件）", "session_x"))).toBe(true);
     expect(verdictWasChecked(row("合わない", "session_x"))).toBe(false);
+    expect(verdictWasChecked(row("合ったか確かめていない", "x"))).toBe(false);
     expect(verdictWasChecked(row("", ""))).toBe(false);
     expect(verdictWasChecked("")).toBe(false);
   });

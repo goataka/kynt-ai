@@ -95,7 +95,7 @@ jobs:
         # 成果物を取れない環境からも読めるよう、ログにも出す
         run: |
           set -euo pipefail
-          git -C ../rc fetch --no-tags origin release:refs/remotes/origin/release
+          git -C ../rc fetch --no-tags origin +release:refs/remotes/origin/release +main:refs/remotes/origin/main
           node scripts/release-criteria.mjs --pr "$PR" --rc ../rc --verdict ../verdict.json > ../release-criteria.md
           cat ../release-criteria.md >> "$GITHUB_STEP_SUMMARY"
           cat ../release-criteria.md
@@ -116,10 +116,10 @@ jobs:
           retention-days: 90
 
   # リリース候補のファイルを読むジョブには書き込みの権限を渡さず、印を付けるだけのジョブを分ける
-  # 判定できずに落ちた時は動かず、印が付かない。印の無い版は、必須のチェックがそろわずマージされない
+  # 判定の途中で落ちた時は「判定できなかった」の印を付け、前の判定の成功を残さない
   verdict:
     needs: criteria
-    if: needs.criteria.outputs.state
+    if: ${{ !cancelled() && needs.criteria.outputs.sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -129,13 +129,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.criteria.outputs.sha }}
-          STATE: ${{ needs.criteria.outputs.state }}
+          STATE: ${{ needs.criteria.outputs.state || 'error' }}
           MISSING: ${{ needs.criteria.outputs.missing }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           if [ "$STATE" = "success" ]; then
             description="基準を満たし、別の役が公開してよいと判定した"
+          elif [ "$STATE" = "error" ]; then
+            description="判定できなかった。実行のログを見る"
           else
             description="足りないこと ${MISSING}件。実行の要約を見る"
           fi
