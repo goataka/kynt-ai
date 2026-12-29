@@ -24,13 +24,13 @@ import {
   exempt,
   testedCriteria,
 } from "./check-compliance-tests.mjs";
-import { latestRun } from "./check-head-checks.mjs";
+import { latestRun } from "kynt-ai-team/scripts/check-head-checks.mjs";
 import { prNumbers } from "./release-prs.mjs";
 import {
   authorSession,
   isTrustedReview,
   trustedAssociations,
-} from "./check-pr-record.mjs";
+} from "kynt-ai-team/scripts/check-pr-record.mjs";
 
 export const CLEAR = "クリア";
 export const FAILED = "未達";

@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { usageRows } from "./changes.mjs";
-import { isTrustedReview } from "./check-pr-record.mjs";
+import { isTrustedReview } from "kynt-ai-team/scripts/check-pr-record.mjs";
 import { prLookup, usageText } from "./daily-report.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 

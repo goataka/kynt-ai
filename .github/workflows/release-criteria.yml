@@ -75,6 +75,11 @@ jobs:
           persist-credentials: false
           ref: main
           path: main
+      # リリース候補のファイルを取り出す前に済ませる
+      - if: steps.pr.outputs.number
+        uses: ./main/.github/actions/team-scripts
+        with:
+          dir: main
       - if: steps.pr.outputs.number
         uses: actions/checkout@v7.0.1
         with:

@@ -16,7 +16,7 @@ import {
   usageRows,
 } from "./changes.mjs";
 import { fileURLToPath } from "node:url";
-import { reviewsOn } from "./count-reviews.mjs";
+import { reviewsOn } from "kynt-ai-team/scripts/count-reviews.mjs";
 
 export const usagePath = "docs/records/usage-log.md";
 
