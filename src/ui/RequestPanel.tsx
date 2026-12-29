@@ -40,6 +40,9 @@ import {
   familyLeaveSummaryOf,
 } from "../usecases/family-leave";
 import {
+  breakCrossesMidnight,
+  clockInStateOf,
+  correctionDayOf,
   proxyTargetsOf,
   submitRequest,
   withdrawRequest,
@@ -63,8 +66,8 @@ type Props = Readonly<{
 type CorrectionForm = Readonly<{
   kind: PunchKind;
   time: string;
-  /** 次の日の打刻。0時を越えた退勤など、勤務の日の次の日の打刻を直す時（新-54） */
-  nextDay: boolean;
+  /** 次の日の打刻。0時を越えた退勤など、勤務の日の次の日の打刻を直す時（新-54）。選ぶまでは、時刻と打刻から見立てる（新-80） */
+  nextDay: boolean | undefined;
   location: WorkLocation;
   replacesPunchId: string;
 }>;
@@ -83,7 +86,7 @@ export type RequestPrefill = Readonly<{
 
 function toCorrectedPunch(
   targetDate: string,
-  form: CorrectionForm,
+  form: Omit<CorrectionForm, "nextDay"> & Readonly<{ nextDay: boolean }>,
 ): CorrectedPunch {
   return {
     kind: form.kind,
@@ -135,7 +138,7 @@ export function RequestPanel({
   const [correction, setCorrection] = useState<CorrectionForm>({
     kind: firstPunchKind,
     time: "",
-    nextDay: false,
+    nextDay: undefined,
     location: WorkLocation.office,
     replacesPunchId: "",
   });
@@ -176,6 +179,60 @@ export function RequestPanel({
       applicant.id,
       dependencies.repositories.punches.listByEmployee(applicant.id),
     ).get(targetDate) ?? [];
+  const replacedPunch = originals.find(
+    (p) => p.id === correction.replacesPunchId,
+  );
+  const correctionDay =
+    isCorrection && isDateText(targetDate) && correction.time !== ""
+      ? correctionDayOf(
+          dependencies,
+          applicant.id,
+          targetDate,
+          {
+            kind: correction.kind,
+            location: correction.location,
+            time: correction.time,
+            replacesPunchId: correction.replacesPunchId || undefined,
+          },
+          correction.nextDay,
+        )
+      : undefined;
+  // 時刻を入れる前は、置き換える打刻の日を引き継ぐ
+  const nextDay =
+    correctionDay?.nextDay ??
+    correction.nextDay ??
+    (replacedPunch !== undefined &&
+      toBusinessDate(replacedPunch.punchedAt) > targetDate);
+  const punchDate =
+    nextDay && isDateText(targetDate) ? addDays(targetDate, 1) : targetDate;
+  // 休憩の間に0時を越えた時は、終わりだけが次の日になる
+  const breakEndsNextDay =
+    nextDay || breakCrossesMidnight(correction.time, breakEndTime);
+  /** 日をまたぐ時と、対象の日に出勤が無い時だけ、直す日時と入る勤務の日を出す */
+  const correctionDayNote = () => {
+    if (correctionDay === undefined) return undefined;
+    const { workDate } = correctionDay;
+    const what = `${punchDate} ${correction.time} の${punchKindLabels[correction.kind]}です。`;
+    if (nextDay && workDate !== targetDate)
+      return `${what}${targetDate} の勤務には入りません。今の打刻を直す時は「置き換える打刻」で選びます。`;
+    if (nextDay || workDate !== targetDate)
+      return `${what}${workDate} の勤務に入ります。`;
+    if (correction.kind !== PunchKind.clockIn) {
+      const clockIn = clockInStateOf(dependencies, applicant.id, targetDate);
+      if (clockIn === "none")
+        return `${targetDate} には出勤の打刻がありません。`;
+      if (clockIn === "pending")
+        return `${targetDate} の出勤の打刻修正は、まだ承認されていません。`;
+    }
+    if (
+      correction.kind === PunchKind.breakStart &&
+      breakEndTime !== "" &&
+      breakEndsNextDay
+    )
+      return `休憩の終わりは ${addDays(targetDate, 1)} ${breakEndTime} です。`;
+    return undefined;
+  };
+  const dayNote = correctionDayNote();
   const nameOfEmployee = (id: string) =>
     dependencies.repositories.employees.list().find((e) => e.id === id)?.name ??
     id;
@@ -209,7 +266,7 @@ export function RequestPanel({
           reason,
           correctedPunch: isCorrection
             ? isDateText(targetDate) && correction.time !== ""
-              ? toCorrectedPunch(targetDate, correction)
+              ? toCorrectedPunch(targetDate, { ...correction, nextDay })
               : undefined
             : undefined,
           breakEndPunch:
@@ -221,6 +278,7 @@ export function RequestPanel({
                   ...toCorrectedPunch(targetDate, {
                     ...correction,
                     time: breakEndTime,
+                    nextDay: breakEndsNextDay,
                   }),
                   kind: PunchKind.breakEnd,
                   replacesPunchId: undefined,
@@ -258,7 +316,10 @@ export function RequestPanel({
               誰の申請か
               <select
                 value={applicant.id}
-                onChange={(e) => setApplicantId(e.target.value)}
+                onChange={(e) => {
+                  setApplicantId(e.target.value);
+                  setCorrection({ ...correction, nextDay: undefined });
+                }}
                 aria-describedby="proxy-hint"
               >
                 <option value={user.id}>自分</option>
@@ -299,6 +360,7 @@ export function RequestPanel({
             value={targetDate}
             onChange={(e) => {
               setTargetDate(e.target.value);
+              setCorrection({ ...correction, nextDay: undefined });
               setDateTouched(true);
               setDateCleared(false);
             }}
@@ -430,19 +492,24 @@ export function RequestPanel({
             <label>
               <input
                 type="checkbox"
-                checked={correction.nextDay}
+                checked={nextDay}
                 onChange={(e) =>
                   setCorrection({ ...correction, nextDay: e.target.checked })
                 }
               />
               次の日の打刻（0時を越えた退勤など）
             </label>
+            {dayNote !== undefined && (
+              <p role="status" aria-label="直す打刻の日">
+                {dayNote}
+              </p>
+            )}
             <label>
               置き換える打刻
               <select
                 value={correction.replacesPunchId}
                 onChange={(e) => {
-                  // 置き換える時は、元の打刻の種類、場所、翌日かを引き継ぐ。選び直せる
+                  // 置き換える時は、元の打刻の種類と場所を引き継ぐ。次の日かは見立て直す。選び直せる
                   const replaced = originals.find(
                     (p) => p.id === e.target.value,
                   );
@@ -451,10 +518,7 @@ export function RequestPanel({
                     replacesPunchId: e.target.value,
                     kind: replaced?.kind ?? correction.kind,
                     location: replaced?.location ?? correction.location,
-                    nextDay:
-                      replaced === undefined
-                        ? correction.nextDay
-                        : toBusinessDate(replaced.punchedAt) > targetDate,
+                    nextDay: undefined,
                   });
                 }}
               >

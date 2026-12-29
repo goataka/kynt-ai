@@ -4573,6 +4573,114 @@ describe("0時を越えた退勤（新-54）", () => {
       new Date(`${nextDay}T01:00:00+09:00`).toISOString(),
     );
   });
+
+  it("AC-C42 夜勤の退勤と休憩の打刻修正は、時刻を入れるだけで次の日になり、入る勤務の日が分かる", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const dayBefore = (days: number) =>
+      toBusinessDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
+    const day = dayBefore(3);
+    const nextDay = dayBefore(2);
+    createCollectionRepositories(store).punches.append({
+      id: "night-clockIn",
+      employeeId: "E010",
+      kind: "clockIn",
+      location: "office",
+      punchedAt: new Date(`${day}T22:00:00+09:00`).toISOString(),
+    });
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    change("申請の種類", "punchCorrection");
+    change("対象の日", day);
+    change("打刻の種類", "clockOut");
+    change("時刻", "06:00");
+    const box = screen.getByLabelText(
+      "次の日の打刻（0時を越えた退勤など）",
+    ) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(
+      screen.getByRole("status", { name: "直す打刻の日" }).textContent,
+    ).toBe(`${nextDay} 06:00 の退勤です。${day} の勤務に入ります。`);
+
+    // 出勤の打刻が無い日は、無いことが分かる
+    change("対象の日", dayBefore(6));
+    expect(
+      screen.getByRole("status", { name: "直す打刻の日" }).textContent,
+    ).toBe(`${dayBefore(6)} には出勤の打刻がありません。`);
+    // 出勤も忘れて、出勤の打刻修正を先に申請した時は、承認待ちなら承認待ちと出し、承認されたら何も出さない
+    const { requests } = createCollectionRepositories(store);
+    const correction = {
+      id: "forgotten-clockIn",
+      applicantId: "E010",
+      kind: "punchCorrection",
+      targetDate: dayBefore(6),
+      reason: "打刻忘れ",
+      status: "pending",
+      requestedAt: new Date(`${dayBefore(5)}T09:00:00+09:00`).toISOString(),
+      correctedPunch: {
+        kind: "clockIn",
+        location: "office",
+        punchedAt: new Date(`${dayBefore(6)}T09:00:00+09:00`).toISOString(),
+        replacesPunchId: undefined,
+      },
+      deciderId: undefined,
+      decidedAt: undefined,
+      decisionComment: "",
+    } as const;
+    requests.save(correction);
+    change("対象の日", dayBefore(6));
+    change("時刻", "18:00");
+    expect(
+      screen.getByRole("status", { name: "直す打刻の日" }).textContent,
+    ).toBe(`${dayBefore(6)} の出勤の打刻修正は、まだ承認されていません。`);
+    requests.save({
+      ...correction,
+      status: "approved",
+      deciderId: "E001",
+      decidedAt: new Date(`${dayBefore(5)}T10:00:00+09:00`).toISOString(),
+    });
+    change("時刻", "18:05");
+    expect(screen.queryByRole("status", { name: "直す打刻の日" })).toBeNull();
+    change("対象の日", day);
+
+    // 0時の前に始まり、0時の後に終わる休憩は、終わりだけが次の日になる
+    change("打刻の種類", "breakStart");
+    change("時刻", "23:45");
+    change("休憩の終わりの時刻", "00:45");
+    expect(box.checked).toBe(false);
+    const note = () =>
+      screen.queryByRole("status", { name: "直す打刻の日" })?.textContent;
+    expect(note()).toBe(`休憩の終わりは ${nextDay} 00:45 です。`);
+    // 終わりの時刻の打ち間違いは、次の日にせず、今までどおり断る
+    change("休憩の終わりの時刻", "23:15");
+    expect(note()).toBeUndefined();
+    change("理由（必須）", "休憩の押し忘れ");
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    expect(screen.getByRole("alert").textContent).toContain(
+      "休憩の始まりより後の時刻",
+    );
+    change("休憩の終わりの時刻", "00:45");
+    change("理由（必須）", "休憩の押し忘れ");
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    const request = createCollectionRepositories(store)
+      .requests.list()
+      .find(
+        (r) =>
+          r.applicantId === "E010" &&
+          r.kind === "punchCorrection" &&
+          r.id !== correction.id,
+      );
+    expect([
+      request?.correctedPunch?.punchedAt,
+      request?.breakEndPunch?.punchedAt,
+    ]).toEqual([
+      new Date(`${day}T23:45:00+09:00`).toISOString(),
+      new Date(`${nextDay}T00:45:00+09:00`).toISOString(),
+    ]);
+  });
 });
 
 describe("誤りのある欄（使いやすさの見直し2）", () => {

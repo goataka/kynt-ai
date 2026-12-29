@@ -1,6 +1,8 @@
 import { testEmployees, testMonthlyCloses } from "../demo/test-data";
 import {
   approveRequests,
+  breakCrossesMidnight,
+  correctionDayOf,
   decideRequest,
   isFirstOfTwoSteps,
   proxyTargetsOf,
@@ -9,6 +11,7 @@ import {
   withdrawRequest,
   type SubmitInput,
 } from "./requests";
+import type { PunchKind } from "../domain/punch";
 import type { RequestKind } from "../domain/request";
 import { RetiredEmployeeError } from "./employment";
 import { saveTwoStepApprovalKinds, SettingsRuleError } from "./settings";
@@ -274,6 +277,160 @@ const correctionOf = (
     punchedAt: new Date(`${localDateTime}:00+09:00`).toISOString(),
     replacesPunchId,
   },
+});
+
+describe("打刻修正の時刻が、対象の日か次の日か（新-80）", () => {
+  /** 日本の時刻で打刻を足す。今は 2026-12-14 9:00 */
+  const withPunches = (...punches: readonly [string, PunchKind][]) => {
+    const dependencies = setup();
+    punches.forEach(([at, kind]) => {
+      dependencies.repositories.punches.append({
+        id: at,
+        employeeId: "E004",
+        kind,
+        location: "office",
+        punchedAt: new Date(`${at}:00+09:00`).toISOString(),
+      });
+    });
+    return dependencies;
+  };
+  const dayOf = (
+    dependencies: ReturnType<typeof setup>,
+    targetDate: string,
+    time: string,
+    {
+      kind = "clockOut",
+      replacesPunchId,
+      chosen,
+    }: {
+      kind?: PunchKind;
+      replacesPunchId?: string;
+      chosen?: boolean;
+    } = {},
+  ) =>
+    correctionDayOf(
+      dependencies,
+      "E004",
+      targetDate,
+      { kind, location: "office", time, replacesPunchId },
+      chosen,
+    );
+
+  it("AC-C42 対象の日の出勤より前の時刻の退勤は、次の日とし、対象の日の勤務に入る", () => {
+    const night = withPunches(["2026-12-12T22:00", "clockIn"]);
+    expect(dayOf(night, "2026-12-12", "06:00")).toEqual({
+      nextDay: true,
+      workDate: "2026-12-12",
+    });
+    expect(dayOf(night, "2026-12-12", "23:30")).toEqual({
+      nextDay: false,
+      workDate: "2026-12-12",
+    });
+    expect(
+      dayOf(night, "2026-12-12", "02:00", { kind: "breakStart" }).nextDay,
+    ).toBe(true);
+    // 出勤の打刻は、次の日にしない
+    expect(
+      dayOf(night, "2026-12-12", "21:30", { kind: "clockIn" }).nextDay,
+    ).toBe(false);
+  });
+
+  it("AC-C42 夜勤が続く時、朝の日を対象の日にした退勤は、次の日にせず、前の日の勤務に入ることが分かる", () => {
+    const nights = withPunches(
+      ["2026-12-11T22:00", "clockIn"],
+      ["2026-12-12T22:00", "clockIn"],
+    );
+    expect(dayOf(nights, "2026-12-12", "06:00")).toEqual({
+      nextDay: false,
+      workDate: "2026-12-11",
+    });
+  });
+
+  it("AC-C42 夜勤が続き、前の夜は退勤で終わっている時は、前の夜の退勤より早い時刻でも、対象の日の勤務の打刻にする", () => {
+    const nights = withPunches(
+      ["2026-12-11T22:00", "clockIn"],
+      ["2026-12-12T07:05", "clockOut"],
+      ["2026-12-12T22:00", "clockIn"],
+    );
+    for (const [time, kind] of [
+      ["06:55", "clockOut"],
+      ["07:30", "clockOut"],
+      ["02:30", "breakStart"],
+    ] as const)
+      expect(dayOf(nights, "2026-12-12", time, { kind })).toEqual({
+        nextDay: true,
+        workDate: "2026-12-12",
+      });
+  });
+
+  it("AC-C42 同じ日に2回出勤する人の、1回目の勤務の休憩と退勤は、次の日にしない", () => {
+    const split = withPunches(
+      ["2026-12-12T09:00", "clockIn"],
+      ["2026-12-12T15:00", "clockIn"],
+    );
+    for (const [time, kind] of [
+      ["10:30", "breakStart"],
+      ["12:00", "clockOut"],
+    ] as const)
+      expect(dayOf(split, "2026-12-12", time, { kind })).toEqual({
+        nextDay: false,
+        workDate: "2026-12-12",
+      });
+  });
+
+  it("AC-C42 休憩の終わりを次の日とするのは、0時をまたぐ短い休憩だけ。打ち間違いは次の日にしない", () => {
+    expect(breakCrossesMidnight("23:45", "00:45")).toBe(true);
+    expect(breakCrossesMidnight("21:00", "01:00")).toBe(true);
+    expect(breakCrossesMidnight("12:00", "11:30")).toBe(false);
+    expect(breakCrossesMidnight("12:00", "12:00")).toBe(false);
+    expect(breakCrossesMidnight("12:00", "13:00")).toBe(false);
+  });
+
+  it("AC-C42 まだ来ていない時刻になる時は、次の日にしない", () => {
+    const today = withPunches(["2026-12-14T08:00", "clockIn"]);
+    expect(dayOf(today, "2026-12-14", "07:00").nextDay).toBe(false);
+  });
+
+  it("AC-C42 もう退勤がある時と、次の日の出勤の後になる時は、次の日とし、対象の日の勤務に入らないことが分かる", () => {
+    const finished = withPunches(
+      ["2026-12-12T22:00", "clockIn"],
+      ["2026-12-13T07:00", "clockOut"],
+    );
+    const twoDays = withPunches(
+      ["2026-12-12T22:00", "clockIn"],
+      ["2026-12-13T05:00", "clockIn"],
+    );
+    for (const dependencies of [finished, twoDays])
+      expect(dayOf(dependencies, "2026-12-12", "07:30")).toEqual({
+        nextDay: true,
+        workDate: "2026-12-13",
+      });
+  });
+
+  it("AC-C42 打刻を置き換える時は、元の打刻に近い方の日とする。24時間に近い勤務でも取り違えない", () => {
+    const long = withPunches(
+      ["2026-12-12T09:00", "clockIn"],
+      ["2026-12-13T10:00", "clockOut"],
+    );
+    const replacing = { replacesPunchId: "2026-12-13T10:00" };
+    expect(dayOf(long, "2026-12-12", "10:30", replacing).nextDay).toBe(true);
+    const night = withPunches(
+      ["2026-12-12T22:00", "clockIn"],
+      ["2026-12-13T00:30", "clockOut"],
+    );
+    expect(
+      dayOf(night, "2026-12-12", "23:50", {
+        replacesPunchId: "2026-12-13T00:30",
+      }).nextDay,
+    ).toBe(false);
+  });
+
+  it("AC-C42 利用者が選んだ時は、選んだ日を使う", () => {
+    const night = withPunches(["2026-12-12T22:00", "clockIn"]);
+    expect(dayOf(night, "2026-12-12", "06:00", { chosen: false }).nextDay).toBe(
+      false,
+    );
+  });
 });
 
 describe("打刻修正の時刻 要件 D-02、G-02", () => {

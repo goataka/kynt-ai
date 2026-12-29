@@ -13,6 +13,7 @@ import {
 } from "../domain/family-leave";
 import { familyLeaveCountOf, familyLeaveDayHoursOn } from "./family-leave";
 import {
+  fromBusinessDateTime,
   instantText,
   isDateText,
   isInstantText,
@@ -47,6 +48,7 @@ import {
   leaveUnitText,
 } from "../domain/leave";
 import { splitIntervals } from "../domain/work-intervals";
+import { effectivePunchesOf } from "./attendance";
 import { workDateGroupsOf } from "./work-dates";
 import { addDays } from "../domain/calendar";
 import { withField } from "./input-field";
@@ -413,6 +415,139 @@ function validateCorrectedPunch(
   }
 }
 
+/** 直した打刻が、どの日の勤務に入るか。勤務の日の分け方（groupByWorkDate）と同じ決まりで見る。D-065 */
+function workDateWith(
+  dependencies: Dependencies,
+  applicantId: string,
+  corrected: CorrectedPunch,
+) {
+  const marker = "corrected-punch";
+  const others = effectivePunchesOf(dependencies, applicantId).filter(
+    (p) => p.id !== corrected.replacesPunchId,
+  );
+  const workDate = [
+    ...workDateGroupsOf(dependencies, applicantId, [
+      ...others,
+      {
+        id: marker,
+        employeeId: applicantId,
+        kind: corrected.kind,
+        location: corrected.location,
+        punchedAt: corrected.punchedAt,
+      },
+    ]),
+  ].find(([, list]) => list.some((p) => p.id === marker))?.[0];
+  return { workDate, others };
+}
+
+/**
+ * 打刻修正の画面の案内。入れた時刻が対象の日か次の日かの見立てと、その打刻が入る勤務の日を返す
+ * 見立ては、置き換える打刻があれば近い方の日、無ければ、対象の日のどの出勤よりも前の時刻なら次の日とする
+ * 前の日の勤務がまだ退勤で終わっていなければ、その続きの打刻として、次の日と見立てない。まだ来ていない時刻も見立てない。
+ * 次の日としても対象の日の勤務に入らない時（もう退勤がある時など）も次の日とし、画面と申請の確かめで知らせる。対象の日の朝の打刻として黙って残さないため。新-80、受け入れ基準 AC-C42
+ */
+export function correctionDayOf(
+  dependencies: Dependencies,
+  applicantId: string,
+  targetDate: string,
+  corrected: Omit<CorrectedPunch, "punchedAt"> & Readonly<{ time: string }>,
+  /** 利用者が選んだ時。無ければ見立てる */
+  chosen?: boolean,
+): Readonly<{ nextDay: boolean; workDate: string | undefined }> {
+  const { time, ...rest } = corrected;
+  const on = (date: string): CorrectedPunch => ({
+    ...rest,
+    punchedAt: fromBusinessDateTime(`${date}T${time}`),
+  });
+  const same = on(targetDate);
+  const next = on(addDays(targetDate, 1));
+  const workDateOf = (punch: CorrectedPunch) =>
+    workDateWith(dependencies, applicantId, punch).workDate;
+  const guess = () => {
+    if (corrected.kind === PunchKind.clockIn) return false;
+    if (next.punchedAt > dependencies.now().toISOString()) return false;
+    const others = effectivePunchesOf(dependencies, applicantId);
+    const replaced = others.find((p) => p.id === corrected.replacesPunchId);
+    if (replaced !== undefined) {
+      const distance = (punch: CorrectedPunch) =>
+        Math.abs(Date.parse(punch.punchedAt) - Date.parse(replaced.punchedAt));
+      return distance(next) < distance(same);
+    }
+    const clockIns = others.filter(
+      (p) =>
+        p.kind === PunchKind.clockIn &&
+        toBusinessDate(p.punchedAt) === targetDate,
+    );
+    // 同じ日に2回出勤する人の、1回目の勤務の打刻は、次の日にしない
+    if (
+      clockIns.length === 0 ||
+      clockIns.some((p) => p.punchedAt <= same.punchedAt)
+    )
+      return false;
+    const joined = workDateOf(same);
+    return joined === targetDate || !isOpen(joined);
+  };
+  /** その日の勤務が、まだ退勤で終わっていないか */
+  const isOpen = (workDate: string | undefined) =>
+    workDateGroupsOf(
+      dependencies,
+      applicantId,
+      effectivePunchesOf(dependencies, applicantId),
+    )
+      .get(workDate ?? "")
+      ?.filter(
+        (p) => p.kind === PunchKind.clockIn || p.kind === PunchKind.clockOut,
+      )
+      .map(({ punchedAt, kind }) => `${punchedAt} ${kind}`)
+      .sort()
+      .at(-1)
+      ?.endsWith(PunchKind.clockIn) ?? false;
+  const nextDay = chosen ?? guess();
+  return { nextDay, workDate: workDateOf(nextDay ? next : same) };
+}
+
+/**
+ * 打刻修正の対象の日に、出勤があるか。承認された打刻修正も数える。出勤の打刻修正が承認待ちの時は、そのことを返す
+ * 出勤も退勤も忘れた人が、出勤の申請の後に退勤を申請する時に、出勤が無いと知らせて申請し直させないため。新-80、受け入れ基準 AC-C42
+ */
+export function clockInStateOf(
+  dependencies: Dependencies,
+  applicantId: string,
+  targetDate: string,
+): "punched" | "pending" | "none" {
+  const isClockIn = ({ kind }: { kind: PunchKind }) =>
+    kind === PunchKind.clockIn;
+  const punches = workDateGroupsOf(
+    dependencies,
+    applicantId,
+    effectivePunchesOf(dependencies, applicantId),
+  ).get(targetDate);
+  if (punches?.some(isClockIn)) return "punched";
+  return dependencies.repositories.requests
+    .list()
+    .some(
+      ({ applicantId: id, status, targetDate: date, correctedPunch }) =>
+        id === applicantId &&
+        status === RequestStatus.pending &&
+        date === targetDate &&
+        correctedPunch !== undefined &&
+        isClockIn(correctedPunch),
+    )
+    ? "pending"
+    : "none";
+}
+
+/** 0時をまたぐ休憩と見る長さの上限。これより長いものは、終わりの時刻の打ち間違いとして、今までどおり断る。AIの判断（新-80） */
+const crossingBreakMinutes = 4 * 60;
+
+/** 休憩の終わりが、始まりの次の日か。始まりより前の時刻で、0時をまたぐ短い休憩になる時だけ。時刻は 時:分。AC-C42 */
+export function breakCrossesMidnight(start: string, end: string) {
+  const minutes = (time: string) =>
+    Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  const length = minutes(end) - minutes(start);
+  return length < 0 && length + 24 * 60 <= crossingBreakMinutes;
+}
+
 /**
  * 次の日の時刻の打刻が、対象の日の勤務に入るかを確かめる。勤務は直前の出勤の日に付くため（groupByWorkDate）、
  * 次の日にも出勤があり、その後の時刻なら、次の日の勤務に入ってしまう。申請と承認の画面で対象の日の直しに見えないよう断る
@@ -424,26 +559,11 @@ function assertInTargetWork(
   corrected: CorrectedPunch,
 ) {
   if (toBusinessDate(corrected.punchedAt) === request.targetDate) return;
-  const { punches, requests } = dependencies.repositories;
-  const marker = "corrected-punch";
-  const others = effectivePunches(
+  const { workDate, others } = workDateWith(
+    dependencies,
     request.applicantId,
-    punches.listByEmployee(request.applicantId),
-    requests.list(),
-  ).filter((p) => p.id !== corrected.replacesPunchId);
-  // 勤務の日の分け方（groupByWorkDate）と同じ決まりで、直した打刻がどの勤務の日に入るかを見る。D-065
-  const workDate = [
-    ...workDateGroupsOf(dependencies, request.applicantId, [
-      ...others,
-      {
-        id: marker,
-        employeeId: request.applicantId,
-        kind: corrected.kind,
-        location: corrected.location,
-        punchedAt: corrected.punchedAt,
-      },
-    ]),
-  ].find(([, list]) => list.some((p) => p.id === marker))?.[0];
+    corrected,
+  );
   if (workDate !== request.targetDate) {
     const lastClockIn = others
       .filter(
