@@ -5247,6 +5247,49 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     expect(dates.at(-1)).toBe("2026-08-13");
   });
 
+  it("AC-K92 日付の順と違う順に申請した休暇も、日付の順にどちらかの一覧に1回だけ出し、今日より後の休暇には（予定）が付く", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { requests } = createCollectionRepositories(store);
+    const sample = requests
+      .list()
+      .find(
+        (r) =>
+          r.applicantId === "E002" &&
+          r.kind === "leave" &&
+          r.status === "approved",
+      )!;
+    // 付与の日（2026-10-01）より後の休暇を先に、前の休暇を後に申請した
+    ["2026-12-25", "2026-10-09", "2026-09-18"].forEach((targetDate, i) =>
+      requests.save({ ...sample, id: `K92-${i}`, targetDate }),
+    );
+    await loginAs("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    const textsOf = (name: string) =>
+      within(screen.getByRole("list", { name, hidden: true }))
+        .getAllByRole("listitem", { hidden: true })
+        .map((item) => item.textContent ?? "");
+    const recent = textsOf("取得した休暇");
+    const earlier = textsOf("前に取得した休暇");
+    const datesOf = (texts: string[]) => texts.map((t) => t.slice(0, 10));
+    for (const dates of [datesOf(recent), datesOf(earlier)]) {
+      expect(dates).toEqual(dates.toSorted());
+      expect(new Set(dates).size).toBe(dates.length);
+    }
+    expect(datesOf(recent)).toEqual(
+      expect.arrayContaining(["2026-10-09", "2026-12-25"]),
+    );
+    expect(datesOf(recent).every((date) => date >= "2026-10-01")).toBe(true);
+    expect(datesOf(earlier).at(-1)).toBe("2026-09-18");
+    // 付いた印は、今日より後の休暇だけ
+    expect(recent.filter((t) => t.includes("（予定）")).length).toBe(
+      datesOf(recent).filter((date) => date > "2026-12-18").length,
+    );
+    expect(recent.at(-1)).toContain("（予定）");
+  });
+
   // 開いている間は元の画面も隠れて残るので、勤務表の中だけを見る
   const timesheetTarget = () => {
     const panel = within(screen.getByRole("region", { name: "勤務表" }));

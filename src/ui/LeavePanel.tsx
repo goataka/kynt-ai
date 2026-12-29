@@ -67,10 +67,12 @@ export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
   const latestGrant = summary.grants.findLast(
     ({ grantDate }) => grantDate <= today,
   )?.grantDate;
-  const earlier = summary.taken.filter(
-    ({ date }) => latestGrant !== undefined && date < latestGrant,
-  );
-  const recent = summary.taken.slice(earlier.length);
+  // 休暇は申請した順に残るので、日付の順に並べてから分ける
+  const byDate = summary.taken.toSorted((a, b) => a.date.localeCompare(b.date));
+  const isEarlier = ({ date }: { date: string }) =>
+    latestGrant !== undefined && date < latestGrant;
+  const earlier = byDate.filter(isEarlier);
+  const recent = byDate.filter((leave) => !isEarlier(leave));
   const takenRow = (leave: (typeof summary.taken)[number]) => (
     <li key={`${leave.date}-${leave.typeId}-${leave.unit}`}>
       {leave.date} {nameOf(leave.typeId)}（{leaveUnitText(leave)}）
