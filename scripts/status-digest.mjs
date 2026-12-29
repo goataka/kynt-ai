@@ -1,6 +1,6 @@
 // 状況の要約を作る。AIの定期の確認（毎日7時と17時）で、計画、PR、点検、監視をまとめて読まずに済むようにする
 // 使い方：GH_TOKEN=… GH_REPO=owner/name node scripts/status-digest.mjs > digest.md
-// 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、受け入れ基準のテストの数。火曜は、直近7日のやり直しの多い所も
+// 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、スプリントの目標と振り返り、受け入れ基準のテストの数。火曜は、直近7日のやり直しの多い所も
 // 根拠：作業記録 2026-12-15（オーナーの指示「チェックなどもGHAに移譲できる部分はそちらをうまく利用してください。」）
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
@@ -8,9 +8,15 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { previousJapanDay, rowsByRole, usageText } from "./daily-report.mjs";
 import { reworkSection } from "./rework-ranking.mjs";
+import {
+  missingSprintRecords,
+  sprintSection,
+  workLogText,
+} from "./sprints.mjs";
 
 export const planPath = "docs/plan/release-plan.md";
 export const rolesPath = "docs/team-roles.md";
+
 const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 const donePattern = /済ませた|済んだ|済み|前倒し/;
 
@@ -91,6 +97,7 @@ export function reasonsOf({
   errors = [],
   todayPlan = [],
   rolesDue = [],
+  missingSprints = [],
   dailyReportDay,
 }) {
   return [
@@ -101,6 +108,11 @@ export function reasonsOf({
     ...errors.map((e) => `要約の確かめが落ちた：${e}`),
     ...todayPlan.map((r) => `今日の計画：${r}`),
     ...rolesDue.map((r) => `今日の点検：${r}`),
+    ...(missingSprints.length > 0
+      ? [
+          `スプリントの書き漏れ：${missingSprints.join("、")}。後から作らず、漏れたことを次の振り返りに書く`,
+        ]
+      : []),
     ...(dailyReportDay
       ? [
           `日次レポート：${dailyReportDay} の分がある。マネージャーが reports ブランチの daily-report.md をそのままオーナーに届ける`,
@@ -287,6 +299,10 @@ function main() {
   const hadActivity = attempt(errors, "使用量の記録を読めない", false, () =>
     morning ? rowsByRole(usageText(), yesterday).size > 0 : false,
   );
+  const workLog = attempt(errors, "作業記録を読めない", "", () =>
+    workLogText(),
+  );
+  out.push(...sprintSection(workLog, yesterday));
   const reasons = reasonsOf({
     overdue: plan.overdue,
     monitorOpen: monitor.map((i) => i.number),
@@ -300,6 +316,8 @@ function main() {
         includeDaily: false,
       }),
     ),
+    // 日次レポートと同じく、朝の要約だけで知らせる
+    missingSprints: morning ? missingSprintRecords(workLog, yesterday) : [],
     dailyReportDay: hadActivity ? yesterday : undefined,
   });
   console.log([...reasonLines(reasons, label), ...out].join("\n"));
