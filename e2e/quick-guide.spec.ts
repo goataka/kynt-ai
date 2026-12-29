@@ -112,9 +112,12 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await expect(pending).not.toContainText("打刻修正");
 
         const closes = page.getByRole("list", { name: "承認待ちの月の確定" });
-        await closes
+        const november = closes
           .getByRole("listitem")
-          .filter({ hasText: "2026-11" })
+          .filter({ hasText: "2026-11" });
+        // 試しのデータの11月には打刻があり、確かめて承認する合計が見える（AC-G25、D-083）
+        await expect(november).toContainText(/実労働\s*1\d\d:\d\d/);
+        await november
           .getByRole("button", { name: "月の確定を承認する" })
           .click();
         // 11月は期間が終わり、要確認の日も無いので、知らせを出さずに承認される（AC-G12）

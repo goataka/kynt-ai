@@ -1,6 +1,27 @@
-import { constValuesOf, fieldsOf, missingOf } from "./check-test-data.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  constValuesOf,
+  dataPath,
+  fieldsOf,
+  missingOf,
+} from "./check-test-data.mjs";
 
 describe("試しのデータの確かめ", () => {
+  it("D-083 試しのデータは、作るスクリプトの結果と同じ。手で直すと、次に作り直した時に消える", () => {
+    const folder = mkdtempSync(join(tmpdir(), "test-data-"));
+    try {
+      const made = join(folder, "test-data.json");
+      execFileSync("node", ["scripts/generate-test-data.mjs", made]);
+      const read = (path) => JSON.parse(readFileSync(path, "utf8"));
+      expect(read(dataPath)).toEqual(read(made));
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  });
+
   it("型の項目と、const の表の値を読む", () => {
     const source = [
       "export type Employee = Readonly<{",
