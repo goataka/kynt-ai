@@ -41,6 +41,7 @@ import {
 } from "../usecases/family-leave";
 import {
   breakCrossesMidnight,
+  clockInStateOf,
   correctionDayOf,
   proxyTargetsOf,
   submitRequest,
@@ -216,11 +217,13 @@ export function RequestPanel({
       return `${what}${targetDate} の勤務には入りません。今の打刻を直す時は「置き換える打刻」で選びます。`;
     if (nextDay || workDate !== targetDate)
       return `${what}${workDate} の勤務に入ります。`;
-    if (
-      correction.kind !== PunchKind.clockIn &&
-      originals.every((p) => p.kind !== PunchKind.clockIn)
-    )
-      return `${targetDate} には出勤の打刻がありません。`;
+    if (correction.kind !== PunchKind.clockIn) {
+      const clockIn = clockInStateOf(dependencies, applicant.id, targetDate);
+      if (clockIn === "none")
+        return `${targetDate} には出勤の打刻がありません。`;
+      if (clockIn === "pending")
+        return `${targetDate} の出勤の打刻修正は、まだ承認されていません。`;
+    }
     if (
       correction.kind === PunchKind.breakStart &&
       breakEndTime !== "" &&

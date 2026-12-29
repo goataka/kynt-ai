@@ -4610,6 +4610,40 @@ describe("0時を越えた退勤（新-54）", () => {
     expect(
       screen.getByRole("status", { name: "直す打刻の日" }).textContent,
     ).toBe(`${dayBefore(6)} には出勤の打刻がありません。`);
+    // 出勤も忘れて、出勤の打刻修正を先に申請した時は、承認待ちなら承認待ちと出し、承認されたら何も出さない
+    const { requests } = createCollectionRepositories(store);
+    const correction = {
+      id: "forgotten-clockIn",
+      applicantId: "E010",
+      kind: "punchCorrection",
+      targetDate: dayBefore(6),
+      reason: "打刻忘れ",
+      status: "pending",
+      requestedAt: new Date(`${dayBefore(5)}T09:00:00+09:00`).toISOString(),
+      correctedPunch: {
+        kind: "clockIn",
+        location: "office",
+        punchedAt: new Date(`${dayBefore(6)}T09:00:00+09:00`).toISOString(),
+        replacesPunchId: undefined,
+      },
+      deciderId: undefined,
+      decidedAt: undefined,
+      decisionComment: "",
+    } as const;
+    requests.save(correction);
+    change("対象の日", dayBefore(6));
+    change("時刻", "18:00");
+    expect(
+      screen.getByRole("status", { name: "直す打刻の日" }).textContent,
+    ).toBe(`${dayBefore(6)} の出勤の打刻修正は、まだ承認されていません。`);
+    requests.save({
+      ...correction,
+      status: "approved",
+      deciderId: "E001",
+      decidedAt: new Date(`${dayBefore(5)}T10:00:00+09:00`).toISOString(),
+    });
+    change("時刻", "18:05");
+    expect(screen.queryByRole("status", { name: "直す打刻の日" })).toBeNull();
     change("対象の日", day);
 
     // 0時の前に始まり、0時の後に終わる休憩は、終わりだけが次の日になる
@@ -4633,7 +4667,12 @@ describe("0時を越えた退勤（新-54）", () => {
     fireEvent.click(screen.getByRole("button", { name: "申請する" }));
     const request = createCollectionRepositories(store)
       .requests.list()
-      .find((r) => r.applicantId === "E010" && r.kind === "punchCorrection");
+      .find(
+        (r) =>
+          r.applicantId === "E010" &&
+          r.kind === "punchCorrection" &&
+          r.id !== correction.id,
+      );
     expect([
       request?.correctedPunch?.punchedAt,
       request?.breakEndPunch?.punchedAt,

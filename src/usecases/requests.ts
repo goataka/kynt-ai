@@ -506,6 +506,37 @@ export function correctionDayOf(
   return { nextDay, workDate: workDateOf(nextDay ? next : same) };
 }
 
+/**
+ * 打刻修正の対象の日に、出勤があるか。承認された打刻修正も数える。出勤の打刻修正が承認待ちの時は、そのことを返す
+ * 出勤も退勤も忘れた人が、出勤の申請の後に退勤を申請する時に、出勤が無いと知らせて申請し直させないため。新-80、受け入れ基準 AC-C42
+ */
+export function clockInStateOf(
+  dependencies: Dependencies,
+  applicantId: string,
+  targetDate: string,
+): "punched" | "pending" | "none" {
+  const isClockIn = ({ kind }: { kind: PunchKind }) =>
+    kind === PunchKind.clockIn;
+  const punches = workDateGroupsOf(
+    dependencies,
+    applicantId,
+    effectivePunchesOf(dependencies, applicantId),
+  ).get(targetDate);
+  if (punches?.some(isClockIn)) return "punched";
+  return dependencies.repositories.requests
+    .list()
+    .some(
+      ({ applicantId: id, status, targetDate: date, correctedPunch }) =>
+        id === applicantId &&
+        status === RequestStatus.pending &&
+        date === targetDate &&
+        correctedPunch !== undefined &&
+        isClockIn(correctedPunch),
+    )
+    ? "pending"
+    : "none";
+}
+
 /** 0時をまたぐ休憩と見る長さの上限。これより長いものは、終わりの時刻の打ち間違いとして、今までどおり断る。AIの判断（新-80） */
 const crossingBreakMinutes = 4 * 60;
 
