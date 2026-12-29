@@ -13,8 +13,6 @@ import { PersonTimesheet } from "./PersonTimesheet";
 type Props = Readonly<{
   state: AppState;
   user: Employee;
-  /** 名前から開いた勤務表から戻った時の月。AC-K91 */
-  initialMonth?: string | undefined;
 }>;
 
 // 当てはまる人は、読点でつながった文にせず1人1行にし、多い時は初めの数人だけを出す（PURE の P-13、AC-M08）
@@ -70,13 +68,13 @@ function AllPeopleToggle({
 const wideRoles = ["hr", "executive"] as const;
 
 /** 状況の一覧。人事、経営者、上長が、報告を待たずに見る。要件 M-01 */
-export function StatusPanel({ state, user, initialMonth }: Props) {
+export function StatusPanel({ state, user }: Props) {
   const { dependencies } = state;
   const thisMonth = toBusinessDate(dependencies.now()).slice(
     0,
     "YYYY-MM".length,
   );
-  const [month, setMonth] = useState(initialMonth ?? thisMonth);
+  const [month, setMonth] = useState(thisMonth);
   const [allToday, setAllToday] = useState(false);
   const [allItems, setAllItems] = useState(false);
   const [allStages, setAllStages] = useState(false);

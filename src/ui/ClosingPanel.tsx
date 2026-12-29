@@ -51,8 +51,6 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
-  /** 名前から開いた勤務表から戻った時の月。AC-K91 */
-  initialMonth?: string | undefined;
 }>;
 
 /** 月の締めと給与向けの出力を見られる人。要件 G-01 から G-04 */
@@ -82,10 +80,8 @@ const timeUnitLabels: Readonly<Record<PayrollTimeFormat, string>> = {
   hoursMinutes: "時:分",
 };
 
-export function ClosingPanel({ state, user, onError, initialMonth }: Props) {
-  const [month, setMonth] = useState(
-    () => initialMonth ?? currentMonthOf(state.dependencies),
-  );
+export function ClosingPanel({ state, user, onError }: Props) {
+  const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   // 締め日、締め、書き出しが済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
   const [status, setStatus] = useStatusMessage();
   const { closingDay, closedPayrollExportOnly } =

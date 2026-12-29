@@ -50,11 +50,7 @@ import { RequestPanel, type RequestPrefill } from "./RequestPanel";
 import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
-import {
-  findPressedName,
-  OpenTimesheetContext,
-  type PressedName,
-} from "./PersonTimesheet";
+import { OpenTimesheetContext, type PressedName } from "./PersonTimesheet";
 import { featureReferenceUrl, manualSectionOfTab } from "./manual-links";
 import { Tab, bottomBarTabs, tabGroups, tabLabels } from "./tabs";
 import { useAppState } from "./useAppState";
@@ -154,7 +150,8 @@ export function App({
     setCorrection((c) =>
       c?.date || c?.prefill ? { date: undefined, n: c.n + 1 } : c,
     );
-  // 人の名前から開いた勤務表と、開く前の画面。戻ると、同じ月と同じ名前の所から続けられる。AC-K91
+  // 人の名前から開いた勤務表と、開く前の画面。開いている間は元の画面を隠して残し、
+  // 戻ると、選んだ月、絞り込み、出していた人のまま、押した名前の所から続けられる。AC-K91
   const [visit, setVisit] = useState<{
     n: number;
     pressed?: PressedName;
@@ -163,7 +160,8 @@ export function App({
     returned?: boolean;
   }>({ n: 0 });
   const clearVisit = () =>
-    setVisit((v) => (v.pressed === undefined ? v : { n: v.n }));
+    // n も進め、勤務表のタブを押し直した時は、自分の今月から開き直す
+    setVisit((v) => (v.pressed === undefined ? v : { n: v.n + 1 }));
   const panelRef = useRef<HTMLDivElement>(null);
   // 誤りは画面の上に出るので、下の欄で操作した時も見えるところまで動く
   const alertRef = useRef<HTMLParagraphElement>(null);
@@ -189,9 +187,8 @@ export function App({
   useEffect(() => {
     if (tabChosen === 0) return;
     // 名前から開いた勤務表から戻った時は、見出しではなく、押した名前へ戻す
-    const name =
-      visit.returned && visit.pressed && findPressedName(visit.pressed);
-    if (name) {
+    const name = visit.returned ? visit.pressed?.button : undefined;
+    if (name?.isConnected) {
       name.scrollIntoView?.({ block: "center" });
       name.focus();
       return;
@@ -373,7 +370,9 @@ export function App({
       ? `${tabLabels[t]}（${approvalCount}件）`
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
-  const returnedMonth = visit.returned ? visit.pressed?.month : undefined;
+  // 名前から勤務表を開いている間は、元の画面も隠して残す
+  const keeps = (t: Tab) =>
+    shownTab === t || (shownTab === Tab.timesheet && visit.from === t);
   const goBack = () => {
     if (visit.from === undefined) return;
     setVisit((v) => ({ ...v, returned: true }));
@@ -609,38 +608,40 @@ export function App({
                       prefill={correction?.prefill}
                     />
                   )}
-                  {shownTab === Tab.approval && (
-                    <ApprovalPanel
-                      state={state}
-                      user={user}
-                      onError={setError}
-                    />
+                  {keeps(Tab.approval) && (
+                    <div hidden={shownTab !== Tab.approval}>
+                      <ApprovalPanel
+                        state={state}
+                        user={user}
+                        onError={setError}
+                      />
+                    </div>
                   )}
-                  {shownTab === Tab.status && (
-                    <StatusPanel
-                      state={state}
-                      user={user}
-                      initialMonth={returnedMonth}
-                    />
+                  {keeps(Tab.status) && (
+                    <div hidden={shownTab !== Tab.status}>
+                      <StatusPanel state={state} user={user} />
+                    </div>
                   )}
                   {shownTab === Tab.shifts && (
                     <ShiftPanel state={state} user={user} onError={setError} />
                   )}
-                  {shownTab === Tab.closing && (
-                    <ClosingPanel
-                      state={state}
-                      user={user}
-                      onError={setError}
-                      initialMonth={returnedMonth}
-                    />
+                  {keeps(Tab.closing) && (
+                    <div hidden={shownTab !== Tab.closing}>
+                      <ClosingPanel
+                        state={state}
+                        user={user}
+                        onError={setError}
+                      />
+                    </div>
                   )}
-                  {shownTab === Tab.audit && (
-                    <AuditPanel
-                      state={state}
-                      user={user}
-                      onError={setError}
-                      initialMonth={returnedMonth}
-                    />
+                  {keeps(Tab.audit) && (
+                    <div hidden={shownTab !== Tab.audit}>
+                      <AuditPanel
+                        state={state}
+                        user={user}
+                        onError={setError}
+                      />
+                    </div>
                   )}
                   {shownTab === Tab.workStyles && (
                     <WorkStylesPanel
@@ -674,13 +675,14 @@ export function App({
                   {shownTab === Tab.leave && (
                     <LeavePanel state={state} user={user} onError={setError} />
                   )}
-                  {shownTab === Tab.overtime && (
-                    <OvertimePanel
-                      state={state}
-                      user={user}
-                      onError={setError}
-                      initialMonth={returnedMonth}
-                    />
+                  {keeps(Tab.overtime) && (
+                    <div hidden={shownTab !== Tab.overtime}>
+                      <OvertimePanel
+                        state={state}
+                        user={user}
+                        onError={setError}
+                      />
+                    </div>
                   )}
                   {shownTab === Tab.password && (
                     <PasswordPanel

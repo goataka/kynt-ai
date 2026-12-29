@@ -3,8 +3,8 @@ import { createContext, useContext, type ReactNode } from "react";
 /** 人の名前から開く勤務表。どの人の、どの月か */
 export type TimesheetTarget = Readonly<{ employeeId: string; month: string }>;
 
-/** 押した名前。同じ人が何か所にも出る画面で、戻った時に同じ所へ位置を戻すため、何番目かも持つ */
-export type PressedName = TimesheetTarget & Readonly<{ index: number }>;
+/** 押した名前。戻った時に位置を戻すため、押したボタンも持つ */
+export type PressedName = TimesheetTarget & Readonly<{ button: HTMLElement }>;
 
 type OpenTimesheet = Readonly<{
   /** 見る人が、その人の勤務表を見られるか（要件 J-02） */
@@ -16,15 +16,6 @@ type OpenTimesheet = Readonly<{
 export const OpenTimesheetContext = createContext<OpenTimesheet | undefined>(
   undefined,
 );
-
-const namesOf = (employeeId: string) =>
-  [...document.querySelectorAll<HTMLElement>("[data-person]")].filter(
-    (button) => button.dataset.person === employeeId,
-  );
-
-/** 押した名前のボタン。並びが変わって同じ番目が無い時は、その人の初めのボタン */
-export const findPressedName = ({ employeeId, index }: PressedName) =>
-  namesOf(employeeId)[index] ?? namesOf(employeeId)[0];
 
 /**
  * その人のその月の勤務表を開くボタン。中の文字は、人の名前か「勤務表を見る」
@@ -50,13 +41,8 @@ export function PersonTimesheet({
       className="person-link"
       title={`${month}の勤務表を開く`}
       aria-label={label}
-      data-person={employeeId}
-      onClick={(event) =>
-        timesheet.open({
-          employeeId,
-          month,
-          index: namesOf(employeeId).indexOf(event.currentTarget),
-        })
+      onClick={({ currentTarget }) =>
+        timesheet.open({ employeeId, month, button: currentTarget })
       }
     >
       {children}

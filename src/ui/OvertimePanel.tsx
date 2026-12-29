@@ -32,8 +32,6 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
-  /** 名前から開いた勤務表から戻った時の月。AC-K91 */
-  initialMonth?: string | undefined;
 }>;
 
 /** 36協定の画面で全員を見る役割。ほかの上長は直属の部下だけ */
@@ -58,11 +56,9 @@ export const canSeeOvertime = (user: Employee) =>
   );
 
 /** 36協定の状況。画面 S-12 */
-export function OvertimePanel({ state, user, onError, initialMonth }: Props) {
+export function OvertimePanel({ state, user, onError }: Props) {
   const { dependencies } = state;
-  const [month, setMonth] = useState(
-    () => initialMonth ?? currentMonthOf(dependencies),
-  );
+  const [month, setMonth] = useState(() => currentMonthOf(dependencies));
   const today = toBusinessDate(dependencies.now());
   const employees = overtimeTargetsOf(
     user,

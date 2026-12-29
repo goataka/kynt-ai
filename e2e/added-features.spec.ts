@@ -193,8 +193,10 @@ test(
     await at(page, "2026-12-18T18:30");
     await openWithTestData(page);
     await login(page, "E003");
-    const person = page.getByLabel("対象の人");
-    const month = page.getByLabel("月", { exact: true });
+    // 開いている間は元の画面も隠れて残るので、勤務表の中だけを見る
+    const timesheet = page.getByRole("region", { name: "勤務表" });
+    const person = timesheet.getByLabel("対象の人");
+    const month = timesheet.getByLabel("月", { exact: true });
 
     await test.step("状況の気をつけることで名前を押すと、その人の勤務表が開き、戻ると押した名前に戻る", async () => {
       await openTab(page, "状況");

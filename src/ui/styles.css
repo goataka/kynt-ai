@@ -1474,7 +1474,8 @@ details summary {
 
 /* カードの最初の見出しは、カードの上の余白と重ねない */
 .panel-card > :first-child,
-.panel-card > :first-child > :first-child {
+.panel-card > :first-child > :first-child,
+.panel-card > div:first-child > section > :first-child {
   margin-top: 0;
 }
 
@@ -1600,6 +1601,13 @@ details summary {
   font: inherit;
   text-align: left;
   text-decoration: underline;
+}
+
+/* スマートフォンでは、縦に続く名前の隣を押し違えないよう、ほかのボタンと同じ高さにする（使いやすさの目標 T-8） */
+@media (max-width: 37.5rem) {
+  .person-link {
+    min-height: 44px;
+  }
 }
 
 .back-button {

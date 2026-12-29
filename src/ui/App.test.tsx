@@ -5208,10 +5208,14 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     ).toBeTruthy();
   });
 
-  const timesheetTarget = () => ({
-    person: (screen.getByLabelText("対象の人") as HTMLSelectElement).value,
-    month: (screen.getByLabelText("月") as HTMLInputElement).value,
-  });
+  // 開いている間は元の画面も隠れて残るので、勤務表の中だけを見る
+  const timesheetTarget = () => {
+    const panel = within(screen.getByRole("region", { name: "勤務表" }));
+    return {
+      person: (panel.getByLabelText("対象の人") as HTMLSelectElement).value,
+      month: (panel.getByLabelText("月") as HTMLInputElement).value,
+    };
+  };
   const openTabOf = (name: string | RegExp) =>
     fireEvent.click(
       within(
@@ -5248,6 +5252,59 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     openTabOf("勤務表");
     expect(timesheetTarget()).toEqual({ person: "E003", month: "2027-01" });
     expect(screen.queryByRole("button", { name: "状況に戻る" })).toBeNull();
+  });
+
+  it("AC-K91 「すべての人を出す」で出した6人目の名前から開いて戻ると、出したままで、その表のその名前に戻る", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E002");
+    openTabOf("状況");
+    fireEvent.click(
+      screen.getByRole("button", { name: "締めの段階の、すべての人を出す" }),
+    );
+    const names = () =>
+      within(screen.getByRole("table", { name: /の締めの段階$/ })).getAllByRole(
+        "button",
+      );
+    const sixth = names()[5] as HTMLElement;
+    fireEvent.click(sixth);
+    fireEvent.click(screen.getByRole("button", { name: "状況に戻る" }));
+    expect(names().length).toBe(31);
+    expect(document.activeElement).toBe(names()[5]);
+    expect(document.activeElement).toBe(sixth);
+  });
+
+  it("AC-K91 前の月を見ている時に今日の出勤の状況の名前を押すと、今月の勤務表が開き、戻ると前の月のまま", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E003");
+    openTabOf("状況");
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-11" },
+    });
+    fireEvent.click(
+      within(screen.getByRole("table", { name: /の出勤の状況$/ })).getByRole(
+        "button",
+        { name: "田中 翔太（E004）" },
+      ),
+    );
+    expect(timesheetTarget()).toEqual({ person: "E004", month: "2026-12" });
+    fireEvent.click(screen.getByRole("button", { name: "状況に戻る" }));
+    expect((screen.getByLabelText("月") as HTMLInputElement).value).toBe(
+      "2026-11",
+    );
+  });
+
+  it("AC-K91 名前から開いた勤務表で勤務表のタブを押すと、自分の今月から開き直し、戻るボタンも消える", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E003");
+    openTabOf(/^承認/);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "伊藤 大輔の2026-11の勤務表を見る",
+      }),
+    );
+    openTabOf("勤務表");
+    expect(timesheetTarget()).toEqual({ person: "E003", month: "2026-12" });
+    expect(screen.queryByRole("button", { name: "承認に戻る" })).toBeNull();
   });
 
   it("AC-K91 承認の月の確定で「勤務表を見る」を押すと、確定した人のその月の勤務表が開き、承認に戻れる", async () => {

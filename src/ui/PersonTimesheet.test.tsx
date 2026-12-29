@@ -24,7 +24,7 @@ describe("人の名前から勤務表を開くボタン", () => {
     expect(open).toHaveBeenCalledWith({
       employeeId: "E004",
       month: "2026-12",
-      index: 0,
+      button: screen.getByRole("button", { name: "田中 翔太" }),
     });
   });
 
