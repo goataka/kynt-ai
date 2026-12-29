@@ -5,11 +5,12 @@
 // 根拠：オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
 import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
   branchMark,
   branchOfChangeFile,
   changeFiles,
+  changesDir,
   kindOfChangeFile,
   markBranch,
   usageRows,
@@ -19,6 +20,38 @@ import { reviewsOn } from "./count-reviews.mjs";
 
 export const usagePath = "docs/records/usage-log.md";
 
+/** 組織と統制のリポジトリ（公開）。ワークフローが team/ に取り出した時だけ、その記録も読む */
+export const teamName = "kynt-ai-team";
+export const teamDir = "team";
+
+/** まだ集めていないPRごとの記録の行。name があれば、どのリポジトリのブランチかを印に入れる */
+const pendingRows = (files, read, name = "") =>
+  files
+    .filter((f) => kindOfChangeFile(f) === "usage-log")
+    .map((f) =>
+      usageRows(read(f))
+        .map((row) => markBranch(row, name + branchOfChangeFile(f)))
+        .join("\n"),
+    );
+
+/** 取り出した kynt-ai-team の使用量の記録。無い時は空 */
+function teamUsage(team, read) {
+  const readTeam = (path) => read(`${team}/${path}`);
+  const dir = `${team}/${changesDir}`;
+  // PR の番号はこの側と重なるので、書いてあっても外し、ブランチの印で引く
+  const readRows = (path) =>
+    readTeam(path).replace(/^((?:\|[^|\n]*){7}\|)[^|\n]*\|/gm, "$1 - |");
+  const files = existsSync(dir)
+    ? readdirSync(dir)
+        .sort()
+        .map((name) => `${changesDir}/${name}`)
+    : [];
+  return [
+    ...(existsSync(`${team}/${usagePath}`) ? [readTeam(usagePath)] : []),
+    ...pendingRows(files, readRows, `${teamName}/`),
+  ];
+}
+
 /**
  * 使用量の記録の全文。まだ集めていないPRごとの記録（docs/changes/）も入れる
  * 前の日の活動を見る所は、どれもこれを使う。1つだけ前の読み方のままで、要約が日次レポートを知らせなかった（D-078）
@@ -26,16 +59,12 @@ export const usagePath = "docs/records/usage-log.md";
 export function usageText(
   files = changeFiles(),
   read = (path) => readFileSync(path, "utf8"),
+  team = teamDir,
 ) {
   return [
     read(usagePath),
-    ...files
-      .filter((f) => kindOfChangeFile(f) === "usage-log")
-      .map((f) =>
-        usageRows(read(f))
-          .map((row) => markBranch(row, branchOfChangeFile(f)))
-          .join("\n"),
-      ),
+    ...pendingRows(files, read),
+    ...teamUsage(team, read),
   ].join("\n");
 }
 
@@ -49,8 +78,9 @@ export function previousJapanDay(now = new Date()) {
 /**
  * PR の一覧から、ブランチの印か PR の番号で PR を引く関数を作る
  * 書いた時には PR の番号もマージも分からないため、レポートを作る時に引く
+ * teamPulls は kynt-ai-team の PR。番号がこの側の PR と重なるので、ブランチの印だけで引き、名前を付けて出す
  */
-export function prLookup(pulls) {
+export function prLookup(pulls, teamPulls = []) {
   const byBranch = new Map();
   const byNumber = new Map();
   // 一覧は更新の新しい順。同じブランチ名の PR が複数ある時は、新しい方を引く
@@ -59,19 +89,26 @@ export function prLookup(pulls) {
     if (!byBranch.has(branch)) byBranch.set(branch, pr);
     byNumber.set(pr.number, pr);
   }
+  for (const pr of teamPulls) {
+    const branch = `${teamName}/${pr.head.ref.replaceAll("/", "-")}`;
+    if (!byBranch.has(branch))
+      byBranch.set(branch, { ...pr, repoName: teamName });
+  }
   return (cell) => {
     if (cell.startsWith(branchMark))
       return byBranch.get(cell.slice(branchMark.length).trim());
-    const number = /^#(\d+)$/.exec(cell)?.[1];
+    const number = /^#?(\d+)$/.exec(cell)?.[1];
     return number === undefined ? undefined : byNumber.get(Number(number));
   };
 }
 
+const prName = (pr) => `${pr.repoName ?? ""}#${pr.number}`;
+
 /** PR の状態から、完了・未完了を決める。引けない時は記録のままにする */
 function statusOf(pr, note) {
   if (pr === undefined) return note;
-  if (pr.merged_at) return `完了（#${pr.number} をマージ）`;
-  if (pr.state === "closed") return `未完了（#${pr.number} を閉じた）`;
+  if (pr.merged_at) return `完了（${prName(pr)} をマージ）`;
+  if (pr.state === "closed") return `未完了（${prName(pr)} を閉じた）`;
   return note === "-" ? "未完了（レビュー待ち）" : note;
 }
 
@@ -88,7 +125,7 @@ export function rowsByRole(markdown, day, lookup = () => undefined) {
       work,
       tokens: tokens && tokens !== "-" ? tokens : (estimate ?? "-"),
       status: statusOf(found, note && note !== "-" ? note : "-"),
-      pr: found ? `#${found.number}` : pr || "-",
+      pr: found ? prName(found) : pr || "-",
     };
     const key = role || "-";
     groups.set(key, [...(groups.get(key) ?? []), row]);
@@ -144,20 +181,46 @@ function main() {
         maxBuffer: execMaxBuffer,
       }),
     );
-  const pulls = [1, 2, 3].flatMap((page) =>
-    gh(
-      `repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`,
-    ),
-  );
-  const results = pulls
-    .slice(0, 50)
-    .flatMap((pr) =>
-      reviewsOn(
-        day,
-        gh(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`),
+  const pullsOf = (name, pages) =>
+    pages.flatMap((page) =>
+      gh(
+        `repos/${name}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`,
       ),
     );
-  process.stdout.write(dailyReport(usageText(), day, results, prLookup(pulls)));
+  const reviewsOf = (name, pulls) =>
+    pulls
+      .slice(0, 50)
+      .flatMap((pr) =>
+        reviewsOn(
+          day,
+          gh(`repos/${name}/pulls/${pr.number}/reviews?per_page=100`),
+        ),
+      );
+  const pulls = pullsOf(repo, [1, 2, 3]);
+  const teamRepo = `${repo.split("/")[0]}/${teamName}`;
+  // team を読めない時も、この側のレポートは出す。黙って減らず、読めなかったことを書く
+  let teamPulls = [];
+  let teamResults = [];
+  let missing = !existsSync(`${teamDir}/docs`);
+  try {
+    if (!missing) {
+      teamPulls = pullsOf(teamRepo, [1]);
+      teamResults = reviewsOf(teamRepo, teamPulls);
+    }
+  } catch {
+    missing = true;
+  }
+  const report = dailyReport(
+    usageText(),
+    day,
+    [...reviewsOf(repo, pulls), ...teamResults],
+    prLookup(pulls, teamPulls),
+  );
+  process.stdout.write(report);
+  if (report && missing)
+    process.stdout.write(
+      `\n- ${teamName} の記録は読めなかった。このレポートは、この側の分だけ\n`,
+    );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
