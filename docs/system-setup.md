@@ -250,7 +250,7 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 - **秘密と脆弱性の守り**：kynt-ai-team の Settings → Advanced Security：「Private vulnerability reporting」、「Dependabot alerts」、「Dependabot security updates」、「Secret Protection」とその下の「Push protection」：どれも「Enable」
   - 理由：7と同じ。公開のリポジトリでは無料。記録を多く置くので、秘密の push を GitHub の側でも止める
   - 頼む時：ルールセットと一緒に
-  - 状態：「Private vulnerability reporting」は未済（2026-12-29 に AI が読み直した）。ほかの4つは確かめられない（goabot に読む権限が無い）
+  - 状態：「Private vulnerability reporting」は済（2026-12-29 22:05 にオーナーが設定し、AI が読み直してオンを確かめた）。ほかの4つは確かめられない（goabot に読む権限が無い）
 - **頼まないもの**：「Allow GitHub Actions to create and approve pull requests」は、オフ（既定）のまま。ロックファイルの必須も要らない（kynt-ai-team のワークフローは、アクションを40文字のコミットで書いている）。Slack の Secret も置かない（知らせはこの製品のワークフローだけが送る）
 
 ## 12. Slack への知らせ
@@ -258,8 +258,8 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 着手、公開の判定と結果、日次レポートを、GitHub Actions から Slack に送るための設定です。
 出どころは、オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」です。承認や設定の依頼、質問、問題の報告は、今までどおりメインのチャットで伝えます。
 
-1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`kint-ai-report`（オーナーが決めた名前。2026-12-29 20:38「kint-ai-report にしました。」。#general とは別。名前を変えても、知らせは届く）
-2. **Slack のアプリを作る**：<https://api.slack.com/apps> →「Create New App」→ 「Pick features」（前の画面では「From scratch」。「Continue」が出たら押す）→ App Name：`kynt-ai 通知`、Pick a workspace：知らせを受けるワークスペース →「Create App」
+1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`report`（オーナーが決めた名前。2026-12-29 20:26「チャンネル名はreportにします。」。#general とは別。名前を変えても、知らせは届く）
+2. **Slack のアプリを作る**：<https://api.slack.com/apps> →「Create New App」→ 「Pick features」（前の画面では「From scratch」。「Continue」が出たら押す）→ App Name：`kint-ai-report`（オーナーが付けた名前。ほかの名前でもよい）、Pick a workspace：知らせを受けるワークスペース →「Create App」
 3. **Webhook を作る**：左の「Incoming Webhooks」→「Activate Incoming Webhooks」：On（機能を選ぶ画面が出た時も、選ぶのは「Incoming Webhooks」だけ。ほかの項目は触らない）→ 下の「Add New Webhook to Workspace」→ 1で作ったチャンネル（非公開なら、自分が入っているもの）を選ぶ →「Authorize」（「許可する」）→「Webhook URLs for Your Workspace」に出た URL の「Copy」
 4. **GitHub の環境を作る**：この製品の Settings → Environments →「New environment」→ Name：`slack-notice` →「Configure environment」（知らせのワークフローが先に動いて、もう一覧に `slack-notice` があれば、それを開く）
    - Deployment branches and tags：「Selected branches and tags」→「Add deployment branch or tag rule」→ Ref type：Branch、Name pattern：`main` →「Add rule」
@@ -272,7 +272,7 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 - 選ばなかった形：Slack の GitHub アプリの購読（`/github subscribe`）は、Secret が要らないが、送る文を選べず、基準ごとの判定結果や日次レポートを出せない。ボットのトークンは、読む権限まで持てるので使わない
 - 仕組み：[Slack への知らせ](../.github/workflows/notice.yml)のワークフローが送る。文は [scripts/notice.mjs](../scripts/notice.mjs) が、記録とPRから作る
 - 設定の後の確かめ：環境と Secret は goabot では読めないので、AI が知らせのワークフローを `main` で1回動かし、Slack に届いたのをオーナーに見てもらい、作業記録に残す。届くのを確かめるまで、着手はスレッドにも書く
-- 設定が無い間：知らせの仕組みは、送らずに成功で終わる。設定があるのに送れない時は、失敗と分かるようにする
+- 設定が無い間：知らせの仕組みは、送らずに成功で終わる。設定があるのに送れない時は、失敗と分かるようにする。着手は、動かした道具がその場で止まる。ほかの知らせも含め、1日の間に送れなかったものは、朝と夕方の「状況の要約」に「確かめが落ちている」と出る
 - 費用：無料の範囲（Slack の Incoming Webhook と、公開リポジトリの Actions）
 - 頼む時：5-3 と 11 と一緒に
-- 状態：未済
+- 状態：済（2026-12-29 21:59 にオーナーが「設定しました。」と答えた。AI が 22:00 に着手の知らせ（新-82）を1回動かし、`report` に届いたのをマネージャーが Slack で確かめた）

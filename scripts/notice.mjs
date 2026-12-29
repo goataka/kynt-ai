@@ -34,6 +34,39 @@ export function candidateOf(priorities, number) {
   };
 }
 
+/** 検証役の AI（Muse）が演じている会社と視点。候補の表では短く書いているので、知らせでは、実在の会社と読み違えないように言い足す */
+const museRoles = [
+  "ひかり",
+  "あおば精密",
+  "まちかど",
+  "セーフガード",
+  "ネクストリンク",
+  "あぐりファーム",
+  "みなとホテルズ",
+  "ひだまり保育",
+  "みらい物流建設",
+  "グローバル商事",
+  "さくらケア",
+  "外部監査・統制",
+];
+
+/** 候補の表の「出した会社や視点」を、だれの声かが分かる文にする */
+export function voiceOf(from) {
+  const isMuse = (name) => museRoles.some((role) => name.includes(role));
+  // 括弧の中の読点では分けない
+  const names = from.split(/、(?![^（]*）)/).map((name) => name.trim());
+  const muse = names.filter(isMuse);
+  const others = names.filter((name) => !isMuse(name));
+  return [
+    ...(muse.length > 0
+      ? [
+          `検証役の AI（Muse）が演じる${muse.map((name) => `「${name}」`).join("")}`,
+        ]
+      : []),
+    ...others,
+  ].join("、");
+}
+
 /** 着手の知らせ。候補の番号があれば表から、無ければ（不具合の直しなど）渡された題名、だれの困りごと、理由から作る */
 export function startNotice({ number, title, who, reason }, priorities) {
   if (number) {
@@ -44,7 +77,7 @@ export function startNotice({ number, title, who, reason }, priorities) {
       `## 着手：${number}（${found.points}点）`,
       "",
       `- **作るもの**：${found.title}`,
-      ...(found.from ? [`- **困っている会社や人**：${found.from}`] : []),
+      ...(found.from ? [`- **だれの声か**：${voiceOf(found.from)}`] : []),
       ...(found.note ? [`- **理由**：${found.note}`] : []),
     ].join("\n");
   }

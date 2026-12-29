@@ -1,4 +1,5 @@
 import {
+  failedNotices,
   reasonLines,
   reasonsOf,
   japanDate,
@@ -13,6 +14,23 @@ const plan = [
   "| 12/15 | 準拠の確認。12/13 に前倒しで済ませた | 条件 |",
   "| 12/27から12/28 | 受け入れと切り替え | 条件 |",
 ].join("\n");
+
+describe("failedNotices", () => {
+  it("落ちた知らせを、後の1通が届いていても、名前とリンクで並べる", () => {
+    const run = (display_title, conclusion) => ({
+      display_title,
+      conclusion,
+      html_url: `https://example.com/${display_title}`,
+    });
+    expect(
+      failedNotices([
+        run("着手：新-82", "success"),
+        run("着手：新-81", "failure"),
+        run("知らせ（E2E の後）", "skipped"),
+      ]),
+    ).toEqual(["Slack への「着手：新-81」（https://example.com/着手：新-81）"]);
+  });
+});
 
 describe("planRows", () => {
   it("今日の行と、過ぎて済んだと書いていない行を分ける", () => {

@@ -5,6 +5,7 @@ import {
   dailyNotice,
   publishedNotice,
   startNotice,
+  voiceOf,
   verdictNotice,
 } from "./notice.mjs";
 
@@ -17,9 +18,19 @@ const priorities = [
 ].join("\n");
 
 describe("着手の知らせ", () => {
-  it("番号から、点数、作るもの、困っている会社、理由を表のまま出す", () => {
+  it("だれの声かに、検証役の AI が演じる会社だと分かる言い方を付ける。ほかの出どころはそのまま出す", () => {
+    expect(voiceOf("ひかり、あおば精密")).toBe(
+      "検証役の AI（Muse）が演じる「ひかり」「あおば精密」",
+    );
+    expect(voiceOf("開発（#500 のレビュー、試験）、外部監査・統制")).toBe(
+      "検証役の AI（Muse）が演じる「外部監査・統制」、開発（#500 のレビュー、試験）",
+    );
+    expect(voiceOf("介護、警備、ホテル")).toBe("介護、警備、ホテル");
+  });
+
+  it("番号から、点数、作るもの、だれの声か、理由を出す", () => {
     expect(startNotice({ number: "新-80" }, priorities)).toBe(
-      "## 着手：新-80（19点）\n\n- **作るもの**：打刻修正を分かりやすく\n- **困っている会社や人**：まちかど\n- **理由**：夜勤のある会社の困りごと",
+      "## 着手：新-80（19点）\n\n- **作るもの**：打刻修正を分かりやすく\n- **だれの声か**：検証役の AI（Muse）が演じる「まちかど」\n- **理由**：夜勤のある会社の困りごと",
     );
     expect(candidateOf(priorities, "新-8")).toBeUndefined();
     expect(() => startNotice({ number: "新-8" }, priorities)).toThrow("新-8");
