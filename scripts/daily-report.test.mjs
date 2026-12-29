@@ -5,6 +5,8 @@ import {
   previousJapanDay,
   prLookup,
   rowsByRole,
+  usagePath,
+  usageText,
 } from "./daily-report.mjs";
 
 const log = [
@@ -99,5 +101,25 @@ describe("完了・未完了と PR を、PR の状態から出す", () => {
 
   it("PR の欄に番号がある行には、ブランチの印を入れない", () => {
     expect(markBranch(row("#3", "-"), "feat-a")).toContain("| #3 |");
+  });
+});
+
+describe("使用量の記録の全文", () => {
+  it("D-078 まとめた記録に無く、PRごとの記録だけにある日の活動も見つける", () => {
+    const table = (row) =>
+      `| 日付 | 開始 | 終了 | 作業 | 担当 | トークン | 目安 | PR | 備考 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${row}\n`;
+    const texts = {
+      [usagePath]: table(
+        "| 2026-12-25 | 09:00 | 09:10 | 前の日の作業 | 開発 | - | 目安 | #1 | 完了 |",
+      ),
+      "docs/changes/feat-a.usage-log.md": table(
+        "| 2026-12-26 | 10:00 | 10:10 | 今日の作業 | 開発 | - | 目安 | - | 完了 |",
+      ),
+      "docs/changes/feat-a.work-log.md": "- 10:10 AI、開発：今日の作業",
+    };
+    const text = usageText(Object.keys(texts).slice(1), (path) => texts[path]);
+    expect(rowsByRole(texts[usagePath], "2026-12-26").size).toBe(0);
+    expect(rowsByRole(text, "2026-12-26").size).toBe(1);
+    expect(rowsByRole(text, "2026-12-25").size).toBe(1);
   });
 });
