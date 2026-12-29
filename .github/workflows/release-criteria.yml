@@ -75,6 +75,11 @@ jobs:
           persist-credentials: false
           ref: main
           path: main
+      # リリース候補のファイルを取り出す前に済ませる
+      - if: steps.pr.outputs.number
+        uses: ./main/.github/actions/team-scripts
+        with:
+          dir: main
       - if: steps.pr.outputs.number
         uses: actions/checkout@v7.0.1
         with:
@@ -86,10 +91,6 @@ jobs:
         uses: actions/setup-node@v7.2.0
         with:
           node-version-file: main/.nvmrc
-      - if: steps.pr.outputs.number
-        uses: ./main/.github/actions/team-scripts
-        with:
-          dir: main
       - if: steps.pr.outputs.number
         name: 公開の基準の合否を出す
         working-directory: main
