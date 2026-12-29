@@ -1,6 +1,7 @@
 import { testEmployees, testMonthlyCloses } from "../demo/test-data";
 import {
   approveRequests,
+  breakCrossesMidnight,
   correctionDayOf,
   decideRequest,
   isFirstOfTwoSteps,
@@ -343,6 +344,46 @@ describe("打刻修正の時刻が、対象の日か次の日か（新-80）", (
       nextDay: false,
       workDate: "2026-12-11",
     });
+  });
+
+  it("AC-C42 夜勤が続き、前の夜は退勤で終わっている時は、前の夜の退勤より早い時刻でも、対象の日の勤務の打刻にする", () => {
+    const nights = withPunches(
+      ["2026-12-11T22:00", "clockIn"],
+      ["2026-12-12T07:05", "clockOut"],
+      ["2026-12-12T22:00", "clockIn"],
+    );
+    for (const [time, kind] of [
+      ["06:55", "clockOut"],
+      ["07:30", "clockOut"],
+      ["02:30", "breakStart"],
+    ] as const)
+      expect(dayOf(nights, "2026-12-12", time, { kind })).toEqual({
+        nextDay: true,
+        workDate: "2026-12-12",
+      });
+  });
+
+  it("AC-C42 同じ日に2回出勤する人の、1回目の勤務の休憩と退勤は、次の日にしない", () => {
+    const split = withPunches(
+      ["2026-12-12T09:00", "clockIn"],
+      ["2026-12-12T15:00", "clockIn"],
+    );
+    for (const [time, kind] of [
+      ["10:30", "breakStart"],
+      ["12:00", "clockOut"],
+    ] as const)
+      expect(dayOf(split, "2026-12-12", time, { kind })).toEqual({
+        nextDay: false,
+        workDate: "2026-12-12",
+      });
+  });
+
+  it("AC-C42 休憩の終わりを次の日とするのは、0時をまたぐ短い休憩だけ。打ち間違いは次の日にしない", () => {
+    expect(breakCrossesMidnight("23:45", "00:45")).toBe(true);
+    expect(breakCrossesMidnight("21:00", "01:00")).toBe(true);
+    expect(breakCrossesMidnight("12:00", "11:30")).toBe(false);
+    expect(breakCrossesMidnight("12:00", "12:00")).toBe(false);
+    expect(breakCrossesMidnight("12:00", "13:00")).toBe(false);
   });
 
   it("AC-C42 まだ来ていない時刻になる時は、次の日にしない", () => {

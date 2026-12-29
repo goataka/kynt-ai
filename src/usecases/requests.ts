@@ -442,8 +442,8 @@ function workDateWith(
 
 /**
  * 打刻修正の画面の案内。入れた時刻が対象の日か次の日かの見立てと、その打刻が入る勤務の日を返す
- * 見立ては、置き換える打刻があれば近い方の日、無ければ、対象の日の出勤より前の時刻なら次の日とする
- * 前の日の勤務の続きとして入る時刻と、まだ来ていない時刻は、次の日と見立てない。
+ * 見立ては、置き換える打刻があれば近い方の日、無ければ、対象の日のどの出勤よりも前の時刻なら次の日とする
+ * 前の日の勤務がまだ退勤で終わっていなければ、その続きの打刻として、次の日と見立てない。まだ来ていない時刻も見立てない。
  * 次の日としても対象の日の勤務に入らない時（もう退勤がある時など）も次の日とし、画面と申請の確かめで知らせる。対象の日の朝の打刻として黙って残さないため。新-80、受け入れ基準 AC-C42
  */
 export function correctionDayOf(
@@ -473,17 +473,48 @@ export function correctionDayOf(
         Math.abs(Date.parse(punch.punchedAt) - Date.parse(replaced.punchedAt));
       return distance(next) < distance(same);
     }
-    return (
-      others.some(
-        (p) =>
-          p.kind === PunchKind.clockIn &&
-          toBusinessDate(p.punchedAt) === targetDate &&
-          p.punchedAt > same.punchedAt,
-      ) && workDateOf(same) === targetDate
+    const clockIns = others.filter(
+      (p) =>
+        p.kind === PunchKind.clockIn &&
+        toBusinessDate(p.punchedAt) === targetDate,
     );
+    // 同じ日に2回出勤する人の、1回目の勤務の打刻は、次の日にしない
+    if (
+      clockIns.length === 0 ||
+      clockIns.some((p) => p.punchedAt <= same.punchedAt)
+    )
+      return false;
+    const joined = workDateOf(same);
+    return joined === targetDate || !isOpen(joined);
   };
+  /** その日の勤務が、まだ退勤で終わっていないか */
+  const isOpen = (workDate: string | undefined) =>
+    workDateGroupsOf(
+      dependencies,
+      applicantId,
+      effectivePunchesOf(dependencies, applicantId),
+    )
+      .get(workDate ?? "")
+      ?.filter(
+        (p) => p.kind === PunchKind.clockIn || p.kind === PunchKind.clockOut,
+      )
+      .map(({ punchedAt, kind }) => `${punchedAt} ${kind}`)
+      .sort()
+      .at(-1)
+      ?.endsWith(PunchKind.clockIn) ?? false;
   const nextDay = chosen ?? guess();
   return { nextDay, workDate: workDateOf(nextDay ? next : same) };
+}
+
+/** 0時をまたぐ休憩と見る長さの上限。これより長いものは、終わりの時刻の打ち間違いとして、今までどおり断る。AIの判断（新-80） */
+const crossingBreakMinutes = 4 * 60;
+
+/** 休憩の終わりが、始まりの次の日か。始まりより前の時刻で、0時をまたぐ短い休憩になる時だけ。時刻は 時:分。AC-C42 */
+export function breakCrossesMidnight(start: string, end: string) {
+  const minutes = (time: string) =>
+    Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  const length = minutes(end) - minutes(start);
+  return length < 0 && length + 24 * 60 <= crossingBreakMinutes;
 }
 
 /**

@@ -4605,12 +4605,30 @@ describe("0時を越えた退勤（新-54）", () => {
       screen.getByRole("status", { name: "直す打刻の日" }).textContent,
     ).toBe(`${nextDay} 06:00 の退勤です。${day} の勤務に入ります。`);
 
+    // 出勤の打刻が無い日は、無いことが分かる
+    change("対象の日", dayBefore(6));
+    expect(
+      screen.getByRole("status", { name: "直す打刻の日" }).textContent,
+    ).toBe(`${dayBefore(6)} には出勤の打刻がありません。`);
+    change("対象の日", day);
+
     // 0時の前に始まり、0時の後に終わる休憩は、終わりだけが次の日になる
     change("打刻の種類", "breakStart");
     change("時刻", "23:45");
     change("休憩の終わりの時刻", "00:45");
     expect(box.checked).toBe(false);
-    expect(screen.queryByRole("status", { name: "直す打刻の日" })).toBeNull();
+    const note = () =>
+      screen.queryByRole("status", { name: "直す打刻の日" })?.textContent;
+    expect(note()).toBe(`休憩の終わりは ${nextDay} 00:45 です。`);
+    // 終わりの時刻の打ち間違いは、次の日にせず、今までどおり断る
+    change("休憩の終わりの時刻", "23:15");
+    expect(note()).toBeUndefined();
+    change("理由（必須）", "休憩の押し忘れ");
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    expect(screen.getByRole("alert").textContent).toContain(
+      "休憩の始まりより後の時刻",
+    );
+    change("休憩の終わりの時刻", "00:45");
     change("理由（必須）", "休憩の押し忘れ");
     fireEvent.click(screen.getByRole("button", { name: "申請する" }));
     const request = createCollectionRepositories(store)

@@ -40,6 +40,7 @@ import {
   familyLeaveSummaryOf,
 } from "../usecases/family-leave";
 import {
+  breakCrossesMidnight,
   correctionDayOf,
   proxyTargetsOf,
   submitRequest,
@@ -203,6 +204,32 @@ export function RequestPanel({
       toBusinessDate(replacedPunch.punchedAt) > targetDate);
   const punchDate =
     nextDay && isDateText(targetDate) ? addDays(targetDate, 1) : targetDate;
+  // 休憩の間に0時を越えた時は、終わりだけが次の日になる
+  const breakEndsNextDay =
+    nextDay || breakCrossesMidnight(correction.time, breakEndTime);
+  /** 日をまたぐ時と、対象の日に出勤が無い時だけ、直す日時と入る勤務の日を出す */
+  const correctionDayNote = () => {
+    if (correctionDay === undefined) return undefined;
+    const { workDate } = correctionDay;
+    const what = `${punchDate} ${correction.time} の${punchKindLabels[correction.kind]}です。`;
+    if (nextDay && workDate !== targetDate)
+      return `${what}${targetDate} の勤務には入りません。今の打刻を直す時は「置き換える打刻」で選びます。`;
+    if (nextDay || workDate !== targetDate)
+      return `${what}${workDate} の勤務に入ります。`;
+    if (
+      correction.kind !== PunchKind.clockIn &&
+      originals.every((p) => p.kind !== PunchKind.clockIn)
+    )
+      return `${targetDate} には出勤の打刻がありません。`;
+    if (
+      correction.kind === PunchKind.breakStart &&
+      breakEndTime !== "" &&
+      breakEndsNextDay
+    )
+      return `休憩の終わりは ${addDays(targetDate, 1)} ${breakEndTime} です。`;
+    return undefined;
+  };
+  const dayNote = correctionDayNote();
   const nameOfEmployee = (id: string) =>
     dependencies.repositories.employees.list().find((e) => e.id === id)?.name ??
     id;
@@ -248,8 +275,7 @@ export function RequestPanel({
                   ...toCorrectedPunch(targetDate, {
                     ...correction,
                     time: breakEndTime,
-                    // 休憩の間に0時を越えた時は、終わりだけが次の日になる
-                    nextDay: nextDay || breakEndTime < correction.time,
+                    nextDay: breakEndsNextDay,
                   }),
                   kind: PunchKind.breakEnd,
                   replacesPunchId: undefined,
@@ -287,7 +313,10 @@ export function RequestPanel({
               誰の申請か
               <select
                 value={applicant.id}
-                onChange={(e) => setApplicantId(e.target.value)}
+                onChange={(e) => {
+                  setApplicantId(e.target.value);
+                  setCorrection({ ...correction, nextDay: undefined });
+                }}
                 aria-describedby="proxy-hint"
               >
                 <option value={user.id}>自分</option>
@@ -467,16 +496,11 @@ export function RequestPanel({
               />
               次の日の打刻（0時を越えた退勤など）
             </label>
-            {correctionDay !== undefined &&
-              (nextDay || correctionDay.workDate !== targetDate) && (
-                <p role="status" aria-label="直す打刻の日">
-                  {`${punchDate} ${correction.time} の${punchKindLabels[correction.kind]}です。${
-                    nextDay && correctionDay.workDate !== targetDate
-                      ? `${targetDate} の勤務には入りません。今の打刻を直す時は「置き換える打刻」で選びます。`
-                      : `${correctionDay.workDate} の勤務に入ります。`
-                  }`}
-                </p>
-              )}
+            {dayNote !== undefined && (
+              <p role="status" aria-label="直す打刻の日">
+                {dayNote}
+              </p>
+            )}
             <label>
               置き換える打刻
               <select
