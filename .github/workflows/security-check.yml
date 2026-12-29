@@ -172,7 +172,11 @@ jobs:
           active=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name == "release-protection" and .enforcement == "active")] | length')
           test "$active" = "1"
           rules=$(gh api "repos/$REPO/rules/branches/release")
-          jq -e '[.[] | select(.type == "pull_request") | .parameters | select(.required_approving_review_count >= 1 and .require_last_push_approval == true)] | length > 0' <<< "$rules" > /dev/null
+          # 公開を止める守りは、「公開の判定」（GitHub Actions が付けたもの）が必須か、別の人の承認が1件以上要るかのどちらか（記録 0054）
+          jq -e '
+            ([.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[] | select(.context == "公開の判定" and .integration_id == 15368)] | length > 0)
+            or ([.[] | select(.type == "pull_request") | .parameters | select(.required_approving_review_count >= 1 and .require_last_push_approval == true)] | length > 0)
+          ' <<< "$rules" > /dev/null
           checks=$(jq -r '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' <<< "$rules")
           for name in check gitleaks e2e; do
             grep -qx "$name" <<< "$checks"

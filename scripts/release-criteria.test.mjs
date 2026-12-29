@@ -8,11 +8,15 @@ import {
   auditResult,
   checkRunResult,
   complianceResult,
+  criteria,
   pullsResult,
   report,
   reviewResult,
   schemaResult,
+  strayCommitsOf,
   securityResult,
+  verdictProblems,
+  verdictWasChecked,
 } from "./release-criteria.mjs";
 
 describe("checkRunResult", () => {
@@ -256,5 +260,283 @@ describe("report", () => {
     expect(text).toContain("| 2 | 画面の自動確認 | 未達 | b／c |");
     expect(text).toContain("| 11 | 重い不具合 | AIが確かめる |");
     expect(text).toContain("機械で判定した11項目中1項目クリア");
+  });
+});
+
+describe("公開の判定", () => {
+  const headSha = "a".repeat(40);
+  const allClear = Object.fromEntries(
+    criteria.filter((c) => c.how === "機械").map((c) => [c.no, [CLEAR, "x"]]),
+  );
+  const verdict = (change = (body) => body, extra = {}) => ({
+    author_association: "COLLABORATOR",
+    state: "COMMENTED",
+    submitted_at: "2026-12-30T01:00:00Z",
+    user: { login: "goabot" },
+    body: change(`## 公開の判定
+- 役割：レビュー
+- レビューしたセッション：session_01Reviewer00000000000000
+- 見たコミット：${headSha}
+- 11 重い不具合：クリア（開いている重い不具合は無い）
+- 12 検証の結果：クリア（前の版の指摘は直した）
+- 14 費用：クリア（0円）
+- 結果：公開してよい
+`),
+    ...extra,
+  });
+  const problemsOf = (over = {}) =>
+    verdictProblems({
+      results: allClear,
+      reviews: [verdict()],
+      headSha,
+      authors: [
+        [600, "session_01Maker00000000000000000"],
+        [598, "session_01Maker00000000000000000"],
+      ],
+      owner: "goataka",
+      ...over,
+    });
+
+  it("機械の項目がすべてクリアで、別のセッションの判定が「公開してよい」なら、足りないことは無い", () => {
+    expect(problemsOf()).toEqual([]);
+  });
+
+  it("未達も「確かめられない」も公開しない", () => {
+    expect(
+      problemsOf({
+        results: {
+          ...allClear,
+          2: [FAILED, "e2e の失敗"],
+          9: [UNKNOWN, "記録が無い"],
+        },
+      }),
+    ).toEqual(["2 画面の自動確認：未達", "9 法令の準拠：確かめられない"]);
+    expect(problemsOf({ results: {} })).toHaveLength(11);
+  });
+
+  it("判定の記録が無い、前のコミットを見た、共同作業者でない人が書いた、取り消された時は公開しない", () => {
+    expect(problemsOf({ reviews: [] })).toEqual(["「公開の判定」の記録が無い"]);
+    expect(
+      problemsOf({
+        reviews: [verdict(undefined, { author_association: "NONE" })],
+      }),
+    ).toEqual(["「公開の判定」の記録が無い"]);
+    expect(
+      problemsOf({
+        reviews: [verdict((body) => body.replace(headSha, "b".repeat(40)))],
+      }),
+    ).toEqual(["最新の「公開の判定」が、先頭のコミットを見ていない"]);
+    expect(
+      problemsOf({ reviews: [verdict(undefined, { state: "DISMISSED" })] }),
+    ).toEqual(["最新の「公開の判定」が取り消されている"]);
+  });
+
+  it("レビューの役の項目のどれかがクリアでないか、結果が「公開しない」なら公開しない。後の判定で決める", () => {
+    const failed = verdict(
+      (body) =>
+        body
+          .replace("12 検証の結果：クリア", "12 検証の結果：未達")
+          .replace("公開してよい", "公開しない"),
+      { submitted_at: "2026-12-30T02:00:00Z" },
+    );
+    expect(problemsOf({ reviews: [failed, verdict()] })).toEqual([
+      "12 検証の結果：判定の記録がクリアでない",
+      "公開の判定の結果が「公開しない」",
+    ]);
+  });
+
+  it("作った側のセッションの判定と、作ったセッションの分からないPRがある時は公開しない", () => {
+    expect(
+      problemsOf({
+        authors: [
+          [600, "session_01Maker00000000000000000"],
+          [598, "session_01Reviewer00000000000000"],
+        ],
+      }),
+    ).toEqual(["判定したセッションが、#598 を作ったセッションと同じ"]);
+    expect(problemsOf({ authors: [[600, undefined]] })).toEqual([
+      "作ったセッションの分からないPR：#600",
+    ]);
+    // 頭やリンクの形を変えても、同じ会話は同じと見る
+    for (const same of [
+      "cse_01Reviewer00000000000000",
+      "https://claude.ai/code/session_01Reviewer00000000000000",
+      "`session_01Reviewer00000000000000`（作った役）",
+    ])
+      expect(problemsOf({ authors: [[600, same]] })).toEqual([
+        "判定したセッションが、#600 を作ったセッションと同じ",
+      ]);
+    // ひな形のままの文は、違う会話と見なさない
+    expect(
+      problemsOf({ authors: [[600, "（作ったセッションの識別子）"]] }),
+    ).toEqual(["作ったセッションの分からないPR：#600"]);
+  });
+
+  const byOwner = (state, commit_id = headSha) => ({
+    state,
+    commit_id,
+    user: { login: "goataka" },
+    author_association: "OWNER",
+    body: "",
+  });
+
+  it("オーナーが変更を求めている間は、ほかがそろっても公開しない。消えるのは、オーナー自身が取り消した時だけ", () => {
+    const stopped = ["オーナーが変更を求めている"];
+    expect(
+      problemsOf({ reviews: [verdict(), byOwner("CHANGES_REQUESTED")] }),
+    ).toEqual(stopped);
+    const reviews = [verdict(), { ...byOwner("DISMISSED"), id: 7 }];
+    const by = (actor, state = "changes_requested") => [
+      { reviewId: 7, state, actor },
+    ];
+    expect(problemsOf({ reviews, dismissals: by("goataka") })).toEqual([]);
+    // 書き込みの権限があれば取り消せるので、AIの名義で取り消しても止まったまま。記録が無い時も止める
+    expect(problemsOf({ reviews, dismissals: by("goabot") })).toEqual(stopped);
+    expect(problemsOf({ reviews })).toEqual(stopped);
+    // push で取り消された承認は、承認でなくなるだけで、止めはしない
+    expect(
+      problemsOf({ reviews, dismissals: by("goabot", "approved") }),
+    ).toEqual([]);
+    // 承認が取り消されても、その後の変更の求めは残る
+    expect(
+      problemsOf({
+        reviews: [...reviews, byOwner("CHANGES_REQUESTED")],
+        dismissals: by("goabot", "approved"),
+      }),
+    ).toEqual(stopped);
+  });
+
+  it("オーナーが先頭のコミットを Approve した時だけ、足りない項目があっても通す", () => {
+    expect(problemsOf({ results: {}, reviews: [byOwner("APPROVED")] })).toEqual(
+      [],
+    );
+    expect(
+      problemsOf({ reviews: [byOwner("APPROVED", "b".repeat(40))] }),
+    ).toEqual(["「公開の判定」の記録が無い"]);
+  });
+
+  it("「クリア」の後に別の言葉が続く項目は、クリアに数えない", () => {
+    for (const written of [
+      "クリアでない（1件開いている）",
+      "クリア 以外",
+      "クリアとは言えない",
+      "未達",
+    ])
+      expect(
+        problemsOf({
+          reviews: [
+            verdict((body) =>
+              body.replace(
+                "11 重い不具合：クリア（開いている重い不具合は無い）",
+                `11 重い不具合：${written}`,
+              ),
+            ),
+          ],
+        }),
+      ).toEqual(["11 重い不具合：判定の記録がクリアでない"]);
+  });
+
+  it("後から出した判定の書き方が崩れていても、前の「公開してよい」に戻らない", () => {
+    const later = { submitted_at: "2026-12-30T02:00:00Z" };
+    const no = (body) => body.replace("公開してよい", "公開しない");
+    const broken = [
+      (body) => no(body).replace(/- 見たコミット：.*\n/, ""),
+      (body) => `\n${no(body)}`,
+      (body) => no(body).replace("## 公開", "### 公開"),
+      (body) => `まとめ\n\n${no(body)}`,
+      (body) => `${body}- 結果：公開しない\n`,
+      (body) => no(body).replace("## 公開の判定", "## 判定"),
+      (body) => body.replace("役割：レビュー", "役割：開発"),
+      (body) => body.replace("## 公開の判定", "## 公開の判定の書き方（例）"),
+      (body) => body.replace(headSha, "b".repeat(40)),
+    ];
+    for (const change of broken) {
+      const problems = problemsOf({
+        reviews: [verdict(), verdict(change, later)],
+      });
+      expect(problems, change.toString()).toHaveLength(1);
+      expect(problems[0]).toMatch(/^最新の「公開の判定」/);
+    }
+    expect(
+      problemsOf({
+        reviews: [verdict(), verdict(no, { ...later, state: "DISMISSED" })],
+      }),
+    ).toEqual(["最新の「公開の判定」が取り消されている"]);
+    // ふつうのレビューの記録が「公開の判定」に触れていても、判定とは見なさない
+    const review = verdict(
+      () =>
+        "## レビューの記録\n\n- 結果：問題なし\n- 公開の判定の印は後で見る\n",
+      later,
+    );
+    expect(problemsOf({ reviews: [verdict(), review] })).toEqual([]);
+  });
+
+  it("識別子が途中で切れた時、形が違う時、2つある時は、別の会話と見なさない", () => {
+    const unknown = [
+      "session_01Reviewer0000",
+      "another-review-session-long",
+      "64ed9748-4bff-5be0-95c3-8f569ef3d6c9",
+      "session_01Reviewer00000000000000x",
+      "session_01Reviewer00000000000000、session_01Other000000000000000000",
+    ];
+    for (const session of unknown) {
+      expect(
+        problemsOf({
+          reviews: [
+            verdict((body) =>
+              body.replace("session_01Reviewer00000000000000", session),
+            ),
+          ],
+        }),
+        session,
+      ).toEqual(["判定したセッションの識別子を読めない"]);
+      expect(problemsOf({ authors: [[600, session]] }), session).toEqual([
+        "作ったセッションの分からないPR：#600",
+      ]);
+    }
+  });
+
+  it("main に無い変更がリリース候補に直接入っていれば、公開しない", () => {
+    expect(problemsOf({ strayCommits: ["abc1234"] })).toEqual([
+      "main に無い変更が、リリース候補に直接入っている：abc1234",
+    ]);
+    // 中身がどちらかの親と同じマージは数えず、混ぜたマージと、写しでないコミットは数える
+    const trees = { m1: "T1", p1: "T1", p2: "T2", m2: "T9", p3: "T3" };
+    const parents = { m1: "p1\np2", m2: "p1\np3" };
+    const git = (args) => {
+      if (args.includes("--cherry-pick")) return "c1\n";
+      if (args.includes("--merges")) return "m1\nm2\n";
+      const [name] = args[1].split("^");
+      return args[1].endsWith("^@") ? parents[name] : trees[name];
+    };
+    expect(strayCommitsOf(git)).toEqual(["c1", "m2"]);
+  });
+
+  it("保存の形が変わった版は、レビューの役が「6 保存の形」をクリアと書いた時だけ補える。変わっていないのに読めない時は補えない", () => {
+    const results = { ...allClear, 6: [UNKNOWN, "変わった"] };
+    const reviews = [
+      verdict((body) =>
+        body.replace("- 11 ", "- 6 保存の形：クリア（移し替えの試験）\n- 11 "),
+      ),
+    ];
+    const stopped = ["6 保存の形：確かめられない"];
+    expect(problemsOf({ results, reviews, schemaChanged: true })).toEqual([]);
+    expect(problemsOf({ results, schemaChanged: true })).toEqual(stopped);
+    expect(problemsOf({ results, reviews })).toEqual(stopped);
+  });
+
+  it("前の版の照らし合わせが判断書に無ければ、次の版を公開しない", () => {
+    expect(problemsOf({ previousChecked: false })).toEqual([
+      "前の版の公開の判定の照らし合わせが、判断書に無い",
+    ]);
+    const row = (result, evidence) =>
+      `| 項目 | 結果 | 根拠 |\n| --- | --- | --- |\n| 公開の判定の照らし合わせ | ${result} | ${evidence} |\n`;
+    expect(verdictWasChecked(row("合った", "session_x、実行のURL"))).toBe(true);
+    expect(verdictWasChecked(row("合った", ""))).toBe(false);
+    expect(verdictWasChecked(row("合った（3件）", "session_x"))).toBe(true);
+    expect(verdictWasChecked(row("合わない", "session_x"))).toBe(false);
+    expect(verdictWasChecked(row("合ったか確かめていない", "x"))).toBe(false);
+    expect(verdictWasChecked(row("", ""))).toBe(false);
+    expect(verdictWasChecked("")).toBe(false);
   });
 });
