@@ -7,6 +7,7 @@ import {
   isRecordOnlyChangeFile,
   kindOfChangeFile,
   logChangeProblems,
+  nextVersionDraft,
   parseReleaseChange,
   releaseChangeProblems,
   usageRows,
@@ -132,6 +133,20 @@ describe("PRごとの追記（docs/changes/）", () => {
     expect(isRecordOnlyFile("docs/changes/feat-a.usage-log.md")).toBe(true);
     expect(isRecordOnlyFile("docs/changes/feat-a.md")).toBe(false);
   });
+  it("次の版に入るリリースノートの行を、書いた日の順に並べ、記録の追記は入れない", () => {
+    const change = (date, note) =>
+      `---\ndate: ${date}\n---\n\n# 追記\n\n## リリースノート\n\n- ${note}\n`;
+    expect(
+      nextVersionDraft([
+        { path: "docs/changes/feat-a.md", text: change("2026-12-29", "後") },
+        { path: "docs/changes/feat-b.md", text: change("2026-12-26", "先") },
+        { path: "docs/changes/feat-a.work-log.md", text: "- 10:00 AI：記録" },
+      ]),
+    ).toBe(
+      "# 次の版の下書き（追記 2件、リリースノート 2行）\n\n## 2026-12-26\n\n- 先\n\n## 2026-12-29\n\n- 後",
+    );
+  });
+
   describe("作業記録と使用量の記録の追記の形", () => {
     const usageHead =
       "# 使用量\n\n| 日付 | 開始 | 終了 |\n| --- | --- | --- |\n";
