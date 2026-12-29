@@ -47,7 +47,7 @@ jobs:
           DEFAULT_TOKEN: ${{ github.token }}
         run: node scripts/check-github-security.mjs
 
-  check:
+  security:
     needs: sec08
     # sec08 が失敗しても動く。その時 SEC-08 は「確かめられない」になる
     if: ${{ !cancelled() }}
