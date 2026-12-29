@@ -60,27 +60,29 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Ubuntu の配り元（azure）が、台によって毎秒数十キロバイトまで遅くなることがある（D-079）。先に3MBを取って量り、遅ければ、もう1つの配り元に替える
-      # 量る先のファイルが無い時や、配り元の一覧の形が変わった時は、何も変えずに進む
-      - name: 遅い配り元を避ける
+      # Ubuntu の配り元（azure）が、台によって毎秒数十キロバイトまで遅くなることがある（D-079）。途中から遅くなることもあり、先に速さを量っても避けられなかった（#621）
+      # 入れる手順を管理者の権限で時間を切って動かし、終わらなければ、もう1つの配り元に替えて続きから取る。裏に apt を残さず、鍵もふさがない
+      - name: 入れ直しの道具を用意する
         run: |
+          sudo tee /usr/local/bin/install-retry > /dev/null << 'SCRIPT'
+          #!/bin/bash
+          # 使い方：sudo install-retry コマンド…。90秒、240秒、240秒の順に、終わるまで3回試す
           list=/etc/apt/apt-mirrors.txt
           slow=azure.archive.ubuntu.com
-          . /etc/os-release
-          read -r code speed <<< "$(curl -s -r 0-2999999 -m 10 -o /dev/null -w '%{http_code} %{speed_download}' "http://$slow/ubuntu/dists/$VERSION_CODENAME/Contents-amd64.gz" || true)"
-          echo "$slow：応答 ${code:-無し}、毎秒 ${speed:-0} バイト"
-          # 000 はつながらない時。404 など、量れない応答の時は替えない
-          if [[ "$code" =~ ^(200|206|000)$ ]] && [ "${speed%%.*}" -lt 1000000 ] &&
-            [ -f "$list" ] && grep -v "$slow" "$list" | grep -q '^http'; then
-            sudo sed -i "/$slow/d" "$list"
-            echo "遅いので外した。残りの配り元："
-            cat "$list"
-          fi
+          for limit in 90 240 240; do
+            timeout -k 10 "$limit" "$@" && exit 0
+            echo "${limit}秒で終わらないか、失敗した。配り元を替えて、続きから試す"
+            if [ -f "$list" ] && grep -v "$slow" "$list" | grep -q '^http'; then sed -i "/$slow/d" "$list"; fi
+            dpkg --configure -a
+          done
+          exit 1
+          SCRIPT
+          sudo chmod +x /usr/local/bin/install-retry
       - name: 日本語のフォントを入れる
         timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          sudo install-retry apt-get update
+          sudo install-retry apt-get install -y --no-install-recommends fonts-noto-cjk
       # 紹介ページ、ログイン、打刻、申請と承認の流れを、Chrome で確かめる
       - name: 公開中の画面を確かめる
         run: pnpm exec playwright test --project=パソコン e2e/smoke.spec.ts e2e/about.spec.ts

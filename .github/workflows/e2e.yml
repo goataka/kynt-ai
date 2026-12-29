@@ -132,35 +132,37 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Ubuntu の配り元（azure）が、台によって毎秒数十キロバイトまで遅くなることがある（D-079）。先に3MBを取って量り、遅ければ、もう1つの配り元に替える
-      # 量る先のファイルが無い時や、配り元の一覧の形が変わった時は、何も変えずに進む
-      - name: 遅い配り元を避ける
+      # Ubuntu の配り元（azure）が、台によって毎秒数十キロバイトまで遅くなることがある（D-079）。途中から遅くなることもあり、先に速さを量っても避けられなかった（#621）
+      # 入れる手順を管理者の権限で時間を切って動かし、終わらなければ、もう1つの配り元に替えて続きから取る。裏に apt を残さず、鍵もふさがない
+      - name: 入れ直しの道具を用意する
         run: |
+          sudo tee /usr/local/bin/install-retry > /dev/null << 'SCRIPT'
+          #!/bin/bash
+          # 使い方：sudo install-retry コマンド…。90秒、240秒、240秒の順に、終わるまで3回試す
           list=/etc/apt/apt-mirrors.txt
           slow=azure.archive.ubuntu.com
-          . /etc/os-release
-          read -r code speed <<< "$(curl -s -r 0-2999999 -m 10 -o /dev/null -w '%{http_code} %{speed_download}' "http://$slow/ubuntu/dists/$VERSION_CODENAME/Contents-amd64.gz" || true)"
-          echo "$slow：応答 ${code:-無し}、毎秒 ${speed:-0} バイト"
-          # 000 はつながらない時。404 など、量れない応答の時は替えない
-          if [[ "$code" =~ ^(200|206|000)$ ]] && [ "${speed%%.*}" -lt 1000000 ] &&
-            [ -f "$list" ] && grep -v "$slow" "$list" | grep -q '^http'; then
-            sudo sed -i "/$slow/d" "$list"
-            echo "遅いので外した。残りの配り元："
-            cat "$list"
-          fi
+          for limit in 90 240 240; do
+            timeout -k 10 "$limit" "$@" && exit 0
+            echo "${limit}秒で終わらないか、失敗した。配り元を替えて、続きから試す"
+            if [ -f "$list" ] && grep -v "$slow" "$list" | grep -q '^http'; then sed -i "/$slow/d" "$list"; fi
+            dpkg --configure -a
+          done
+          exit 1
+          SCRIPT
+          sudo chmod +x /usr/local/bin/install-retry
       # 日本語の文字を出すため。無いと画面の画像の日本語が四角になる
       # 2つ目から後は、Firefox と Safari を入れる時に Playwright が一緒に入れるフォント。ブラウザを入れる台と入れない台で書体が変わると、
       # 行の高さがずれ、紹介ページの写真が「今の画面と違う」になる（#621 で4枚）。どの台にも同じものを入れる
       - name: 日本語のフォントを入れる
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           fonts=(
             fonts-noto-cjk
             fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-color-emoji
             fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable
           )
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends "${fonts[@]}"
+          sudo install-retry apt-get update
+          sudo install-retry apt-get install -y --no-install-recommends "${fonts[@]}"
       # 変わったファイルから影響するユースケースを決め、実行の要約に出す（docs/requirements/use-cases.md）
       - if: github.event_name == 'pull_request'
         id: affected
@@ -196,8 +198,7 @@ jobs:
           echo "入れるブラウザ：${names:-無し}"
           echo "names=$names" >> "$GITHUB_OUTPUT"
       # 対応するブラウザ（NF-01）の確かめに使う。Chrome は Ubuntu に入っているものを使う
-      # 入れる手順が止まったまま仕事の時間切れになったことがある（版 0.7.0 の振り返りの RT-15）。1回を4分で切り、3回まで試す
-      # 4分で切っても、裏の apt は動き続けて場所をふさぐ。前の apt が終わるのを200秒まで待ってから、残りを続ける（D-079）
+      # 一緒に要るものは apt で、ブラウザは Playwright の配り元から入れる
       - if: steps.browsers.outputs.names != ''
         name: Firefox と Safari（WebKit）を入れる
         timeout-minutes: 15
@@ -205,13 +206,12 @@ jobs:
           NAMES: ${{ steps.browsers.outputs.names }}
         run: |
           read -ra names <<< "$NAMES"
-          echo 'DPkg::Lock::Timeout "200";' | sudo tee /etc/apt/apt.conf.d/99-lock-timeout
+          sudo install-retry "$(command -v node)" node_modules/@playwright/test/cli.js install-deps "${names[@]}"
           for attempt in 1 2 3; do
-            if timeout 240 pnpm exec playwright install --with-deps "${names[@]}"; then
+            if timeout 240 pnpm exec playwright install "${names[@]}"; then
               exit 0
             fi
             echo "ブラウザを入れられませんでした（${attempt}回目）。もう一度試します。"
-            sleep 10
           done
           exit 1
       # 確認用の版も dist/preview に作り、公開版とデータが分かれることを確かめる（e2e/preview.spec.ts）
