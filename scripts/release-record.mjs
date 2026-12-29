@@ -12,6 +12,7 @@ import { execMaxBuffer } from "./exec-buffer.mjs";
 import { criteria, securityItems } from "./release-criteria.mjs";
 import { japanTime, passedCount, recordDone } from "./release-published.mjs";
 import { prNumbers } from "./release-prs.mjs";
+import { jobLog } from "./job-log.mjs";
 
 export const todo = "（書く）";
 
@@ -178,15 +179,17 @@ function main() {
   const repo = process.env.GITHUB_REPOSITORY ?? "goataka/kynt-ai";
   const url = `https://github.com/${repo}`;
   const run = (command, args) =>
-    execFileSync(command, args, { encoding: "utf8", maxBuffer: execMaxBuffer });
+    execFileSync(command, args, {
+      encoding: "utf8",
+      maxBuffer: execMaxBuffer,
+      stdio: "pipe",
+    });
   const git = (...args) => run("git", args).trim();
   const gh = (path) => JSON.parse(run("gh", ["api", path]));
   const logsOf = (runId, name) =>
     gh(`repos/${repo}/actions/runs/${runId}/jobs?per_page=100`)
       .jobs.filter((j) => name.test(j.name) && j.conclusion === "success")
-      .map((j) =>
-        run("gh", ["api", `repos/${repo}/actions/jobs/${j.id}/logs`]),
-      );
+      .map((j) => jobLog(run, repo, j.id));
 
   const pull = gh(`repos/${repo}/pulls/${pr}`);
   const version = /^rc\/(\d+\.\d+\.\d+)$/.exec(pull.head.ref)?.[1];
