@@ -132,25 +132,86 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # 日本語の文字を出すため。無いと画面の画像の日本語が四角になる
-      - name: 日本語のフォントを入れる
-        timeout-minutes: 10
+      # Ubuntu の配り元（azure）が、台によって毎秒数十キロバイトまで遅くなることがある（D-079）。途中から遅くなることもあり、先に速さを量っても避けられなかった（#621）
+      # 入れる手順を管理者の権限で時間を切って動かし、終わらなければ、もう1つの配り元に替えて続きから取る。裏に apt を残さず、鍵もふさがない
+      - name: 入れ直しの道具を用意する
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-      # 対応するブラウザ（NF-01）の確かめに使う。Chrome は Ubuntu に入っているものを使う
-      # 入れる手順が止まったまま仕事の時間切れになったことがある（版 0.7.0 の振り返りの RT-15）。1回を4分で切り、3回まで試す
-      # 4分で切っても、裏の apt は動き続けて場所をふさぐ。前の apt が終わるのを200秒まで待ってから、残りを続ける（D-079）
-      - name: Firefox と Safari（WebKit）を入れる
+          sudo tee /usr/local/bin/install-retry > /dev/null << 'SCRIPT'
+          #!/bin/bash
+          # 使い方：sudo install-retry コマンド…。90秒、240秒、240秒の順に、終わるまで3回試す
+          list=/etc/apt/apt-mirrors.txt
+          slow=azure.archive.ubuntu.com
+          for limit in 90 240 240; do
+            timeout -k 10 "$limit" "$@" && exit 0
+            echo "${limit}秒で終わらないか、失敗した。配り元を替えて、続きから試す"
+            if [ -f "$list" ] && grep -v "$slow" "$list" | grep -q '^http'; then sed -i "/$slow/d" "$list"; fi
+            dpkg --configure -a
+          done
+          exit 1
+          SCRIPT
+          sudo chmod +x /usr/local/bin/install-retry
+      # 日本語の文字を出すため。無いと画面の画像の日本語が四角になる
+      # 2つ目から後は、Firefox と Safari を入れる時に Playwright が一緒に入れるフォント。ブラウザを入れる台と入れない台で書体が変わると、
+      # 行の高さがずれ、紹介ページの写真が「今の画面と違う」になる（#621 で4枚）。どの台にも同じものを入れる
+      - name: 日本語のフォントを入れる
         timeout-minutes: 15
         run: |
-          echo 'DPkg::Lock::Timeout "200";' | sudo tee /etc/apt/apt.conf.d/99-lock-timeout
+          fonts=(
+            fonts-noto-cjk
+            fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-color-emoji
+            fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable
+          )
+          sudo install-retry apt-get update
+          sudo install-retry apt-get install -y --no-install-recommends "${fonts[@]}"
+      # 変わったファイルから影響するユースケースを決め、実行の要約に出す（docs/requirements/use-cases.md）
+      - if: github.event_name == 'pull_request'
+        id: affected
+        name: 影響するユースケースを決める
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          # リリースPR（先が release）は、影響の判定を使わず、全部のユースケースを全部のブラウザで流す（docs/pre-release.md の RP-06）
+          if [ "$BASE_REF" = "release" ]; then
+            echo "grep=@UC-" >> "$GITHUB_OUTPUT"
+            echo "リリースPRのため、全部のユースケースを Firefox と Safari でも流します。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git fetch -q origin "$BASE_REF"
+          git diff --name-only "origin/$BASE_REF...HEAD" | node scripts/affected-use-cases.mjs --github
+      # 台ごとに流す試験は決まっているので、Firefox と Safari の試験が無い台では入れない
+      # 版 0.10.0 のリリースPRで、どちらも使わない台が、入れる手順の遅れ（D-079）で落ちた
+      # 公開した版を確かめる時は、その版のファイルで動く。この道具が無い前の版では、今までどおり両方を入れる
+      - id: browsers
+        name: この台で要るブラウザを決める
+        env:
+          E2E_AFFECTED_GREP: ${{ steps.affected.outputs.grep }}
+        run: |
+          set -euo pipefail
+          if [ -z "$E2E_BASE_URL" ]; then unset E2E_BASE_URL; fi
+          if [ -z "$E2E_AFFECTED_GREP" ]; then unset E2E_AFFECTED_GREP; fi
+          names="firefox webkit"
+          if [ -f scripts/e2e-browsers.mjs ]; then
+            pnpm exec playwright test --list --reporter=json --shard=${{ matrix.part }}/${{ strategy.job-total }} > "$RUNNER_TEMP/tests.json"
+            names=$(node scripts/e2e-browsers.mjs < "$RUNNER_TEMP/tests.json")
+          fi
+          echo "入れるブラウザ：${names:-無し}"
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+      # 対応するブラウザ（NF-01）の確かめに使う。Chrome は Ubuntu に入っているものを使う
+      # 一緒に要るものは apt で、ブラウザは Playwright の配り元から入れる
+      - if: steps.browsers.outputs.names != ''
+        name: Firefox と Safari（WebKit）を入れる
+        timeout-minutes: 15
+        env:
+          NAMES: ${{ steps.browsers.outputs.names }}
+        run: |
+          read -ra names <<< "$NAMES"
+          sudo install-retry "$(command -v node)" node_modules/@playwright/test/cli.js install-deps "${names[@]}"
           for attempt in 1 2 3; do
-            if timeout 240 pnpm exec playwright install --with-deps firefox webkit; then
+            if timeout 240 pnpm exec playwright install "${names[@]}"; then
               exit 0
             fi
             echo "ブラウザを入れられませんでした（${attempt}回目）。もう一度試します。"
-            sleep 10
           done
           exit 1
       # 確認用の版も dist/preview に作り、公開版とデータが分かれることを確かめる（e2e/preview.spec.ts）
@@ -175,22 +236,6 @@ jobs:
           done
           echo "::error::10分待っても $EXPECTED_SHA が公開されなかった"
           exit 1
-      # 変わったファイルから影響するユースケースを決め、実行の要約に出す（docs/requirements/use-cases.md）
-      - if: github.event_name == 'pull_request'
-        id: affected
-        name: 影響するユースケースを決める
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          # リリースPR（先が release）は、影響の判定を使わず、全部のユースケースを全部のブラウザで流す（docs/pre-release.md の RP-06）
-          if [ "$BASE_REF" = "release" ]; then
-            echo "grep=@UC-" >> "$GITHUB_OUTPUT"
-            echo "リリースPRのため、全部のユースケースを Firefox と Safari でも流します。" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git fetch -q origin "$BASE_REF"
-          git diff --name-only "origin/$BASE_REF...HEAD" | node scripts/affected-use-cases.mjs --github
       - name: 画面の自動確認
         env:
           E2E_AFFECTED_GREP: ${{ steps.affected.outputs.grep }}
