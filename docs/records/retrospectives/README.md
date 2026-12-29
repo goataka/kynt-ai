@@ -1,6 +1,6 @@
 # リリースの振り返りの記録
 
-版を公開するたびに行う振り返りの記録です。進め方と観点リストは[リリースの振り返り](../../release-retrospective.md)にあります。
+版を公開するたびに行う振り返りの記録です。進め方と観点リストは[リリースの振り返り](https://github.com/goataka/kynt-ai-team/blob/main/docs/release-retrospective.md)にあります。
 
 - **単位**：版ごとに1ファイル。名前は `版.md`
 - **一覧**：

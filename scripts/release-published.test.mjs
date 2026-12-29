@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   decidedBy,
@@ -10,6 +11,7 @@ import {
   passedCount,
   recordDone,
   retrospectiveDraft,
+  retrospectivePath,
   viewpointsOf,
 } from "./release-published.mjs";
 
@@ -17,6 +19,13 @@ const version = "0.10.0";
 const date = "2026-12-29";
 
 describe("公開の後の記録", () => {
+  it("kynt-ai-team の固定した版の観点リストから、振り返りの観点を全部読める", () => {
+    const text = readFileSync(retrospectivePath, "utf8");
+    const ids = new Set(text.match(/^\| RV-\d+/gm));
+    expect(ids.size).toBeGreaterThan(10);
+    expect(viewpointsOf(text)).toHaveLength(ids.size);
+  });
+
   it("日本の時刻にし、日をまたぐ", () => {
     expect(japanTime("2026-12-28T15:05:59Z")).toBe("2026-12-29 00:05");
   });

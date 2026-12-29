@@ -137,7 +137,7 @@ kynt-ai の画面（アプリ、紹介ページ、使い方のページ）を、
 
 ## 見た目の質の点検
 
-UI/UX デザインの役が、[役割と点検](../team-roles.md#役割と点検)の時機に行います。
+UI/UX デザインの役が、[役割と点検](https://github.com/goataka/kynt-ai-team/blob/main/docs/team-roles.md#役割と点検)の時機に行います。
 
 - **いつ**：画面の変わるPRごと、リリースの前
 - **見ること**
