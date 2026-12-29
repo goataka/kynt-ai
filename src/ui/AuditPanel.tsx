@@ -20,6 +20,7 @@ import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
 import { MonthPicker } from "./MonthPicker";
+import { PersonTimesheet } from "./PersonTimesheet";
 
 type Props = Readonly<{
   state: AppState;
@@ -212,7 +213,11 @@ function CorrectionRanking({ state }: Readonly<{ state: AppState }>) {
               {rows.map((row) => (
                 <tr key={row.employee.id}>
                   <td>{row.employee.id}</td>
-                  <td>{row.employee.name}</td>
+                  <td>
+                    <PersonTimesheet employeeId={row.employee.id} month={month}>
+                      {row.employee.name}
+                    </PersonTimesheet>
+                  </td>
                   <td>{row.corrections}</td>
                   <td>{row.discrepancyDays}</td>
                   <td>{row.pcGapDays}</td>
