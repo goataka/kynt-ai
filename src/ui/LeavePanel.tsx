@@ -84,13 +84,15 @@ export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
     <section aria-labelledby="leave-heading">
       <h2 id="leave-heading">休暇</h2>
       <AnnualLeaveRemaining summary={summary} dayHours={dayHours} />
-      <button
-        type="button"
-        className="primary"
-        onClick={() => onRequest({ date: today, kind: "leave" })}
-      >
-        休暇を申請する
-      </button>
+      <div className="leave-request">
+        <button
+          type="button"
+          className="primary"
+          onClick={() => onRequest({ date: today, kind: "leave" })}
+        >
+          休暇を申請する
+        </button>
+      </div>
       <TableScroll label="年次有給休暇の付与">
         <table>
           <caption>年次有給休暇の付与</caption>
@@ -141,20 +143,14 @@ export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
         statuses={familyLeaveSummaryOf(dependencies, user)}
         nameOf={nameOf}
       />
-      <h3>取得した休暇</h3>
-      {recent.length === 0 ? (
-        <p>
-          {latestGrant === undefined
-            ? "取得した休暇はありません。"
-            : `${latestGrant}からの、取得した休暇はありません。`}
-        </p>
-      ) : (
+      {summary.taken.length > 0 && <h3>取得した休暇</h3>}
+      {recent.length > 0 && (
         <ul aria-label="取得した休暇">{recent.map(takenRow)}</ul>
       )}
       {earlier.length > 0 && (
-        <details>
+        <details className="history">
           <summary>
-            {latestGrant}より前に取得した休暇（{earlier.length}件）
+            {latestGrant}より前の分（{earlier.length}件）
           </summary>
           <ul aria-label="前に取得した休暇">{earlier.map(takenRow)}</ul>
         </details>

@@ -5207,4 +5207,43 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
       screen.getByRole("button", { name: "出勤の状況の、人を5人までにする" }),
     ).toBeTruthy();
   });
+
+  it("AC-K92 休暇の画面で「休暇を申請する」を押すと、種類が休暇の申請の欄が今日の日で開く", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    // 取った休暇が無い人には、中身の無い見出しを出さない
+    expect(screen.queryByRole("heading", { name: "取得した休暇" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "休暇を申請する" }));
+    expect(screen.getByRole("heading", { name: "申請" })).toBeTruthy();
+    expect(
+      (screen.getByLabelText("申請の種類") as HTMLSelectElement)
+        .selectedOptions[0]?.textContent,
+    ).toBe("休暇");
+    expect((screen.getByLabelText("対象の日") as HTMLInputElement).value).toBe(
+      "2026-12-18",
+    );
+    expect(screen.getByLabelText("休暇の種類")).toBeTruthy();
+  });
+
+  it("AC-K92 取得した休暇は今の付与の日からの分を先に出し、前の分は件数を出してたたむ", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    const earlier = screen.getByRole("list", {
+      name: "前に取得した休暇",
+      hidden: true,
+    });
+    const fold = earlier.closest("details") as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    const dates = within(earlier)
+      .getAllByRole("listitem", { hidden: true })
+      .map((item) => (item.textContent ?? "").slice(0, 10));
+    expect(fold.querySelector("summary")?.textContent).toBe(
+      `2026-10-01より前の分（${dates.length}件）`,
+    );
+    // 一覧から消える休暇は無い
+    expect(dates).toContain("2023-11-01");
+    expect(dates.at(-1)).toBe("2026-08-13");
+  });
 });
