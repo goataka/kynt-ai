@@ -46,6 +46,7 @@ import type { ChangeNote } from "../domain/rule-change";
 import { PremiumWageSection } from "./PremiumWageSection";
 import { MonthPicker } from "./MonthPicker";
 import { PreviousMonthNote } from "./PreviousMonthNote";
+import { PersonTimesheet } from "./PersonTimesheet";
 import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
@@ -405,7 +406,18 @@ export function ClosingPanel({ state, user, onError }: Props) {
               <Fragment key={row.employeeId}>
                 <tr>
                   {payrollColumns.slice(0, 2).map(([label, key]) => (
-                    <td key={label}>{payrollValueOf(row, key, timeFormat)}</td>
+                    <td key={label}>
+                      {key === "name" ? (
+                        <PersonTimesheet
+                          employeeId={row.employeeId}
+                          month={month}
+                        >
+                          {row.name}
+                        </PersonTimesheet>
+                      ) : (
+                        payrollValueOf(row, key, timeFormat)
+                      )}
+                    </td>
                   ))}
                   <CloseCells
                     canChange={canManage}

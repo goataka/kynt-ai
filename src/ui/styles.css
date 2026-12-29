@@ -1483,7 +1483,8 @@ details summary {
 
 /* カードの最初の見出しは、カードの上の余白と重ねない */
 .panel-card > :first-child,
-.panel-card > :first-child > :first-child {
+.panel-card > :first-child > :first-child,
+.panel-card > div:first-child > section > :first-child {
   margin-top: 0;
 }
 
@@ -1597,6 +1598,29 @@ details summary {
   margin-left: var(--space-1);
   padding: 0 var(--space-2);
   font-size: var(--text-sm, 0.875rem);
+}
+
+/* 人の名前から勤務表を開くボタン。表や一覧の中で名前として読めるよう、枠を付けずに下線で押せることを示す（AC-K91） */
+.person-link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+
+/* スマートフォンでは、縦に続く名前の隣を押し違えないよう、ほかのボタンと同じ高さにする（使いやすさの目標 T-8） */
+@media (max-width: 37.5rem) {
+  .person-link {
+    min-height: 44px;
+  }
+}
+
+.back-button {
+  margin-bottom: var(--space-2);
 }
 
 /* まとめて締める欄と、締める前の確かめの行（PURE の P-11） */
