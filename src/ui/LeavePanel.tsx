@@ -30,12 +30,19 @@ import { TableScroll } from "./TableScroll";
 import { LeaveDesignationForm } from "./LeaveDesignationForm";
 import { LeavePlanForm } from "./LeavePlanForm";
 import { LongHint } from "./LongHint";
+import type { RequestPrefill } from "./RequestPanel";
 
 type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
 }>;
+
+type PanelProps = Props &
+  Readonly<{
+    /** 残りを見たその場から、休暇の申請の欄へ進む。AC-K92 */
+    onRequest: (prefill: RequestPrefill) => void;
+  }>;
 
 /** 付与日数の表示。比例付与と、出勤率が8割未満で付与しなかったことを添える。AC-E10 */
 const grantDaysLabel = (grant: AnnualLeaveGrant) =>
@@ -45,24 +52,49 @@ const grantDaysLabel = (grant: AnnualLeaveGrant) =>
       : ""
   }`;
 
-export function LeavePanel({ state, user, onError }: Props) {
+export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
   const { dependencies } = state;
   const summary = leaveSummaryOf(dependencies, user);
+  const today = toBusinessDate(dependencies.now());
   // 時間単位の年休で端が出た時に「9日と6時間」と読むための、今日の1日分の時間数。AC-E41
-  const dayHours = familyLeaveDayHoursOn(
-    dependencies,
-    user,
-    toBusinessDate(dependencies.now()),
-  );
+  const dayHours = familyLeaveDayHoursOn(dependencies, user, today);
   const text = (days: number) => annualLeaveAmountText(days, dayHours);
   const { leaveTypes } = dependencies.repositories.settings.get();
   const nameOf = (typeId: string) =>
     leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId;
 
+  // 取った休暇は何年分も残るので、今の付与の日からの分だけを先に出し、前の分はたたむ。AC-K92
+  const latestGrant = summary.grants.findLast(
+    ({ grantDate }) => grantDate <= today,
+  )?.grantDate;
+  // 休暇は申請した順に残るので、日付の順に並べてから分ける
+  const byDate = summary.taken.toSorted((a, b) => a.date.localeCompare(b.date));
+  const isEarlier = ({ date }: { date: string }) =>
+    latestGrant !== undefined && date < latestGrant;
+  const earlier = byDate.filter(isEarlier);
+  const recent = byDate.filter((leave) => !isEarlier(leave));
+  const takenRow = (leave: (typeof summary.taken)[number]) => (
+    <li key={`${leave.date}-${leave.typeId}-${leave.unit}`}>
+      {leave.date} {nameOf(leave.typeId)}（{leaveUnitText(leave)}）
+      {leave.designated ? "（使用者の時季指定）" : ""}
+      {leave.planned ? "（計画的付与）" : ""}
+      {leave.date > today ? "（予定）" : ""}
+    </li>
+  );
+
   return (
     <section aria-labelledby="leave-heading">
       <h2 id="leave-heading">休暇</h2>
       <AnnualLeaveRemaining summary={summary} dayHours={dayHours} />
+      <div className="leave-request">
+        <button
+          type="button"
+          className="primary"
+          onClick={() => onRequest({ date: today, kind: "leave" })}
+        >
+          休暇を申請する
+        </button>
+      </div>
       <TableScroll label="年次有給休暇の付与">
         <table>
           <caption>年次有給休暇の付与</caption>
@@ -113,16 +145,18 @@ export function LeavePanel({ state, user, onError }: Props) {
         statuses={familyLeaveSummaryOf(dependencies, user)}
         nameOf={nameOf}
       />
-      <h3>取得した休暇</h3>
-      <ul aria-label="取得した休暇">
-        {summary.taken.map((leave) => (
-          <li key={`${leave.date}-${leave.typeId}-${leave.unit}`}>
-            {leave.date} {nameOf(leave.typeId)}（{leaveUnitText(leave)}）
-            {leave.designated ? "（使用者の時季指定）" : ""}
-            {leave.planned ? "（計画的付与）" : ""}
-          </li>
-        ))}
-      </ul>
+      {summary.taken.length > 0 && <h3>取得した休暇</h3>}
+      {recent.length > 0 && (
+        <ul aria-label="取得した休暇">{recent.map(takenRow)}</ul>
+      )}
+      {earlier.length > 0 && (
+        <details className="history">
+          <summary>
+            {latestGrant}より前の分（{earlier.length}件）
+          </summary>
+          <ul aria-label="前に取得した休暇">{earlier.map(takenRow)}</ul>
+        </details>
+      )}
       {user.roles.includes("hr") && (
         <>
           <LeaveLedger state={state} />

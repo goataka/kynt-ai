@@ -13,7 +13,7 @@ export const requiredChecks = ["PRの記録", "check", "e2e", "gitleaks"];
  * 確かめごとに最新の実行を選び、通っていないものを返す
  * 通っているとみなすのは success だけ。必ず要る確かめは、無いか skipped でも通っていないとする
  */
-export function failingChecks(checkRuns) {
+export function failingChecks(checkRuns, required = requiredChecks) {
   const latest = new Map();
   for (const run of checkRuns) {
     const prev = latest.get(run.name);
@@ -21,7 +21,7 @@ export function failingChecks(checkRuns) {
       latest.set(run.name, run);
   }
   const problems = [];
-  for (const name of requiredChecks) {
+  for (const name of required) {
     const run = latest.get(name);
     if (!run) problems.push(`${name}：実行がありません`);
     else if (run.status !== "completed")
@@ -30,7 +30,7 @@ export function failingChecks(checkRuns) {
       problems.push(`${name}：最新の実行が ${run.conclusion} です`);
   }
   for (const [name, run] of latest) {
-    if (requiredChecks.includes(name)) continue;
+    if (required.includes(name)) continue;
     if (["failure", "cancelled", "timed_out"].includes(run.conclusion))
       problems.push(`${name}：最新の実行が ${run.conclusion} です`);
   }

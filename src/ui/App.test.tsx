@@ -5244,6 +5244,88 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     ).toBeTruthy();
   });
 
+  it("AC-K92 休暇の画面で「休暇を申請する」を押すと、種類が休暇の申請の欄が今日の日で開く", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    // 取った休暇が無い人には、中身の無い見出しを出さない
+    expect(screen.queryByRole("heading", { name: "取得した休暇" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "休暇を申請する" }));
+    expect(screen.getByRole("heading", { name: "申請" })).toBeTruthy();
+    expect(
+      (screen.getByLabelText("申請の種類") as HTMLSelectElement)
+        .selectedOptions[0]?.textContent,
+    ).toBe("休暇");
+    expect((screen.getByLabelText("対象の日") as HTMLInputElement).value).toBe(
+      "2026-12-18",
+    );
+    expect(screen.getByLabelText("休暇の種類")).toBeTruthy();
+  });
+
+  it("AC-K92 取得した休暇は今の付与の日からの分を先に出し、前の分は件数を出してたたむ", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    const earlier = screen.getByRole("list", {
+      name: "前に取得した休暇",
+      hidden: true,
+    });
+    const fold = earlier.closest("details") as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    const dates = within(earlier)
+      .getAllByRole("listitem", { hidden: true })
+      .map((item) => (item.textContent ?? "").slice(0, 10));
+    expect(fold.querySelector("summary")?.textContent).toBe(
+      `2026-10-01より前の分（${dates.length}件）`,
+    );
+    // 一覧から消える休暇は無い
+    expect(dates).toContain("2023-11-01");
+    expect(dates.at(-1)).toBe("2026-08-13");
+  });
+
+  it("AC-K92 日付の順と違う順に申請した休暇も、日付の順にどちらかの一覧に1回だけ出し、今日より後の休暇には（予定）が付く", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { requests } = createCollectionRepositories(store);
+    const sample = requests
+      .list()
+      .find(
+        (r) =>
+          r.applicantId === "E002" &&
+          r.kind === "leave" &&
+          r.status === "approved",
+      )!;
+    // 付与の日（2026-10-01）より後の休暇を先に、前の休暇を後に申請した
+    ["2026-12-25", "2026-10-09", "2026-09-18"].forEach((targetDate, i) =>
+      requests.save({ ...sample, id: `K92-${i}`, targetDate }),
+    );
+    await loginAs("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    const textsOf = (name: string) =>
+      within(screen.getByRole("list", { name, hidden: true }))
+        .getAllByRole("listitem", { hidden: true })
+        .map((item) => item.textContent ?? "");
+    const recent = textsOf("取得した休暇");
+    const earlier = textsOf("前に取得した休暇");
+    const datesOf = (texts: string[]) => texts.map((t) => t.slice(0, 10));
+    for (const dates of [datesOf(recent), datesOf(earlier)]) {
+      expect(dates).toEqual(dates.toSorted());
+      expect(new Set(dates).size).toBe(dates.length);
+    }
+    expect(datesOf(recent)).toEqual(
+      expect.arrayContaining(["2026-10-09", "2026-12-25"]),
+    );
+    expect(datesOf(recent).every((date) => date >= "2026-10-01")).toBe(true);
+    expect(datesOf(earlier).at(-1)).toBe("2026-09-18");
+    // 付いた印は、今日より後の休暇だけ
+    expect(recent.filter((t) => t.includes("（予定）")).length).toBe(
+      datesOf(recent).filter((date) => date > "2026-12-18").length,
+    );
+    expect(recent.at(-1)).toContain("（予定）");
+  });
+
   // 開いている間は元の画面も隠れて残るので、勤務表の中だけを見る
   const timesheetTarget = () => {
     const panel = within(screen.getByRole("region", { name: "勤務表" }));
