@@ -19,6 +19,26 @@ import { reviewsOn } from "./count-reviews.mjs";
 
 export const usagePath = "docs/records/usage-log.md";
 
+/**
+ * 使用量の記録の全文。まだ集めていないPRごとの記録（docs/changes/）も入れる
+ * 前の日の活動を見る所は、どれもこれを使う。1つだけ前の読み方のままで、要約が日次レポートを知らせなかった（D-078）
+ */
+export function usageText(
+  files = changeFiles(),
+  read = (path) => readFileSync(path, "utf8"),
+) {
+  return [
+    read(usagePath),
+    ...files
+      .filter((f) => kindOfChangeFile(f) === "usage-log")
+      .map((f) =>
+        usageRows(read(f))
+          .map((row) => markBranch(row, branchOfChangeFile(f)))
+          .join("\n"),
+      ),
+  ].join("\n");
+}
+
 /** 日本時間の前の日を 2026-12-22 の形で返す */
 export function previousJapanDay(now = new Date()) {
   return new Date(now.getTime() + 9 * 3600 * 1000 - 86400000)
@@ -137,24 +157,7 @@ function main() {
         gh(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`),
       ),
     );
-  process.stdout.write(
-    // まだ集めていないPRごとの使用量の記録（docs/changes/）も入れる
-    dailyReport(
-      [
-        readFileSync(usagePath, "utf8"),
-        ...changeFiles()
-          .filter((f) => kindOfChangeFile(f) === "usage-log")
-          .map((f) =>
-            usageRows(readFileSync(f, "utf8"))
-              .map((row) => markBranch(row, branchOfChangeFile(f)))
-              .join("\n"),
-          ),
-      ].join("\n"),
-      day,
-      results,
-      prLookup(pulls),
-    ),
-  );
+  process.stdout.write(dailyReport(usageText(), day, results, prLookup(pulls)));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
