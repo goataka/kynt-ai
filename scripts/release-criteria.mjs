@@ -248,6 +248,13 @@ export function reviewResult(reviews, { headSha, author }) {
   return [FAILED, `${latest.session} のレビューが「${latest.result}」`];
 }
 
+/**
+ * セッションの識別子の、比べる所だけ。session_ と cse_ の頭や、リンクの形が違っても、同じ会話を同じと見る
+ * 識別子として読めないもの（空、ひな形のまま）は undefined。分からないものを「違う」と見なさない
+ */
+export const sessionKey = (session) =>
+  session?.match(/(?:session_|cse_)?([0-9A-Za-z][0-9A-Za-z-]{15,})/)?.[1];
+
 /** レビューの役が項目ごとに書く、機械で決まらない項目 */
 export const judgedByReviewer = criteria.filter((c) => c.how === "AI");
 
@@ -324,7 +331,7 @@ export function verdictProblems({
       (c) => c.how === "機械" && results[c.no]?.[0] !== CLEAR && !covered(c),
     )
     .map((c) => `${c.no} ${c.name}：${results[c.no]?.[0] ?? UNKNOWN}`);
-  const unknownAuthors = authors.filter(([, session]) => !session);
+  const unknownAuthors = authors.filter(([, session]) => !sessionKey(session));
   if (unknownAuthors.length > 0)
     problems.push(
       `作ったセッションの分からないPR：${unknownAuthors.map(([n]) => `#${n}`).join("、")}`,
@@ -338,8 +345,9 @@ export function verdictProblems({
       problems.push(`${item.no} ${item.name}：判定の記録がクリアでない`);
   if (record.result !== "公開してよい")
     problems.push(`公開の判定の結果が「${record.result ?? "無し"}」`);
-  const own = authors.filter(([, session]) => session === record.session);
-  if (!record.session) problems.push("判定したセッションが書いていない");
+  const judge = sessionKey(record.session);
+  const own = authors.filter(([, session]) => sessionKey(session) === judge);
+  if (!judge) problems.push("判定したセッションが書いていない");
   else if (own.length > 0)
     problems.push(
       `判定したセッションが、${own.map(([n]) => `#${n}`).join("、")} を作ったセッションと同じ`,

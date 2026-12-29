@@ -252,7 +252,7 @@ describe("公開の判定", () => {
     user: { login: "goabot" },
     body: change(`## 公開の判定
 - 役割：レビュー
-- レビューしたセッション：reviewer
+- レビューしたセッション：session_01Reviewer0000000000
 - 見たコミット：${headSha}
 - 11 重い不具合：クリア（開いている重い不具合は無い）
 - 12 検証の結果：クリア（前の版の指摘は直した）
@@ -267,8 +267,8 @@ describe("公開の判定", () => {
       reviews: [verdict()],
       headSha,
       authors: [
-        [600, "maker"],
-        [598, "maker"],
+        [600, "session_01Maker000000000000"],
+        [598, "session_01Maker000000000000"],
       ],
       owner: "goataka",
       ...over,
@@ -320,14 +320,27 @@ describe("公開の判定", () => {
     expect(
       problemsOf({
         authors: [
-          [600, "maker"],
-          [598, "reviewer"],
+          [600, "session_01Maker000000000000"],
+          [598, "session_01Reviewer0000000000"],
         ],
       }),
     ).toEqual(["判定したセッションが、#598 を作ったセッションと同じ"]);
     expect(problemsOf({ authors: [[600, undefined]] })).toEqual([
       "作ったセッションの分からないPR：#600",
     ]);
+    // 頭やリンクの形を変えても、同じ会話は同じと見る
+    for (const same of [
+      "cse_01Reviewer0000000000",
+      "https://claude.ai/code/session_01Reviewer0000000000",
+      "`session_01Reviewer0000000000`（作った役）",
+    ])
+      expect(problemsOf({ authors: [[600, same]] })).toEqual([
+        "判定したセッションが、#600 を作ったセッションと同じ",
+      ]);
+    // ひな形のままの文は、違う会話と見なさない
+    expect(
+      problemsOf({ authors: [[600, "（作ったセッションの識別子）"]] }),
+    ).toEqual(["作ったセッションの分からないPR：#600"]);
   });
 
   const byOwner = (state, commit_id = headSha) => ({
