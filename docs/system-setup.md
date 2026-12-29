@@ -22,6 +22,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - [9. claude.ai の接続](#9-claudeai-の接続)
 - [10. 読み直し](#10-読み直し)
 - [11. チームのリポジトリ（kynt-ai-team）](#11-チームのリポジトリkynt-ai-team)
+- [12. Slack への知らせ](#12-slack-への知らせ)
 
 ## 決まり
 
@@ -43,6 +44,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 9. claude.ai の GitHub の接続を goabot にする
 10. AI が読み直して、作業記録に残す
 11. 組織と統制を置く kynt-ai-team も使う時は、11の設定をする
+12. オーナーへの知らせを Slack に出す時は、12の設定をする
 
 ## 1. マシンアカウント
 
@@ -240,3 +242,35 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
   - 理由：4-2と同じ。公開のリポジトリなので、外部の人のPRで書き換えたワークフローを、中身を見る前に動かさない
   - 頼む時：ルールセットと一緒に
   - 状態：未済
+- **Issue と PR を作れる人**：kynt-ai-team の Settings → Moderation options → Interaction limits の「Limit to repository collaborators」、期間「6 months」
+  - 理由：3と同じ。公開のリポジトリなので、外部の人の書き込みで AI に指示を混ぜられる入口を減らす。統制の文書を置くので、この製品と同じ守りにする
+  - 期限：6か月で切れる。この製品の分と一緒に設定し直す
+  - 頼む時：ルールセットと一緒に
+  - 状態：未済
+- **秘密と脆弱性の守り**：kynt-ai-team の Settings → Advanced Security：「Private vulnerability reporting」、「Dependabot alerts」、「Dependabot security updates」、「Secret Protection」とその下の「Push protection」：どれも「Enable」
+  - 理由：7と同じ。公開のリポジトリでは無料。記録を多く置くので、秘密の push を GitHub の側でも止める
+  - 頼む時：ルールセットと一緒に
+  - 状態：未済
+- **頼まないもの**：「Allow GitHub Actions to create and approve pull requests」は、オフ（既定）のまま。ロックファイルの必須も要らない（kynt-ai-team のワークフローは、アクションを40文字のコミットで書いている）。Slack の Secret も置かない（知らせはこの製品のワークフローだけが送る）
+
+## 12. Slack への知らせ
+
+着手、公開の判定と結果、日次レポートを、GitHub Actions から Slack に送るための設定です。
+出どころは、オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」です。承認や設定の依頼、質問、問題の報告は、今までどおりメインのチャットで伝えます。
+
+1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`kynt-ai-通知`（#general とは別。ほかの名前でもよい）
+2. **Slack のアプリを作る**：<https://api.slack.com/apps> →「Create New App」→ 機能を選んで作る方（「From scratch」。「Continue」が出たら押す）→ App Name：`kynt-ai 通知`、Pick a workspace：知らせを受けるワークスペース →「Create App」
+3. **Webhook を作る**：左の「Incoming Webhooks」→「Activate Incoming Webhooks」：On → 下の「Add New Webhook to Workspace」→ 1で作ったチャンネルを選ぶ →「Authorize」（「許可する」）→「Webhook URLs for Your Workspace」に出た URL の「Copy」
+4. **GitHub の環境を作る**：この製品の Settings → Environments →「New environment」→ Name：`slack-notice` →「Configure environment」
+   - Deployment branches and tags：「Selected branches and tags」→「Add deployment branch or tag rule」→ Ref type：Branch、Name pattern：`main` →「Add rule」
+   - Required reviewers、Wait timer：オフのまま
+5. **Webhook URL を入れる**：同じ画面の Environment secrets →「Add environment secret」→ Name：`SLACK_WEBHOOK_URL`、Value：3でコピーした URL →「Add secret」
+
+- 理由：Webhook URL を知っている人は、そのチャンネルにだれでも書き込める。リポジトリの Secret に置くと、書き込みのできるブランチで書き換えたワークフローからも読める。`main` だけの環境に置くと、レビューを通って main に入ったワークフローからしか読めない
+- 気を付けること：URL は、チャット、Issue、PR、この文書に貼らない。もし貼った時は、Slack の同じ画面で消して作り直す
+- Webhook でできること：3で選んだ1つのチャンネルに書き込むことだけ。Slack のメッセージは読めない
+- 選ばなかった形：Slack の GitHub アプリの購読（`/github subscribe`）は、Secret が要らないが、送る文を選べず、基準ごとの判定結果や日次レポートを出せない。ボットのトークンは、読む権限まで持てるので使わない
+- 設定が無い間：知らせの仕組みは、送らずに成功で終わる。設定があるのに送れない時は、失敗と分かるようにする
+- 費用：無料の範囲（Slack の Incoming Webhook と、公開リポジトリの Actions）
+- 頼む時：5-3 と 11 と一緒に
+- 状態：未済
