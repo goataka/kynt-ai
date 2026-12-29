@@ -23,6 +23,7 @@ import {
   exempt,
   testedCriteria,
 } from "./check-compliance-tests.mjs";
+import { latestRun } from "./check-head-checks.mjs";
 import { prNumbers } from "./release-prs.mjs";
 import { isTrustedReview } from "./check-pr-record.mjs";
 
@@ -51,11 +52,7 @@ export const criteria = [
 
 /** チェックの実行の一覧から、名前の合う最新の結果を合否にする */
 export function checkRunResult(runs, name) {
-  const latest = runs
-    .filter((r) => r.name === name)
-    .sort((a, b) =>
-      String(b.started_at ?? "").localeCompare(String(a.started_at ?? "")),
-    )[0];
+  const latest = latestRun(runs, name);
   if (!latest) return [UNKNOWN, `${name} の実行がありません`];
   if (latest.status !== "completed")
     return [UNKNOWN, `${name} がまだ終わっていません`];
@@ -307,11 +304,7 @@ function main() {
     2: checkRunResult(runs, "e2e"),
     3: checkRunResult(runs, "gitleaks"),
   };
-  const checkRun = runs
-    .filter((r) => r.name === "check")
-    .sort((x, y) =>
-      String(y.started_at ?? "").localeCompare(String(x.started_at ?? "")),
-    )[0];
+  const checkRun = latestRun(runs, "check");
   results[4] = auditResult(
     checkRun ? gh(`repos/${repo}/actions/jobs/${checkRun.id}`) : undefined,
   );
