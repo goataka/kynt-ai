@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import {
+  missingSprintRecords,
+  sprintOf,
+  sprintRecords,
+  sprintSection,
+  workLogText,
+} from "./sprints.mjs";
+
+const log = (...lines) => `# 作業記録\n\n${lines.join("\n")}\n`;
+
+describe("スプリントの記録", () => {
+  it("時刻から区切りを決める。7時より前は前の日の夜に入る", () => {
+    expect(
+      [
+        ["2026-12-29", "06:59"],
+        ["2026-12-29", "07:00"],
+        ["2026-12-29", "11:59"],
+        ["2026-12-29", "12:00"],
+        ["2026-12-29", "18:00"],
+        ["2026-12-29", "22:00"],
+        ["2027-01-01", "03:00"],
+      ].map(([date, time]) => sprintOf(date, time)),
+    ).toEqual([
+      "12/28 夜",
+      "12/29 朝",
+      "12/29 朝",
+      "12/29 昼",
+      "12/29 夕方",
+      "12/29 夜",
+      "12/31 夜",
+    ]);
+  });
+
+  it("目標と振り返りの文を区切りごとに読む", () => {
+    const text = log(
+      "## 2026-12-29",
+      "- 12:05 AI、計画：スプリント（12/29 昼）の目標：差し戻しを減らす",
+      "- 18:02 AI、計画：スプリント（12/29 昼）の振り返り：2件できた",
+      "- 18:03 AI、計画：スプリントの決まりを直した",
+    );
+    expect([...sprintRecords(text)]).toEqual([
+      ["12/29 昼", { 目標: "差し戻しを減らす", 振り返り: "2件できた" }],
+    ]);
+  });
+
+  it("作業のある区切りだけ、目標と振り返りの書き漏れを出す。最後の区切りの振り返りは求めない", () => {
+    const text = log(
+      "## 2026-12-28",
+      "- 23:10 AI、開発：直した",
+      "## 2026-12-29",
+      "- 12:05 AI、計画：スプリント（12/29 昼）の目標：差し戻しを減らす",
+      "- 13:00 AI、開発：直した",
+      "- 19:00 AI、開発：直した",
+    );
+    expect(missingSprintRecords(text, "2026-12-29")).toEqual([
+      "12/28 夜 の目標",
+      "12/28 夜 の振り返り",
+      "12/29 昼 の振り返り",
+      "12/29 夕方 の目標",
+    ]);
+    expect(missingSprintRecords(text, "2026-12-27")).toEqual([]);
+    expect(sprintSection(text, "2026-12-29")).toContain(
+      "- **いちばん新しい目標**：12/29 昼：差し戻しを減らす",
+    );
+    expect(sprintSection(text, "2026-12-27")).toContain(
+      "- **2026-12-27 の書き漏れ**：無い",
+    );
+  });
+
+  it("PRごとの記録がどの順に並んでいても、書いた時刻のいちばん新しい目標を出す", () => {
+    const text = log(
+      "## 2026-12-29",
+      "- 18:05 AI、計画：スプリント（12/29 夕方）の目標：後の目標",
+      "## 2026-12-29",
+      "- 12:05 AI、計画：スプリント（12/29 昼）の目標：前の目標",
+    );
+    expect(sprintSection(text, "2026-12-29")).toContain(
+      "- **いちばん新しい目標**：12/29 夕方：後の目標",
+    );
+  });
+
+  it("まとめた記録と、PRごとの作業記録の両方を読む", () => {
+    const text = workLogText(
+      ["docs/changes/a.work-log.md", "docs/changes/a.usage-log.md"],
+      (path) => `<${path}>`,
+    );
+    expect(text).toBe(
+      "<docs/records/work-log.md>\n<docs/changes/a.work-log.md>",
+    );
+  });
+});
