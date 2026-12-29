@@ -64,37 +64,39 @@ export function sprintRecords(text) {
 }
 
 /**
- * day（YYYY-MM-DD）の前の晩から夕方までの4つの区切りのうち、作業の記録があるのに目標か振り返りの無いもの
- * 最後に作業した区切りの振り返りは、次の区切りで書くので求めない
+ * day（YYYY-MM-DD）の前の晩から夕方までに作業した区切りのうち、目標か振り返りの無いもの
+ * 振り返りは、次に作業する区切りの始まりに書く。そのため、最後に作業した区切りの分は、次に作業した日の要約で見る
  */
 export function missingSprintRecords(text, day) {
   const records = sprintRecords(text);
   const before = new Date(`${day}T00:00:00Z`);
   before.setUTCDate(before.getUTCDate() - 1);
-  const previous = before.toISOString().slice(0, 10);
-  const sprints = [
-    sprintOf(previous, "22:00"),
-    ...["07:00", "12:00", "18:00"].map((time) => sprintOf(day, time)),
+  const from = `${before.toISOString().slice(0, 10)} 22:00`;
+  const at = ({ date, time }) => `${date} ${time}`;
+  const sprintsOf = (entries) => [
+    ...new Set(entries.map(({ date, time }) => sprintOf(date, time))),
   ];
-  const worked = new Set(
-    entriesOf(text)
-      .filter(({ date }) => date === previous || date === day)
-      .map(({ date, time }) => sprintOf(date, time)),
+  const entries = entriesOf(text);
+  const active = sprintsOf(
+    entries.filter((e) => at(e) >= from && at(e) < `${day} 22:00`),
   );
-  const active = sprints.filter((sprint) => worked.has(sprint));
-  return active.flatMap((sprint, i) => {
-    const record = records.get(sprint) ?? {};
-    return [
-      ...(record["目標"] ? [] : [`${sprint} の目標`]),
-      ...(record["振り返り"] || i === active.length - 1
-        ? []
-        : [`${sprint} の振り返り`]),
-    ];
-  });
+  if (active.length === 0) return [];
+  const lastBefore = sprintsOf(entries.filter((e) => at(e) < from)).slice(-1);
+  const lacks = (sprint, kind) =>
+    records.get(sprint)?.[kind] ? [] : [`${sprint} の${kind}`];
+  return [
+    ...lastBefore.flatMap((sprint) => lacks(sprint, "振り返り")),
+    ...active.flatMap((sprint, i) => [
+      ...lacks(sprint, "目標"),
+      ...(i === active.length - 1 ? [] : lacks(sprint, "振り返り")),
+    ]),
+  ];
 }
 
-/** 要約の節。いちばん新しい目標と振り返り、前の日の書き漏れを出す */
+/** 要約の節。いちばん新しい目標と振り返り、前の日の書き漏れを出す。text が空なら、作業記録を読めなかった */
 export function sprintSection(text, day) {
+  if (!text)
+    return ["## スプリント", "", "- 作業記録を読めなかったので出せない", ""];
   const records = [...sprintRecords(text)];
   const last = (kind) => {
     const [sprint, record] = records.findLast(([, r]) => r[kind]) ?? [];
