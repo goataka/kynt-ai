@@ -15,6 +15,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - [4-2. Actions](#4-2-actions)
 - [5. ルールセット](#5-ルールセット)
 - [5-2. PRの記録を必須にする](#5-2-prの記録を必須にする)
+- [5-3. 公開の判定を必須にする](#5-3-公開の判定を必須にする)
 - [6. Pages](#6-pages)
 - [7. Advanced Security](#7-advanced-security)
 - [8. Discussions のカテゴリ](#8-discussions-のカテゴリ)
@@ -127,10 +128,10 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 承認の対象：[.github/CODEOWNERS](../.github/CODEOWNERS) にあり、リポジトリと一緒に戻るので画面の設定は要らない
   - 状態：済（2026-12-13 18:30 に取り込み。必須のチェックは 2026-12-13 の依頼のあとに足された）
 - **release のルールセットを取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/release.json](../.github/rulesets/release.json)
-  - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は1件、push で古い承認を取り消す、最後に push した人と別の人の承認を求める、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`。例外なし
-  - 理由：公開を、オーナーがApproveしたリリースPRだけにする。AIのPRは goabot が push するので、承認できるのはオーナーだけになる。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は記録 0051（承認済み）の[参考資料](references/0051-release-gate.md)
+  - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は0件、push で古い承認を取り消す、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`、`PRの記録`、`公開の判定`。例外なし
+  - 理由：公開を、公開の判定を通ったリリースPRだけにする（5-3）。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は[0051](references/0051-release-gate.md)と[0054](references/0054-release-by-criteria.md)の参考資料
   - 頼む時：AIが `release` を作った直後。取り込むまで `release` は守られていないので、AIは `release` に push しない
-  - 状態：済（2026-12-15 23:26 に読み直して、release-protection が有効で、必須のチェックに `PRの記録` があることを確かめた）
+  - 状態：済（2026-12-15 23:26 に読み直して、release-protection が有効で、必須のチェックに `PRの記録` があることを確かめた。取り込んだ時の形は承認1件で、`公開の判定` は無い。変えるのは 5-3）
 
 ## 5-2. PRの記録を必須にする
 
@@ -139,6 +140,21 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 取り込みのファイル：[.github/rulesets/main.json](../.github/rulesets/main.json) にも `PRの記録` を足してある。作り直す時は5の取り込みで一緒に入る
   - 足した後：AIが、開いているPRすべてで `PRの記録` を一度動かす（ブランチを main に追いつかせる）。必須にする前から開いていたPRは、一度も動いていないとマージできない（[不具合の記録](records/defects.md)の D-001）。ほかのチェックを必須に足す時も同じ
   - 状態：済（2026-12-15 23:26 に読み直して確かめた）
+
+## 5-3. 公開の判定を必須にする
+
+Settings → Rules → Rulesets → `release-protection` で、上から順に変えます。逆にすると、短い間、承認も判定も無しにマージできてしまいます。
+
+1. **必須のチェックに足す**：「Require status checks to pass」→「Add checks」：`公開の判定` を足し、出どころ（source）は GitHub Actions を選んで保存する。`check`、`gitleaks`、`e2e`、`PRの記録` は残す
+2. **承認を0件にする**：「Require a pull request before merging」→「Required approvals」：1 → 0
+3. **最後の push の承認を外す**：同じ所の「Require approval of the most recent reviewable push」：オン → オフ
+
+- 理由：公開を、オーナーの承認でなく、公開の基準と、作った役とは別のレビューの役の判定で決める（[0054](records/decisions/0054-release-by-criteria.md)）
+- 取り込みのファイル：[.github/rulesets/release.json](../.github/rulesets/release.json) は、この3つを変えた後の形にしてある。作り直す時は5の取り込みで一緒に入る
+- 頼む時：判定の仕組みが main に入り、リリースPRで動くことを確かめた後
+- 済むまで：今までどおり、オーナーがリリースPRを Approve した時だけ公開する
+- 戻す時：承認を1件と最後の push の承認のオンに戻してから、`公開の判定` を外す
+- 状態：まだ頼んでいない
 
 ## 6. Pages
 
