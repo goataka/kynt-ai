@@ -2191,6 +2191,46 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-G25 月の確定のカードに、勤務表と同じその月の合計が出る。深夜と休日は、時間のある時だけ出る", async () => {
+    await renderWithDemoData("E007");
+    for (const { id, name, night } of [
+      { id: "E007", name: "山本 さくら", night: false },
+      { id: "E004", name: "田中 翔太", night: true },
+    ]) {
+      if (id !== "E007") await switchUser(id);
+      fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+      const heading = screen.getByRole("heading", {
+        name: "この月の合計と確定",
+      });
+      const totals = heading.parentElement!.querySelector("dl.totals")!;
+      const totalOf = (label: string) =>
+        [...totals.querySelectorAll("dt")].find(
+          (dt) => dt.textContent === label,
+        )!.nextElementSibling!.textContent!;
+      const expected = ["実労働", "法定外", "深夜", "法定休日", "所定休日"]
+        .map((label) => [label, totalOf(label)] as const)
+        .filter(
+          ([label, time]) =>
+            ["実労働", "法定外"].includes(label) || !/^0:00/.test(time),
+        )
+        .map(([label, time]) => `${label} ${time}`)
+        .join("、");
+      // 深夜の無い人とある人の両方で確かめる
+      expect(expected.includes("深夜")).toBe(night);
+      fireEvent.click(
+        screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "このまま確定する" }));
+
+      await switchUser("E003");
+      fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+      const item = within(
+        screen.getByRole("list", { name: "承認待ちの月の確定" }),
+      ).getByText(new RegExp(`${name}：`)).parentElement!;
+      expect(within(item).getByText(expected)).toBeTruthy();
+    }
+  });
+
   it("AC-G01 AC-G12 本人が勤務表で確定し、上長が承認し、人事が締める。期間の途中なので、どの段でも知らせを見てから進める", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
