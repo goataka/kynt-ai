@@ -528,3 +528,26 @@ export function attentionSummaryOf(
     labels: [...counts.entries()].toSorted((a, b) => b[1] - a[1]),
   };
 }
+
+/**
+ * 月の確定を承認する前に見る、その月の時間の合計。勤務表の合計と同じ値
+ * 実労働と法定外はいつも出し、深夜と休日は、時間のある時だけ出す（勤務表の列と同じ考え方、AC-K77）。機能候補 新-79、AC-G25
+ */
+export function closeTotalsOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+): readonly (readonly [label: string, minutes: number])[] {
+  const { result } = monthlyTimesheetOf(dependencies, employee, month);
+  return [
+    ["実労働", result.actualMinutes],
+    ["法定外", result.legalOvertimeMinutes],
+    ...(
+      [
+        ["深夜", result.nightMinutes],
+        ["法定休日", result.legalHolidayMinutes],
+        ["所定休日", result.scheduledHolidayMinutes],
+      ] as const
+    ).filter(([, minutes]) => minutes > 0),
+  ];
+}
