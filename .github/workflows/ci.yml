@@ -9,9 +9,10 @@ on:
 permissions:
   contents: read
 
-# main への push は、新しい push が来たら前の確かめを止める。確認用には新しい方を出す
+# main への push は、コミットごとに最後まで確かめる。止めると、取り消しの印がそのコミットに残り、
+# 同じコミットを先頭にしたリリースPRのマージを GitHub が止める（不具合の記録 D-085）
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -115,6 +116,12 @@ jobs:
           MAIN_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          # 後の push が先に進んでいれば、確認用には新しい方を出す。古い方で上書きしない
+          tip=$(git ls-remote "https://github.com/$REPO.git" refs/heads/main | cut -f1)
+          if [ -n "$tip" ] && [ "$tip" != "$MAIN_SHA" ]; then
+            echo "::notice::main が $tip に進んでいるため、確認用の更新はそちらの実行に任せる"
+            exit 0
+          fi
           # 0 は release がある、2 は無い。それ以外は確かめられなかったので止める
           status=0
           git ls-remote --exit-code "https://github.com/$REPO.git" refs/heads/release > /dev/null || status=$?

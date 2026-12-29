@@ -58,4 +58,15 @@ describe("D-084 必須の確かめの名前", () => {
   it("「公開の判定」と同じ名前の仕事は無い", () => {
     expect(owners("公開の判定")).toEqual([]);
   });
+
+  // 取り消しの印は、後から別の動きで通っても、そのコミットに残る。リリースPRの先頭は main のコミットと同じなので、マージが止まる（D-085）
+  it("main への push で動く必須の確かめは、次の push で取り消さない", () => {
+    const cancelled = [...requiredNames].flatMap(owners).filter((file) => {
+      const text = readFileSync(`.github/workflows/${file}`, "utf8");
+      if (!/^ {2}push:\n {4}branches: \[main\]$/m.test(text)) return false;
+      const group = /^concurrency:\n {2}group: (.+)$/m.exec(text)?.[1];
+      return group !== undefined && !group.includes("github.sha");
+    });
+    expect(cancelled).toEqual([]);
+  });
 });

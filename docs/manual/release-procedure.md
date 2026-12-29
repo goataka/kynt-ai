@@ -129,7 +129,7 @@ kynt-ai の実証版を、公開の基準の判定を通して公開するまで
    - 名前：`release/0.1.0` は `release` とぶつかり作れないので、`rc/` にする
 4. **リリースPRを作る**：goabot の名義で、元を `rc/版`、先を `release` にする。題名は `chore: 実証版 第1版（0.1.0）を公開する` の形。本文は[リリースPRの本文](#リリースprの本文)のとおり
 5. **自動確認を待つ**：`check`、`gitleaks`、`e2e` が通るまで待つ。落ちたら main で直し、`rc/版` を直した main のコミットまで進める（`git push origin <main のSHA>:refs/heads/rc/版`。早送りになるので強制 push は要らない）
-   - 同じ名前の確かめ：`rc/版` の先頭が main の先頭と同じ時は、公開の後の [E2E](../../.github/workflows/e2e.yml)（workflow_run）の `e2e` も同じコミットに付く。必須の `e2e` が、このPRの後に付いた取り消し（Cancelled）や失敗で止まった時は、このPRの E2E の動きを「Re-run all jobs」で動かし直す
+   - 同じ名前の確かめ：`rc/版` の先頭が main の先頭と同じ時は、公開の後の [E2E](../../.github/workflows/e2e.yml)（workflow_run）の `e2e` も同じコミットに付く。必須の `e2e` が、このPRの後に付いた取り消し（Cancelled）や失敗で止まった時は、このPRの E2E の動きを「Re-run all jobs」で動かし直す。CI の `check` などが、同じコミットの別の動き（main への push など）で取り消されたか落ちたまま残っている時も、マージは止まる。頼む前の確かめ（`pnpm run pr:ready`）が、その動きのリンクを出すので、それを動かし直す（[D-085](../records/defects/D-085.md)）
 6. **判定を受ける**：リリース判断書をそろえ、リリースPRの自動マージを「Create a merge commit」で有効にしてから、作った役とは別のレビューの役に「公開の判定」を頼む。コマンドは `gh api -X PUT repos/goataka/kynt-ai/pulls/<番号>/ccr/auto_merge -f merge_method=merge`
    - 知らせる：頼む前に、版と予定をオーナーに1回知らせる。返事は待たない
    - 機械：ワークフロー「[公開の基準](../../.github/workflows/release-criteria.yml)」が、機械で決まる11項目を判定する
