@@ -10,7 +10,7 @@
 
 ## 記録の種類
 
-- **意思決定の記録**：[decisions](decisions/)
+- **意思決定の記録**：0055 からは [kynt-ai-team の記録の一覧](https://github.com/goataka/kynt-ai-team/blob/main/docs/records/README.md)。0054 までの元のファイルは [decisions](decisions/) に残し、変えない
   - 単位：1件1ファイル
   - 内容：日付、状態、決定者、出どころ、承認、決定内容、根拠となる会話。必須の部分だけにする
   - 参考資料：理由、選択肢、調査の結果、検討の経緯は[参考資料](../references/README.md)に分ける。根拠は[0044](decisions/0044-slim-decision-records.md)
@@ -40,10 +40,11 @@
 
 ### 意思決定の記録
 
-- ひな形：[TEMPLATE.md](decisions/TEMPLATE.md)
+- 場所：0055 から kynt-ai-team に置く。承認のPRもそちらで出す
+- ひな形：[decision-template.md](https://github.com/goataka/kynt-ai-team/blob/main/docs/records/decision-template.md)
 - ファイル名：`連番4桁-内容.md`
   - 例：`0001-roles.md`
-  - 番号の取り方：PRを作る直前に main の最新を取り込み、空いている次の番号を使う。複数の作業が同時に進むと番号が重なるため
+  - 番号の取り方：PRを作る直前に、kynt-ai-team の main の最新を取り込み、空いている次の番号を使う。複数の作業が同時に進むと番号が重なるため
 - 状態：次のいずれかとする。マージした後は変えない
   - **決定**：決まったもの
   - **未決**：提案中で、回答を待っているもの
@@ -77,7 +78,7 @@
 - **記録者**：AIが記録する。意思決定の記録にするのは決裁基準に当たる決定だけで、それ以外のオーナーの指示とAIの判断は出どころを書いて作業記録に残す。根拠は[0048](decisions/0048-approval-criteria.md)
 - **PR**：記録の追加は、その作業のPRに含める
 - **承認**：決裁基準（費用、リリース、公開とライセンスと製品名、承認の仕組み）に当たる判断の記録はPRで出し、オーナーのApproveを得てからマージする。複数あるときは1つのPRにまとめる。決裁基準の変更にもオーナーの承認が要る。根拠は[0048](decisions/0048-approval-criteria.md)（[0024](decisions/0024-approval-by-pr-review.md)を置き換え）
-- **承認できる人**：オーナーの goataka だけ。承認の対象は意思決定の記録のフォルダと CODEOWNERS だけ。根拠は[0041](decisions/0041-owner-approval-for-decisions-folder.md)と[0042](decisions/0042-codeowners-under-owner-approval.md)
+- **承認できる人**：オーナーの goataka だけ。承認の対象は、このリポジトリと kynt-ai-team の両方の、意思決定の記録のフォルダと CODEOWNERS だけ。根拠は[0041](decisions/0041-owner-approval-for-decisions-folder.md)と[0042](decisions/0042-codeowners-under-owner-approval.md)
 - **未決**：承認を依頼するPRには、未決の記録や項目を残さない。根拠は[0032](decisions/0032-no-pending-in-approval-request.md)
 - **承認のPR**：承認を依頼するPRは意思決定の記録だけにする。それに伴う修正は、マージ後にAIが別のPRで行う。根拠は[0035](decisions/0035-approval-pr-records-only.md)
 - **出どころの区別**：オーナーの指示とAIの判断を区別して書く。根拠は[0036](decisions/0036-separate-owner-and-ai-decisions.md)
