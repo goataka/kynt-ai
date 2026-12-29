@@ -370,6 +370,16 @@ export function App({
       ? `${tabLabels[t]}（${approvalCount}件）`
       : tabLabels[t];
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
+  /** 日と種類を入れた申請の欄へ進む。勤務表の要確認の日（AC-K73）と休暇の画面（AC-K92）から使う */
+  const openRequest = (prefill: RequestPrefill) => {
+    setCorrection((c) => ({
+      date: undefined,
+      prefill,
+      n: (c?.n ?? 0) + 1,
+    }));
+    setTab(Tab.request);
+    setTabChosen((n) => n + 1);
+  };
   // 名前から勤務表を開いている間は、元の画面も隠して残す
   const keeps = (t: Tab) =>
     shownTab === t || (shownTab === Tab.timesheet && visit.from === t);
@@ -587,15 +597,7 @@ export function App({
                           onBack: goBack,
                         }
                       }
-                      onRequest={(prefill) => {
-                        setCorrection((c) => ({
-                          date: undefined,
-                          prefill,
-                          n: (c?.n ?? 0) + 1,
-                        }));
-                        setTab(Tab.request);
-                        setTabChosen((n) => n + 1);
-                      }}
+                      onRequest={openRequest}
                     />
                   )}
                   {shownTab === Tab.request && (
@@ -673,7 +675,12 @@ export function App({
                     />
                   )}
                   {shownTab === Tab.leave && (
-                    <LeavePanel state={state} user={user} onError={setError} />
+                    <LeavePanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                      onRequest={openRequest}
+                    />
                   )}
                   {keeps(Tab.overtime) && (
                     <div hidden={shownTab !== Tab.overtime}>
