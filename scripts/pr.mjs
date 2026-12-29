@@ -4,7 +4,7 @@
 // 何も飛ばさない。どちらも、今までの確かめ（lint、本文の確かめ、レビューの記録、PRの記録、ルールセット）を通し、1つでも通らなければ止まる
 // 出どころ：オーナーの指示（2026-12-29 19:46）「決まった作業に関しては決定論的な処理にできる限り寄せるようにしてください。」
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -90,7 +90,7 @@ export function blockingReviews(reviews, last) {
 }
 
 /** マージの前に足りないもの。reviews は GitHub のレビューの一覧（古い順） */
-export function landProblems({ pull, reviews }) {
+export function landProblems({ pull, reviews, comments = [] }) {
   const found = [];
   if (pull.state !== "open") found.push("PRが開いていません");
   if (pull.base.ref !== "main")
@@ -103,6 +103,18 @@ export function landProblems({ pull, reviews }) {
       (r) =>
         `${r.user?.login} のレビュー ${r.id} が止めています：${(r.body ?? "").slice(0, 200) || r.state}`,
     ),
+  );
+  found.push(
+    ...comments
+      .filter(
+        (c) =>
+          c.author_association === "OWNER" &&
+          Date.parse(c.created_at) > (last?.at ?? 0),
+      )
+      .map(
+        (c) =>
+          `最後のレビューより後に、オーナーのコメント ${c.id} があります：${(c.body ?? "").slice(0, 200)}`,
+      ),
   );
   if (!last) return [...found, "レビューの記録がありません"];
   if (last.result !== "問題なし")
@@ -158,13 +170,14 @@ const gh = (...args) => {
 };
 
 /** 通った時は何も出さず、落ちた時だけ終わりの行を出して止まる。長い出力を読まずに済むように */
-function check(name, command, args, options = {}) {
+function check(name, command, args, { undo, ...options } = {}) {
   const result = spawnSync(command, args, {
     encoding: "utf8",
     maxBuffer: execMaxBuffer,
     ...options,
   });
   if (result.status === 0) return result.stdout;
+  undo?.();
   const lines = `${result.stdout}\n${result.stderr}`
     .split("\n")
     .filter((l) => l.trim() && !/ELIFECYCLE|^\$ |^> /.test(l));
@@ -182,18 +195,74 @@ function pause(seconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
 }
 
+/** 「決まった作業」のワークフローが routine ブランチに置いた差分のうち、作業ごとに受け取る場所 */
+export const routinePaths = { 写真: ["public/about/images/*.webp"] };
+
+/** routine ブランチの差分を、今のブランチに当てる。もう自分のコミットがある時（直しを足す時）は当てない */
+function takeRoutine(task) {
+  const paths = routinePaths[task];
+  if (!paths)
+    fail([`「取り込む」は ${Object.keys(routinePaths).join("、")} だけです`]);
+  if (run("git", ["log", "--format=%h", "origin/main..HEAD"]) !== "") {
+    console.log(
+      `もうコミットがあるので、「${task}」は当てていません。入れ直す時は、新しいブランチで動かします`,
+    );
+    return;
+  }
+  run("git", ["fetch", "-q", "origin", "routine"]);
+  const show = (path) =>
+    execFileSync("git", ["show", `FETCH_HEAD:${path}`], {
+      maxBuffer: execMaxBuffer,
+    });
+  const patch = show(`${task}.patch`);
+  if (patch.length === 0)
+    fail([`「${task}」の差分は空です。変わったものは無い`]);
+  check(
+    `「${task}」の取り込み`,
+    "git",
+    ["apply", "--3way", "--index", ...paths.map((p) => `--include=${p}`), "-"],
+    { input: patch },
+  );
+  const taken = run("git", ["diff", "--cached", "--name-only"]).split("\n");
+  const left = execFileSync("git", ["apply", "--numstat", "-z", "-"], {
+    encoding: "utf8",
+    input: patch,
+    maxBuffer: execMaxBuffer,
+  })
+    .split("\0")
+    .filter(Boolean)
+    .map((l) => l.split("\t").at(-1))
+    .filter((f) => !taken.includes(f));
+  if (left.length > 0)
+    console.log(`受け取る場所の外なので、入れなかった：${left.join("、")}`);
+  console.log(
+    `「${task}」の差分（main の ${show(`${task}.base`).toString().slice(0, 7)} で作ったもの）を当てました：\n${taken.join("\n")}`,
+  );
+}
+
 function open(noteFile) {
   const { fields } = parseNote(readFileSync(noteFile, "utf8"));
+  if (!run("git", ["branch", "--show-current"]) && fields.get("枝")) {
+    run("git", ["fetch", "-q", "origin", "main"]);
+    run("git", ["switch", "-qc", fields.get("枝"), "origin/main"]);
+  }
   const branch = run("git", ["branch", "--show-current"]);
   if (!branch || branch === "main" || branch === "release")
     fail(["作業のブランチで動かします"]);
   const name = branch.replaceAll("/", "-");
+  if (fields.get("取り込む")) takeRoutine(fields.get("取り込む"));
   const { date, time } = japanNow();
   const changed = run("git", ["status", "--porcelain"]) !== "";
   const workLog = `docs/changes/${name}.work-log.md`;
   const usageLog = `docs/changes/${name}.usage-log.md`;
   const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
-  if (changed) {
+  // 秘密と個人情報の確かめを含む。push すると取り消せないので、変わったファイルの有無によらず、必ず push の前に動かす
+  const checkHere = () => {
+    check("lint", "pnpm", ["-s", "run", "lint"]);
+    check("型の確かめ", "pnpm", ["-s", "run", "typecheck"]);
+  };
+  if (!changed) checkHere();
+  else {
     fail(noteProblems(fields, { work: read(workLog), usage: read(usageLog) }));
     // 一度 push したものは取り消せない。新しいファイルは、自分で git add したものだけを入れる
     const strangers = run("git", ["ls-files", "--others", "--exclude-standard"])
@@ -205,6 +274,9 @@ function open(noteFile) {
           `${f} は新しいファイルです。入れるなら git add、要らなければ消します`,
       ),
     );
+    // 記録の行を足してコミットする前に確かめる。落ちた時に、直してそのままやり直せるように
+    checkHere();
+    const before = new Map([workLog, usageLog].map((f) => [f, read(f)]));
     const role = fields.get("役割") ?? "開発";
     const row = { branch, date, time, role };
     writeFileSync(
@@ -225,14 +297,22 @@ function open(noteFile) {
     const trailer = process.env.KYNT_COMMIT_TRAILER;
     const title = fields.get("コミット") ?? fields.get("題名");
     // 書式は、コミットの前の仕組み（lint-staged）が直してからコミットに入れる
-    check("コミットの前の確かめ", "git", [
-      "commit",
-      "-qm",
-      trailer ? `${title}\n\n${trailer}` : title,
-    ]);
+    check(
+      "コミットの前の確かめ",
+      "git",
+      ["commit", "-qm", trailer ? `${title}\n\n${trailer}` : title],
+      {
+        // 足した行が残ると、やり直した時に「前と同じ」で止まるか、2行になる
+        undo: () => {
+          run("git", ["reset", "-q", "--", workLog, usageLog]);
+          for (const [path, text] of before)
+            if (text) writeFileSync(path, text);
+            else rmSync(path, { force: true });
+        },
+      },
+    );
   }
-  check("lint", "pnpm", ["-s", "run", "lint"]);
-  check("型の確かめ", "pnpm", ["-s", "run", "typecheck"]);
+  check("追記の確かめ", "node", ["scripts/check-release-info.mjs"]);
   const base = run("git", ["merge-base", "origin/main", "HEAD"]);
   for (const script of ["check-append-only", "check-record-times"])
     check(script, "node", [`scripts/${script}.mjs`, base]);
@@ -248,7 +328,7 @@ function open(noteFile) {
     `repos/${repo}/pulls?state=open&head=${owner}:${encodeURIComponent(branch)}`,
   );
   const title = fields.get("題名");
-  const { number, head } = pull
+  const { number } = pull
     ? gh(
         "-X",
         "PATCH",
@@ -274,16 +354,25 @@ function open(noteFile) {
         `body=@${bodyFile}`,
       );
   console.log(
-    `#${number} ${pull ? "を直しました" : "を下書きで出しました"}（${head.sha.slice(0, 7)}）`,
+    `#${number} ${pull ? "を直しました" : "を下書きで出しました"}（${run("git", ["rev-parse", "--short=7", "HEAD"])}）`,
   );
 }
 
 function land(number) {
   const path = `repos/${repo}/pulls/${number}`;
   let pull = gh(path);
-  const readReviews = () => gh(`${path}/reviews?per_page=100`);
-  const reviews = readReviews();
-  fail(landProblems({ pull, reviews }));
+  const readReviews = () => {
+    const reviews = gh(`${path}/reviews?per_page=100`);
+    const since = new Date(lastReview(reviews)?.at ?? 0).toISOString();
+    return {
+      reviews,
+      comments: gh(
+        `repos/${repo}/issues/${number}/comments?since=${since}&per_page=100`,
+      ),
+    };
+  };
+  const { reviews, comments } = readReviews();
+  fail(landProblems({ pull, reviews, comments }));
   const body = withReviewStep(pull.body, lastReview(reviews));
   const rewritten = body !== pull.body.replaceAll("\r", "");
   // 本文を直すか下書きを外すと、新しい「PRの記録」が動く。その前の実行は見ない
@@ -314,7 +403,7 @@ function land(number) {
     // clean は、ルールセットの必須の確かめがすべて通った時だけ。通っていなければ、マージせずに待つ
     if (pull.mergeable_state !== "clean") continue;
     // 待つ間に付いた差し戻しと、動いた先頭を拾う
-    fail(landProblems({ pull, reviews: readReviews() }));
+    fail(landProblems({ pull, ...readReviews() }));
     if (pull.head.sha !== sha) fail(["待つ間に先頭のコミットが変わりました"]);
     const merged = gh(
       "-X",

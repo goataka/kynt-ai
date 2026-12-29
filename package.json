@@ -41,6 +41,7 @@
     "pr:land": "node scripts/pr.mjs land",
     "pr:ready": "node scripts/check-review-ready.mjs",
     "prepare": "husky",
+    "photos": "node scripts/intro-photos.mjs",
     "e2e": "playwright test"
   },
   "lint-staged": {

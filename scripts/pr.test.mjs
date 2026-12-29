@@ -168,6 +168,20 @@ describe("マージの前の確かめ", () => {
     );
   });
 
+  it("記録の後にオーナーが会話の欄に書いた時も止まる。前のものと、ほかの人のものでは止まらない", () => {
+    const comment = (author_association, created_at) => ({
+      id: 3,
+      author_association,
+      created_at,
+      body: "入れないで",
+    });
+    const found = (c) =>
+      landProblems({ pull, reviews: [ok], comments: [c] }).join();
+    expect(found(comment("OWNER", later))).toContain("入れないで");
+    expect(found(comment("OWNER", earlier))).toBe("");
+    expect(found(comment("COLLABORATOR", later))).toBe("");
+  });
+
   it("取り消された求め、後で承認に変えた求め、外の人の求め、記録の前のコメントでは止まらない", () => {
     const passes = [
       [words("DISMISSED", "OWNER", "goataka", later)],
