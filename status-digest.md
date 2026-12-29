@@ -16,16 +16,10 @@ AIの定期の確認で読むための要約です。作り方は docs/team-role
 
 ## 開いているPR
 
-- #599 docs: 公開を基準の判定で決める決定を記録する（下書き、0日前、goabot）
-- #598 docs: 組織と統制の文書を分ける案と、同じ事実を1か所にする案をまとめる（下書き、0日前、goabot）
-- #597 feat: 使い始める前の月は案内を先に出し、全員0の表をたたむ（下書き、0日前、goabot）
-- #595 feat: 要確認の日にすることを、見ている人の分から出す（下書き、0日前、goabot）
-- #587 chore(deps-dev): Bump markdown-it from 15.0.3 to 15.1.1（2日前、dependabot[bot]）
-- #586 chore(deps-dev): Bump @types/react from 19.3.3 to 19.3.4（2日前、dependabot[bot]）
-- #585 chore(deps-dev): Bump @playwright/test from 1.66.0 to 1.66.1（2日前、dependabot[bot]）
-- #584 chore(deps-dev): Bump vite from 8.4.3 to 8.4.5（2日前、dependabot[bot]）
-- #583 chore(deps-dev): Bump typescript from 7.0.2 to 7.1.2（2日前、dependabot[bot]）
-- #582 chore(deps): Bump actions/upload-pages-artifact from 5.0.0 to 5.0.1（2日前、dependabot[bot]）
+- #644 chore: Slack への知らせの設定の済みを書き、だれの声かと、送れなかったことが分かるようにする（下書き、0日前、goabot）
+- #643 feat: シフトの表の日付に曜日を出す（新-82）（下書き、0日前、goabot）
+- #639 build(deps-dev): Bump the minor-and-patch group across 1 directory with 3 updates（0日前、dependabot[bot]）
+- #637 build(deps-dev): Bump secretlint from 14.1.0 to 15.1.0（0日前、dependabot[bot]）
 
 ## 今日点検する役割
 
@@ -40,7 +34,7 @@ AIの定期の確認で読むための要約です。作り方は docs/team-role
 
 ## 受け入れ基準のテスト
 
-- **受け入れ基準**：382件。テストの名前に番号があるもの 378件
+- **受け入れ基準**：391件。テストの名前に番号があるもの 387件
 - **テストが無い基準**：AC-C23、AC-C24、AC-B14、AC-B15
 - **対応表で、テストも理由も無い基準**：なし
 
@@ -60,4 +54,10 @@ AIの定期の確認で読むための要約です。作り方は docs/team-role
   - 記録なしと欠勤を分ける（新-77）：約60回（#518）
   - 清算期間3か月のフレックス（B-08の前半）を下書きから移す：約55回
 - **使い方**：コスト管理の役が上位の1つか2つだけを選び、次の週の直す対象にする。差し戻しは中身の直し、再レビューは取り込みや後からの変更が原因のことが多い
+
+## スプリント
+
+- **いちばん新しい目標**：12/29 夜：確かめのスクリプトを kynt-ai-team の1か所だけにし（#641）、意思決定の記録の写しと 0055 を、オーナーが1回の Approve で済む形で出す。新-81 を入れ、版 0.11.0 を、新しい道具と判定で出す用意をする（用意の手間を量る）
+- **いちばん新しい振り返り**：12/29 夕方：マージは kynt-ai が34件、kynt-ai-team が4件。目標の #602 と #603、使いやすさの5番（#607）と7番（#608、#610）、#599 の承認と判定の仕組み（#619）は、どれも済んだ。途中のオーナーの指示で、決まった作業の機械化（#606、#623、#624、#626、#629、#630）と、統制を kynt-ai-team へ移す準備を先にした。版 0.10.…
+- **2026-12-28 の書き漏れ**：無い
 
