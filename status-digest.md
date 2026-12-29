@@ -16,16 +16,16 @@ AIの定期の確認で読むための要約です。作り方は docs/team-role
 
 ## 開いているPR
 
-- #587 chore(deps-dev): Bump markdown-it from 15.0.3 to 15.1.1（1日前、dependabot[bot]）
-- #586 chore(deps-dev): Bump @types/react from 19.3.3 to 19.3.4（1日前、dependabot[bot]）
-- #585 chore(deps-dev): Bump @playwright/test from 1.66.0 to 1.66.1（1日前、dependabot[bot]）
-- #584 chore(deps-dev): Bump vite from 8.4.3 to 8.4.4（1日前、dependabot[bot]）
-- #583 chore(deps-dev): Bump typescript from 7.0.2 to 7.1.2（1日前、dependabot[bot]）
-- #582 chore(deps): Bump actions/upload-pages-artifact from 5.0.0 to 5.0.1（1日前、dependabot[bot]）
-- #581 chore: 毎週、やり直しの多い所を状況の要約に出す（下書き、2日前、goabot）
-- #580 docs: 承認の細かい決まりを、文を変えずに Agent.md から移す（下書き、2日前、goabot）
-- #579 docs: 小さな直しをまとめる基準を足し、引き継ぎ書に出どころを添える（下書き、2日前、goabot）
-- #578 feat: 人の名前からその人のその月の勤務表を開けるようにする（下書き、2日前、goabot）
+- #599 docs: 公開を基準の判定で決める決定を記録する（下書き、0日前、goabot）
+- #598 docs: 組織と統制の文書を分ける案と、同じ事実を1か所にする案をまとめる（下書き、0日前、goabot）
+- #597 feat: 使い始める前の月は案内を先に出し、全員0の表をたたむ（下書き、0日前、goabot）
+- #595 feat: 要確認の日にすることを、見ている人の分から出す（下書き、0日前、goabot）
+- #587 chore(deps-dev): Bump markdown-it from 15.0.3 to 15.1.1（2日前、dependabot[bot]）
+- #586 chore(deps-dev): Bump @types/react from 19.3.3 to 19.3.4（2日前、dependabot[bot]）
+- #585 chore(deps-dev): Bump @playwright/test from 1.66.0 to 1.66.1（2日前、dependabot[bot]）
+- #584 chore(deps-dev): Bump vite from 8.4.3 to 8.4.5（2日前、dependabot[bot]）
+- #583 chore(deps-dev): Bump typescript from 7.0.2 to 7.1.2（2日前、dependabot[bot]）
+- #582 chore(deps): Bump actions/upload-pages-artifact from 5.0.0 to 5.0.1（2日前、dependabot[bot]）
 
 ## 今日点検する役割
 
@@ -40,7 +40,24 @@ AIの定期の確認で読むための要約です。作り方は docs/team-role
 
 ## 受け入れ基準のテスト
 
-- **受け入れ基準**：378件。テストの名前に番号があるもの 374件
+- **受け入れ基準**：382件。テストの名前に番号があるもの 378件
 - **テストが無い基準**：AC-C23、AC-C24、AC-B14、AC-B15
 - **対応表で、テストも理由も無い基準**：なし
+
+## やり直しの多い所（2026-12-22 から 2026-12-28）
+
+- **マージ1件あたり**：差し戻し 0.53回（基準 0.53回、差 ±0.00回）、再レビュー 0.46回（基準 0.46回、差 ±0.00回）
+- **実測（GitHub の記録）**：マージ 219件、レビュー 434回、差し戻し 115回、問題なしの後の再レビュー 101回
+  - 差し戻しの理由：書いていない 115回
+  - 機能：97件で、差し戻し 60回、再レビュー 54回（1件あたり 1.2回）
+  - 文書：71件で、差し戻し 32回、再レビュー 23回（1件あたり 0.8回）
+  - 不具合：41件で、差し戻し 22回、再レビュー 23回（1件あたり 1.1回）
+  - #464 fix: 年休管理簿に付与ごとの使った日数と残りを出す（D-058）：差し戻し 1回、再レビュー 4回
+  - #364 docs: トップページにAIが変える時の承認と止め方、料金の比べ方、導入の実績を書く：差し戻し 1回、再レビュー 4回
+  - #505 fix: やめる、勤務先の一覧、日付の欄の入力の取りこぼしを直す：差し戻し 4回、再レビュー 0回
+- **推定（作業した側が書いた目安）**：ツール呼び出し 合わせて約4653回（245件の作業）
+  - 1年単位の変形（B-08の後半）を下書きから移す：約60回
+  - 記録なしと欠勤を分ける（新-77）：約60回（#518）
+  - 清算期間3か月のフレックス（B-08の前半）を下書きから移す：約55回
+- **使い方**：コスト管理の役が上位の1つか2つだけを選び、次の週の直す対象にする。差し戻しは中身の直し、再レビューは取り込みや後からの変更が原因のことが多い
 
