@@ -1,10 +1,12 @@
 // 機能の優先順位の表で、点の足し算、順位の並び、候補の番号の使い回しを確かめる
+// リリース情報のページの「次に入るかもしれない機能」が、表の候補と同じ文で、もう作ったものが残っていないかも見る
 // 使い方：node scripts/check-feature-priority.mjs
-// 根拠：順位と番号の食い違いで差し戻しになった #363、#373、#541（docs/references/rework-causes.md）
+// 根拠：順位と番号の食い違いで差し戻しになった #363、#373、#541 と、ページに作った機能が残った #478（docs/references/rework-causes.md）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const path = "docs/requirements/feature-priority.md";
+export const releasesPage = "public/about/releases/index.html";
 
 /** 軸の重み。文書の「評価の軸と点」の表と同じ */
 export const weights = {
@@ -126,8 +128,38 @@ export function priorityProblems(markdown) {
   return problems;
 }
 
+/** ページの「次に入るかもしれない機能」。候補の番号は li の data-candidate に書く */
+export function nextFeatureProblems(html, markdown) {
+  const section = /<h2 id="next-heading">[\s\S]*?<\/ul>/.exec(html)?.[0];
+  if (section === undefined)
+    return [`${releasesPage}：「次に入るかもしれない機能」の一覧が無い`];
+  const rows = candidateTables(markdown).flatMap((table) => table.rows);
+  const plain = (text) => text.replace(/\s+/g, "");
+  return [...section.matchAll(/<li([^>]*)>([\s\S]*?)<\/li>/g)].flatMap(
+    ([, attributes, text]) => {
+      const id = /data-candidate="([^"]+)"/.exec(attributes)?.[1];
+      const at = `${releasesPage} 「${text.replace(/\s+/g, " ").trim()}」`;
+      if (id === undefined)
+        return [`${at}：候補の番号（data-candidate）が無い`];
+      const found = rows.filter((row) => row["要件"] === id);
+      if (found.length === 0) return [`${at}：${id} は ${path} に無い`];
+      const problems = [];
+      if (!found.some((row) => plain(row["内容"]) === plain(text)))
+        problems.push(`${at}：${id} の内容と文が違う`);
+      const state = found.findLast((row) => row["状態"])?.["状態"] ?? "";
+      if (/^(作った|作らない|要らない)/.test(state))
+        problems.push(`${at}：${id} の状態は「${state}」なので外す`);
+      return problems;
+    },
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const problems = priorityProblems(readFileSync(path, "utf8"));
+  const markdown = readFileSync(path, "utf8");
+  const problems = [
+    ...priorityProblems(markdown),
+    ...nextFeatureProblems(readFileSync(releasesPage, "utf8"), markdown),
+  ];
   if (problems.length > 0) {
     console.error(
       `機能の優先順位の食い違い：\n${problems.map((p) => `- ${p}`).join("\n")}`,
