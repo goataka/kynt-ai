@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   addUsageRow,
+  branchPlan,
   addWorkLogRow,
   japanNow,
   landProblems,
   lastRecordRun,
   noteProblems,
+  pullsToTake,
   withReviewStep,
 } from "./pr.mjs";
 
@@ -101,6 +103,20 @@ describe("記録の行を足す", () => {
       "メモの「回数：」は数字だけにします",
       "メモに「着手：」か「開始：」がありません",
     ]);
+  });
+});
+
+describe("メモの「枝」", () => {
+  it("書いた枝でない所にいる時は、新しいブランチを作る。変更が残っていれば止まる", () => {
+    const plan = (current, dirty = false) =>
+      branchPlan({ wanted: "chore/a", current, dirty });
+    expect(plan("")).toEqual({ make: true });
+    expect(plan("docs/old")).toEqual({ make: true });
+    expect(plan("docs/old", true).problem).toContain("docs/old");
+    expect(plan("chore/a", true)).toEqual({ make: false });
+    expect(branchPlan({ current: "docs/old", dirty: true })).toEqual({
+      make: false,
+    });
   });
 });
 
@@ -239,4 +255,11 @@ describe("マージの前の確かめ", () => {
     const real = run(2, "2026-12-29T10:00:01Z", null);
     expect(lastRecordRun([old, skipped, real], since)).toBe(real);
   });
+});
+
+it("「取り込む」のPRの番号は、決まった形だけを読む", () => {
+  expect(pullsToTake("#587")).toEqual([587]);
+  expect(pullsToTake("#1、#22")).toEqual([1, 22]);
+  expect(pullsToTake("写真")).toBeUndefined();
+  expect(pullsToTake("#1 --force")).toBeUndefined();
 });

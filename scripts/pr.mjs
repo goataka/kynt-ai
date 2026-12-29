@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parseNote } from "./build-pr-body.mjs";
 import { isTrustedReview, parseReview } from "./check-pr-record.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
+import { gitIn, squashHeads, whyNotTake } from "./take-changes.mjs";
 
 /** 今の日本の日付と時刻 */
 export function japanNow(now = Date.now()) {
@@ -54,6 +55,19 @@ export function noteProblems(fields, { work, usage } = {}) {
   if (fields.get("記録") && work?.includes(`：${fields.get("記録")}\n`))
     found.push("メモの「記録：」が前と同じです。今回したことに書き換えます");
   return found;
+}
+
+/**
+ * メモの「枝」と今のブランチから、新しいブランチを作るかを決める
+ * 書いた枝でない所にいるまま出さない。前の作業のブランチから、中身の違うPRを出したことがある（#631）
+ */
+export function branchPlan({ wanted, current, dirty }) {
+  if (!wanted || wanted === current) return { make: false };
+  if (current && dirty)
+    return {
+      problem: `今のブランチは ${current} で、コミットしていない変更があります。「枝」に書いた ${wanted} は作っていません`,
+    };
+  return { make: true };
 }
 
 /** 最後のレビューの記録。{ id, at, role, session, commit, result … } */
@@ -198,17 +212,53 @@ function pause(seconds) {
 /** 「決まった作業」のワークフローが routine ブランチに置いた差分のうち、作業ごとに受け取る場所 */
 export const routinePaths = { 写真: ["public/about/images/*.webp"] };
 
-/** routine ブランチの差分を、今のブランチに当てる。もう自分のコミットがある時（直しを足す時）は当てない */
+/** 「取り込む」に書いたPRの番号。「#1、#2」の形でなければ undefined */
+export const pullsToTake = (text) =>
+  /^#\d+(、#\d+)*$/.test(text)
+    ? text.split("、").map((n) => Number(n.slice(1)))
+    : undefined;
+
+/** Dependabot の開いているPRの差分を、今のブランチに当てる。ほかの人のPRは、中身を読んでから手で入れるものなので受けない */
+function takePulls(git, numbers) {
+  const heads = numbers.map((number) => {
+    const pull = gh(`repos/${repo}/pulls/${number}`);
+    if (
+      pull.user.login !== "dependabot[bot]" ||
+      pull.base.ref !== "main" ||
+      pull.state !== "open"
+    )
+      fail([
+        `#${number} は、main への Dependabot の開いているPRではありません`,
+      ]);
+    git("fetch", "-q", "origin", `pull/${number}/head`);
+    return { title: `#${number}（${pull.title}）`, sha: pull.head.sha };
+  });
+  try {
+    squashHeads(git, heads);
+  } catch (error) {
+    fail([error.message]);
+  }
+  console.log(`${heads.map((h) => h.title).join("、")} を当てました`);
+}
+
+/** 決まった作業の差分か Dependabot のPRを、今のブランチに当てる。もう自分のコミットがある時（直しを足す時）は当てない */
 function takeRoutine(task) {
   const paths = routinePaths[task];
-  if (!paths)
-    fail([`「取り込む」は ${Object.keys(routinePaths).join("、")} だけです`]);
-  if (run("git", ["log", "--format=%h", "origin/main..HEAD"]) !== "") {
+  const numbers = pullsToTake(task);
+  if (!paths && !numbers)
+    fail([
+      `「取り込む」は、${Object.keys(routinePaths).join("、")} か、Dependabot のPRの番号（#1、#2）だけです`,
+    ]);
+  const git = gitIn(process.cwd());
+  git("fetch", "-q", "origin", "main");
+  const reason = whyNotTake(git);
+  if (reason) {
     console.log(
-      `もうコミットがあるので、「${task}」は当てていません。入れ直す時は、新しいブランチで動かします`,
+      `${reason}、「${task}」は当てていません。入れ直す時は、新しいブランチで動かします`,
     );
     return;
   }
+  if (numbers) return takePulls(git, numbers);
   run("git", ["fetch", "-q", "origin", "routine"]);
   const show = (path) =>
     execFileSync("git", ["show", `FETCH_HEAD:${path}`], {
@@ -242,9 +292,16 @@ function takeRoutine(task) {
 
 function open(noteFile) {
   const { fields } = parseNote(readFileSync(noteFile, "utf8"));
-  if (!run("git", ["branch", "--show-current"]) && fields.get("枝")) {
+  const wanted = fields.get("枝");
+  const plan = branchPlan({
+    wanted,
+    current: run("git", ["branch", "--show-current"]),
+    dirty: run("git", ["status", "--porcelain"]) !== "",
+  });
+  if (plan.problem) fail([plan.problem]);
+  if (plan.make) {
     run("git", ["fetch", "-q", "origin", "main"]);
-    run("git", ["switch", "-qc", fields.get("枝"), "origin/main"]);
+    run("git", ["switch", "-qc", wanted, "origin/main"]);
   }
   const branch = run("git", ["branch", "--show-current"]);
   if (!branch || branch === "main" || branch === "release")

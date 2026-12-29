@@ -1,3 +1,5 @@
+# 小さい更新は、種類ごとに1件のPRにまとめる。大きい更新（major）は、直しが要ることがあるので1件ずつ出す
+# 取り込む時は、pr:open のメモに「取り込む：#番号」と書く（docs/process.md）
 version: 2
 updates:
   - package-ecosystem: npm
@@ -6,9 +8,17 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
