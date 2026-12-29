@@ -20,6 +20,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - [8. Discussions のカテゴリ](#8-discussions-のカテゴリ)
 - [9. claude.ai の接続](#9-claudeai-の接続)
 - [10. 読み直し](#10-読み直し)
+- [11. チームのリポジトリ（kynt-ai-team）](#11-チームのリポジトリkynt-ai-team)
 
 ## 決まり
 
@@ -40,6 +41,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 8. Discussions のカテゴリを作る
 9. claude.ai の GitHub の接続を goabot にする
 10. AI が読み直して、作業記録に残す
+11. 組織と統制を置く kynt-ai-team も使う時は、11の設定をする
 
 ## 1. マシンアカウント
 
@@ -202,3 +204,23 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう。あわせて、main で `check` が通った後に、`release` の上で「Deploy：確認用の更新」が動き、確認用の場所が出ることを見る
 - **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
 - **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効と、追加のトークンなしで読める Advanced Security の項目（チェックリストの SEC-08。Dependabot の知らせ、コードの検査、脆弱性の非公開の報告）を確かめる。secret scanning と push protection は画面でしか分からないため、オーナーに見てもらう
+
+## 11. チームのリポジトリ（kynt-ai-team）
+
+組織と統制の文書を置く、公開のリポジトリの設定です。分ける理由と順番は[分ける案](references/team-repo-split.md)にあります。
+
+- **goabot を足す**：kynt-ai-team の Settings → Collaborators →「Add people」：goabot、Role：Write。その後、goabot で GitHub にログインし、届いた招待を承諾する
+  - 理由：AI がブランチと PR を作れて、設定はできないようにする（4と同じ）
+  - 状態：済（2026-12-29 15:51 に頼み、18:31 にオーナーが「設定しました。」と答えた。AI がブランチを push できること、admin ではないことを確かめた）
+- **Claude の GitHub App の対象に足す**：goataka の Settings → Applications → Claude →「Configure」→ Repository access：「Only select repositories」なら kynt-ai-team を足して「Save」
+  - 理由：claude.ai からリポジトリを読み書きするため（9と同じ）
+  - 状態：済（同上）
+- **main のルールセットを取り込む**：kynt-ai-team の Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：kynt-ai-team の [.github/rulesets/main.json](https://github.com/goataka/kynt-ai-team/blob/main/.github/rulesets/main.json) を手元に保存して選び、「Create」
+  - 中身：名前は main-protection、Enforcement status は Active、対象は既定のブランチ、Bypass list は空。「Restrict deletions」と「Block force pushes」：オン。「Require a pull request before merging」：オン、承認は0件、「Dismiss stale pull request approvals when new commits are pushed」：オン、「Require review from Code Owners」：オフ、マージは Squash だけ。「Require status checks to pass」：オン、必須のチェックは `check`、`gitleaks`、`PRの記録`（どれも GitHub Actions）
+  - 理由：main への変更を、別の会話のレビューと自動の確かめを通ったPRだけにする。この製品の main との違いは、e2e が無いことと、コードオーナーの承認が無いこと。承認が要る意思決定の記録は、kynt-ai に置いたままにするため
+  - 頼む時：土台のPRがマージされ、main に確かめのワークフローが入った後。先に入れると、必須のチェックが一度も動かず、土台のPRをマージできない
+  - 状態：未済
+- **フォークのPRのワークフロー**：kynt-ai-team の Settings → Actions → General →「Approval for running fork pull request workflows from contributors」：Require approval for all external contributors、「Save」
+  - 理由：4-2と同じ。公開のリポジトリなので、外部の人のPRで書き換えたワークフローを、中身を見る前に動かさない
+  - 頼む時：ルールセットと一緒に
+  - 状態：未済
