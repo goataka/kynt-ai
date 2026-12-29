@@ -198,17 +198,47 @@ function pause(seconds) {
 /** 「決まった作業」のワークフローが routine ブランチに置いた差分のうち、作業ごとに受け取る場所 */
 export const routinePaths = { 写真: ["public/about/images/*.webp"] };
 
-/** routine ブランチの差分を、今のブランチに当てる。もう自分のコミットがある時（直しを足す時）は当てない */
+/** 「取り込む」に書いたPRの番号。「#1、#2」の形でなければ undefined */
+export const pullsToTake = (text) =>
+  /^#\d+(、#\d+)*$/.test(text)
+    ? text.split("、").map((n) => Number(n.slice(1)))
+    : undefined;
+
+/** Dependabot のPRの差分を、今のブランチに当てる。ほかの人のPRは、中身を読んでから手で入れるものなので受けない */
+function takePulls(numbers) {
+  for (const number of numbers) {
+    const pull = gh(`repos/${repo}/pulls/${number}`);
+    if (pull.user.login !== "dependabot[bot]" || pull.base.ref !== "main")
+      fail([`#${number} は、main への Dependabot のPRではありません`]);
+    run("git", ["fetch", "-q", "origin", `pull/${number}/head`]);
+    check(
+      `#${number} の取り込み`,
+      "git",
+      ["-c", "merge.autoStash=false", "merge", "-q", "--squash", "FETCH_HEAD"],
+      { undo: () => run("git", ["reset", "-q", "--merge"]) },
+    );
+    // 続けて当てられるように、いったん置く。最後に1つのコミットにまとめる
+    run("git", ["commit", "-q", "--no-verify", "-m", pull.title]);
+    console.log(`#${number}（${pull.title}）を当てました`);
+  }
+  run("git", ["reset", "-q", "--soft", "origin/main"]);
+}
+
+/** 決まった作業の差分か Dependabot のPRを、今のブランチに当てる。もう自分のコミットがある時（直しを足す時）は当てない */
 function takeRoutine(task) {
   const paths = routinePaths[task];
-  if (!paths)
-    fail([`「取り込む」は ${Object.keys(routinePaths).join("、")} だけです`]);
+  const numbers = pullsToTake(task);
+  if (!paths && !numbers)
+    fail([
+      `「取り込む」は、${Object.keys(routinePaths).join("、")} か、Dependabot のPRの番号（#1、#2）だけです`,
+    ]);
   if (run("git", ["log", "--format=%h", "origin/main..HEAD"]) !== "") {
     console.log(
       `もうコミットがあるので、「${task}」は当てていません。入れ直す時は、新しいブランチで動かします`,
     );
     return;
   }
+  if (numbers) return takePulls(numbers);
   run("git", ["fetch", "-q", "origin", "routine"]);
   const show = (path) =>
     execFileSync("git", ["show", `FETCH_HEAD:${path}`], {

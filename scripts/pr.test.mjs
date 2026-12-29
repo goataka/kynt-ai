@@ -6,6 +6,7 @@ import {
   landProblems,
   lastRecordRun,
   noteProblems,
+  pullsToTake,
   withReviewStep,
 } from "./pr.mjs";
 
@@ -239,4 +240,11 @@ describe("マージの前の確かめ", () => {
     const real = run(2, "2026-12-29T10:00:01Z", null);
     expect(lastRecordRun([old, skipped, real], since)).toBe(real);
   });
+});
+
+it("「取り込む」のPRの番号は、決まった形だけを読む", () => {
+  expect(pullsToTake("#587")).toEqual([587]);
+  expect(pullsToTake("#1、#22")).toEqual([1, 22]);
+  expect(pullsToTake("写真")).toBeUndefined();
+  expect(pullsToTake("#1 --force")).toBeUndefined();
 });

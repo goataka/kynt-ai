@@ -237,6 +237,7 @@ function main() {
   // リリースPRのマージの後に動いた公開の画面の E2E。落ちた実行も、理由を書く所と一緒に残す
   let e2e;
   const failures = [];
+  const later = [];
   const checks = ["workflow_run", "workflow_dispatch"]
     .flatMap(
       (event) =>
@@ -247,9 +248,11 @@ function main() {
     .filter((r) => ["success", "failure"].includes(r.conclusion))
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   for (const candidate of checks) {
-    // 公開した版の確かめが通った後の実行は、確認用の場所の更新の確かめ
-    if (e2e && Date.parse(candidate.created_at) > Date.parse(e2e.updated_at))
-      break;
+    // 公開した版の確かめが通った後の実行は、確認用の場所の更新の確かめ。落ちていれば、公開した版のことかを人が見られるように出す
+    if (e2e && Date.parse(candidate.created_at) > Date.parse(e2e.updated_at)) {
+      if (candidate.conclusion === "failure") later.push(candidate.html_url);
+      continue;
+    }
     const jobs = gh(
       `repos/${repo}/actions/runs/${candidate.id}/jobs?per_page=100`,
     ).jobs.filter(
@@ -447,7 +450,15 @@ function main() {
     target,
   ]);
   console.log(
-    `版 ${version} を ${merged} に公開。E2E ${e2e.passed}件。残りは ${target} の「（書く）」`,
+    [
+      `版 ${version} を ${merged} に公開。E2E ${e2e.passed}件。残りは ${target} の「（書く）」`,
+      ...(later.length > 0
+        ? [
+            "公開の確かめが通った後に落ちた E2E があります。公開した版のことなら、記録に足します：",
+            ...later,
+          ]
+        : []),
+    ].join("\n"),
   );
 }
 
