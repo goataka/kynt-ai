@@ -25,14 +25,26 @@ export async function openWithTestData(page: Page) {
     await page.clock.install({ time: new Date(testDataNow) });
   }
   await page.goto("./app/");
+  await loadTestData(page);
+}
+
+/** 開いている画面で、試しのデータを読み込む */
+export async function loadTestData(page: Page) {
   await page.getByRole("button", { name: "試しのデータを読み込む" }).click();
   // 読み込むとログインの欄が出る。「はじめに」が消えるのを待つ
   await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
+  // 読み込んだ後、画面は役割を選ぶボタンへフォーカスを移す（AC-K42）。移る前に入れ始めると、入れた文字が欄に入らないことがある（D-082）
+  await expect(page.locator("#try-as-first")).toBeFocused();
 }
 
 export async function login(page: Page, id: string, password = testPassword) {
-  await page.getByLabel("従業員番号", { exact: true }).fill(id);
-  await page.getByLabel("パスワード", { exact: true }).fill(password);
+  const idField = page.getByLabel("従業員番号", { exact: true });
+  const passwordField = page.getByLabel("パスワード", { exact: true });
+  await idField.fill(id);
+  await passwordField.fill(password);
+  // 欄に入った文字を先に確かめ、入れ損ねと、ログインの確かめの誤りを見分ける（D-082）
+  await expect(idField).toHaveValue(id);
+  await expect(passwordField).toHaveValue(password);
   await page.getByRole("button", { name: "ログイン" }).click();
   const loggedIn = page.getByRole("button", { name: "ログアウト" });
   const failed = page.getByRole("alert");
