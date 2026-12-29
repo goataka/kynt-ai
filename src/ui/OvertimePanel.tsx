@@ -55,10 +55,14 @@ export function overtimeTargetsOf(
   );
 }
 
-export const canSeeOvertime = (user: Employee) =>
-  ["hr", "executive", "manager", "admin"].some((role) =>
-    user.roles.includes(role as Employee["roles"][number]),
-  );
+/** タブを開ける人。「上長」の役割が無くても、部下のいる人と代理で承認する人は開ける。承認と状況のタブとそろえる。AC-F47 */
+export const canSeeOvertime = (
+  user: Employee,
+  employees: readonly Employee[],
+  today: string,
+) =>
+  user.roles.includes("manager") ||
+  overtimeTargetsOf(user, employees, today).length > 0;
 
 /** 36協定の状況。画面 S-12 */
 export function OvertimePanel({ state, user, onError }: Props) {
@@ -136,9 +140,11 @@ export function OvertimePanel({ state, user, onError }: Props) {
         対象：
         {wideOvertime
           ? "全員"
-          : employees.some(isDelegated)
-            ? "直属の部下と、代理で承認する人"
-            : "直属の部下"}
+          : employees.every((e) => !isDelegated(e))
+            ? "直属の部下"
+            : employees.every(isDelegated)
+              ? "代理で承認する人"
+              : "直属の部下と、代理で承認する人"}
         （{employees.length}人）。見る人の役割で範囲が変わります。
       </p>
       <p>
