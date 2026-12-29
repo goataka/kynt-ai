@@ -9,6 +9,7 @@ import {
   CloseWarningError,
   closesAwaitingApproval,
   closeWarningsOf,
+  previousMonthLeftOf,
 } from "./monthly-close";
 import { recordPunch } from "./punch";
 import {
@@ -551,5 +552,51 @@ describe("要確認の日を残したまま進める時の理由 要件 G-01（�
         month: "2026-12",
       }),
     ).toThrow("直さないまま締めを進める理由を書いてください");
+  });
+});
+
+describe("先月の残り 要件 G-01、G-02", () => {
+  const all = [CloseStage.open, CloseStage.confirmed, CloseStage.approved];
+
+  it("AC-K93 月が変わると、先月を確定していない人と、締めていない人を返す", async () => {
+    const { dependencies, setNow } = await setup();
+    const employees = dependencies.repositories.employees.list();
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    setNow("2027-01-04T03:00:00Z");
+    const open = previousMonthLeftOf(dependencies, employees, [
+      CloseStage.open,
+    ]);
+    expect(open.month).toBe("2026-12");
+    expect(open.employeeIds).toContain("E005");
+    expect(open.employeeIds).not.toContain("E004");
+    // 確定しただけの人は、まだ締めていない
+    expect(
+      previousMonthLeftOf(dependencies, employees, all).employeeIds,
+    ).toContain("E004");
+  });
+
+  it("AC-K93 締めた人、使い始める前の月、その月に在籍していない人は残りに数えない", async () => {
+    const { dependencies, setNow } = await setup();
+    const employees = dependencies.repositories.employees.list();
+    // 試しのデータは 2026-12-01 から使い始めているので、11月は数えない
+    expect(previousMonthLeftOf(dependencies, employees, all)).toEqual({
+      month: "2026-11",
+      employeeIds: [],
+    });
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    step(dependencies, "E003", CloseAction.approve, "E004");
+    step(dependencies, "E002", CloseAction.close, "E004");
+    setNow("2027-01-04T03:00:00Z");
+    const joinedLater = {
+      ...find(dependencies, "E005"),
+      hireDate: "2027-01-04",
+    };
+    expect(
+      previousMonthLeftOf(
+        dependencies,
+        [find(dependencies, "E004"), joinedLater],
+        all,
+      ).employeeIds,
+    ).toEqual([]);
   });
 });

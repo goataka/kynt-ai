@@ -10,9 +10,14 @@ import {
   flexSettlementMonthsFor,
   flexSettlementMonthsOf,
 } from "../domain/flex-settlement";
+import { addMonthsTo } from "../domain/overtime-agreement";
 import { variablePeriodMonthsFor } from "../domain/variable-yearly";
 import { unrecordedLabel } from "../domain/attendance-flags";
-import type { Employee, EmployeeId } from "../domain/employee";
+import {
+  isEmployedDuring,
+  type Employee,
+  type EmployeeId,
+} from "../domain/employee";
 import {
   CloseAction,
   closeStageLabels,
@@ -47,6 +52,32 @@ export function closeStageOf(
     dependencies.repositories.monthlyCloses.find(employeeId, month)?.stage ??
     CloseStage.open
   );
+}
+
+/**
+ * 先月（今日が入る月の前の月）と、締めの段階が before の人。月が変わると今月の画面が開くので、先月が残っていることを知らせるのに使う。AC-K93
+ * 使い始める前の月と、その月に在籍していない人は数えない
+ */
+export function previousMonthLeftOf(
+  dependencies: Dependencies,
+  employees: readonly Employee[],
+  before: readonly CloseStage[],
+) {
+  const { closingDay, startedOn } = dependencies.repositories.settings.get();
+  const month = addMonthsTo(currentMonthOf(dependencies), -1);
+  const period = closingPeriodOf(month, closingDay);
+  const used = startedOn === undefined || startedOn <= period.last;
+  return {
+    month,
+    employeeIds: used
+      ? employees
+          .filter((employee) => isEmployedDuring(employee, period))
+          .map(({ id }) => id)
+          .filter((id) =>
+            before.includes(closeStageOf(dependencies, id, month)),
+          )
+      : [],
+  };
 }
 
 /** その日が、その人の締めた月に入るか。要件 G-02 */

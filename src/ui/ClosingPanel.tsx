@@ -28,6 +28,7 @@ import {
   closeWarningsOf,
   closeStageOf,
   currentMonthOf,
+  previousMonthLeftOf,
 } from "../usecases/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
 import {
@@ -44,6 +45,7 @@ import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { ChangeNote } from "../domain/rule-change";
 import { PremiumWageSection } from "./PremiumWageSection";
 import { MonthPicker } from "./MonthPicker";
+import { PreviousMonthNote } from "./PreviousMonthNote";
 import { PersonTimesheet } from "./PersonTimesheet";
 import { LongHint } from "./LongHint";
 
@@ -91,6 +93,12 @@ export function ClosingPanel({ state, user, onError }: Props) {
   // 給与の担当は書き出しだけを行い、締めは変えない（職務を分ける）。要件 K-32
   const canManage = canManageClosing(user);
   const monthState = payrollMonthStateOf(state.dependencies, month, rows);
+  // 月が変わった後も、先月の締めが残っていれば知らせる。AC-K93
+  const previous = previousMonthLeftOf(
+    state.dependencies,
+    state.dependencies.repositories.employees.list(),
+    [CloseStage.open, CloseStage.confirmed, CloseStage.approved],
+  );
   // 未確定のまま書き出すかを確かめている月。月を変えると確かめ直す
   const [confirmingMonth, setConfirmingMonth] = useState<string>();
   // 締める前の確かめ。期間の途中や要確認の日がある月は、締める前に知らせる。AC-G12
@@ -257,6 +265,14 @@ export function ClosingPanel({ state, user, onError }: Props) {
         />
       )}
       <MonthPicker label="対象月" value={month} onChange={setMonth} />
+      {month === currentMonthOf(state.dependencies) &&
+        previous.employeeIds.length > 0 && (
+          <PreviousMonthNote
+            month={previous.month}
+            text={`は、締めていない人が${previous.employeeIds.length}人います。`}
+            onOpen={setMonth}
+          />
+        )}
       <p>
         集計期間：{period.first}から{period.last}
       </p>

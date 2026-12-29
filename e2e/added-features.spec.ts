@@ -168,6 +168,36 @@ test(
 );
 
 test(
+  "監査ログ 検索の条件のすぐ下に結果が出て、書き換えの確かめは開いて使う（AC-K94）",
+  { tag: ["@UC-14", "@P-07"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E010");
+    await openTab(page, "監査ログ");
+    const conditions = await page
+      .getByRole("group", { name: "検索の条件" })
+      .boundingBox();
+    const table = await page
+      .getByRole("table", { name: "監査ログの検索の結果" })
+      .boundingBox();
+    // 条件の枠の下の端から表の上の端まで。間に入るのは、たたんだ1行、件数、書き出しのボタンだけ
+    const gap =
+      (table?.y ?? Infinity) -
+      ((conditions?.y ?? 0) + (conditions?.height ?? 0));
+    expect(gap).toBeLessThan(200);
+
+    await page.getByText("書き換えの確かめ", { exact: true }).click();
+    await page
+      .getByRole("button", { name: "監査ログの書き換えを確かめる" })
+      .click();
+    await expect(
+      page.getByText(/件を確かめました。書き換えと削除の跡はありません。/),
+    ).toBeVisible();
+  },
+);
+
+test(
   "勤務先ごとの時間 出勤の打刻に勤務先を入れると、人事の状況の一覧に勤務先ごとの時間が出る（AC-M06）",
   { tag: ["@UC-02", "@P-02"] },
   async ({ page }) => {
