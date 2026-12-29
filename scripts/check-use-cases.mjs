@@ -4,12 +4,15 @@
 // - タグのユースケースと利用者像が、一覧と利用者像にある
 // - ユースケースの利用者像と検証のシナリオの番号が、それぞれの文書にある
 // - 影響する場所のパスが、リポジトリにある
+// - 受け入れ基準の「要件」の欄に書いたユースケースが、一覧にある
+// - ユースケースの一覧に、受け入れ基準の番号を書いていない（同じ対応を2か所に書くと食い違うため）
 // - src のファイルが、どこかのユースケースか、全部に影響する場所か、影響を見ない場所に当たる
 // 根拠：オーナーの指示（2026-12-15 19:59）「影響がある場合はシナリオ検証がされるようにしてください。」
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  criteriaPath,
   globToRegExp,
   parseUseCases,
   personasPath,
@@ -37,6 +40,7 @@ export function problems({
   useCasesMarkdown,
   personasMarkdown,
   scenariosMarkdown,
+  criteriaMarkdown,
   e2eTags,
   files,
 }) {
@@ -66,6 +70,19 @@ export function problems({
         found.push(`${u.id}：${v} は検証のシナリオにありません`);
     if (u.places.length === 0) found.push(`${u.id}：影響する場所がありません`);
   }
+  for (const [, id, rest] of criteriaMarkdown.matchAll(
+    /^\| (AC-[A-Z]\d+) \|(.*)$/gm,
+  )) {
+    // 最後の欄が「要件」。条件や結果の文に出る番号は見ない
+    const last = rest.split("|").at(-2) ?? "";
+    for (const uc of last.match(/UC-\d+/g) ?? [])
+      if (!ids.has(uc)) found.push(`${id}：${uc} は一覧にありません`);
+  }
+  for (const [row, id] of useCasesMarkdown.matchAll(/^\| (UC-\d+) \|.*$/gm))
+    if (/AC-[A-Z]\d+/.test(row))
+      found.push(
+        `${id}：受け入れ基準の番号は、一覧でなく ${criteriaPath} の「要件」の欄に ${id} と書きます`,
+      );
   for (const file of unmappedSourceFiles(parsed, files))
     found.push(
       `${file}：どのユースケースにも、全部に影響する場所にも、影響を見ない場所にも当たりません`,
@@ -95,6 +112,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     useCasesMarkdown: readText(root, useCasesPath),
     personasMarkdown: readText(root, personasPath),
     scenariosMarkdown: readText(root, scenariosPath),
+    criteriaMarkdown: readText(root, criteriaPath),
     e2eTags: readE2eTags(root),
     files: listFiles(root).filter((f) => existsSync(f)),
   });

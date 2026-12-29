@@ -18,7 +18,7 @@ export const baseline = new Set(
 );
 
 const cells = (line) => line.split("|").map((cell) => cell.trim());
-const requirementIds = (text) => new Set(text.match(/[A-Z]-\d+/g) ?? []);
+const requirementIds = (text) => new Set(text.match(/\b[A-Z]-\d+/g) ?? []);
 
 /** 「AC-A01 から AC-A07」のような範囲も開いて、受け入れ基準の番号の集まりにする */
 export function criteriaIn(text) {
