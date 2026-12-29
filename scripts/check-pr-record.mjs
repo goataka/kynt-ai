@@ -190,7 +190,47 @@ export function unchangedTestFiles(evidence, prFiles) {
  */
 export const startReportMissPattern = /^漏れ：/;
 
-export function startReportProblem(evidence, { firstCommitAt }) {
+/** 着手の知らせのワークフロー。届いた時刻は GitHub が付けるので、本人の申告より強い記録になる */
+export const startWorkflowPath = ".github/workflows/notice.yml";
+
+/** Slack に送れた時だけ動く手順の名前。設定が無くて送らなかった実行も成功になるので、実行の結果では見分けられない */
+export const sentStepName = "Slack に届いた";
+
+/** 実行の仕事の一覧から、Slack に届いた時刻。届いていなければ undefined。やり直した実行では、最後の回の時刻になる */
+export const sentAtOf = (jobs) =>
+  jobs
+    .flatMap((job) => job.steps ?? [])
+    .find((s) => s.name === sentStepName && s.conclusion === "success")
+    ?.completed_at;
+
+/** S13 の根拠に書いた、着手の知らせの実行の番号 */
+export const startRunIds = (evidence) =>
+  [...evidence.matchAll(/\/actions\/runs\/(\d+)/g)].map((m) => m[1]);
+
+/**
+ * 着手の知らせの実行で確かめる。知らせのワークフローが main の上で手動で動き、最初のコミットより前に Slack に届いたこと
+ * run は GitHub の実行に、届いた時刻（sentAt）を足したもの。読めない時は undefined
+ */
+export function startRunProblem(run, { id, firstCommitAt }) {
+  if (!run) return `S13：着手の知らせの実行 ${id} を読めません`;
+  if (
+    run.path !== startWorkflowPath ||
+    run.event !== "workflow_dispatch" ||
+    run.head_branch !== "main"
+  )
+    return `S13：実行 ${id} は、着手の知らせではありません`;
+  if (run.conclusion !== "success")
+    return `S13：着手の知らせの実行 ${id} が ${run.conclusion ?? run.status} です。届いていないかもしれません`;
+  if (!run.sentAt)
+    return `S13：着手の知らせの実行 ${id} は、Slack に届いていません（設定が無い時は送らない）。スレッドに報告した時刻を書きます`;
+  if (firstCommitAt && Date.parse(run.sentAt) > Date.parse(firstCommitAt)) {
+    const started = japanTime(run.sentAt);
+    const first = japanTime(firstCommitAt);
+    return `S13：着手の知らせ（${started.date} ${started.time}）が、最初のコミット（${first.date} ${first.time}）より後です。着手する時に知らせます`;
+  }
+}
+
+export function startReportProblem(evidence, { firstCommitAt, startRunOf }) {
   if (/^対象外/.test(evidence)) {
     return "S13：着手の報告は対象外にできません。忘れた時は「漏れ：」で始めて、遅れて報告した時刻、理由、気づいた時刻、再発防止、マネージャーの判断で例外とすることを書きます";
   }
@@ -207,6 +247,19 @@ export function startReportProblem(evidence, { firstCommitAt }) {
     return lacking.length > 0
       ? `S13：着手の報告の漏れに、${lacking.join("、")}が書いてありません`
       : undefined;
+  }
+  // 知らせの実行が書いてあれば、書いた時刻でなく、実行の記録で確かめる。まとめたPRでは、いちばん早いものが最初のコミットより前であればよい
+  const [runId, ...rest] = startRunIds(evidence);
+  if (runId) {
+    // 本文を出す前の手元の確かめでは、実行は見ない。GitHub の上の確かめが必ず見る
+    if (!startRunOf) return undefined;
+    const found = [runId, ...rest].map((id, i) =>
+      startRunProblem(startRunOf(id), {
+        id,
+        firstCommitAt: i === 0 ? firstCommitAt : undefined,
+      }),
+    );
+    return found.find(Boolean);
   }
   const time = evidence.match(/(\d{1,2}):(\d{2})/);
   if (!time) {
@@ -230,6 +283,7 @@ export function problems({
   sameOwnChange = () => false,
   baseRef = "main",
   firstCommitAt,
+  startRunOf,
 }) {
   const found = [];
   const chosen = chosenKinds(body);
@@ -279,7 +333,10 @@ export function problems({
         `S3：根拠に書いた試験のファイル（${unchangedTestFiles(step.evidence, prFiles).join("、")}）を、このPRで変えていません`,
       );
     else if (id === "S13") {
-      const problem = startReportProblem(step.evidence, { firstCommitAt });
+      const problem = startReportProblem(step.evidence, {
+        firstCommitAt,
+        startRunOf,
+      });
       if (problem) found.push(problem);
     } else if (id === "S12") {
       const linked = [
@@ -472,6 +529,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       (sha) => ghJson(`repos/${repo}/commits/${sha}/pulls`),
       { number: Number(number), baseRef: pr.base.ref },
     ),
+    startRunOf: (id) => {
+      try {
+        const run = ghJson(`repos/${repo}/actions/runs/${id}`)[0];
+        const [{ jobs }] = ghJson(`repos/${repo}/actions/runs/${id}/jobs`);
+        // 別の作業の知らせを書いていないかを、レビューで見られるように題名を出す
+        console.log(`S13 の実行 ${id}：${run.display_title}`);
+        return { ...run, sentAt: sentAtOf(jobs) };
+      } catch {
+        return undefined;
+      }
+    },
   });
   if (found.length > 0) {
     console.error(

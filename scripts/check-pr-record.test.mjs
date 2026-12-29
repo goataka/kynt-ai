@@ -7,6 +7,8 @@ import {
   chosenKinds,
   parseReview,
   problems,
+  sentAtOf,
+  sentStepName,
   startReportProblem,
   unchangedTestFiles,
   ownFirstCommitAt,
@@ -494,6 +496,72 @@ describe("S13 着手の報告", () => {
       problems({ ...ok, body: featureBody("対象外（急ぎの直し）") }),
     ).toContain(
       "S13：着手の報告は対象外にできません。忘れた時は「漏れ：」で始めて、遅れて報告した時刻、理由、気づいた時刻、再発防止、マネージャーの判断で例外とすることを書きます",
+    );
+  });
+
+  it("着手の知らせの実行が書いてあれば、書いた時刻でなく、実行の記録で確かめる", () => {
+    const firstCommitAt = "2026-12-29T10:00:00Z";
+    const run = {
+      path: ".github/workflows/notice.yml",
+      event: "workflow_dispatch",
+      head_branch: "main",
+      conclusion: "success",
+      created_at: "2026-12-29T09:59:00Z",
+      sentAt: "2026-12-29T09:59:30Z",
+    };
+    const url = (id) => `https://github.com/goataka/kynt-ai/actions/runs/${id}`;
+    const check = (evidence, runs) =>
+      startReportProblem(evidence, {
+        firstCommitAt,
+        startRunOf: (id) => runs[id],
+      });
+    expect(check(url(1), { 1: run })).toBeUndefined();
+    // 時刻を早く書いても、実行が後なら落ちる
+    const late = { ...run, sentAt: "2026-12-29T10:01:00Z" };
+    expect(check(`18:00 に知らせた ${url(1)}`, { 1: late })).toContain(
+      "より後",
+    );
+    // 先に動かして失敗し、後からやり直して届いた時は、届いた時刻で見る
+    expect(
+      check(url(1), { 1: { ...late, created_at: "2026-12-29T09:00:00Z" } }),
+    ).toContain("より後");
+    // 設定が無くて送らなかった実行は、成功でも使えない
+    expect(check(url(1), { 1: { ...run, sentAt: undefined } })).toContain(
+      "届いていません",
+    );
+    expect(check(url(1), {})).toContain("読めません");
+    expect(
+      check(url(1), { 1: { ...run, path: ".github/workflows/e2e.yml" } }),
+    ).toContain("着手の知らせではありません");
+    expect(check(url(1), { 1: { ...run, event: "workflow_run" } })).toContain(
+      "着手の知らせではありません",
+    );
+    expect(check(url(1), { 1: { ...run, head_branch: "feat/x" } })).toContain(
+      "着手の知らせではありません",
+    );
+    expect(check(url(1), { 1: { ...run, conclusion: "failure" } })).toContain(
+      "failure",
+    );
+    // まとめたPRの2件目からは、最初のコミットより後でもよいが、知らせの実行ではある
+    expect(check(`${url(1)}、${url(2)}`, { 1: run, 2: late })).toBeUndefined();
+    expect(check(`${url(1)}、${url(2)}`, { 1: run })).toContain("2 を読め");
+  });
+
+  it("届いた時刻は、送れた時だけ動く手順から読む。ワークフローの手順の名前と合っている", () => {
+    const step = (conclusion) => ({
+      steps: [
+        {
+          name: sentStepName,
+          conclusion,
+          completed_at: "2026-12-29T10:00:00Z",
+        },
+      ],
+    });
+    expect(sentAtOf([{}, step("success")])).toBe("2026-12-29T10:00:00Z");
+    expect(sentAtOf([step("skipped")])).toBeUndefined();
+    const workflow = readFileSync(".github/workflows/notice.yml", "utf8");
+    expect(workflow).toContain(
+      `- name: ${sentStepName}\n        if: steps.slack.outputs.sent == 'true'`,
     );
   });
 

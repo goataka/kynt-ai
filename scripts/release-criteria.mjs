@@ -459,6 +459,25 @@ export function strayCommitsOf(git) {
 }
 
 /** 結果を判断書に貼れる表にする */
+/**
+ * レビューの役の「公開の判定」の結果を、基準ごとの結果に入れる。オーナーへの報告で、14項目のすべてがクリアか未達かで読めるようにする
+ * 記録が無いか読めない間は入れない。機械の結果を上書きするのは、レビューの役が見て決める「保存の形」が変わった時だけ
+ */
+export function withVerdict(results, record, { schemaChanged = false } = {}) {
+  if (!record || record.problem) return results;
+  const from = "レビューの役の「公開の判定」の記録";
+  const judged = Object.fromEntries(
+    judgedByReviewer.map((c) => [
+      c.no,
+      [record.clears(c) ? CLEAR : FAILED, from],
+    ]),
+  );
+  const schema = criteria.find((c) => c.no === 6);
+  if (schemaChanged && results[6]?.[0] !== CLEAR && record.clears(schema))
+    judged[6] = [CLEAR, `${results[6]?.[1] ?? ""}。${from}`];
+  return { ...results, ...judged };
+}
+
 export function report({ version, pr, headSha, results }) {
   const lines = [
     `## 公開の基準の確かめ（版 ${version}、リリースPR #${pr}、先頭 ${headSha.slice(0, 7)}）`,
@@ -479,7 +498,7 @@ export function report({ version, pr, headSha, results }) {
   const cleared = machine.filter((c) => results[c.no]?.[0] === CLEAR).length;
   lines.push(
     "",
-    `機械で判定した${machine.length}項目中${cleared}項目クリア。11、12、14 はAIが判断書に書き、14項目の合計を出す。`,
+    `機械で判定した${machine.length}項目中${cleared}項目クリア。11、12、14 は、レビューの役の「公開の判定」の記録で決める。`,
   );
   return lines.join("\n");
 }
@@ -663,7 +682,9 @@ function main() {
       version: JSON.parse(packageJson).version,
       pr,
       headSha,
-      results,
+      results: withVerdict(results, verdictRecord(reviews, headSha), {
+        schemaChanged,
+      }),
     }),
   );
   console.log(

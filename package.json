@@ -37,6 +37,7 @@
     "lint:unique-ids": "node scripts/check-unique-ids.mjs",
     "pr:body": "node scripts/check-pr-body.mjs",
     "pr:build": "node scripts/build-pr-body.mjs",
+    "pr:start": "node scripts/pr.mjs start",
     "pr:open": "node scripts/pr.mjs open",
     "pr:land": "node scripts/pr.mjs land",
     "pr:ready": "node scripts/check-review-ready.mjs",

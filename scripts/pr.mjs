@@ -1,6 +1,7 @@
 // PRを出してからマージするまでの、毎回同じ手順を1つのコマンドで通す
 // 使い方：pnpm run pr:open メモのファイル（記録の行、コミット、手元の確かめ、push、本文、下書きのPRまで。出した後の直しも同じコマンド）
 //         pnpm run pr:land 番号（レビューが「問題なし」のPRに S10 を書き、下書きを外し、確かめが通るのを待ってマージする）
+//         pnpm run pr:start 新-80（着手を知らせる。番号が無い時は「何を直すか」「だれの困りごと」「理由」の3つ。最初のコミットの前に使う）
 // 何も飛ばさない。どちらも、今までの確かめ（lint、本文の確かめ、レビューの記録、PRの記録、ルールセット）を通し、1つでも通らなければ止まる
 // 出どころ：オーナーの指示（2026-12-29 19:46）「決まった作業に関しては決定論的な処理にできる限り寄せるようにしてください。」
 import { execFileSync, spawnSync } from "node:child_process";
@@ -9,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseNote } from "./build-pr-body.mjs";
-import { isTrustedReview, parseReview } from "./check-pr-record.mjs";
+import { isTrustedReview, parseReview, sentAtOf } from "./check-pr-record.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { gitIn, squashHeads, whyNotTake } from "./take-changes.mjs";
 
@@ -481,9 +482,55 @@ function land(number) {
   ]);
 }
 
+/** 着手を知らせる。Slack への知らせのワークフローを動かし、S13 に書く実行の番号を出す。最初のコミットの前に使う */
+function start(args) {
+  const [first, who, reason] = args;
+  const inputs = /^\S+-\d+$/.test(first)
+    ? { number: first }
+    : { title: first, who, reason };
+  if (!inputs.number && !(who && reason))
+    fail([
+      "候補の番号が無い時は、何を直すか、だれの困りごとか、理由の3つを書きます",
+    ]);
+  const since = Date.now() - 5000;
+  run("gh", [
+    "api",
+    "-X",
+    "POST",
+    `repos/${repo}/actions/workflows/notice.yml/dispatches`,
+    "-f",
+    "ref=main",
+    ...Object.entries(inputs).flatMap(([k, v]) => ["-f", `inputs[${k}]=${v}`]),
+  ]);
+  for (let i = 0; i < 20; i += 1) {
+    pause(5);
+    const found = gh(
+      `repos/${repo}/actions/workflows/notice.yml/runs?event=workflow_dispatch&per_page=10`,
+    ).workflow_runs.find(
+      (r) =>
+        Date.parse(r.created_at) >= since &&
+        r.display_title === `着手：${first}`,
+    );
+    if (found?.status !== "completed") continue;
+    if (found.conclusion !== "success")
+      fail([`着手の知らせが ${found.conclusion} です：${found.html_url}`]);
+    const { jobs } = gh(`repos/${repo}/actions/runs/${found.id}/jobs`);
+    if (!sentAtOf(jobs)) {
+      console.log(
+        `Slack の設定が無いので、送っていません。スレッドに「着手：」で報告します：${found.html_url}`,
+      );
+      return;
+    }
+    console.log(`S13：着手の知らせ ${found.html_url}`);
+    return;
+  }
+  fail(["着手の知らせが、まだ終わりません。Actions の一覧で確かめます"]);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , command, target] = process.argv;
-  if (command === "open" && target) open(target);
+  if (command === "start" && target) start(process.argv.slice(3));
+  else if (command === "open" && target) open(target);
   else if (command === "land" && /^\d+$/.test(target ?? "")) land(target);
   else {
     console.error(
