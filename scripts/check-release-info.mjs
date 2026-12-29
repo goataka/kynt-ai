@@ -6,7 +6,7 @@
 // 版ごとの変化（data-release）に、リリースノートの版（## 実証版 第N版、## 次の版（準備中））が漏れなくあるかも確かめる。リリース情報を版ごとの変化に絞った時に足した
 // package.json の版が、リリースノートの最初の版（- **版**：）と、ページの data-version と合うことも確かめる（NF-02）
 // 根拠：Agent.md の「利用者向けの文書」
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   changeFiles,
@@ -131,6 +131,34 @@ export function releasesInPage(html) {
   return [...html.matchAll(/data-release="([^"]+)"/g)].map((m) => m[1]);
 }
 
+/** 道具が残した「（書く）」が消えていない文書。files は [名前, 中身] */
+export function leftoverProblems(files) {
+  return files
+    .filter(([, text]) => text.includes("（書く）"))
+    .map(
+      ([path, text]) =>
+        `${path}: 「（書く）」が ${text.split("（書く）").length - 1}か所残っています。読んで決めたことに書き換えてください`,
+    );
+}
+
+/** 版ごとの記録（ひな形を除く） */
+function releaseDocuments() {
+  return [
+    "docs/release-decision",
+    "docs/records/releases",
+    "docs/records/retrospectives",
+    "docs/compliance/audits",
+    "docs/security/audits",
+  ].flatMap((directory) =>
+    readdirSync(directory)
+      .filter((name) => /^\d.*\.md$/.test(name))
+      .map((name) => [
+        `${directory}/${name}`,
+        readFileSync(`${directory}/${name}`, "utf8"),
+      ]),
+  );
+}
+
 /** 食い違いを返す。両方に同じ名前があれば空 */
 export function compareFeatures(notes, page) {
   const pageSet = new Set(page);
@@ -219,6 +247,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       readFileSync(f, "utf8"),
     ))
       changeProblems.push(`${f}: ${problem}`);
+  changeProblems.push(...leftoverProblems(releaseDocuments()));
   for (const problem of changeProblems) console.error(problem);
   if (
     notes.length === 0 ||

@@ -198,10 +198,13 @@ export function addWorkLogLines(workLog, entries) {
   return text;
 }
 
-/** リリースノートの「次の版で変えたこと」の終わりに行を足す */
-export function addReleaseNotes(notes, lines) {
+/** リリースノートの「次の版で変えたこと」（版を付ける時は、その版の「変えたこと」）の終わりに行を足す */
+export function addReleaseNotes(
+  notes,
+  lines,
+  heading = "### 次の版で変えたこと",
+) {
   if (lines.length === 0) return notes;
-  const heading = "### 次の版で変えたこと";
   const at = notes.indexOf(`\n${heading}\n`);
   if (at === -1)
     throw new Error(`${releaseNotesPath} に「${heading}」がありません`);
@@ -217,7 +220,7 @@ const japaneseDate = (date) => {
   return `${y}年${m}月${d}日`;
 };
 
-const escapeHtml = (text) =>
+export const escapeHtml = (text) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
@@ -279,7 +282,7 @@ export function nextVersionDraft(changes) {
   ].join("\n");
 }
 
-function assemble() {
+export function assemble(heading) {
   const files = changeFiles();
   // 読めない行が1つでもあれば、どのファイルも書き換えずに止める。行が消えないように
   const unreadable = files.flatMap((f) =>
@@ -310,6 +313,7 @@ function assemble() {
     addReleaseNotes(
       readFileSync(releaseNotesPath, "utf8"),
       releases.flatMap((r) => r.notes),
+      heading,
     ),
   );
   writeFileSync(
