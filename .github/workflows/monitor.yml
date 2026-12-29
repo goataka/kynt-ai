@@ -60,6 +60,22 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Ubuntu の配り元（azure）が、台によって毎秒数十キロバイトまで遅くなることがある（D-079）。先に3MBを取って量り、遅ければ、もう1つの配り元に替える
+      # 量る先のファイルが無い時や、配り元の一覧の形が変わった時は、何も変えずに進む
+      - name: 遅い配り元を避ける
+        run: |
+          list=/etc/apt/apt-mirrors.txt
+          slow=azure.archive.ubuntu.com
+          . /etc/os-release
+          read -r code speed <<< "$(curl -s -r 0-2999999 -m 10 -o /dev/null -w '%{http_code} %{speed_download}' "http://$slow/ubuntu/dists/$VERSION_CODENAME/Contents-amd64.gz" || true)"
+          echo "$slow：応答 ${code:-無し}、毎秒 ${speed:-0} バイト"
+          # 000 はつながらない時。404 など、量れない応答の時は替えない
+          if [[ "$code" =~ ^(200|206|000)$ ]] && [ "${speed%%.*}" -lt 1000000 ] &&
+            [ -f "$list" ] && grep -v "$slow" "$list" | grep -q '^http'; then
+            sudo sed -i "/$slow/d" "$list"
+            echo "遅いので外した。残りの配り元："
+            cat "$list"
+          fi
       - name: 日本語のフォントを入れる
         timeout-minutes: 10
         run: |
