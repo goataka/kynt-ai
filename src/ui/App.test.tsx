@@ -2357,9 +2357,13 @@ describe("申請と承認の画面", () => {
     expect(rows()).toBe(500);
   });
 
-  it("AC-I06 監査が監査ログの書き換えを確かめると、跡が無いことと最後の印が出て、確かめたことも残る", async () => {
+  it("AC-I06 AC-K94 監査が監査ログの書き換えの確かめを開いて確かめると、跡が無いことと最後の印が出て、確かめたことも残る", async () => {
     await renderWithDemoData("E010");
     fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
+    // 結果を先に出すため、説明とボタンはたたんである。AC-K94
+    const check = screen.getByText("書き換えの確かめ");
+    expect(check.closest("details")?.open).toBe(false);
+    fireEvent.click(check);
     fireEvent.click(
       screen.getByRole("button", { name: "監査ログの書き換えを確かめる" }),
     );
