@@ -1,12 +1,13 @@
 // 公開の基準（14項目）のうち、機械で判定できる項目の合否を出す。リリース判断書の「1. 公開の基準」に使う
-// 使い方：node scripts/release-criteria.mjs --pr <リリースPRの番号> [--rc <リリース候補を出した場所>]
+// 使い方：node scripts/release-criteria.mjs --pr <リリースPRの番号> [--rc <リリース候補を出した場所>] [--verdict <判定を書くファイル>]
+// - --verdict には「公開の判定」（公開してよいか）と理由を書く。ワークフローが、先頭のコミットの印にする
 // - リリース候補のファイルは --rc の場所から読むだけで、そこにあるスクリプトは動かさない（このスクリプトは main の版で動く）
 // - 準拠の確認とセキュリティの確認の記録は、このスクリプトを動かす場所（main）から、対象の版がリリース候補の先頭のものを読む
 // - 結果は「クリア」「未達」「確かめられない」。確かめられない項目はクリアに数えない。11、12、14 はAIが判断書に書く
 // 出どころは、オーナーの指示（2026-12-24 19:26）「判断は曖昧なので、基準をクリアしているかを次からはお願いします。」と、
 // 14項目の案（AIが作った）へのオーナーの👍（2026-12-24 20:59）。手順は docs/pre-release.md の RP-12
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execMaxBuffer } from "./exec-buffer.mjs";
@@ -23,8 +24,13 @@ import {
   exempt,
   testedCriteria,
 } from "./check-compliance-tests.mjs";
+import { latestRun } from "kynt-ai-team/scripts/check-head-checks.mjs";
 import { prNumbers } from "./release-prs.mjs";
-import { isTrustedReview } from "./check-pr-record.mjs";
+import {
+  authorSession,
+  isTrustedReview,
+  trustedAssociations,
+} from "kynt-ai-team/scripts/check-pr-record.mjs";
 
 export const CLEAR = "クリア";
 export const FAILED = "未達";
@@ -51,11 +57,7 @@ export const criteria = [
 
 /** チェックの実行の一覧から、名前の合う最新の結果を合否にする */
 export function checkRunResult(runs, name) {
-  const latest = runs
-    .filter((r) => r.name === name)
-    .sort((a, b) =>
-      String(b.started_at ?? "").localeCompare(String(a.started_at ?? "")),
-    )[0];
+  const latest = latestRun(runs, name);
   if (!latest) return [UNKNOWN, `${name} の実行がありません`];
   if (latest.status !== "completed")
     return [UNKNOWN, `${name} がまだ終わっていません`];
@@ -198,11 +200,15 @@ export function complianceResult(file) {
   return [CLEAR, `満たさない行が0件（${file[0]}、${rows.length}行）`];
 }
 
+/** セキュリティのチェックリストの項目の番号 */
+export const securityItems = (checklist) =>
+  auditRows(checklist, "SEC-").map(([id]) => id);
+
 /**
  * セキュリティは、追加のトークンなしで確かめられる項目をすべて満たした時だけクリアにする
  * secret scanning と push protection は SEC-08 の範囲の外で、記録の SEC-08 の行に名前が残る（オーナーの指示、2026-12-24 23:34）
  */
-export function securityResult(file) {
+export function securityResult(file, expected = []) {
   if (!file)
     return [
       UNKNOWN,
@@ -211,11 +217,16 @@ export function securityResult(file) {
   const rows = auditRows(file[1], "SEC-");
   if (rows.length === 0) return [UNKNOWN, `項目の表を読めない（${file[0]}）`];
   const of = (r) => rows.filter(([, x]) => x === r).map(([id]) => id);
+  // 表に無い項目を、満たしたことにしない
+  const listed = new Set(rows.map(([id]) => id));
+  const absent = expected.filter((id) => !listed.has(id));
   if (of("満たさない").length > 0)
     return [
       FAILED,
       `満たさない項目：${of("満たさない").join("、")}（${file[0]}）`,
     ];
+  if (absent.length > 0)
+    return [UNKNOWN, `確認の表に無い項目：${absent.join("、")}（${file[0]}）`];
   const rest = rows.filter(([, r]) => r !== "満たす").map(([id]) => id);
   if (rest.length > 0)
     return [UNKNOWN, `確かめられない項目：${rest.join("、")}（${file[0]}）`];
@@ -247,7 +258,226 @@ export function reviewResult(reviews, { headSha, author }) {
   return [FAILED, `${latest.session} のレビューが「${latest.result}」`];
 }
 
+/**
+ * セッションの識別子の、比べる所だけ。session_ と cse_ の頭や、リンクの形が違っても、同じ会話を同じと見る
+ * session_ か cse_ に続く24字だけを識別子と認める。途中で切れたもの、別の形、2つ書いたものは undefined。分からないものを「違う」と見なさない
+ */
+export const sessionKey = (session) => {
+  const parts = (session ?? "").split(/(?:session|cse)_/);
+  return parts.length === 2
+    ? parts[1].match(/^([0-9A-Za-z]{24})(?![0-9A-Za-z_-])/)?.[1]
+    : undefined;
+};
+
+/** レビューの役が項目ごとに書く、機械で決まらない項目 */
+export const judgedByReviewer = criteria.filter((c) => c.how === "AI");
+
+/**
+ * 「公開の判定」のつもりで書かれたレビューか。形が違っても拾い、読めない時は止める
+ * 見出しか、書き出しか、「結果：公開…」の行で見る。ふつうのレビューの記録が、文の中で判定に触れただけなら拾わない
+ */
+const looksLikeVerdict = (body) =>
+  /^\s*#+\s*公開の判定|^[\s*>-]*結果\s*[：:]\s*公開/m.test(body ?? "") ||
+  /^[\s*>-]*公開の判定/.test(body ?? "");
+
+const verdictHeading = "## 公開の判定";
+/** 判定の記録に必ず1行ずつ要る欄 */
+const verdictFields = [
+  "役割",
+  "レビューしたセッション",
+  "見たコミット",
+  ...judgedByReviewer.map((c) => `${c.no} ${c.name}`),
+  "結果",
+];
+
+/**
+ * リリースPRのレビューから、最新の「公開の判定」を1件だけ読む
+ * 先に最新の1件に決めてから形を見る。後から出た「公開しない」の書き方が崩れていても、前の「公開してよい」に戻らない
+ * 決まった形で読めないものは problem に理由を入れて返す。公開の判定が1件も無い時は undefined
+ */
+export function verdictRecord(reviews, headSha) {
+  const latest = reviews
+    .filter((r) => trustedAssociations.has(r.author_association))
+    .filter((r) => looksLikeVerdict(r.body))
+    .sort((a, b) =>
+      String(a.submitted_at ?? "").localeCompare(String(b.submitted_at ?? "")),
+    )
+    .at(-1);
+  if (!latest) return undefined;
+  if (latest.state === "DISMISSED")
+    return { problem: "最新の「公開の判定」が取り消されている" };
+  const lines = latest.body.split(/\r?\n/);
+  if (lines[0] !== verdictHeading)
+    return {
+      problem: `最新の「公開の判定」の1行目が「${verdictHeading}」でない`,
+    };
+  const values = (name) =>
+    lines
+      .filter((line) => line.startsWith(`- ${name}：`))
+      .map((line) => line.slice(`- ${name}：`.length).trim());
+  const wrong = verdictFields.filter((name) => values(name).length !== 1);
+  if (wrong.length > 0)
+    return {
+      problem: `最新の「公開の判定」に、1行ずつ要る欄が無いか2つある：${wrong.join("、")}`,
+    };
+  if (values("役割")[0] !== "レビュー")
+    return { problem: "最新の「公開の判定」の役割がレビューでない" };
+  const sha = values("見たコミット")[0].match(
+    /^`?([0-9a-f]{7,40})`?(?:（.*)?$/,
+  )?.[1];
+  if (!sha || !headSha.startsWith(sha))
+    return { problem: "最新の「公開の判定」が、先頭のコミットを見ていない" };
+  return {
+    session: values("レビューしたセッション")[0],
+    result: values("結果")[0],
+    // 「クリア」の後は、行の終わりか、根拠の「（」だけを認める。「クリアでない」を数えない
+    clears: ({ no, name }) => {
+      const found = values(`${no} ${name}`);
+      return found.length === 1 && /^クリア(?:（.*)?$/.test(found[0]);
+    },
+  };
+}
+
+/** 判断書の「公開の後の結果」に、公開の判定の照らし合わせが「合った」とあるか */
+export const verdictWasChecked = (decision) =>
+  /^\| 公開の判定の照らし合わせ \| 合った(?:（[^|]*）)? *\| [^|\s][^|]*\|/m.test(
+    decision ?? "",
+  );
+
+/**
+ * オーナーがリリースPRを止めているか、先頭のコミットを承認しているか
+ * 取り消されたもの（DISMISSED）は、取り消す前の状態と、取り消した人を dismissals（PRの出来事の記録）で見る
+ * - 変更の求めは、オーナー自身が取り消した時だけ消える。書き込みの権限があれば他の人のレビューを取り消せるため、AIが取り消しても止まったままにする
+ * - 承認は、push で取り消されるのがふつうなので、取り消した人を問わず、承認でなくなる
+ * - 記録が見つからない時は、変更の求めが消えていないと見る
+ */
+export function ownerStand(reviews, { owner, headSha, dismissals = [] }) {
+  const decisions = reviews
+    .filter((r) => r.user?.login === owner)
+    .flatMap((r) => {
+      if (r.state !== "DISMISSED")
+        return ["APPROVED", "CHANGES_REQUESTED"].includes(r.state)
+          ? [{ state: r.state, commit: r.commit_id }]
+          : [];
+      const event = dismissals.find((d) => d.reviewId === r.id);
+      if (event?.state === "approved") return [{ state: "SUPERSEDED" }];
+      return event?.state === "changes_requested" && event.actor === owner
+        ? []
+        : [{ state: "CHANGES_REQUESTED" }];
+    });
+  const last = decisions.at(-1);
+  if (last?.state === "CHANGES_REQUESTED") return "stopped";
+  return last?.state === "APPROVED" && last.commit === headSha
+    ? "approved"
+    : "none";
+}
+
+/**
+ * 公開してよいか。足りないことを返し、空の時だけ公開してよい（docs/references/0054-release-by-criteria.md）
+ * - オーナーが変更を求めていれば止め、先頭のコミットを承認していれば、足りない項目があっても通す
+ * - 機械の項目がすべてクリア（確かめられないはクリアに数えない）。保存の形が変わった時の6だけは、レビューの役の「6 保存の形：クリア」で補える
+ * - 先頭のコミットを見た「公開の判定」があり、残りの項目がクリアで、結果が「公開してよい」
+ * - 判定したセッションが、リリースPRと版に入るPRの作ったセッションのどれとも違う。作ったセッションの分からないPRがあれば止める
+ * - 前の版も判定だけで公開したなら、その照らし合わせが「合った」と判断書にある
+ */
+export function verdictProblems({
+  results,
+  reviews,
+  headSha,
+  authors,
+  owner,
+  dismissals = [],
+  strayCommits = [],
+  schemaChanged = false,
+  previousChecked = true,
+}) {
+  const stand = ownerStand(reviews, { owner, headSha, dismissals });
+  if (stand === "stopped") return ["オーナーが変更を求めている"];
+  if (stand === "approved") return [];
+
+  const record = verdictRecord(reviews, headSha);
+  const readable = record && !record.problem ? record : undefined;
+  const covered = (c) =>
+    c.no === 6 && schemaChanged && (readable?.clears(c) ?? false);
+  const problems = criteria
+    .filter(
+      (c) => c.how === "機械" && results[c.no]?.[0] !== CLEAR && !covered(c),
+    )
+    .map((c) => `${c.no} ${c.name}：${results[c.no]?.[0] ?? UNKNOWN}`);
+  const unknownAuthors = authors.filter(([, session]) => !sessionKey(session));
+  if (unknownAuthors.length > 0)
+    problems.push(
+      `作ったセッションの分からないPR：${unknownAuthors.map(([n]) => `#${n}`).join("、")}`,
+    );
+  if (!previousChecked)
+    problems.push("前の版の公開の判定の照らし合わせが、判断書に無い");
+  if (strayCommits.length > 0)
+    problems.push(
+      `main に無い変更が、リリース候補に直接入っている：${strayCommits.join("、")}`,
+    );
+  if (!readable)
+    return [...problems, record?.problem ?? "「公開の判定」の記録が無い"];
+  for (const item of judgedByReviewer)
+    if (!record.clears(item))
+      problems.push(`${item.no} ${item.name}：判定の記録がクリアでない`);
+  if (record.result !== "公開してよい")
+    problems.push(`公開の判定の結果が「${record.result ?? "無し"}」`);
+  const judge = sessionKey(record.session);
+  const own = authors.filter(([, session]) => sessionKey(session) === judge);
+  if (!judge) problems.push("判定したセッションの識別子を読めない");
+  else if (own.length > 0)
+    problems.push(
+      `判定したセッションが、${own.map(([n]) => `#${n}`).join("、")} を作ったセッションと同じ`,
+    );
+  return problems;
+}
+
+/**
+ * リリース候補に直接入った、main に無い変更。PRを通らず、作ったセッションもレビューも見られないため止める
+ * main から写したコミット（cherry-pick）と、中身がどちらかの親と同じマージ（前の版の release の取り込み）は数えない
+ */
+export function strayCommitsOf(git) {
+  const list = (args) => git(args).split("\n").filter(Boolean);
+  const known = ["--not", "origin/main", "origin/release"];
+  const copied = list([
+    "rev-list",
+    "--no-merges",
+    "--cherry-pick",
+    "--right-only",
+    "origin/main...HEAD",
+    "--not",
+    "origin/release",
+  ]);
+  const tree = (commit) => git(["rev-parse", `${commit}^{tree}`]).trim();
+  const mixed = list(["rev-list", "--merges", "HEAD", ...known]).filter(
+    (merge) =>
+      !list(["rev-parse", `${merge}^@`]).some(
+        (parent) => tree(parent) === tree(merge),
+      ),
+  );
+  return [...copied, ...mixed].map((commit) => commit.slice(0, 7));
+}
+
 /** 結果を判断書に貼れる表にする */
+/**
+ * レビューの役の「公開の判定」の結果を、基準ごとの結果に入れる。オーナーへの報告で、14項目のすべてがクリアか未達かで読めるようにする
+ * 記録が無いか読めない間は入れない。機械の結果を上書きするのは、レビューの役が見て決める「保存の形」が変わった時だけ
+ */
+export function withVerdict(results, record, { schemaChanged = false } = {}) {
+  if (!record || record.problem) return results;
+  const from = "レビューの役の「公開の判定」の記録";
+  const judged = Object.fromEntries(
+    judgedByReviewer.map((c) => [
+      c.no,
+      [record.clears(c) ? CLEAR : FAILED, from],
+    ]),
+  );
+  const schema = criteria.find((c) => c.no === 6);
+  if (schemaChanged && results[6]?.[0] !== CLEAR && record.clears(schema))
+    judged[6] = [CLEAR, `${results[6]?.[1] ?? ""}。${from}`];
+  return { ...results, ...judged };
+}
+
 export function report({ version, pr, headSha, results }) {
   const lines = [
     `## 公開の基準の確かめ（版 ${version}、リリースPR #${pr}、先頭 ${headSha.slice(0, 7)}）`,
@@ -268,7 +498,7 @@ export function report({ version, pr, headSha, results }) {
   const cleared = machine.filter((c) => results[c.no]?.[0] === CLEAR).length;
   lines.push(
     "",
-    `機械で判定した${machine.length}項目中${cleared}項目クリア。11、12、14 はAIが判断書に書き、14項目の合計を出す。`,
+    `機械で判定した${machine.length}項目中${cleared}項目クリア。11、12、14 は、レビューの役の「公開の判定」の記録で決める。`,
   );
   return lines.join("\n");
 }
@@ -295,6 +525,15 @@ function main() {
       cwd,
     });
   const gh = (path) => JSON.parse(run("gh", ["api", path]));
+  // 100件を超えても、後から出たレビューを見落とさない
+  const ghPages = (path) => {
+    const all = [];
+    for (let page = 1; ; page += 1) {
+      const items = gh(`${path}?per_page=100&page=${page}`);
+      all.push(...items);
+      if (items.length < 100) return all;
+    }
+  };
   const rcFile = (path) => readFileSync(join(rc, path), "utf8");
 
   const pull = gh(`repos/${repo}/pulls/${pr}`);
@@ -307,11 +546,7 @@ function main() {
     2: checkRunResult(runs, "e2e"),
     3: checkRunResult(runs, "gitleaks"),
   };
-  const checkRun = runs
-    .filter((r) => r.name === "check")
-    .sort((x, y) =>
-      String(y.started_at ?? "").localeCompare(String(x.started_at ?? "")),
-    )[0];
+  const checkRun = latestRun(runs, "check");
   results[4] = auditResult(
     checkRun ? gh(`repos/${repo}/actions/jobs/${checkRun.id}`) : undefined,
   );
@@ -323,12 +558,19 @@ function main() {
   });
 
   let previous;
+  let schemaChanged = false;
   try {
     previous = run("git", ["rev-parse", "origin/release^2"], rc).trim();
-    results[6] = schemaResult(
-      run("git", ["show", "origin/release:src/data/migrations.ts"], rc),
-      rcFile("src/data/migrations.ts"),
+    const before = run(
+      "git",
+      ["show", "origin/release:src/data/migrations.ts"],
+      rc,
     );
+    const after = rcFile("src/data/migrations.ts");
+    results[6] = schemaResult(before, after);
+    const versions = [before, after].map(schemaVersionOf);
+    schemaChanged =
+      !versions.includes(undefined) && versions[0] !== versions[1];
   } catch {
     results[6] = [UNKNOWN, "前の版（origin/release）を読めません"];
   }
@@ -343,6 +585,8 @@ function main() {
     tested,
   });
 
+  // 版に入るPRの、作ったセッション。[番号, セッション]
+  const authors = [[Number(pr), authorSession(pull.body ?? "")]];
   if (previous) {
     const numbers = prNumbers(
       run(
@@ -353,7 +597,9 @@ function main() {
     );
     results[8] = pullsResult(
       numbers.map((n) => {
-        const sha = gh(`repos/${repo}/pulls/${n}`).head.sha;
+        const included = gh(`repos/${repo}/pulls/${n}`);
+        authors.push([n, authorSession(included.body ?? "")]);
+        const sha = included.head.sha;
         const [status, evidence] = checkRunResult(
           gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`).check_runs,
           "PRの記録",
@@ -374,20 +620,77 @@ function main() {
   );
   results[10] = securityResult(
     auditFor(audits("docs/security/audits"), headSha),
+    securityItems(readFileSync("docs/security/checklist.md", "utf8")),
   );
-  const author = pull.body?.match(/^作ったセッション：\s*(\S+)/m)?.[1];
-  results[13] = reviewResult(
-    gh(`repos/${repo}/pulls/${pr}/reviews?per_page=100`),
-    { headSha, author },
-  );
+  const reviews = ghPages(`repos/${repo}/pulls/${pr}/reviews`);
+  results[13] = reviewResult(reviews, { headSha, author: authors[0][1] });
+
+  const owner = repo.split("/")[0];
+  const dismissals = ghPages(`repos/${repo}/issues/${pr}/events`)
+    .filter((e) => e.event === "review_dismissed")
+    .map((e) => ({
+      reviewId: e.dismissed_review?.review_id,
+      state: e.dismissed_review?.state,
+      actor: e.actor?.login,
+    }));
+  const strayCommits = strayCommitsOf((args) => run("git", args, rc));
+  // 前の版。オーナーが Approve した版は、照らし合わせが要らない。読めない時は、確かめていないとする
+  const previousVersionChecked = () => {
+    try {
+      const release = run("git", ["rev-parse", "origin/release"], rc).trim();
+      const releasePulls = gh(`repos/${repo}/commits/${release}/pulls`).filter(
+        (p) => p.base.ref === "release" && p.merged_at,
+      );
+      if (releasePulls.length === 0) return false;
+      const approved = releasePulls.some(
+        ({ number, head }) =>
+          ownerStand(ghPages(`repos/${repo}/pulls/${number}/reviews`), {
+            owner,
+            headSha: head.sha,
+          }) === "approved",
+      );
+      if (approved) return true;
+      const { version } = JSON.parse(
+        run("git", ["show", "origin/release:package.json"], rc),
+      );
+      return verdictWasChecked(
+        readFileSync(`docs/release-decision/${version}.md`, "utf8"),
+      );
+    } catch {
+      return false;
+    }
+  };
+  const problems = verdictProblems({
+    results,
+    reviews,
+    headSha,
+    authors,
+    owner,
+    dismissals,
+    strayCommits,
+    schemaChanged,
+    previousChecked: previousVersionChecked(),
+  });
+  if (arg("--verdict"))
+    writeFileSync(
+      arg("--verdict"),
+      JSON.stringify({ sha: headSha, ok: problems.length === 0, problems }),
+    );
 
   console.log(
     report({
       version: JSON.parse(packageJson).version,
       pr,
       headSha,
-      results,
+      results: withVerdict(results, verdictRecord(reviews, headSha), {
+        schemaChanged,
+      }),
     }),
+  );
+  console.log(
+    problems.length === 0
+      ? "\n公開の判定：公開してよい"
+      : `\n公開の判定：まだ公開しない\n${problems.map((p) => `- ${p}`).join("\n")}`,
   );
 }
 

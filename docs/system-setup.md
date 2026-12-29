@@ -15,11 +15,14 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - [4-2. Actions](#4-2-actions)
 - [5. ルールセット](#5-ルールセット)
 - [5-2. PRの記録を必須にする](#5-2-prの記録を必須にする)
+- [5-3. 公開の判定を必須にする](#5-3-公開の判定を必須にする)
 - [6. Pages](#6-pages)
 - [7. Advanced Security](#7-advanced-security)
 - [8. Discussions のカテゴリ](#8-discussions-のカテゴリ)
 - [9. claude.ai の接続](#9-claudeai-の接続)
 - [10. 読み直し](#10-読み直し)
+- [11. チームのリポジトリ（kynt-ai-team）](#11-チームのリポジトリkynt-ai-team)
+- [12. Slack への知らせ](#12-slack-への知らせ)
 
 ## 決まり
 
@@ -40,6 +43,8 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 8. Discussions のカテゴリを作る
 9. claude.ai の GitHub の接続を goabot にする
 10. AI が読み直して、作業記録に残す
+11. 組織と統制を置く kynt-ai-team も使う時は、11の設定をする
+12. オーナーへの知らせを Slack に出す時は、12の設定をする
 
 ## 1. マシンアカウント
 
@@ -127,10 +132,10 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 承認の対象：[.github/CODEOWNERS](../.github/CODEOWNERS) にあり、リポジトリと一緒に戻るので画面の設定は要らない
   - 状態：済（2026-12-13 18:30 に取り込み。必須のチェックは 2026-12-13 の依頼のあとに足された）
 - **release のルールセットを取り込む**：Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：[.github/rulesets/release.json](../.github/rulesets/release.json)
-  - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は1件、push で古い承認を取り消す、最後に push した人と別の人の承認を求める、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`。例外なし
-  - 理由：公開を、オーナーがApproveしたリリースPRだけにする。AIのPRは goabot が push するので、承認できるのはオーナーだけになる。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は記録 0051（承認済み）の[参考資料](references/0051-release-gate.md)
+  - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は0件、push で古い承認を取り消す、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`、`PRの記録`、`公開の判定`。例外なし
+  - 理由：公開を、公開の判定を通ったリリースPRだけにする（5-3）。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は[0051](references/0051-release-gate.md)と[0054](references/0054-release-by-criteria.md)の参考資料
   - 頼む時：AIが `release` を作った直後。取り込むまで `release` は守られていないので、AIは `release` に push しない
-  - 状態：済（2026-12-15 23:26 に読み直して、release-protection が有効で、必須のチェックに `PRの記録` があることを確かめた）
+  - 状態：済（2026-12-15 23:26 に読み直して、release-protection が有効で、必須のチェックに `PRの記録` があることを確かめた。取り込んだ時の形は承認1件で、`公開の判定` は無い。2026-12-29 20:28 に、5-3 の形に変えた）
 
 ## 5-2. PRの記録を必須にする
 
@@ -139,6 +144,21 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 取り込みのファイル：[.github/rulesets/main.json](../.github/rulesets/main.json) にも `PRの記録` を足してある。作り直す時は5の取り込みで一緒に入る
   - 足した後：AIが、開いているPRすべてで `PRの記録` を一度動かす（ブランチを main に追いつかせる）。必須にする前から開いていたPRは、一度も動いていないとマージできない（[不具合の記録](records/defects.md)の D-001）。ほかのチェックを必須に足す時も同じ
   - 状態：済（2026-12-15 23:26 に読み直して確かめた）
+
+## 5-3. 公開の判定を必須にする
+
+Settings → Rules → Rulesets → `release-protection` で、上から順に変えます。逆にすると、短い間、承認も判定も無しにマージできてしまいます。
+
+1. **必須のチェックに足す**：「Require status checks to pass」→「Add checks」：`公開の判定` を足し、出どころ（source）は GitHub Actions を選んで保存する。`check`、`gitleaks`、`e2e`、`PRの記録` は残す
+2. **承認を0件にする**：「Require a pull request before merging」→「Required approvals」：1 → 0
+3. **最後の push の承認を外す**：同じ所の「Require approval of the most recent reviewable push」：オン → オフ
+
+- 理由：公開を、オーナーの承認でなく、公開の基準と、作った役とは別のレビューの役の判定で決める（[0054](records/decisions/0054-release-by-criteria.md)）
+- 取り込みのファイル：[.github/rulesets/release.json](../.github/rulesets/release.json) は、この3つを変えた後の形にしてある。作り直す時は5の取り込みで一緒に入る
+- 頼む時：判定の仕組みが main に入り、リリースPRで動くことを確かめた後
+- 済むまで：今までどおり、オーナーがリリースPRを Approve した時だけ公開する
+- 戻す時：承認を1件と最後の push の承認のオンに戻してから、`公開の判定` を外す
+- 状態：済（2026-12-29 19:55 に 0.10.0 を公開した後に頼み、20:28 にオーナーが設定した。AI が読み直し、承認が0件、最後の push の承認がオフ、`公開の判定` が必須で、中身が取り込みのファイルと同じことを確かめた）
 
 ## 6. Pages
 
@@ -202,3 +222,57 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **初回のリリースの後に確かめる**：Pages の公開してよいブランチは、AI が環境の API（deployment-branch-policies）で読み直し、`release` の上で Deploy を手動で動かして公開できることを見る。読めない時は、オーナーに画面で見てもらう。あわせて、main で `check` が通った後に、`release` の上で「Deploy：確認用の更新」が動き、確認用の場所が出ることを見る
 - **オーナーに見てもらう**：Issue と PR を作れる人、Actions の設定、Dependabot、Secret Protection、Discussions のカテゴリ。goabot では読めない
 - **毎月の確認**：[Security check](../.github/workflows/security-check.yml) がルールセットの有効と、追加のトークンなしで読める Advanced Security の項目（チェックリストの SEC-08。Dependabot の知らせ、コードの検査、脆弱性の非公開の報告）を確かめる。secret scanning と push protection は画面でしか分からないため、オーナーに見てもらう
+
+## 11. チームのリポジトリ（kynt-ai-team）
+
+組織と統制の文書を置く、公開のリポジトリの設定です。分ける理由と順番は[分ける案](references/team-repo-split.md)にあります。
+
+- **goabot を足す**：kynt-ai-team の Settings → Collaborators →「Add people」：goabot、Role：Write。その後、goabot で GitHub にログインし、届いた招待を承諾する
+  - 理由：AI がブランチと PR を作れて、設定はできないようにする（4と同じ）
+  - 状態：済（2026-12-29 15:51 に頼み、18:31 にオーナーが「設定しました。」と答えた。AI がブランチを push できること、admin ではないことを確かめた）
+- **Claude の GitHub App の対象に足す**：goataka の Settings → Applications → Claude →「Configure」→ Repository access：「Only select repositories」なら kynt-ai-team を足して「Save」
+  - 理由：claude.ai からリポジトリを読み書きするため（9と同じ）
+  - 状態：済（同上）
+- **main のルールセットを取り込む**：kynt-ai-team の Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：kynt-ai-team の [.github/rulesets/main.json](https://github.com/goataka/kynt-ai-team/blob/main/.github/rulesets/main.json) を手元に保存して選び、「Create」
+  - 中身：名前は main-protection、Enforcement status は Active、対象は既定のブランチ、Bypass list は空。「Restrict deletions」と「Block force pushes」：オン。「Require a pull request before merging」：オン、承認は0件、「Dismiss stale pull request approvals when new commits are pushed」：オン、「Require review from Code Owners」：オン、マージは Squash だけ。「Require status checks to pass」：オン、必須のチェックは `check`、`gitleaks`、`PRの記録`（どれも GitHub Actions）
+  - 理由：main への変更を、別の会話のレビューと自動の確かめを通ったPRだけにする。この製品の main との違いは、e2e が無いことだけ。オーナーの承認が要るのは、[CODEOWNERS](https://github.com/goataka/kynt-ai-team/blob/main/.github/CODEOWNERS) にある意思決定の記録のフォルダと、CODEOWNERS 自体だけ
+  - 頼む時：土台のPRがマージされた後（2026-12-29 18:44 にマージした）。取り込むファイル（main.json）が、それまで main に無いため
+  - 状態：済（2026-12-29 20:29 にオーナーが取り込んだ。AI が読み直し、main-protection が有効で、中身が取り込みのファイルと同じことを確かめた）
+- **フォークのPRのワークフロー**：kynt-ai-team の Settings → Actions → General →「Approval for running fork pull request workflows from contributors」：Require approval for all external contributors、「Save」
+  - 理由：4-2と同じ。公開のリポジトリなので、外部の人のPRで書き換えたワークフローを、中身を見る前に動かさない
+  - 頼む時：ルールセットと一緒に
+  - 状態：確かめられない（goabot に読む権限が無い）
+- **Issue と PR を作れる人**：kynt-ai-team の Settings → Moderation options → Interaction limits の「Limit to repository collaborators」、期間「6 months」
+  - 理由：3と同じ。公開のリポジトリなので、外部の人の書き込みで AI に指示を混ぜられる入口を減らす。統制の文書を置くので、この製品と同じ守りにする
+  - 期限：6か月で切れる。この製品の分と一緒に設定し直す
+  - 頼む時：ルールセットと一緒に
+  - 状態：確かめられない（goabot に読む権限が無い）
+- **秘密と脆弱性の守り**：kynt-ai-team の Settings → Advanced Security：「Private vulnerability reporting」、「Dependabot alerts」、「Dependabot security updates」、「Secret Protection」とその下の「Push protection」：どれも「Enable」
+  - 理由：7と同じ。公開のリポジトリでは無料。記録を多く置くので、秘密の push を GitHub の側でも止める
+  - 頼む時：ルールセットと一緒に
+  - 状態：「Private vulnerability reporting」は済（2026-12-29 22:05 にオーナーが設定し、AI が読み直してオンを確かめた）。ほかの4つは確かめられない（goabot に読む権限が無い）
+- **頼まないもの**：「Allow GitHub Actions to create and approve pull requests」は、オフ（既定）のまま。ロックファイルの必須も要らない（kynt-ai-team のワークフローは、アクションを40文字のコミットで書いている）。Slack の Secret も置かない（知らせはこの製品のワークフローだけが送る）
+
+## 12. Slack への知らせ
+
+着手、公開の判定と結果、日次レポートを、GitHub Actions から Slack に送るための設定です。
+出どころは、オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」です。承認や設定の依頼、質問、問題の報告は、今までどおりメインのチャットで伝えます。
+
+1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`report`（オーナーが決めた名前。2026-12-29 20:26「チャンネル名はreportにします。」。#general とは別。名前を変えても、知らせは届く）
+2. **Slack のアプリを作る**：<https://api.slack.com/apps> →「Create New App」→ 「Pick features」（前の画面では「From scratch」。「Continue」が出たら押す）→ App Name：`kint-ai-report`（オーナーが付けた名前。ほかの名前でもよい）、Pick a workspace：知らせを受けるワークスペース →「Create App」
+3. **Webhook を作る**：左の「Incoming Webhooks」→「Activate Incoming Webhooks」：On（機能を選ぶ画面が出た時も、選ぶのは「Incoming Webhooks」だけ。ほかの項目は触らない）→ 下の「Add New Webhook to Workspace」→ 1で作ったチャンネル（非公開なら、自分が入っているもの）を選ぶ →「Authorize」（「許可する」）→「Webhook URLs for Your Workspace」に出た URL の「Copy」
+4. **GitHub の環境を作る**：この製品の Settings → Environments →「New environment」→ Name：`slack-notice` →「Configure environment」（知らせのワークフローが先に動いて、もう一覧に `slack-notice` があれば、それを開く）
+   - Deployment branches and tags：「Selected branches and tags」→「Add deployment branch or tag rule」→ Ref type：Branch、Name pattern：`main` →「Add rule」
+   - Required reviewers、Wait timer：オフのまま
+5. **Webhook URL を入れる**：同じ画面の Environment secrets →「Add environment secret」→ Name：`SLACK_WEBHOOK_URL`、Value：3でコピーした URL →「Add secret」
+
+- 理由：Webhook URL を知っている人は、そのチャンネルにだれでも書き込める。リポジトリの Secret に置くと、書き込みのできるブランチで書き換えたワークフローからも読める。`main` だけの環境に置くと、レビューを通って main に入ったワークフローからしか読めない
+- 気を付けること：URL は、チャット、Issue、PR、この文書に貼らない。もし貼った時は、Slack の同じ画面で消して作り直す
+- Webhook でできること：3で選んだ1つのチャンネルに書き込むことだけ。Slack のメッセージは読めない
+- 選ばなかった形：Slack の GitHub アプリの購読（`/github subscribe`）は、Secret が要らないが、送る文を選べず、基準ごとの判定結果や日次レポートを出せない。ボットのトークンは、読む権限まで持てるので使わない
+- 仕組み：[Slack への知らせ](../.github/workflows/notice.yml)のワークフローが送る。文は [scripts/notice.mjs](../scripts/notice.mjs) が、記録とPRから作る
+- 設定の後の確かめ：環境と Secret は goabot では読めないので、AI が知らせのワークフローを `main` で1回動かし、Slack に届いたのをオーナーに見てもらい、作業記録に残す。届くのを確かめるまで、着手はスレッドにも書く
+- 設定が無い間：知らせの仕組みは、送らずに成功で終わる。設定があるのに送れない時は、失敗と分かるようにする。着手は、動かした道具がその場で止まる。ほかの知らせも含め、1日の間に送れなかったものは、朝と夕方の「状況の要約」に「確かめが落ちている」と出る
+- 費用：無料の範囲（Slack の Incoming Webhook と、公開リポジトリの Actions）
+- 頼む時：5-3 と 11 と一緒に
+- 状態：済（2026-12-29 21:59 にオーナーが「設定しました。」と答えた。AI が 22:00 に着手の知らせ（新-82）を1回動かし、`report` に届いたのをマネージャーが Slack で確かめた）

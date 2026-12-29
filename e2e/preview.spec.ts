@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, openWithTestData } from "./helpers";
+import { loadTestData, login, openWithTestData } from "./helpers";
 
 // 確認用の版（/preview/）は、PR の確かめで手元に作った版（pnpm build:preview で dist/preview に作る）で確かめる。NF-13
 // 公開の後は、e2e.yml の preview のジョブが、開けることと版が合うことを、公開版の確かめとは別に見る
@@ -52,8 +52,7 @@ test("AC-K30 AC-K37 NF-13 確認用の版は、帯を出し、公開版のデー
   ).toBeVisible();
 
   // 確認用の版で試しのデータを読み込み、ログインする。保存は確認用の接頭辞のキーにだけ入る
-  await preview.getByRole("button", { name: "試しのデータを読み込む" }).click();
-  await expect(preview.getByRole("heading", { name: "はじめに" })).toBeHidden();
+  await loadTestData(preview);
   await login(preview, "E004");
   const previewKeys = await preview.evaluate(() => Object.keys(localStorage));
   expect(previewKeys.some((key) => key.startsWith(previewPrefix))).toBe(true);

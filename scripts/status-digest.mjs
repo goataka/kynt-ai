@@ -63,6 +63,12 @@ export function planRows(markdown, today) {
   return { today: todayRows, overdue };
 }
 
+/** 送れなかった Slack への知らせ。どの知らせかが分かるよう、実行の名前を出す */
+export const failedNotices = (runs) =>
+  runs
+    .filter((run) => run.conclusion === "failure")
+    .map((run) => `Slack への「${run.display_title}」（${run.html_url}）`);
+
 /** 役割の表から、今日点検する役割を選ぶ */
 export function rolesDueToday(markdown, today, { includeDaily = true } = {}) {
   const section = markdown.split("## 役割と点検")[1]?.split("\n## ")[0] ?? "";
@@ -85,7 +91,8 @@ export function rolesDueToday(markdown, today, { includeDaily = true } = {}) {
 
 /**
  * 定期の確認でAIが動く理由の一覧。どれも無ければ、AIは要約の1行目を読むだけで終える
- * 異常（着手漏れ、監視、main と release の確かめの失敗、新しい不具合の報告や要望、要約の失敗）と、
+ * 異常（着手漏れ、監視、main と release の確かめの失敗、要約の失敗）と、
+ * Discussions は、当面見ない。オーナーの指示（2026-12-29 19:52）「Discussions は当面気にしなくて良いです。」
  * 決めた時機のやること（今日の計画、今日点検する役割）を数える
  * オーナーの指示（2026-12-22 23:05）「GHAやLintなど決定論に寄せれる箇所はそちらに。」
  */
@@ -93,7 +100,6 @@ export function reasonsOf({
   overdue = [],
   monitorOpen = [],
   failedRuns = [],
-  newDiscussions = [],
   errors = [],
   todayPlan = [],
   rolesDue = [],
@@ -104,7 +110,6 @@ export function reasonsOf({
     ...overdue.map((r) => `計画の着手漏れ：${r}`),
     ...monitorOpen.map((n) => `監視の Issue が開いている：#${n}`),
     ...failedRuns.map((r) => `確かめが落ちている：${r}`),
-    ...newDiscussions.map((d) => `新しい不具合の報告や要望：${d}`),
     ...errors.map((e) => `要約の確かめが落ちた：${e}`),
     ...todayPlan.map((r) => `今日の計画：${r}`),
     ...rolesDue.map((r) => `今日の点検：${r}`),
@@ -245,29 +250,16 @@ function main() {
       failedRuns.push(`${workflow}（${branch}、${run.html_url}）`);
   }
 
-  const since = Date.now() - 24 * 3600 * 1000;
-  const [owner, name] = String(repo).split("/");
-  const discussions = attempt(
-    errors,
-    "Discussions を読めない",
-    [],
-    () =>
-      JSON.parse(
-        execFileSync(
-          "gh",
-          [
-            "api",
-            "graphql",
-            "-f",
-            `query=query { repository(owner: "${owner}", name: "${name}") { discussions(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number createdAt category { name } } } } }`,
-          ],
-          { encoding: "utf8", maxBuffer: execMaxBuffer },
-        ),
-      ).data.repository.discussions.nodes,
+  // 知らせは、後の1通が届くと前の失敗が隠れるので、最後の1回だけでなく、前の要約からの1日分を見る
+  failedRuns.push(
+    ...attempt(errors, "Slack への知らせの実行を読めない", [], () =>
+      failedNotices(
+        gh(
+          `repos/${repo}/actions/workflows/notice.yml/runs?branch=main&status=failure&created=${encodeURIComponent(`>=${new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 19)}Z`)}&per_page=30`,
+        ).workflow_runs,
+      ),
+    ),
   );
-  const newDiscussions = discussions
-    .filter((d) => Date.parse(d.createdAt) >= since)
-    .map((d) => `Discussions #${d.number}（${d.category.name}）`);
 
   let summary;
   try {
@@ -307,7 +299,6 @@ function main() {
     overdue: plan.overdue,
     monitorOpen: monitor.map((i) => i.number),
     failedRuns,
-    newDiscussions,
     errors,
     // 済んだと書いた計画の行と、毎日の点検は数えない。毎日の点検は、この要約と自動の確認が代わりに見る
     todayPlan: plan.today.filter((r) => !donePattern.test(r)),

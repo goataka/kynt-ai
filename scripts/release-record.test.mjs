@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { leftoverProblems } from "./check-release-info.mjs";
+import { candidateBody, editionSummary } from "./release-candidate.mjs";
+import {
+  criteriaOf,
+  fillCriteria,
+  fillHeader,
+  matrixChanges,
+  refreshCriteria,
+  securityDraft,
+} from "./release-record.mjs";
+
+const report =
+  "| 番号 | 基準 | 結果 | 根拠 |\n| --- | --- | --- | --- |\n| 1 | 単体テストと lint | クリア | check が成功 |\n| 11 | 重い不具合 | AIが書く | 判断書 |\n| 13 | レビュー役の確認 | 未達 | 無い |\n";
+const table = (no, how, rest) =>
+  `| ${no} | 名前 | 満たすこと | ${how} |${rest}`;
+
+describe("リリースの記録の下書き", () => {
+  const results = criteriaOf(report);
+
+  it("機械の項目は結果をそのまま写し、AIの項目は書く所を残す", () => {
+    const text = [
+      table(1, "機械", " | |"),
+      table(11, "AI", " | |"),
+      table(13, "機械", " | |"),
+      table(5, "機械", " | |"),
+    ].join("\n");
+    expect(fillCriteria(text, results).split("\n")).toEqual([
+      table(1, "機械", " クリア | check が成功 |"),
+      table(11, "AI", " （書く） | （書く） |"),
+      table(13, "機械", " 未達 | 無い |"),
+      table(5, "機械", " 確かめられない | （書く） |"),
+    ]);
+  });
+
+  it("取り直す時は、機械の項目だけを替え、AIの書いた結果は変えない", () => {
+    const text = [
+      table(1, "機械", " 確かめられない | 前 |"),
+      table(11, "AI", " クリア | 読んだ |"),
+    ].join("\n");
+    expect(refreshCriteria(text, results).split("\n")).toEqual([
+      table(1, "機械", " クリア | check が成功 |"),
+      table(11, "AI", " クリア | 読んだ |"),
+    ]);
+  });
+
+  it("対応表の、増えた行、増えた基準、文の変わった行を分ける", () => {
+    const before =
+      "| L-01 | 文 | AC-A01 |\n| L-02 | 文 | AC-A02 |\n| L-03 | 文 | AC-A03 |\n";
+    const after =
+      "| L-01 | 文 | AC-A01、AC-A09 |\n| L-02 | 直した文 | AC-A02 |\n| L-03 | 文 | AC-A03 |\n| L-04 | 新 | AC-A04 |\n";
+    expect(matrixChanges(before, after)).toEqual([
+      { id: "L-01", kind: "基準が増えた行", added: ["AC-A09"] },
+      { id: "L-02", kind: "文が変わった行", added: [] },
+      { id: "L-04", kind: "増えた行", added: ["AC-A04"] },
+    ]);
+  });
+
+  it("セキュリティは、機械で確かめられない項目を「満たす」にしない", () => {
+    const text = securityDraft({
+      date: "d",
+      version: "v",
+      sha: "s",
+      run: "r",
+      items: ["SEC-01", "SEC-02", "SEC-09", "SEC-10", "SEC-11", "SEC-12"],
+      table:
+        "| SEC-01 | 満たす | x | |\n| SEC-02 | 満たさない | y | |\n| SEC-09 | 確かめられない | z | |\n",
+    });
+    expect(text).toContain("| SEC-02 | 満たさない | y | |");
+    // ログから読めなかった項目も、行を消さずに書く所を残す
+    for (const id of ["SEC-09", "SEC-10", "SEC-11", "SEC-12"])
+      expect(text).toContain(`| ${id} | （書く） | （書く） | |`);
+  });
+
+  it("ひな形に無い欄と、残った「（書く）」で止まる", () => {
+    expect(fillHeader("- **版**：x\n", { 版: "$& 1" })).toBe(
+      "- **版**：$& 1\n",
+    );
+    expect(() => fillHeader("", { 版: "1" })).toThrow("版");
+    expect(
+      leftoverProblems([
+        ["a.md", "（書く）と（書く）"],
+        ["b.md", ""],
+      ]),
+    ).toEqual([
+      "a.md: 「（書く）」が 2か所残っています。読んで決めたことに書き換えてください",
+    ]);
+  });
+});
+
+describe("リリース候補のPRの本文", () => {
+  it("版の説明をページから取り、必要な手順の行とセッションを入れる", () => {
+    const page =
+      '<div data-release="第11版"><dd>\n  一つ目の\n  文です。\n</dd></div><div data-release="第10版"><dd>前</dd></div>';
+    const summary = editionSummary(page, "0.11.0");
+    expect(summary).toBe("一つ目の文です。");
+    expect(() => editionSummary(page, "0.12.0")).toThrow("この版の説明");
+    const body = candidateBody({
+      version: "0.11.0",
+      previous: "0.10.0",
+      sha: "a".repeat(40),
+      source: "b".repeat(40),
+      release: "c".repeat(40),
+      count: 3,
+      summary,
+      merged: false,
+      session: "session_x",
+      url: "https://github.com/goataka/kynt-ai",
+    });
+    expect(body).toContain("- [x] リリース");
+    expect(body).toMatch(/- \[x\] S6 .*\n- \[x\] S11 /);
+    expect(body).toContain("作ったセッション：session_x");
+    expect(body).not.toContain("取り込みました");
+  });
+});

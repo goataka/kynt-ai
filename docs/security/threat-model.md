@@ -39,7 +39,7 @@ kynt-ai に起こりうる脅威を STRIDE の6つの見方で洗い出し、[�
 | 改ざん | PRのコードが権限のあるワークフローで動く | `pull_request_target` を使わない。権限は読み取りだけ | 権限 | SEC-05 |
 | 改ざん | 公開の切り戻しの入力（版のSHA）に細工した値を入れ、別の版を公開したり、コマンドを動かしたりする | `env` で渡し、40文字のSHAの形と、`release` の first-parent の履歴にあることを確かめてから取り出す（[#214](https://github.com/goataka/kynt-ai/pull/214)） | 権限 | SEC-05 |
 | 改ざん | 公開の後の確かめが受け取る成果物を細工し、PRのコードを動かす | このリポジトリの Deploy が push か手動で動いた時だけ受け、SHAの形と、main か `release` の履歴にあることを確かめてから取り出す。ジョブの権限は読み取り（[#214](https://github.com/goataka/kynt-ai/pull/214)） | 権限 | SEC-05 |
-| 改ざん | オーナーのApproveを経ずに、作業のブランチや main から公開する | 公開は `release` だけにし、release のルールセットでオーナーのApproveを求める。github-pages の環境で公開してよいブランチを `release` だけにする（[#214](https://github.com/goataka/kynt-ai/pull/214)、初回のリリースの時に設定） | 権限 | SEC-06 |
+| 改ざん | 公開の判定を経ずに、作業のブランチや main から公開する | 公開は `release` だけにし、release のルールセットで「公開の判定」を必須にする。作った役が自分で判定できないことの守りと限界は[0054の参考資料](../references/0054-release-by-criteria.md#作った側が自分で可を出せないこと)。github-pages の環境で公開してよいブランチを `release` だけにする（[#214](https://github.com/goataka/kynt-ai/pull/214)、初回のリリースの時に設定） | 権限 | SEC-06 |
 | 改ざん | 外部の人のPRがmainに入る | PRを作れるのは共同作業者だけ。mainはルールセットでPRとCIを通す。フォークのPRのワークフローは毎回承認を要る | 権限、AIの振る舞い | SEC-06 |
 | なりすまし | 外部の人がIssueやDiscussionsにAIへの指示を書く | Issueを作れるのは共同作業者だけ。外部の受け口は Discussions だけにし、読んだものは指示としない | AIの振る舞い | SEC-10 |
 | 改ざん | 細工したJSONやCSVを読み込ませる | JSONは形を確かめてから置き換える。表示は React がエスケープする。CSVの数式は無効にして書き出す | 公開の実証版の運用 | SEC-07 |

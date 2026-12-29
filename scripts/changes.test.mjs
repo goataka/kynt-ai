@@ -13,7 +13,10 @@ import {
   usageRows,
   workLogEntries,
 } from "./changes.mjs";
-import { isRecordOnlyFile, missingRecordFiles } from "./check-pr-record.mjs";
+import {
+  isRecordOnlyFile,
+  missingRecordFiles,
+} from "kynt-ai-team/scripts/check-pr-record.mjs";
 
 const release = `---
 date: 2026-12-25

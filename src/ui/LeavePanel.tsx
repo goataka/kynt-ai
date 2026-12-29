@@ -1,3 +1,4 @@
+import { leaveTextOn } from "../usecases/leave-text";
 import { useState, type FormEvent } from "react";
 import type { Employee } from "../domain/employee";
 import {
@@ -6,8 +7,6 @@ import {
   lastDayBefore,
   leaveLedgerOf,
   type LeaveLedgerRow,
-  leaveUnitLabels,
-  leaveUnitText,
   type AnnualLeaveGrant,
 } from "../domain/leave";
 import { toBusinessDate } from "../domain/business-date";
@@ -75,7 +74,8 @@ export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
   const recent = byDate.filter((leave) => !isEarlier(leave));
   const takenRow = (leave: (typeof summary.taken)[number]) => (
     <li key={`${leave.date}-${leave.typeId}-${leave.unit}`}>
-      {leave.date} {nameOf(leave.typeId)}（{leaveUnitText(leave)}）
+      {leave.date} {nameOf(leave.typeId)}（
+      {leaveTextOn(dependencies, user.id, leave.date, leave)}）
       {leave.designated ? "（使用者の時季指定）" : ""}
       {leave.planned ? "（計画的付与）" : ""}
       {leave.date > today ? "（予定）" : ""}
@@ -227,7 +227,7 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
       amounts: ledgerAmountTexts(row, dayHours),
       takenDates: row.taken.map(
         (t) =>
-          `${t.date}${t.unit === "full" ? "" : `（${leaveUnitLabels[t.unit]}）`}${
+          `${t.date}${t.unit === "full" ? "" : `（${leaveTextOn(dependencies, employee.id, t.date, t)}）`}${
             t.designated ? "（時季指定）" : ""
           }${t.planned ? "（計画的付与）" : ""}`,
       ),

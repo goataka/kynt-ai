@@ -61,11 +61,10 @@
 
 ### リリース
 
-- **最終判断**：本番リリースの最終判断はオーナーが行う。初回のリリースからは、main から `release` へのリリースPRをオーナーがApproveすることを最終判断とし、公開は `release` からだけにする。開発は main で続け、前に承認した版に戻すだけの切り戻しはAIが行える。手順は[リリースの手順](docs/manual/release-procedure.md)、根拠は[0051](docs/records/decisions/0051-release-gate.md)
+- **最終判断**：公開の基準14項目がすべてクリアで、作った役とは別のレビューの役が「公開の判定」で「公開してよい」と記録した時だけ公開する。オーナーの承認は待たず、公開した時も見送った時も結果を報告する。公開は `release` からだけにし、開発は main で続け、前に公開した版に戻すだけの切り戻しはAIが行える。手順と、設定が変わるまでの扱いは[リリースの手順](docs/manual/release-procedure.md)、根拠は[0054](docs/records/decisions/0054-release-by-criteria.md)と[0051](docs/records/decisions/0051-release-gate.md)
 - **判断材料**：リリースの前に、変更内容、テスト結果、影響範囲をまとめて提示する
-- **公開の基準**：判断の依頼は推奨ではなく、公開の基準14項目ごとのクリア、未達、確かめられないで示す。確かめられない項目はクリアに数えない。中身は[リリース判断書](docs/release-decision/README.md)。オーナーの指示（2026-12-24 19:26）「判断は曖昧なので、基準をクリアしているかを次からはお願いします。」
-- **リリース前の手順**：[リリース前の手順](docs/pre-release.md)の RP-01 から RP-15 を順に通し、版ごとに[実行の記録](docs/records/releases/README.md)を残す。オーナーへの依頼は RP-14 で1回にまとめる
-- **移譲の提案**：品質と運用が安定し、判断を任せられる状態になったら、AIから移譲を提案する
+- **公開の基準**：判定と報告は推奨ではなく、公開の基準14項目ごとのクリア、未達、確かめられないで示す。確かめられない項目はクリアに数えない。中身は[リリース判断書](docs/release-decision/README.md)。オーナーの指示（2026-12-24 19:26）「判断は曖昧なので、基準をクリアしているかを次からはお願いします。」
+- **リリース前の手順**：[リリース前の手順](docs/pre-release.md)の RP-01 から RP-15 を順に通し、版ごとに[実行の記録](docs/records/releases/README.md)を残す。オーナーには RP-14 で版と予定を1回知らせる
 
 ### 利用者向けの文書
 
@@ -92,7 +91,7 @@
 ### 記録
 
 - **場所**：[docs/records](docs/records/README.md)
-- **意思決定**：決裁基準に当たる決定だけを、[decisions](docs/records/decisions/) に1件1ファイルで記録する。根拠は[0048](docs/records/decisions/0048-approval-criteria.md)
+- **意思決定**：決裁基準に当たる決定だけを、1件1ファイルで記録する。0055 からは [kynt-ai-team](https://github.com/goataka/kynt-ai-team/tree/main/docs/records/decisions) に置き、0054 までの元のファイルは [decisions](docs/records/decisions/) に残す（[0055](https://github.com/goataka/kynt-ai-team/blob/main/docs/records/decisions/0055-governance-in-team-repo.md)）。根拠は[0048](docs/records/decisions/0048-approval-criteria.md)
   - それ以外：オーナーの指示は言葉どおりに、AIが決めたこと（仕様、設計、法令の確認の結果など）は出どころを書いて、作業記録に残す
   - 内容：必須の部分だけにする。ひな形の欄、決定内容、根拠となる会話
   - 参考資料：理由、選択肢、調査の結果、検討の経緯は [docs/references](docs/references/README.md) に分け、記録からリンクする。根拠は[0044](docs/records/decisions/0044-slim-decision-records.md)
@@ -100,7 +99,7 @@
 - **作業**：作業のたびに、[work-log.md](docs/records/work-log.md) に記録する。PRでは、[PRごとの追記](docs/changes/README.md)の作業記録と使用量の記録のファイルに書く
   - 内容：日時、誰が、何をしたか、結果
   - 失敗：止められた作業や失敗した作業も、理由とあわせて記録する
-- **追記のみ**：過去の記録は書き換えず、訂正は新しい記録で行う。作業記録、使用量の記録、日次レポートは、PRごとに CI の `check` が `scripts/check-append-only.mjs` で元のブランチの行が残っているかを確かめる
+- **追記のみ**：過去の記録は書き換えず、訂正は新しい記録で行う。作業記録、使用量の記録、日次レポートは、PRごとに CI の `check` が kynt-ai-team の `scripts/check-append-only.mjs` で元のブランチの行が残っているかを確かめる
 - **決定済みの記録は変えない**：マージした意思決定の記録は一切変更しない。体裁や欄の追加、状態の更新も含む。変更、確定、訂正は新しい記録で行い、「置き換える記録」に古い記録の番号を書く。根拠は[0038](docs/records/decisions/0038-keep-decided-records-unchanged.md)
   - 例外：規定（オーナーが決めたリポジトリの決まりと法令）に反している部分だけは、意思決定の記録のPRでオーナーのApproveを受けて直せる。直した記録には、直した理由と直した時の記録の番号を1行足す。書き方の直しや中身の変更は例外に当たらない。根拠は[0050](docs/records/decisions/0050-fix-decided-records-against-rules.md)
 - **載せないものは省く**：非公開のURLなど載せない内容は、断り書きを書かずに省き、文が自然につながるように書く。オーナーの指示（2026-12-14 10:39）「記録に非公開の為載せない、と言う意味のない文章は不要です。」
@@ -130,7 +129,7 @@
   - 決裁基準の変更：決裁基準そのものの変更には、オーナーの承認が要る
   - 基準に当たらないこと：オーナーに聞かずに進め、作業記録に残す。逸脱しない範囲で、できるだけ自走する
   - 【必ず守る】承認のPRを出す前に、[承認のPRの出し方](.claude/rules/approval-pr.md)を必ず読む：記録の書き方、承認の方法、未決を残さないこと、まとめ方、参考資料の扱いを書いてある
-  - 承認できる人：オーナーの goataka だけ。goabot のApproveは承認にならない。承認の対象は意思決定の記録のフォルダ（docs/records/decisions）と .github/CODEOWNERS だけとする。根拠は[0041](docs/records/decisions/0041-owner-approval-for-decisions-folder.md)と[0042](docs/records/decisions/0042-codeowners-under-owner-approval.md)
+  - 承認できる人：オーナーの goataka だけ。goabot のApproveは承認にならない。承認の対象は、このリポジトリと kynt-ai-team の両方の、意思決定の記録のフォルダ（docs/records/decisions）と .github/CODEOWNERS だけとする。根拠は[0041](docs/records/decisions/0041-owner-approval-for-decisions-folder.md)と[0042](docs/records/decisions/0042-codeowners-under-owner-approval.md)
   - それ以外のPR：承認なしで、AIの判断で自由にマージしてよい
 - **指示と提案**：オーナーの発言は指示と提案に分かれる。指示は原則従い、実現方法を変える時はオーナーに確かめる。提案は断ってよく、目的に合えば実現方法を変えてよい。記録には、指示か提案か、受けたか断ったか変えたかを書く。どちらか分からない時は指示として扱う（この1文はAIの判断で、厳しい側に倒すため）。オーナーの指示（2026-12-15 23:30）「私からは提案と指示に分けて話します。指示は原則従ってください。提案は断っても良いです。いずれも目的に合致すれば、実現方法を変えても良いですが、指示の場合は変更時には確認してください。」
 - **出どころの区別**：意思決定の記録と作業記録では、オーナーの指示によるものと、AIが自分で決めたものを区別して書く。根拠は[0036](docs/records/decisions/0036-separate-owner-and-ai-decisions.md)。0001〜0034 の出どころは[0039](docs/records/decisions/0039-origins-of-records-0001-0034.md)

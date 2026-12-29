@@ -52,13 +52,25 @@ export type LeaveDetail = Readonly<{
   dayHours?: number | undefined;
 }>;
 
-/** 画面で読む単位。時間単位は「2時間」のように時間数を出す */
+export const isHalfDay = (unit: LeaveUnit): unit is "morning" | "afternoon" =>
+  unit === LeaveUnit.morning || unit === LeaveUnit.afternoon;
+
+/** 昼をまたがない勤務の人の、半休の名前。保存する値は午前半休と午後半休と同じ。AC-E44 */
+const shiftHalfLabels = {
+  morning: "勤務の前半の半休",
+  afternoon: "勤務の後半の半休",
+} as const;
+
+/** 画面で読む単位。時間単位は「2時間」のように時間数を出す。半休は、その日の勤務が昼をまたぐかで名前が替わる（leaveTextOn） */
 export const leaveUnitText = (
   leave: Readonly<{ unit: LeaveUnit; hours?: number | undefined }>,
+  acrossNoon = true,
 ) =>
-  leave.unit === "hours"
+  leave.unit === LeaveUnit.hours
     ? `${leave.hours ?? 0}時間`
-    : leaveUnitLabels[leave.unit];
+    : isHalfDay(leave.unit) && !acrossNoon
+      ? shiftHalfLabels[leave.unit]
+      : leaveUnitLabels[leave.unit];
 
 export type LeaveType = Readonly<{ id: string; name: string; paid: boolean }>;
 

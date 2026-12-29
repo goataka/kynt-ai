@@ -1,4 +1,5 @@
 import {
+  failedNotices,
   reasonLines,
   reasonsOf,
   japanDate,
@@ -13,6 +14,23 @@ const plan = [
   "| 12/15 | 準拠の確認。12/13 に前倒しで済ませた | 条件 |",
   "| 12/27から12/28 | 受け入れと切り替え | 条件 |",
 ].join("\n");
+
+describe("failedNotices", () => {
+  it("落ちた知らせを、後の1通が届いていても、名前とリンクで並べる", () => {
+    const run = (display_title, conclusion) => ({
+      display_title,
+      conclusion,
+      html_url: `https://example.com/${display_title}`,
+    });
+    expect(
+      failedNotices([
+        run("着手：新-82", "success"),
+        run("着手：新-81", "failure"),
+        run("知らせ（E2E の後）", "skipped"),
+      ]),
+    ).toEqual(["Slack への「着手：新-81」（https://example.com/着手：新-81）"]);
+  });
+});
 
 describe("planRows", () => {
   it("今日の行と、過ぎて済んだと書いていない行を分ける", () => {
@@ -89,14 +107,13 @@ describe("動く理由", () => {
         overdue: ["12/20：版の検証"],
         monitorOpen: [12],
         failedRuns: ["deploy.yml（release、https://example.com/run）"],
-        newDiscussions: ["Discussions #5（不具合の報告）"],
-        errors: ["Discussions を読めない"],
+        errors: ["監視の Issue を読めない"],
         todayPlan: ["12/23：L-42"],
         rolesDue: ["利用者目線：画面を通す"],
       }),
       "12/23 火曜の要約",
     );
-    expect(lines[0]).toBe("**動く理由：あり（7件）**（12/23 火曜の要約）");
+    expect(lines[0]).toBe("**動く理由：あり（6件）**（12/23 火曜の要約）");
     expect(lines).toContain("- 計画の着手漏れ：12/20：版の検証");
     expect(lines).toContain("- 監視の Issue が開いている：#12");
     expect(lines).toContain(

@@ -1,0 +1,115 @@
+name: 決まった作業
+
+# 毎回同じ手順の作業を、台本（scripts/）のとおりに動かし、できた差分（パッチ）を routine ブランチに置く
+# - 写真：紹介ページの写真を今の画面で撮り、違う写真だけを差し替える（scripts/intro-photos.mjs）
+# main には何も入れない。差分は、開発の役が `pnpm run pr:open` のメモの「取り込む」で自分のPRに入れ、ほかのPRと同じ確かめとレビューを通す
+# ワークフローがPRを作らないのは、自動のトークンで作ったPRでは check や e2e が動かず、追加のトークンも使わない決まりのため
+# 出どころ：オーナーの指示（2026-12-29 19:46）「また処理自体もGHAに任せるなど、トークンの削減について徹底してください。」
+# 公開リポジトリの GitHub Actions は無料なので、費用はかからない
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 動かす作業
+        type: choice
+        options: [写真]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: routine
+
+jobs:
+  make:
+    # 作業のブランチの版の台本を、書き込みの前に動かさない
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # e2e.yml と同じ書体を入れる。違うと行の高さがずれ、どの写真も「今の画面と違う」になる（#621）
+      - name: 書体と cwebp を入れる
+        timeout-minutes: 15
+        run: |
+          fonts=$(sed -n '/^ *fonts=($/,/^ *)$/p' .github/workflows/e2e.yml | sed '1d;$d' | xargs)
+          test -n "$fonts"
+          read -ra packages <<< "$fonts webp"
+          sudo apt-get update
+          for limit in 90 240 240; do
+            sudo timeout -k 10 "$limit" apt-get install -y --no-install-recommends "${packages[@]}" && break
+            sudo sed -i '/azure.archive.ubuntu.com/d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+          done
+          command -v cwebp
+      - name: 紹介ページの写真を撮り、違うものだけを差し替える
+        run: |
+          pnpm build
+          pnpm -s photos | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 差分をまとめる
+        run: |
+          mkdir out
+          git add -A public docs scripts package.json src
+          git diff --cached --binary > out/change.patch
+          git rev-parse HEAD > out/base
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: routine
+          path: out
+          retention-days: 7
+      # 前と後の写真。目で比べる時に使う
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: photos
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 書き込みの権限は、リポジトリの台本も依存も動かさない、この仕事にだけ渡す
+  publish:
+    needs: make
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TASK: ${{ inputs.task }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: routine
+          path: ${{ runner.temp }}/new
+      - name: routine ブランチに置く
+        # トークンは URL に入れず、ヘッダーで渡す
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          mkdir "$RUNNER_TEMP/routine"
+          cd "$RUNNER_TEMP/routine"
+          git init -q
+          git remote add origin "https://github.com/${GH_REPO}.git"
+          if git -c http.extraheader="$auth" fetch -q --depth=1 origin routine; then
+            git checkout -q -b routine FETCH_HEAD
+          else
+            git checkout -q --orphan routine
+          fi
+          cp "$RUNNER_TEMP/new/change.patch" "$TASK.patch"
+          cp "$RUNNER_TEMP/new/base" "$TASK.base"
+          printf '%s\n' "# 決まった作業の差分の置き場所" "" "「決まった作業」のワークフローが書き換えます。手で直さないでください。main には、開発の役のPRで入れます。" > README.md
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q --allow-empty -m "chore: ${TASK}の差分を置く"
+          git -c http.extraheader="$auth" push -q origin routine
+          echo "${TASK}の差分を routine ブランチに置いた（$(wc -c < "$TASK.patch") バイト）" >> "$GITHUB_STEP_SUMMARY"

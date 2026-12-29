@@ -37,7 +37,6 @@ jobs:
       issues: write
       pull-requests: read
       actions: read
-      discussions: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -45,9 +44,17 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # 組織と統制のリポジトリ（公開）の記録も、日次レポートに入れる。取り出せなくても、この側の要約は出す
+      - uses: actions/checkout@v7.0.1
+        continue-on-error: true
+        with:
+          repository: goataka/kynt-ai-team
+          path: team
+          persist-credentials: false
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
+      - uses: ./.github/actions/team-scripts
       - name: 要約を作る
         run: |
           if ! node scripts/status-digest.mjs > digest.md; then

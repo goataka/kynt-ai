@@ -1,7 +1,7 @@
 {
   "name": "kynt-ai",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "packageManager": "pnpm@12.27.0",
   "engines": {
@@ -26,28 +26,32 @@
     "lint:markdown": "markdownlint \"**/*.md\" --ignore node_modules --ignore dist",
     "lint:actionlint": "node-actionlint",
     "lint:secrets": "secretlint \"**/*\"",
-    "lint:personal-info": "node scripts/check-personal-info.mjs",
+    "lint:personal-info": "node node_modules/kynt-ai-team/scripts/check-personal-info.mjs",
     "lint:release-info": "node scripts/check-release-info.mjs",
-    "lint:doc-links": "node scripts/check-doc-links.mjs",
+    "lint:doc-links": "node node_modules/kynt-ai-team/scripts/check-doc-links.mjs",
     "lint:compliance": "node scripts/check-compliance-tests.mjs",
     "lint:use-cases": "node scripts/check-use-cases.mjs",
     "lint:style-tokens": "node scripts/check-style-tokens.mjs",
     "lint:table-scroll": "node scripts/check-table-scroll.mjs",
     "lint:site-links": "node scripts/check-site-links.mjs",
     "lint:unique-ids": "node scripts/check-unique-ids.mjs",
-    "pr:body": "node scripts/check-pr-body.mjs",
-    "pr:build": "node scripts/build-pr-body.mjs",
-    "pr:ready": "node scripts/check-review-ready.mjs",
+    "pr:body": "node node_modules/kynt-ai-team/scripts/check-pr-body.mjs",
+    "pr:build": "node node_modules/kynt-ai-team/scripts/build-pr-body.mjs",
+    "pr:start": "node node_modules/kynt-ai-team/scripts/pr.mjs start",
+    "pr:open": "node node_modules/kynt-ai-team/scripts/pr.mjs open",
+    "pr:land": "node node_modules/kynt-ai-team/scripts/pr.mjs land",
+    "pr:ready": "node node_modules/kynt-ai-team/scripts/check-review-ready.mjs",
     "prepare": "husky",
+    "photos": "node scripts/intro-photos.mjs",
     "e2e": "playwright test"
   },
   "lint-staged": {
     "*": [
-      "prettier --check --ignore-unknown",
+      "prettier --write --ignore-unknown",
       "secretlint",
-      "node scripts/check-personal-info.mjs"
+      "node node_modules/kynt-ai-team/scripts/check-personal-info.mjs"
     ],
-    "*.md": "markdownlint",
+    "*.md": "markdownlint --fix",
     ".github/workflows/*.yml": "node-actionlint"
   },
   "dependencies": {
@@ -66,8 +70,9 @@
     "@vitejs/plugin-react": "^6.3.1",
     "husky": "^9.1.7",
     "jsdom": "^31.2.0",
+    "kynt-ai-team": "github:goataka/kynt-ai-team#8fabf87bb0e9beac2ee1ef99cf3b903936ca84b3",
     "lint-staged": "^17.7.0",
-    "markdown-it": "15.1.1",
+    "markdown-it": "15.2.0",
     "markdownlint-cli": "^0.50.1",
     "prettier": "^3.10.2",
     "secretlint": "^14.1.0",

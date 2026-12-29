@@ -1,3 +1,4 @@
+import { leaveTextOn } from "../usecases/leave-text";
 import { useEffect, useRef, useState } from "react";
 import { workDateGroupsOf } from "../usecases/work-dates";
 import { canDecide } from "../domain/approval";
@@ -14,7 +15,7 @@ import {
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
 import { effectivePunchesOf } from "../usecases/attendance";
-import { attentionSummaryOf } from "../usecases/timesheet";
+import { attentionSummaryOf, closeTotalsOf } from "../usecases/timesheet";
 import {
   approveRequests,
   DecideResult,
@@ -25,6 +26,7 @@ import {
 } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
+import { formatMinutes } from "./format";
 import { PersonTimesheet } from "./PersonTimesheet";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { dateTimeText, reasonText, requestSummary } from "./request-summary";
@@ -76,6 +78,14 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           .map(([label, count]) => `${label}${count}日`)
           .join("、")}）。`;
   };
+  // 何を確かめて承認するかが分かるよう、その月の時間の合計も出す（新-79、AC-G25）
+  const closeTotalsText = (employeeId: string, month: string) => {
+    const employee = employees.find((e) => e.id === employeeId);
+    if (!employee) return "";
+    return closeTotalsOf(state.dependencies, employee, month)
+      .map(([label, minutes]) => `${label} ${formatMinutes(minutes)}`)
+      .join("、");
+  };
   /**
    * 打刻修正の判断の材料に、その日の今の打刻（同じ種類）を出す。直す前と後を比べて承認できるようにする
    * 使いやすさの採点 X-06、AC-K49
@@ -120,7 +130,14 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const allRequests = state.dependencies.repositories.requests.list();
   const { leaveTypes } = state.dependencies.repositories.settings.get();
   const summaryOf = (r: (typeof allRequests)[number]) =>
-    requestSummary(r, leaveTypes, allRequests);
+    requestSummary(r, leaveTypes, allRequests, (request, leave) =>
+      leaveTextOn(
+        state.dependencies,
+        request.applicantId,
+        request.targetDate,
+        leave,
+      ),
+    );
   // 自分が判断した申請。承認の後に一覧から消えても、何をいつ判断したかを確かめられるようにする
   const history = allRequests
     .filter(
@@ -451,6 +468,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             <p>
               {nameOf(c.employeeId)}：{c.month}分の勤務表を確定しました
             </p>
+            <p>{closeTotalsText(c.employeeId, c.month)}</p>
             <p className="hint">
               {attentionSummaryText(c.employeeId, c.month)}{" "}
               <PersonTimesheet

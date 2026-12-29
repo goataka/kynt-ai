@@ -1,4 +1,9 @@
-import { readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /** 試しのデータの全員のパスワード。架空の会社のもので、本物の情報ではない */
@@ -20,14 +25,26 @@ export async function openWithTestData(page: Page) {
     await page.clock.install({ time: new Date(testDataNow) });
   }
   await page.goto("./app/");
+  await loadTestData(page);
+}
+
+/** 開いている画面で、試しのデータを読み込む */
+export async function loadTestData(page: Page) {
   await page.getByRole("button", { name: "試しのデータを読み込む" }).click();
   // 読み込むとログインの欄が出る。「はじめに」が消えるのを待つ
   await expect(page.getByRole("heading", { name: "はじめに" })).toBeHidden();
+  // 読み込んだ後、画面は役割を選ぶボタンへフォーカスを移す（AC-K42）。移る前に入れ始めると、入れた文字が欄に入らないことがある（D-082）
+  await expect(page.locator("#try-as-first")).toBeFocused();
 }
 
 export async function login(page: Page, id: string, password = testPassword) {
-  await page.getByLabel("従業員番号", { exact: true }).fill(id);
-  await page.getByLabel("パスワード", { exact: true }).fill(password);
+  const idField = page.getByLabel("従業員番号", { exact: true });
+  const passwordField = page.getByLabel("パスワード", { exact: true });
+  await idField.fill(id);
+  await passwordField.fill(password);
+  // 欄に入った文字を先に確かめ、入れ損ねと、ログインの確かめの誤りを見分ける（D-082）
+  await expect(idField).toHaveValue(id);
+  await expect(passwordField).toHaveValue(password);
   await page.getByRole("button", { name: "ログイン" }).click();
   const loggedIn = page.getByRole("button", { name: "ログアウト" });
   const failed = page.getByRole("alert");
@@ -153,6 +170,8 @@ export async function logScreenshot(
   }
 }
 
+const photoDirectory = "test-results/intro-photos";
+
 /**
  * 紹介ページに載せた写真（public/about/images/名前.webp）が、今の画面と同じかを確かめる
  * 色や画面を変えたのに写真を撮り直さず、前の画面の写真が残ることがあった（2026-12-25 に3回）。その再発防止
@@ -229,10 +248,26 @@ async function expectPublishedImageMatches(
   await blank.close();
   const percent = (ratio * 100).toFixed(1);
   const brandStale = brandNow >= 40 && brandPublished * 4 < brandNow;
-  if (ratio <= 0.01 && !brandStale) return;
+  const stale = ratio > 0.01 || brandStale;
+  if (process.env.UPDATE_INTRO_IMAGES === "1") {
+    // 撮り直しの時（pnpm photos）は、違う写真だけを置き、比べた結果を残す。scripts/intro-photos.mjs が WebP にして差し替える
+    mkdirSync(photoDirectory, { recursive: true });
+    if (stale) {
+      writeFileSync(
+        `${photoDirectory}/${name}.png`,
+        Buffer.from(screenshot, "base64"),
+      );
+    }
+    appendFileSync(
+      `${photoDirectory}/result.tsv`,
+      `${name}\t${percent}\t${stale ? "違う" : "同じ"}\n`,
+    );
+    return;
+  }
+  if (!stale) return;
   const message = `紹介ページの写真 public/about/images/${name}.webp が今の画面と違います（色の違う点が ${percent}%、差し色 #${brand} の点が今の画面 ${brandNow}、写真 ${brandPublished}）。版を出す前に撮り直してください（docs/development.md）`;
   if (process.env.INTRO_IMAGES_MUST_MATCH === "1") {
-    expect(ratio <= 0.01 && !brandStale, message).toBe(true);
+    expect(stale, message).toBe(false);
   } else {
     console.log(`::warning title=紹介ページの写真::${message}`);
   }
