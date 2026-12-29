@@ -147,7 +147,7 @@ export function nextFeatureProblems(html, markdown) {
       if (!found.some((row) => plain(row["内容"]) === plain(text)))
         problems.push(`${at}：${id} の内容と文が違う`);
       const state = found.findLast((row) => row["状態"])?.["状態"] ?? "";
-      if (/^(作った|作らない|要らない)/.test(state))
+      if (/^(作った|済み|作らない|要らない)|で対応/.test(state))
         problems.push(`${at}：${id} の状態は「${state}」なので外す`);
       return problems;
     },

@@ -85,6 +85,12 @@ describe("リリース情報のページの「次に入るかもしれない機�
     expect(nextFeatureProblems(page(item), table("作った（#1）"))).toEqual([
       expect.stringContaining("新-1 の状態は「作った（#1）」なので外す"),
     ]);
+    for (const state of [
+      "済み（#1）",
+      "回数の知らせで対応（F-10）",
+      "作らない",
+    ])
+      expect(nextFeatureProblems(page(item), table(state))).toHaveLength(1);
   });
 
   it("番号が無い、表に無い、文が違う、一覧が無い時に知らせる", () => {
