@@ -321,7 +321,9 @@ describe("App", () => {
 
     // 監査ログに、登録とログインの両方が残る
     fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
-    expect(screen.getAllByText("会社と最初の管理者の登録").length).toBe(1);
+    const log = within(screen.getAllByRole("table").at(-1)!);
+    expect(log.getAllByText("会社と最初の管理者の登録")).toHaveLength(1);
+    expect(log.getAllByText("ログイン")).toHaveLength(1);
 
     // 従業員を足し、仮のパスワードを発行するまで出し続ける
     fireEvent.click(steps.getByRole("button", { name: "従業員" }));
