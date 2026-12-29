@@ -35,7 +35,7 @@
 - テスト：**受け入れ確認**を含む
 - 範囲：上記以外にも、開発に必要な役割はすべて担う
 - 点検：チームの中の役割ごとに、何をいつ確かめるかを[チーム内の役割と点検](docs/team-roles.md)に決めている
-- 品質：品質をどう守っているかと完成の定義は[品質の定義と守り方](docs/quality/README.md)、工程ごとの問題と担当、レビューの分離は[開発の手順](docs/process.md)にある
+- 品質：品質をどう守っているかと完成の定義は[品質の定義と守り方](docs/quality/README.md)、工程ごとの問題と担当、レビューの分離は[開発の手順](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md)にある
 
 ## 進め方
 

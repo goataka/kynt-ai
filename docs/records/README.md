@@ -78,7 +78,7 @@
 - **記録者**：AIが記録する。意思決定の記録にするのは決裁基準に当たる決定だけで、それ以外のオーナーの指示とAIの判断は出どころを書いて作業記録に残す。根拠は[0048](decisions/0048-approval-criteria.md)
 - **PR**：記録の追加は、その作業のPRに含める
 - **承認**：決裁基準（費用、リリース、公開とライセンスと製品名、承認の仕組み）に当たる判断の記録はPRで出し、オーナーのApproveを得てからマージする。複数あるときは1つのPRにまとめる。決裁基準の変更にもオーナーの承認が要る。根拠は[0048](decisions/0048-approval-criteria.md)（[0024](decisions/0024-approval-by-pr-review.md)を置き換え）
-- **承認できる人**：オーナーの goataka だけ。承認の対象は、このリポジトリと kynt-ai-team の両方の、意思決定の記録のフォルダと CODEOWNERS だけ。根拠は[0041](decisions/0041-owner-approval-for-decisions-folder.md)と[0042](decisions/0042-codeowners-under-owner-approval.md)
+- **承認できる人**：オーナーの goataka だけ。承認の対象は、このリポジトリと kynt-ai-team の両方の、意思決定の記録のフォルダと CODEOWNERS だけ。根拠は[0041](decisions/0041-owner-approval-for-decisions-folder.md)、[0042](decisions/0042-codeowners-under-owner-approval.md)と[0055](https://github.com/goataka/kynt-ai-team/blob/main/docs/records/decisions/0055-governance-in-team-repo.md)
 - **未決**：承認を依頼するPRには、未決の記録や項目を残さない。根拠は[0032](decisions/0032-no-pending-in-approval-request.md)
 - **承認のPR**：承認を依頼するPRは意思決定の記録だけにする。それに伴う修正は、マージ後にAIが別のPRで行う。根拠は[0035](decisions/0035-approval-pr-records-only.md)
 - **出どころの区別**：オーナーの指示とAIの判断を区別して書く。根拠は[0036](decisions/0036-separate-owner-and-ai-decisions.md)

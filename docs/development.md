@@ -84,7 +84,7 @@
 ## 依存の更新
 
 - **待機日数**：公開から7日経過した版だけを使う。pnpm は [pnpm-workspace.yaml](../pnpm-workspace.yaml)、Dependabot は [dependabot.yml](../.github/dependabot.yml) で設定する
-- **kynt-ai-team**：待機日数と Dependabot の対象にしない。自分たちのリポジトリで、レビューを通ったコミットをこちらで選んで固定する（[開発の進め方](process.md#実行の記録と機械の確かめ)）
+- **kynt-ai-team**：待機日数と Dependabot の対象にしない。自分たちのリポジトリで、レビューを通ったコミットをこちらで選んで固定する（[開発の進め方](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md#実行の記録と機械の確かめ)）
 - **GitHub Actions**：ロックファイルでコミットに固定し、ワークフローには版のタグ（`actions/checkout@v7.0.1`）を書く。`gh actions-lock` がタグとコミットを結び付けて記録する
   - ロックファイル：[.github/workflows/actions.lock](../.github/workflows/actions.lock) に、全部のワークフローのアクションを、中で使うアクションも含めてコミットで固定する。`gh actions-lock`（GitHub の CLI の拡張）が作る。手で直さない
   - 確かめ：[CI](../.github/workflows/ci.yml) の `check` が PR と main で `gh actions-lock --verify` を動かす。合わない時は、直したワークフローとロックファイルを実行のログに出すので、それを入れる。AI の作業環境からは `gh actions-lock` を動かせないため、この形にした
