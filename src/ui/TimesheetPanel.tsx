@@ -45,6 +45,7 @@ import {
   closeWarningsOf,
   closeStageOf,
   currentMonthOf,
+  previousMonthLeftOf,
 } from "../usecases/monthly-close";
 import { attentionByDateOf, monthlyTimesheetOf } from "../usecases/timesheet";
 import { monthlyTardinessOf } from "../usecases/tardiness";
@@ -80,6 +81,7 @@ import {
   attentionRequestOf,
 } from "../domain/attention-guide";
 import { MonthPicker } from "./MonthPicker";
+import { PreviousMonthNote } from "./PreviousMonthNote";
 
 type Props = Readonly<{
   state: AppState;
@@ -258,6 +260,12 @@ export function TimesheetPanel({
     );
   };
   const stage = closeStageOf(state.dependencies, target.id, month);
+  // 月が変わった後も、自分の先月の確定が残っていれば知らせる。AC-K93
+  const previous = previousMonthLeftOf(
+    state.dependencies,
+    [user],
+    [CloseStage.open],
+  );
   const closedChanges =
     stage === CloseStage.closed
       ? closedPayrollChangesOf(state.dependencies, target, month)
@@ -391,6 +399,15 @@ export function TimesheetPanel({
           </p>
         </details>
       </div>
+      {isSelf &&
+        month === currentMonthOf(state.dependencies) &&
+        previous.employeeIds.length > 0 && (
+          <PreviousMonthNote
+            month={previous.month}
+            text="の勤務表は、まだ確定していません。"
+            onOpen={setMonth}
+          />
+        )}
       <dl className="summary-tiles" aria-label={`${month}の合計`}>
         <div>
           <dt>実労働</dt>
