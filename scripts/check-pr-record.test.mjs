@@ -497,6 +497,45 @@ describe("S13 着手の報告", () => {
     );
   });
 
+  it("着手の知らせの実行が書いてあれば、書いた時刻でなく、実行の記録で確かめる", () => {
+    const firstCommitAt = "2026-12-29T10:00:00Z";
+    const run = {
+      path: ".github/workflows/notice.yml",
+      event: "workflow_dispatch",
+      head_branch: "main",
+      conclusion: "success",
+      created_at: "2026-12-29T09:59:00Z",
+    };
+    const url = (id) => `https://github.com/goataka/kynt-ai/actions/runs/${id}`;
+    const check = (evidence, runs) =>
+      startReportProblem(evidence, {
+        firstCommitAt,
+        startRunOf: (id) => runs[id],
+      });
+    expect(check(url(1), { 1: run })).toBeUndefined();
+    // 時刻を早く書いても、実行が後なら落ちる
+    const late = { ...run, created_at: "2026-12-29T10:01:00Z" };
+    expect(check(`18:00 に知らせた ${url(1)}`, { 1: late })).toContain(
+      "より後",
+    );
+    expect(check(url(1), {})).toContain("読めません");
+    expect(
+      check(url(1), { 1: { ...run, path: ".github/workflows/e2e.yml" } }),
+    ).toContain("着手の知らせではありません");
+    expect(check(url(1), { 1: { ...run, event: "workflow_run" } })).toContain(
+      "着手の知らせではありません",
+    );
+    expect(check(url(1), { 1: { ...run, head_branch: "feat/x" } })).toContain(
+      "着手の知らせではありません",
+    );
+    expect(check(url(1), { 1: { ...run, conclusion: "failure" } })).toContain(
+      "failure",
+    );
+    // まとめたPRの2件目からは、最初のコミットより後でもよいが、知らせの実行ではある
+    expect(check(`${url(1)}、${url(2)}`, { 1: run, 2: late })).toBeUndefined();
+    expect(check(`${url(1)}、${url(2)}`, { 1: run })).toContain("2 を読め");
+  });
+
   it("着手の報告が最初のコミットより後なら、作り終えてからの報告として落とす", () => {
     // 最初のコミットは日本時間 2026-12-24 19:27
     const firstCommitAt = "2026-12-24T10:27:00Z";

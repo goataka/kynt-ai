@@ -258,7 +258,7 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 着手、公開の判定と結果、日次レポートを、GitHub Actions から Slack に送るための設定です。
 出どころは、オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」です。承認や設定の依頼、質問、問題の報告は、今までどおりメインのチャットで伝えます。
 
-1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`kynt-ai-通知`（#general とは別。ほかの名前でもよい）
+1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`report`（2026-12-29 20:26 にオーナーが決めた「チャンネル名はreportにします。」。#general とは別）
 2. **Slack のアプリを作る**：<https://api.slack.com/apps> →「Create New App」→ 機能を選んで作る方（「From scratch」。「Continue」が出たら押す）→ App Name：`kynt-ai 通知`、Pick a workspace：知らせを受けるワークスペース →「Create App」
 3. **Webhook を作る**：左の「Incoming Webhooks」→「Activate Incoming Webhooks」：On → 下の「Add New Webhook to Workspace」→ 1で作ったチャンネルを選ぶ →「Authorize」（「許可する」）→「Webhook URLs for Your Workspace」に出た URL の「Copy」
 4. **GitHub の環境を作る**：この製品の Settings → Environments →「New environment」→ Name：`slack-notice` →「Configure environment」（知らせのワークフローが先に動いて、もう一覧に `slack-notice` があれば、それを開く）
@@ -270,6 +270,8 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 - 気を付けること：URL は、チャット、Issue、PR、この文書に貼らない。もし貼った時は、Slack の同じ画面で消して作り直す
 - Webhook でできること：3で選んだ1つのチャンネルに書き込むことだけ。Slack のメッセージは読めない
 - 選ばなかった形：Slack の GitHub アプリの購読（`/github subscribe`）は、Secret が要らないが、送る文を選べず、基準ごとの判定結果や日次レポートを出せない。ボットのトークンは、読む権限まで持てるので使わない
+- 仕組み：[Slack への知らせ](../.github/workflows/notice.yml)のワークフローが送る。文は [scripts/notice.mjs](../scripts/notice.mjs) が、記録とPRから作る
+- 設定の後の確かめ：環境と Secret は goabot では読めないので、AI が知らせのワークフローを `main` で1回動かし、Slack に届いたのをオーナーに見てもらい、作業記録に残す。届くのを確かめるまで、着手はスレッドにも書く
 - 設定が無い間：知らせの仕組みは、送らずに成功で終わる。設定があるのに送れない時は、失敗と分かるようにする
 - 費用：無料の範囲（Slack の Incoming Webhook と、公開リポジトリの Actions）
 - 頼む時：5-3 と 11 と一緒に
