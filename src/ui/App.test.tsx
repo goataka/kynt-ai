@@ -1754,10 +1754,24 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByRole("button", { name: "状況" })).toBeNull();
   });
 
-  it("D-009 36協定の画面に、数える範囲と人数を出す。上長は直属の部下、人事は全員", async () => {
-    await renderWithDemoData("E003");
+  it("D-009 AC-F46 36協定の画面に、数える範囲と人数を出す。上長は直属の部下と代理で承認する人、人事は全員", async () => {
+    // E033 は代理承認者ではない上長
+    await renderWithDemoData("E033");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
-    expect(screen.getByText(/対象：直属の部下（7人）/)).toBeTruthy();
+    expect(screen.getByText(/対象：直属の部下（\d人）/)).toBeTruthy();
+    expect(screen.queryByText(/^代理（/)).toBeNull();
+
+    // E003 は E008 の代理承認者。知らせの届く小林 亮（E009）も一覧に出る
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: "36協定" }));
+    expect(
+      screen.getByText(/対象：直属の部下と、代理で承認する人（9人）/),
+    ).toBeTruthy();
+    const table = within(screen.getByRole("table"));
+    const rowOf = (name: string) =>
+      table.getByText(name).closest("tr")?.textContent;
+    expect(rowOf("小林 亮")).toMatch(/代理（上長は.+）/);
+    expect(rowOf("田中 翔太")).not.toMatch(/代理/);
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "36協定" }));
     expect(screen.getByText(/対象：全員（31人）/)).toBeTruthy();
