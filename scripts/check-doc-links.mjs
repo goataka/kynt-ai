@@ -3,6 +3,7 @@
 // 見るもの：リポジトリの Markdown の、相対パスのリンクと、見出しへのリンク（#…）。外のURLは見ない
 // 見出しの名前は GitHub と同じ作り方にする（小文字にし、記号を除き、空白をハイフンにする）
 // 根拠：作業記録 2026-12-15（オーナーの指示「チェックなどもGHAに移譲できる部分はそちらをうまく利用してください。」）
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,6 +74,29 @@ function markdownFiles(dir) {
   return files;
 }
 
+const copiedDir = "docs/records/decisions";
+const copiedList = "docs/records/decisions-origin.sha256";
+
+/**
+ * kynt-ai から一字も変えずに写した意思決定の記録（kynt-ai-team だけにある一覧に載り、SHA-256 が同じもの）
+ * 中身を直せないので、フォルダの外へのリンクは、行き先が無くてもよい。元のファイルで読む
+ */
+function copiedRecords(root) {
+  const list = join(root, copiedList);
+  if (!existsSync(list)) return new Set();
+  return new Set(
+    [...readFileSync(list, "utf8").matchAll(/^([0-9a-f]{64}) {2}(\S+)$/gm)]
+      .map(([, hash, name]) => ({ hash, file: join(root, copiedDir, name) }))
+      .filter(
+        ({ hash, file }) =>
+          existsSync(file) &&
+          createHash("sha256").update(readFileSync(file)).digest("hex") ===
+            hash,
+      )
+      .map(({ file }) => file),
+  );
+}
+
 /** 切れているリンクの一覧を返す */
 export function brokenLinks(root = ".") {
   const anchorCache = new Map();
@@ -82,6 +106,7 @@ export function brokenLinks(root = ".") {
     return anchorCache.get(file);
   };
   const problems = [];
+  const copied = copiedRecords(root);
   for (const file of markdownFiles(root)) {
     for (const { target, line } of linksOf(readFileSync(file, "utf8"))) {
       if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
@@ -90,6 +115,7 @@ export function brokenLinks(root = ".") {
       const resolved =
         path === "" ? file : normalize(join(dirname(file), path));
       if (!existsSync(resolved)) {
+        if (copied.has(file) && dirname(resolved) !== dirname(file)) continue;
         problems.push(`${file}:${line} ${target}：ファイルが無い`);
         continue;
       }
