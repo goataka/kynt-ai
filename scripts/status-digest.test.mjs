@@ -89,14 +89,13 @@ describe("動く理由", () => {
         overdue: ["12/20：版の検証"],
         monitorOpen: [12],
         failedRuns: ["deploy.yml（release、https://example.com/run）"],
-        newDiscussions: ["Discussions #5（不具合の報告）"],
-        errors: ["Discussions を読めない"],
+        errors: ["監視の Issue を読めない"],
         todayPlan: ["12/23：L-42"],
         rolesDue: ["利用者目線：画面を通す"],
       }),
       "12/23 火曜の要約",
     );
-    expect(lines[0]).toBe("**動く理由：あり（7件）**（12/23 火曜の要約）");
+    expect(lines[0]).toBe("**動く理由：あり（6件）**（12/23 火曜の要約）");
     expect(lines).toContain("- 計画の着手漏れ：12/20：版の検証");
     expect(lines).toContain("- 監視の Issue が開いている：#12");
     expect(lines).toContain(

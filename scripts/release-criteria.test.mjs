@@ -14,6 +14,7 @@ import {
   reviewResult,
   schemaResult,
   strayCommitsOf,
+  securityItems,
   securityResult,
   verdictProblems,
   verdictWasChecked,
@@ -175,6 +176,12 @@ describe("監査の記録", () => {
       FAILED,
     );
     expect(securityResult(sec(""))[0]).toBe(UNKNOWN);
+    // チェックリストにあるのに表に無い項目は、満たしたことにしない
+    const items = securityItems("| SEC-01 | a | b |\n| SEC-02 | a | b |");
+    expect(securityResult(sec("| SEC-01 | 満たす | x | |"), items)).toEqual([
+      UNKNOWN,
+      expect.stringContaining("SEC-02"),
+    ]);
   });
 });
 
