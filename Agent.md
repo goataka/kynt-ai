@@ -91,7 +91,7 @@
 ### 記録
 
 - **場所**：[docs/records](docs/records/README.md)
-- **意思決定**：決裁基準に当たる決定だけを、[decisions](docs/records/decisions/) に1件1ファイルで記録する。根拠は[0048](docs/records/decisions/0048-approval-criteria.md)
+- **意思決定**：決裁基準に当たる決定だけを、1件1ファイルで記録する。0055 からは [kynt-ai-team](https://github.com/goataka/kynt-ai-team/tree/main/docs/records/decisions) に置き、0054 までの元のファイルは [decisions](docs/records/decisions/) に残す（[0055](https://github.com/goataka/kynt-ai-team/blob/main/docs/records/decisions/0055-governance-in-team-repo.md)）。根拠は[0048](docs/records/decisions/0048-approval-criteria.md)
   - それ以外：オーナーの指示は言葉どおりに、AIが決めたこと（仕様、設計、法令の確認の結果など）は出どころを書いて、作業記録に残す
   - 内容：必須の部分だけにする。ひな形の欄、決定内容、根拠となる会話
   - 参考資料：理由、選択肢、調査の結果、検討の経緯は [docs/references](docs/references/README.md) に分け、記録からリンクする。根拠は[0044](docs/records/decisions/0044-slim-decision-records.md)
@@ -129,7 +129,7 @@
   - 決裁基準の変更：決裁基準そのものの変更には、オーナーの承認が要る
   - 基準に当たらないこと：オーナーに聞かずに進め、作業記録に残す。逸脱しない範囲で、できるだけ自走する
   - 【必ず守る】承認のPRを出す前に、[承認のPRの出し方](.claude/rules/approval-pr.md)を必ず読む：記録の書き方、承認の方法、未決を残さないこと、まとめ方、参考資料の扱いを書いてある
-  - 承認できる人：オーナーの goataka だけ。goabot のApproveは承認にならない。承認の対象は意思決定の記録のフォルダ（docs/records/decisions）と .github/CODEOWNERS だけとする。根拠は[0041](docs/records/decisions/0041-owner-approval-for-decisions-folder.md)と[0042](docs/records/decisions/0042-codeowners-under-owner-approval.md)
+  - 承認できる人：オーナーの goataka だけ。goabot のApproveは承認にならない。承認の対象は、このリポジトリと kynt-ai-team の両方の、意思決定の記録のフォルダ（docs/records/decisions）と .github/CODEOWNERS だけとする。根拠は[0041](docs/records/decisions/0041-owner-approval-for-decisions-folder.md)と[0042](docs/records/decisions/0042-codeowners-under-owner-approval.md)
   - それ以外のPR：承認なしで、AIの判断で自由にマージしてよい
 - **指示と提案**：オーナーの発言は指示と提案に分かれる。指示は原則従い、実現方法を変える時はオーナーに確かめる。提案は断ってよく、目的に合えば実現方法を変えてよい。記録には、指示か提案か、受けたか断ったか変えたかを書く。どちらか分からない時は指示として扱う（この1文はAIの判断で、厳しい側に倒すため）。オーナーの指示（2026-12-15 23:30）「私からは提案と指示に分けて話します。指示は原則従ってください。提案は断っても良いです。いずれも目的に合致すれば、実現方法を変えても良いですが、指示の場合は変更時には確認してください。」
 - **出どころの区別**：意思決定の記録と作業記録では、オーナーの指示によるものと、AIが自分で決めたものを区別して書く。根拠は[0036](docs/records/decisions/0036-separate-owner-and-ai-decisions.md)。0001〜0034 の出どころは[0039](docs/records/decisions/0039-origins-of-records-0001-0034.md)

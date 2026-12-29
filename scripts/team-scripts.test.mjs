@@ -67,6 +67,15 @@ describe("kynt-ai-team のスクリプトを使う形", () => {
     expect(isSetup(".github/actions/team-scripts/action.yml")).toBe(true);
   });
 
+  it("意思決定の記録は、0055 からは kynt-ai-team に置く。こちらに足すと、番号と置き場所が2つに分かれる", () => {
+    const numbers = readdirSync("docs/records/decisions")
+      .map((name) => /^(\d{4})-/.exec(name)?.[1])
+      .filter(Boolean)
+      .map(Number);
+    expect(numbers).toHaveLength(53);
+    expect(Math.max(...numbers)).toBe(54);
+  });
+
   it("PRのひな形は、kynt-ai-team の試験が使う写しと同じ。片方だけを変えると、本文の道具が合わなくなる", () => {
     expect(read(".github/pull_request_template.md")).toBe(
       read(join(team, "fixtures/product-pull-request-template.md")),
