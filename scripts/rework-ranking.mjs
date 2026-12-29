@@ -3,17 +3,10 @@
 // 実測：GitHub のPRとレビューの記録。推定：使用量の記録に書いた、ツール呼び出しの目安。トークンの数は取れないため、分けて出す
 // 出どころ：オーナーの依頼（2026-12-26 13:00）の案7から、マネージャーが採用したもの（13:00）
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import {
-  branchOfChangeFile,
-  changeFiles,
-  kindOfChangeFile,
-  markBranch,
-  usageRows,
-} from "./changes.mjs";
+import { usageRows } from "./changes.mjs";
 import { isTrustedReview } from "./check-pr-record.mjs";
-import { prLookup, usagePath } from "./daily-report.mjs";
+import { prLookup, usageText } from "./daily-report.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 
 const top = 3;
@@ -193,16 +186,7 @@ export function reworkSection(gh, repo, today) {
       ...reworkOf(gh(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`)),
     }));
   const lookup = prLookup(pulls);
-  const rows = [
-    ...usageRows(readFileSync(usagePath, "utf8")),
-    ...changeFiles()
-      .filter((f) => kindOfChangeFile(f) === "usage-log")
-      .flatMap((f) =>
-        usageRows(readFileSync(f, "utf8")).map((row) =>
-          markBranch(row, branchOfChangeFile(f)),
-        ),
-      ),
-  ];
+  const rows = usageRows(usageText());
   const estimates = estimatesOf(rows, week).map((e) => {
     const pr = lookup(e.pr ?? "");
     return { ...e, pr: pr ? `#${pr.number}` : "" };

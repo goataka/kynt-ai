@@ -201,6 +201,15 @@ export function ClosingPanel({ state, user, onError }: Props) {
     );
   };
 
+  const premiumWage = (
+    <PremiumWageSection
+      state={state}
+      user={user}
+      month={month}
+      onError={onError}
+    />
+  );
+
   return (
     <section aria-labelledby="closing-heading">
       <h2 id="closing-heading">月の締めと給与向けの出力</h2>
@@ -477,12 +486,16 @@ export function ClosingPanel({ state, user, onError }: Props) {
           ))}
         </dl>
       </details>
-      <PremiumWageSection
-        state={state}
-        user={user}
-        month={month}
-        onError={onError}
-      />
+      {monthState.beforeStart ? (
+        // 使い始める前の月は打刻が無く、「賃金が未登録」の行が直すことに見えるので、たたむ。
+        // 人ごとの表は、前の月を締める時と5分で試す手順で使うので、たたまない。AC-K96
+        <details className="agreement-view">
+          <summary>割増賃金の分を開く（打刻の記録が無いため0）</summary>
+          {premiumWage}
+        </details>
+      ) : (
+        premiumWage
+      )}
     </section>
   );
 }

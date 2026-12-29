@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { previousJapanDay, rowsByRole, usagePath } from "./daily-report.mjs";
+import { previousJapanDay, rowsByRole, usageText } from "./daily-report.mjs";
 import { reworkSection } from "./rework-ranking.mjs";
 
 export const planPath = "docs/plan/release-plan.md";
@@ -285,9 +285,7 @@ function main() {
   const morning = (new Date().getUTCHours() + 9) % 24 < 12;
   const yesterday = previousJapanDay();
   const hadActivity = attempt(errors, "使用量の記録を読めない", false, () =>
-    morning
-      ? rowsByRole(readFileSync(usagePath, "utf8"), yesterday).size > 0
-      : false,
+    morning ? rowsByRole(usageText(), yesterday).size > 0 : false,
   );
   const reasons = reasonsOf({
     overdue: plan.overdue,
