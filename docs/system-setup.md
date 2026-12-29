@@ -218,7 +218,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 - **main のルールセットを取り込む**：kynt-ai-team の Settings → Rules → Rulesets →「New ruleset」→「Import a ruleset」：kynt-ai-team の [.github/rulesets/main.json](https://github.com/goataka/kynt-ai-team/blob/main/.github/rulesets/main.json) を手元に保存して選び、「Create」
   - 中身：名前は main-protection、Enforcement status は Active、対象は既定のブランチ、Bypass list は空。「Restrict deletions」と「Block force pushes」：オン。「Require a pull request before merging」：オン、承認は0件、「Dismiss stale pull request approvals when new commits are pushed」：オン、「Require review from Code Owners」：オン、マージは Squash だけ。「Require status checks to pass」：オン、必須のチェックは `check`、`gitleaks`、`PRの記録`（どれも GitHub Actions）
   - 理由：main への変更を、別の会話のレビューと自動の確かめを通ったPRだけにする。この製品の main との違いは、e2e が無いことだけ。オーナーの承認が要るのは、[CODEOWNERS](https://github.com/goataka/kynt-ai-team/blob/main/.github/CODEOWNERS) にある意思決定の記録のフォルダと、CODEOWNERS 自体だけ
-  - 頼む時：土台のPRがマージされ、main に確かめのワークフローが入った後。先に入れると、必須のチェックが一度も動かず、土台のPRをマージできない
+  - 頼む時：土台のPRがマージされた後（2026-12-29 18:46 にマージした）。取り込むファイル（main.json）が、それまで main に無いため
   - 状態：未済
 - **フォークのPRのワークフロー**：kynt-ai-team の Settings → Actions → General →「Approval for running fork pull request workflows from contributors」：Require approval for all external contributors、「Save」
   - 理由：4-2と同じ。公開のリポジトリなので、外部の人のPRで書き換えたワークフローを、中身を見る前に動かさない
