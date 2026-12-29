@@ -14,6 +14,7 @@ import { execMaxBuffer } from "./exec-buffer.mjs";
 import { ownerStand, verdictRecord } from "./release-criteria.mjs";
 import { prNumbers } from "./release-prs.mjs";
 import { reworkOf } from "./rework-ranking.mjs";
+import { jobLog } from "./job-log.mjs";
 
 /** 振り返りの観点リストの場所。package.json に固定した kynt-ai-team の版 */
 export const retrospectivePath =
@@ -218,7 +219,11 @@ function main() {
   }
   const repo = process.env.GITHUB_REPOSITORY ?? "goataka/kynt-ai";
   const run = (command, args) =>
-    execFileSync(command, args, { encoding: "utf8", maxBuffer: execMaxBuffer });
+    execFileSync(command, args, {
+      encoding: "utf8",
+      maxBuffer: execMaxBuffer,
+      stdio: "pipe",
+    });
   const gh = (path) => JSON.parse(run("gh", ["api", path]));
   const stop = (message) => {
     console.error(message);
@@ -267,9 +272,7 @@ function main() {
         /^e2e-part/.test(j.name) &&
         ["success", "failure"].includes(j.conclusion),
     );
-    const logs = jobs.map((j) =>
-      run("gh", ["api", `repos/${repo}/actions/jobs/${j.id}/logs`]),
-    );
+    const logs = jobs.map((j) => jobLog(run, repo, j.id));
     if (logs.length === 0) continue;
     if (candidate.conclusion === "failure")
       failures.push({ ...candidate, failed: failedCount(logs) });

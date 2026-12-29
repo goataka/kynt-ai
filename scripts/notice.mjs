@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { editionSummary } from "./release-candidate.mjs";
 import { editionOf, japanTime, passedCount } from "./release-published.mjs";
+import { jobLog } from "./job-log.mjs";
 
 /** 機能の候補の表から、番号の行と、その説明の行を読む */
 export function candidateOf(priorities, number) {
@@ -188,7 +189,11 @@ export const alreadySent = (statuses, { context, description }) =>
 
 const repo = process.env.GITHUB_REPOSITORY;
 const run = (command, args) =>
-  execFileSync(command, args, { encoding: "utf8", maxBuffer: execMaxBuffer });
+  execFileSync(command, args, {
+    encoding: "utf8",
+    maxBuffer: execMaxBuffer,
+    stdio: "pipe",
+  });
 const gh = (path) => JSON.parse(run("gh", ["api", path]));
 
 /** まだ送っていなければ、文を返し、送った後にコミットへ付ける印をファイルに書く */
@@ -223,9 +228,7 @@ function published() {
   ).jobs.filter((j) => /^e2e-part/.test(j.name));
   if (jobs.length === 0 || jobs.some((j) => j.conclusion !== "success"))
     return "";
-  const logs = jobs.map((j) =>
-    run("gh", ["api", `repos/${repo}/actions/jobs/${j.id}/logs`]),
-  );
+  const logs = jobs.map((j) => jobLog(run, repo, j.id));
   if (!logs.every((log) => log.includes(`公開中の版：${sha}`))) return "";
   const deploy = gh(
     `repos/${repo}/actions/runs?head_sha=${sha}&event=push&status=success&per_page=100`,
