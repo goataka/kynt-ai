@@ -73,7 +73,7 @@ export function canOpen(
   if (tab === Tab.password) return true;
   if (tab === Tab.status) return canSeeStatusSummary(user, employees, today);
   if (tab === Tab.shifts) return canSeeShifts(user, employees, today);
-  if (tab === Tab.overtime) return canSeeOvertime(user);
+  if (tab === Tab.overtime) return canSeeOvertime(user, employees, today);
   if (tab === Tab.closing) return canSeeClosing(user);
   if (tab === Tab.audit) return canSeeAuditLogs(user);
   if (tab === Tab.employees) return canSeeEmployees(user);
