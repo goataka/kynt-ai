@@ -3210,6 +3210,27 @@ describe("申請と承認の画面", () => {
     expect(year?.textContent).toMatch(/^\d{4}-$/);
   });
 
+  it("AC-B43 シフトの表の日付に、勤務表と同じ形で曜日が出る", async () => {
+    await renderWithDemoData("E003");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    const dates = [
+      ...document.querySelectorAll("table.shift-table tbody td:first-child"),
+    ].map((cell) => cell.textContent);
+    expect(dates).toHaveLength(31);
+    expect(dates.slice(0, 7)).toEqual([
+      "2026-12-01（火）",
+      "2026-12-02（水）",
+      "2026-12-03（木）",
+      "2026-12-04（金）",
+      "2026-12-05（土）",
+      "2026-12-06（日）",
+      "2026-12-07（月）",
+    ]);
+  });
+
   it("AC-K83 休日や休息、承認の段などを決めるタブは「会社のルール」という名前で、見出しも同じ", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
