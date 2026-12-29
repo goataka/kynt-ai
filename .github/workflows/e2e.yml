@@ -149,11 +149,18 @@ jobs:
             cat "$list"
           fi
       # 日本語の文字を出すため。無いと画面の画像の日本語が四角になる
+      # 2つ目から後は、Firefox と Safari を入れる時に Playwright が一緒に入れるフォント。ブラウザを入れる台と入れない台で書体が変わると、
+      # 行の高さがずれ、紹介ページの写真が「今の画面と違う」になる（#621 で4枚）。どの台にも同じものを入れる
       - name: 日本語のフォントを入れる
         timeout-minutes: 10
         run: |
+          fonts=(
+            fonts-noto-cjk
+            fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-color-emoji
+            fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable
+          )
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          sudo apt-get install -y --no-install-recommends "${fonts[@]}"
       # 変わったファイルから影響するユースケースを決め、実行の要約に出す（docs/requirements/use-cases.md）
       - if: github.event_name == 'pull_request'
         id: affected
