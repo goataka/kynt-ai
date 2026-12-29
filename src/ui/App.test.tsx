@@ -2245,20 +2245,52 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
-  it("AC-K61 勤務表に、要確認の印の種類ごとの日数と、本人と上長・人事のすることが出る", async () => {
-    await renderWithDemoData("E004");
-    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
-
+  const attentionGuide = () => {
     const guide = screen.getByRole("region", {
       name: "要確認の日と、すること",
     });
-    const items = within(guide).getAllByRole("listitem");
+    const items = [...guide.querySelectorAll(":scope > ul > li")];
     expect(items.length).toBeGreaterThan(0);
     items.forEach((item) => {
       expect(item.textContent).toMatch(/（\d+日）：/);
-      expect(item.textContent).toContain("本人：");
-      expect(item.textContent).toContain("上長と人事・労務：");
+      expect(item.textContent).toContain("すること：");
     });
+    const fold = guide.querySelector("details") as HTMLDetailsElement;
+    // もう一方がすることも、たたんだ所に種類の数だけある
+    expect(fold.open).toBe(false);
+    expect(fold.querySelectorAll("li")).toHaveLength(items.length);
+    return {
+      text: items.map((item) => item.textContent).join(""),
+      summary: fold.querySelector("summary")?.textContent,
+      folded: fold.querySelector("ul")?.textContent,
+    };
+  };
+  const selfStep = "申請のタブの「打刻修正」で、退勤の時刻を足します。";
+  const managerStep = "本人に打刻修正を申請してもらい、承認します。";
+
+  it("AC-K61 AC-K95 自分の勤務表では、要確認の印の種類ごとの日数と自分がすることを先に出し、上長と人事・労務の分はたたむ", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const { text, summary, folded } = attentionGuide();
+    expect(text).toContain(selfStep);
+    expect(text).not.toContain(managerStep);
+    expect(summary).toBe("上長と人事・労務がすること");
+    expect(folded).toContain(managerStep);
+  });
+
+  it("AC-K95 上長が部下の勤務表を見る時は、上長がすることを先に出し、本人の分はたたむ", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E003");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("対象の人"), {
+      target: { value: "E004" },
+    });
+    const { text, summary, folded } = attentionGuide();
+    expect(text).toContain(managerStep);
+    expect(text).not.toContain(selfStep);
+    expect(summary).toBe("本人がすること");
+    expect(folded).toContain(selfStep);
   });
 
   it("AC-F28 AC-F29 人事が36協定の有効期間を登録でき、切れた協定は知らせに出る", async () => {

@@ -30,18 +30,34 @@ export function stepLabels(template) {
   return labels;
 }
 
-/** 作業記録と使用量の記録の追記から、最後の行の時刻を拾う */
+/**
+ * 作業記録と使用量の記録の追記から、行の日付と時刻を拾う。
+ * 作業記録の行の日付は、その行の上の日付の見出しで決める（日付をまたいだ記録を、最後の日の行と書かないため。#578、#589 のレビュー）
+ */
 export function recordTimes(workLog, usageLog) {
-  const work = [...workLog.matchAll(/^- (\d{2}:\d{2}) /gm)].map((m) => m[1]);
+  const days = new Map();
+  const add = (date, time) =>
+    days.set(date, [...new Set([...(days.get(date) ?? []), time])]);
+  let heading;
+  for (const line of workLog.split("\n")) {
+    heading = /^## (\d{4}-\d{2}-\d{2})/.exec(line)?.[1] ?? heading;
+    const time = /^- (\d{2}:\d{2}) /.exec(line)?.[1];
+    if (heading && time) add(heading, time);
+  }
   const usage = [
     ...usageLog.matchAll(
       /^\| (\d{4}-\d{2}-\d{2}) \| [^|]+ \| (\d{2}:\d{2}) \|/gm,
     ),
   ];
   const lastUsage = usage.at(-1);
+  if (lastUsage) add(lastUsage[1], lastUsage[2]);
+  const dates = [...days].sort(([a], [b]) => a.localeCompare(b));
   return {
-    date: lastUsage?.[1],
-    times: [...new Set([...work, ...(lastUsage ? [lastUsage[2]] : [])])],
+    // 着手の報告は、最初の行の日
+    date: dates[0]?.[0],
+    rows: dates
+      .map(([date, times]) => `${date} ${times.join("、")}`)
+      .join(" と "),
   };
 }
 
@@ -63,7 +79,7 @@ export function buildBody({ note, template, branch, records, firstCommit }) {
     if (fields.has(id)) return fields.get(id);
     if (id === "S7" && records.date) {
       const name = branch.replaceAll("/", "-");
-      return `docs/changes/${name}.work-log.md と .usage-log.md の ${records.date} ${records.times.join("、")} の行`;
+      return `docs/changes/${name}.work-log.md と .usage-log.md の ${records.rows} の行`;
     }
     if (id === "S13" && fields.has("着手") && firstCommit)
       return `${records.date ?? ""} ${fields.get("着手")} にスレッドで報告（最初のコミットは ${firstCommit}）`.trim();
