@@ -135,7 +135,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
   - 中身：名前は release-protection。対象は `release` ブランチ。削除と強制 push を禁止。PR を必須にし、承認は0件、push で古い承認を取り消す、マージはマージコミットだけ。コードオーナーのレビューは必須にしない。必須のチェックは `check`、`gitleaks`、`e2e`、`PRの記録`、`公開の判定`。例外なし
   - 理由：公開を、公開の判定を通ったリリースPRだけにする（5-3）。コードオーナーのレビューを必須にしないのは、main と `release` で [CODEOWNERS](../.github/CODEOWNERS) が同じファイルになり、承認の対象が意思決定の記録のフォルダに限られてしまうため。背景は[0051](references/0051-release-gate.md)と[0054](references/0054-release-by-criteria.md)の参考資料
   - 頼む時：AIが `release` を作った直後。取り込むまで `release` は守られていないので、AIは `release` に push しない
-  - 状態：済（2026-12-15 23:26 に読み直して、release-protection が有効で、必須のチェックに `PRの記録` があることを確かめた。取り込んだ時の形は承認1件で、`公開の判定` は無い。変えるのは 5-3）
+  - 状態：済（2026-12-15 23:26 に読み直して、release-protection が有効で、必須のチェックに `PRの記録` があることを確かめた。取り込んだ時の形は承認1件で、`公開の判定` は無い。2026-12-29 20:28 に、5-3 の形に変えた）
 
 ## 5-2. PRの記録を必須にする
 
@@ -158,7 +158,7 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 - 頼む時：判定の仕組みが main に入り、リリースPRで動くことを確かめた後
 - 済むまで：今までどおり、オーナーがリリースPRを Approve した時だけ公開する
 - 戻す時：承認を1件と最後の push の承認のオンに戻してから、`公開の判定` を外す
-- 状態：未済。版 0.10.0 のリリースPR（#617）で判定が動くことを確かめ、0.10.0 をオーナーの Approve で公開した後に頼む。0.10.0 には、作った会話の識別子を照らせない前のPRが入っていて、判定だけでは通らないため
+- 状態：済（2026-12-29 19:55 に 0.10.0 を公開した後に頼み、20:28 にオーナーが設定した。AI が読み直し、承認が0件、最後の push の承認がオフ、`公開の判定` が必須で、中身が取り込みのファイルと同じことを確かめた）
 
 ## 6. Pages
 
@@ -237,20 +237,20 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
   - 中身：名前は main-protection、Enforcement status は Active、対象は既定のブランチ、Bypass list は空。「Restrict deletions」と「Block force pushes」：オン。「Require a pull request before merging」：オン、承認は0件、「Dismiss stale pull request approvals when new commits are pushed」：オン、「Require review from Code Owners」：オン、マージは Squash だけ。「Require status checks to pass」：オン、必須のチェックは `check`、`gitleaks`、`PRの記録`（どれも GitHub Actions）
   - 理由：main への変更を、別の会話のレビューと自動の確かめを通ったPRだけにする。この製品の main との違いは、e2e が無いことだけ。オーナーの承認が要るのは、[CODEOWNERS](https://github.com/goataka/kynt-ai-team/blob/main/.github/CODEOWNERS) にある意思決定の記録のフォルダと、CODEOWNERS 自体だけ
   - 頼む時：土台のPRがマージされた後（2026-12-29 18:44 にマージした）。取り込むファイル（main.json）が、それまで main に無いため
-  - 状態：未済
+  - 状態：済（2026-12-29 20:29 にオーナーが取り込んだ。AI が読み直し、main-protection が有効で、中身が取り込みのファイルと同じことを確かめた）
 - **フォークのPRのワークフロー**：kynt-ai-team の Settings → Actions → General →「Approval for running fork pull request workflows from contributors」：Require approval for all external contributors、「Save」
   - 理由：4-2と同じ。公開のリポジトリなので、外部の人のPRで書き換えたワークフローを、中身を見る前に動かさない
   - 頼む時：ルールセットと一緒に
-  - 状態：未済
+  - 状態：確かめられない（goabot に読む権限が無い）
 - **Issue と PR を作れる人**：kynt-ai-team の Settings → Moderation options → Interaction limits の「Limit to repository collaborators」、期間「6 months」
   - 理由：3と同じ。公開のリポジトリなので、外部の人の書き込みで AI に指示を混ぜられる入口を減らす。統制の文書を置くので、この製品と同じ守りにする
   - 期限：6か月で切れる。この製品の分と一緒に設定し直す
   - 頼む時：ルールセットと一緒に
-  - 状態：未済
+  - 状態：確かめられない（goabot に読む権限が無い）
 - **秘密と脆弱性の守り**：kynt-ai-team の Settings → Advanced Security：「Private vulnerability reporting」、「Dependabot alerts」、「Dependabot security updates」、「Secret Protection」とその下の「Push protection」：どれも「Enable」
   - 理由：7と同じ。公開のリポジトリでは無料。記録を多く置くので、秘密の push を GitHub の側でも止める
   - 頼む時：ルールセットと一緒に
-  - 状態：未済
+  - 状態：「Private vulnerability reporting」は未済（2026-12-29 に AI が読み直した）。ほかの4つは確かめられない（goabot に読む権限が無い）
 - **頼まないもの**：「Allow GitHub Actions to create and approve pull requests」は、オフ（既定）のまま。ロックファイルの必須も要らない（kynt-ai-team のワークフローは、アクションを40文字のコミットで書いている）。Slack の Secret も置かない（知らせはこの製品のワークフローだけが送る）
 
 ## 12. Slack への知らせ
