@@ -133,9 +133,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       # 対応するブラウザ（NF-01）の確かめに使う。Chrome は Ubuntu に入っているものを使う
       # 入れる手順が止まったまま仕事の時間切れになったことがある（版 0.7.0 の振り返りの RT-15）。1回を4分で切り、3回まで試す
+      # 4分で切っても、裏の apt は動き続けて場所をふさぐ。前の apt が終わるのを200秒まで待ってから、残りを続ける（D-079）
       - name: Firefox と Safari（WebKit）を入れる
         timeout-minutes: 15
         run: |
+          echo 'DPkg::Lock::Timeout "200";' | sudo tee /etc/apt/apt.conf.d/99-lock-timeout
           for attempt in 1 2 3; do
             if timeout 240 pnpm exec playwright install --with-deps firefox webkit; then
               exit 0
