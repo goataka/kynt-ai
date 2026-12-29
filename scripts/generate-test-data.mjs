@@ -1,9 +1,11 @@
 // 試しのデータのJSONを作る。docs/requirements/test-data.md の設計に合わせる
-// 使い方：node scripts/generate-test-data.mjs
+// 使い方：node scripts/generate-test-data.mjs。JSON は手で直さず、必ずこれで作る
 // 人と会社はすべて架空。パスワードはJSONに入れず、読み込む時に発行する
 import { writeFileSync } from "node:fs";
 
-const output = new URL("../src/demo/test-data.json", import.meta.url);
+// 書き先を渡すと、そこへ書く（中身とスクリプトの食い違いを見る試験で使う）
+const output =
+  process.argv[2] ?? new URL("../src/demo/test-data.json", import.meta.url);
 
 /** 決まった時間で働く勤務形態の始業と終業 */
 const fixedTimes = {
@@ -485,8 +487,8 @@ const staffDetails = {
       scheduledHolidayWeekdays: [2, 4, 6],
     },
   },
-  // 自動車の運転の業務（AC-F22）：店の配送を受け持つ
-  E035: { driver: true },
+  // 自動車の運転の業務（AC-F22）：店の配送を受け持つ。運転する車はトラック（AC-F40）
+  E035: { driver: true, driverVehicle: "truck" },
   // 18歳未満のアルバイト（AC-F25）：高校生。18歳になる日は来年の夏
   E037: { adultDate: "2027-07-15" },
   // ほかの会社の時間の申告（AC-C37）：管理モデルを使わない副業の人
@@ -664,6 +666,17 @@ for (const [id, , , , workStyleId] of staff) {
     const hours = [6, 7, 7.5, 8, 8, 8.5, 9, 10][Math.floor(random() * 8)];
     const end = Math.max(start + hours * 60 + 60, 15 * 60);
     shift("E024", date, clock(start), clock(end), lunch);
+  }
+}
+
+// フレックス（E005）の11月：本人が確定した月なので、承認する上長が合計を見られるように打刻を入れる
+// 日付は読み込む月に合わせて週の単位でずれる。ずれた後も前の月の初めから打刻があるように、10月の終わりから入れる
+{
+  const random = seeded("E005-november");
+  for (const date of dates("2026-10-26", "2026-11-30").filter(isWeekday)) {
+    const start = 8 * 60 + 30 + Math.floor(random() * 5) * 15;
+    const hours = [7, 7.5, 8, 8, 8.5, 9][Math.floor(random() * 6)];
+    shift("E005", date, clock(start), clock(start + hours * 60 + 60), lunch);
   }
 }
 

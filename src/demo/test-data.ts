@@ -72,7 +72,7 @@ export const testShiftAssignments = (raw.collections.shiftAssignments ??
 export const testCompanyName = "サンプル商事株式会社";
 
 /** 試しのデータの版。会社や人、勤怠の中身を変えたら上げる。不具合 D-023 */
-export const testDataVersion = 5;
+export const testDataVersion = 6;
 
 /** 試しのデータの勤務先の一覧。架空の店舗と現場。要件 A-13 */
 export const testWorkSites: readonly string[] = [
