@@ -120,6 +120,20 @@ export async function blurFocus(page: Page) {
   });
 }
 
+/**
+ * 紹介ページの画像を撮る時の書体。日本語の設定の Linux では、画面の書体（system-ui）が太字の無い書体になり、見出しとボタンが細く写る。
+ * 利用者の Windows や Mac では太字で出るので、太字のある書体に替えてから撮る（RT-25）。動きの試験には使わない
+ */
+export async function useBoldCapableFont(page: Page) {
+  await page.evaluate(async () => {
+    document.documentElement.style.setProperty(
+      "--font",
+      '"Noto Sans CJK JP", "Noto Sans JP", sans-serif',
+    );
+    await document.fonts.ready;
+  });
+}
+
 export async function logScreenshot(
   page: Page,
   name: string,

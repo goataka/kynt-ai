@@ -8,6 +8,7 @@ import {
   openTab,
   openWithTestData,
   switchUser,
+  useBoldCapableFont,
 } from "./helpers";
 
 /**
@@ -28,6 +29,7 @@ async function shootFrom(
   name: string,
   above = 16,
 ) {
+  await useBoldCapableFont(page);
   await target.evaluate((element, margin) => {
     const top = element.getBoundingClientRect().top + window.scrollY;
     window.scrollTo(0, Math.max(0, top - margin));
