@@ -15,6 +15,10 @@ import { ownerStand, verdictRecord } from "./release-criteria.mjs";
 import { prNumbers } from "./release-prs.mjs";
 import { reworkOf } from "./rework-ranking.mjs";
 
+/** 振り返りの観点リストの場所。package.json に固定した kynt-ai-team の版 */
+export const retrospectivePath =
+  "node_modules/kynt-ai-team/docs/release-retrospective.md";
+
 /** GitHub の時刻（UTC）を、日本の「年-月-日 時:分」にする */
 export const japanTime = (iso) =>
   new Date(Date.parse(iso) + 9 * 60 * 60 * 1000)
@@ -424,9 +428,7 @@ function main() {
         version,
         previous,
         date: now.slice(0, 10),
-        viewpoints: viewpointsOf(
-          readFileSync("docs/release-retrospective.md", "utf8"),
-        ),
+        viewpoints: viewpointsOf(readFileSync(retrospectivePath, "utf8")),
         tasks,
         facts: {
           "RV-01": `PR ${numbers.length}件が入った`,

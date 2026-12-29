@@ -6,7 +6,7 @@
 
 - **根拠**：オーナーの指示（2026-12-15 20:31）「予定より早いですが、一旦リリースを行います。準備をお願いします。リリース前のプロセスなど諸々を整備して、連絡をください。」と、20:01、20:03 の開発の手順と品質の指示。手順と役割の割り振りは、AIの判断で決めた
 - **最終判断**：公開の基準14項目と、別のレビューの役の「公開の判定」で決める。根拠は[0054](records/decisions/0054-release-by-criteria.md)。設定が変わるまでの扱いは[リリースの手順](manual/release-procedure.md)にある
-- **つながり**：[品質の定義と守り方](quality/README.md#リリースの完成)の「リリースの完成」を満たすための手順。役割は[チーム内の役割と点検](team-roles.md)、PRごとの手順は[開発の手順](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md)
+- **つながり**：[品質の定義と守り方](quality/README.md#リリースの完成)の「リリースの完成」を満たすための手順。役割は[チーム内の役割と点検](https://github.com/goataka/kynt-ai-team/blob/main/docs/team-roles.md)、PRごとの手順は[開発の手順](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md)
 
 ## 目次
 
@@ -41,7 +41,7 @@ RP は Release Preparation の略です。
 | RP-14 | 公開の判定 | レビュー、リリース管理 | 作った役が自分で公開してよいとする。オーナーが版の出ることを知らない | 版と予定をオーナーに1回知らせてから、レビューの役が判断書と根拠を開き、リリースPRに「公開の判定」を記録する。機械の11項目とそろうと、自動でマージされ公開される。承認を受ける記録や、当日の設定がある時は、画面、項目、値を並べて別に頼む |
 | RP-15 | 公開と公開の後の確かめ | リリース管理、運用 | 公開が取り消される。配られた版が違う | [公開の後の確かめ](manual/release-procedure.md#公開の後の確かめ)のとおり、Deploy と E2E が通り、`version.txt` が出した版のSHA |
 | RP-16 | 公開の後の項目を閉じる | リリース管理 | 公開の後に確かめるとした項目が、結果の出た後も「公開の後」「まだ」のまま残り、判断の記録が今と食い違う | RP-15 の翌日までに、リリース判断書の「6. 公開の後の結果」を書く。前の版までに公開の後へ回した項目、品質の全体図とシステム部門の設定手順の状態も見る。結果の出ないものは、[リリース計画](plan/release-plan.md#公開の後に残っていること)に載せる |
-| RP-17 | 振り返り | 計画 | 同じ手戻りを次の版でも繰り返す。振り返りの観点が抜ける | RP-15 の翌日までに、[リリースの振り返り](release-retrospective.md)の観点リストの全部の観点を確かめ、次の版に生かすタスクを出し、[振り返りの記録](records/retrospectives/README.md)に残す |
+| RP-17 | 振り返り | 計画 | 同じ手戻りを次の版でも繰り返す。振り返りの観点が抜ける | RP-15 の翌日までに、[リリースの振り返り](https://github.com/goataka/kynt-ai-team/blob/main/docs/release-retrospective.md)の観点リストの全部の観点を確かめ、次の版に生かすタスクを出し、[振り返りの記録](records/retrospectives/README.md)に残す |
 
 ## 道具で作る所
 
@@ -117,7 +117,7 @@ RP は Release Preparation の略です。
 ### RP-17 振り返り
 
 - **時機**：RP-15 の翌日まで。RP-16 と並べて進めてよい
-- **やり方**：[リリースの振り返り](release-retrospective.md)のとおり。観点リストを見直してから、全部の観点を確かめる
+- **やり方**：[リリースの振り返り](https://github.com/goataka/kynt-ai-team/blob/main/docs/release-retrospective.md)のとおり。観点リストを見直してから、全部の観点を確かめる
 - **残すもの**：[振り返りの記録](records/retrospectives/README.md)の `版.md`。出したタスクは、その記録のタスクの一覧で追い、次の版の振り返りで状態を確かめる
 
 ## 実行の記録
