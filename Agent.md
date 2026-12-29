@@ -48,7 +48,7 @@
 - **止まらない**：返事待ちがあっても、暫定の仮定で進められる作業は止めずに着手する。手が空いたら、ほかに進められることがないかを確かめ、オーナーの返事なしでは進められないものだけを待ちにする。出どころはオーナーの指示（2026-12-13 18:38）
 - **次の作業にすぐ着手する**：作業が終わるたびに、[リリース計画](docs/plan/release-plan.md#日ごとの計画)を見て、次の項目にすぐ着手する。計画が空になったら、次にやるべきことを考えて計画に足し、着手する。報告は、着手した状態で行う。オーナーの指示（2026-12-13 21:33）「作業の終わりには次に着手すべき内容を確認して実行するようにしてください。」
 - **設定の依頼**：システム部門に GitHub などの設定を頼むときは、画面の場所、項目、値を書き、同じPRで[システム部門の設定手順](docs/system-setup.md)を更新する。オーナーの指示（2026-12-14 08:24）「システム部門に依頼した内容は再セットアップを想定して、ドキュメントに纏めておいて。」
-- **着手の報告**：機能、画面や紹介サイトの変更、不具合の直しに着手する時は、1件ずつ、ほかの報告と混ぜずに、スレッドに「着手：（何を作る・直すか）」と、誰のどの課題か、点数か理由を1から2行で報告する。版の番号上げや記録だけのPRは要らない。PRの手順の記録の S13 に報告した時刻を書く。時刻が無いか、PRの最初のコミットより後だと、PRの記録のチェックが落ちる。機能と不具合のPRは対象外にできない。オーナーの指摘（2026-12-24 19:27）「ちなみに、開発案件着手時の連絡がなくなっています。」
+- **着手の報告**：機能、画面や紹介サイトの変更、不具合の直しに着手する時は、最初のコミットの前に、1件ずつ `pnpm run pr:start` で Slack に知らせる。記録だけのPRは要らない。出てきた実行の URL をPRの S13 に書く。最初のコミットより後だと、PRの記録のチェックが落ちる。書き方は[開発の手順](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md#変更の種類ごとに必ず通す手順)の S13。オーナーの指摘（2026-12-24 19:27）「ちなみに、開発案件着手時の連絡がなくなっています。」
 - **PRのリンク**：PRを示すときは、毎回そのPRのURLをリンクで付ける。根拠は[0043](docs/records/decisions/0043-link-pr-urls.md)
 
 ### 機能を作る前に【必ず守る】
@@ -107,7 +107,7 @@
 
 ### 開発の手順と品質
 
-- **手順**：[開発の手順](docs/process.md)の、変更の種類ごとに決まった手順を通し、PRの本文に実行の記録と根拠を書く。ひな形は [.github/pull_request_template.md](.github/pull_request_template.md)
+- **手順**：[開発の手順](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md)の、変更の種類ごとに決まった手順を通し、PRの本文に実行の記録と根拠を書く。ひな形は [.github/pull_request_template.md](.github/pull_request_template.md)
 - **レビューの分離**：作ったセッションと別のセッションがレビューし、PRにレビューの記録を残す。自分で作ったPRのレビューの記録は書かない。[PRの記録](.github/workflows/pr-record.yml)が欠けを見つけるとマージできない
 - **ユースケース**：画面や流れを変える時は、[ユースケース](docs/requirements/use-cases.md)の行と、E2Eの `@UC-xx` の札を同じPRで直す。影響するユースケースは CI が決めて流す
 - **品質の定義**：完成の定義と品質の目標は[品質の定義と守り方](docs/quality/README.md)
@@ -129,7 +129,7 @@
   - 決裁基準の変更：決裁基準そのものの変更には、オーナーの承認が要る
   - 基準に当たらないこと：オーナーに聞かずに進め、作業記録に残す。逸脱しない範囲で、できるだけ自走する
   - 【必ず守る】承認のPRを出す前に、[承認のPRの出し方](.claude/rules/approval-pr.md)を必ず読む：記録の書き方、承認の方法、未決を残さないこと、まとめ方、参考資料の扱いを書いてある
-  - 承認できる人：オーナーの goataka だけ。goabot のApproveは承認にならない。承認の対象は、このリポジトリと kynt-ai-team の両方の、意思決定の記録のフォルダ（docs/records/decisions）と .github/CODEOWNERS だけとする。根拠は[0041](docs/records/decisions/0041-owner-approval-for-decisions-folder.md)と[0042](docs/records/decisions/0042-codeowners-under-owner-approval.md)
+  - 承認できる人：オーナーの goataka だけ。goabot のApproveは承認にならない。承認の対象は、このリポジトリと kynt-ai-team の両方の、意思決定の記録のフォルダ（docs/records/decisions）と .github/CODEOWNERS だけとする。根拠は[0041](docs/records/decisions/0041-owner-approval-for-decisions-folder.md)、[0042](docs/records/decisions/0042-codeowners-under-owner-approval.md)と[0055](https://github.com/goataka/kynt-ai-team/blob/main/docs/records/decisions/0055-governance-in-team-repo.md)
   - それ以外のPR：承認なしで、AIの判断で自由にマージしてよい
 - **指示と提案**：オーナーの発言は指示と提案に分かれる。指示は原則従い、実現方法を変える時はオーナーに確かめる。提案は断ってよく、目的に合えば実現方法を変えてよい。記録には、指示か提案か、受けたか断ったか変えたかを書く。どちらか分からない時は指示として扱う（この1文はAIの判断で、厳しい側に倒すため）。オーナーの指示（2026-12-15 23:30）「私からは提案と指示に分けて話します。指示は原則従ってください。提案は断っても良いです。いずれも目的に合致すれば、実現方法を変えても良いですが、指示の場合は変更時には確認してください。」
 - **出どころの区別**：意思決定の記録と作業記録では、オーナーの指示によるものと、AIが自分で決めたものを区別して書く。根拠は[0036](docs/records/decisions/0036-separate-owner-and-ai-decisions.md)。0001〜0034 の出どころは[0039](docs/records/decisions/0039-origins-of-records-0001-0034.md)
