@@ -15,6 +15,10 @@ import { prNumbers } from "./release-prs.mjs";
 
 export const todo = "（書く）";
 
+/** package.json に固定した kynt-ai-team の版。無ければ undefined */
+export const teamPinOf = (packageJson) =>
+  JSON.parse(packageJson).devDependencies?.["kynt-ai-team"];
+
 /** 公開の基準のスクリプトが出した表から、番号ごとの結果と根拠を読む */
 export function criteriaOf(report) {
   return Object.fromEntries(
@@ -277,17 +281,19 @@ function main() {
     .flatMap((f) => /(D-\d+)\.md$/.exec(f)?.[1] ?? []);
   const checkFiles = [
     ".github/workflows/pr-record.yml",
-    "scripts/check-pr-record.mjs",
+    ".github/actions/team-scripts/action.yml",
     "scripts/exec-buffer.mjs",
   ];
-  const checksChanged = git(
-    "diff",
-    "--name-only",
-    release,
-    head,
-    "--",
-    ...checkFiles,
-  );
+  const checksChanged = [
+    ...git("diff", "--name-only", release, head, "--", ...checkFiles)
+      .split("\n")
+      .filter(Boolean),
+    // PRの記録の確かめは、package.json に固定した kynt-ai-team の版で動く
+    ...(teamPinOf(show(release, "package.json")) ===
+    teamPinOf(show(head, "package.json"))
+      ? []
+      : ["package.json に固定した kynt-ai-team の版"]),
+  ];
   const open = gh(`repos/${repo}/pulls?state=open&per_page=100`)
     .filter((p) => p.number !== Number(pr))
     .map((p) => `#${p.number}`);
@@ -382,7 +388,7 @@ function main() {
     ],
     "RP-04": [
       role,
-      `先頭は \`${sha}\`。確かめの仕組みは、前の版の後に${checksChanged ? ` ${checksChanged.split("\n").join("、")} が変わっている` : "変わっていない"}${releaseOnly ? `。\`release\` を取り込んだ。\`release\` だけにあるコミット（${releaseOnly}）が、どれも main にもあること：${todo}` : ""}`,
+      `先頭は \`${sha}\`。確かめの仕組みは、前の版の後に${checksChanged.length > 0 ? ` ${checksChanged.join("、")} が変わっている` : "変わっていない"}${releaseOnly ? `。\`release\` を取り込んだ。\`release\` だけにあるコミット（${releaseOnly}）が、どれも main にもあること：${todo}` : ""}`,
       pullLink(pr),
     ],
     "RP-05": [

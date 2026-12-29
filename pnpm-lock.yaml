@@ -228,6 +228,9 @@ importers:
       jsdom:
         specifier: ^31.2.0
         version: 31.3.0
+      kynt-ai-team:
+        specifier: github:goataka/kynt-ai-team#8fabf87bb0e9beac2ee1ef99cf3b903936ca84b3
+        version: https://codeload.github.com/goataka/kynt-ai-team/tar.gz/8fabf87bb0e9beac2ee1ef99cf3b903936ca84b3
       lint-staged:
         specifier: ^17.7.0
         version: 17.7.0
@@ -923,6 +926,11 @@ packages:
   katex@0.18.10:
     resolution: {integrity: sha512-/B6p9eY9DX7aHBfpkHdpirDTZ5QH9xTwL9y837PWuzuv41O5jFdqNQwVQEQsimY0/iVNkwBY4+4hMfhQ7d4Dbw==}
     hasBin: true
+
+  kynt-ai-team@https://codeload.github.com/goataka/kynt-ai-team/tar.gz/8fabf87bb0e9beac2ee1ef99cf3b903936ca84b3:
+    resolution: {gitHosted: true, integrity: sha512-9w/wC3VrUN5F1tBKMOYzlX2Tybn7qSx/QUOQIhL4oSOd2W1dzx1yVFBZdAs56HkKDsuSX/J2p+bdTskGuVOpiQ==, tarball: https://codeload.github.com/goataka/kynt-ai-team/tar.gz/8fabf87bb0e9beac2ee1ef99cf3b903936ca84b3}
+    version: 0.1.0
+    engines: {node: '>=26'}
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -1969,6 +1977,8 @@ snapshots:
   katex@0.18.10:
     dependencies:
       commander: 15.1.0
+
+  kynt-ai-team@https://codeload.github.com/goataka/kynt-ai-team/tar.gz/8fabf87bb0e9beac2ee1ef99cf3b903936ca84b3: {}
 
   lightningcss-android-arm64@1.33.0:
     optional: true

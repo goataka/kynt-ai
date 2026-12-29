@@ -74,7 +74,7 @@ RP は Release Preparation の略です。
 
 - **前の版で候補に足したコミットがある時**：`release` に、main と中身が同じで別のコミットが入っていて、リリースPRが衝突することがある（版 0.10.0）。足したPRがどれも main にあることを確かめてから、候補のブランチで `git merge -s ours origin/release` をして取り込む。取り込んだ後に `git diff 版を付けたPRのマージのSHA HEAD` が空であることを確かめる
 - **下書きで出す**：リリースPRは下書きで出し、RP-13 のレビューが「問題なし」になってから、RP-14 の依頼の直前に下書きを外す。下書きを外した後は、本文の直しやレビューのたびに「PRの記録」が動き、欠けがあると失敗の知らせが届くため（不具合の記録 D-038）
-- **先の確かめで試す**：リリースPRの「PRの記録」は、不正を防ぐため、先の `release` にある前の版のスクリプトで動く。前の版の後に確かめの仕組みが変わったかを、`git fetch origin release && git diff --stat origin/release rc/版 -- .github/workflows/pr-record.yml scripts/check-pr-record.mjs scripts/exec-buffer.mjs` で出し、結果を実行の記録に書く。差がある時は、下書きを外す前に、`release` の版のスクリプトでリリースPRを手元で確かめる（`git worktree add /tmp/release-check origin/release` で `release` の版を別の場所に出し、そこで `GITHUB_REPOSITORY` と `PR_NUMBER` を付けて `node scripts/check-pr-record.mjs` を動かす。スクリプトはほかのファイルを読み込むので、1つのファイルだけを出しても動かない。版 0.5.0 の振り返りの RT-04）。レビューの欠けのほかで落ちる時は、RP-14 に進まずオーナーに知らせる
+- **先の確かめで試す**：リリースPRの「PRの記録」は、不正を防ぐため、先の `release` にある前の版のスクリプトで動く。前の版の後に確かめの仕組みが変わったかを、`git fetch origin release && git diff origin/release rc/版 -- .github/workflows/pr-record.yml .github/actions/team-scripts package.json` で出し、結果を実行の記録に書く。差がある時は、下書きを外す前に、`release` の版のスクリプトでリリースPRを手元で確かめる（`git worktree add /tmp/release-check origin/release` で `release` の版を別の場所に出し、そこで `pnpm install --frozen-lockfile` をして、`GITHUB_REPOSITORY` と `PR_NUMBER` を付けて `node node_modules/kynt-ai-team/scripts/check-pr-record.mjs` を動かす。版 0.10.0 までの `release` では `node scripts/check-pr-record.mjs`。スクリプトはほかのファイルを読み込むので、1つのファイルだけを出しても動かない。版 0.5.0 の振り返りの RT-04）。レビューの欠けのほかで落ちる時は、RP-14 に進まずオーナーに知らせる
 
 ### RP-05 完成の定義の確認
 
@@ -100,7 +100,7 @@ RP は Release Preparation の略です。
 
 ### RP-14 公開の判定
 
-- **頼む前の確かめ**：下書きを外し、自動マージを有効にした後に、`GH_REPO=goataka/kynt-ai node scripts/check-head-checks.mjs <リリースPRの番号>` を通す。リリースPRの先頭で、「PRの記録」、check、e2e、gitleaks の最新の実行が success で、ほかの確かめに落ちたものが無いことを確かめる。通らない時は頼まずに直す（不具合の記録 D-075）
+- **頼む前の確かめ**：下書きを外し、自動マージを有効にした後に、`GH_REPO=goataka/kynt-ai node node_modules/kynt-ai-team/scripts/check-head-checks.mjs <リリースPRの番号>` を通す。リリースPRの先頭で、「PRの記録」、check、e2e、gitleaks の最新の実行が success で、ほかの確かめに落ちたものが無いことを確かめる。通らない時は頼まずに直す（不具合の記録 D-075）
 - **知らせる**：メインのチャットで、版、何が変わるか、判定に入ることを1回知らせる。返事は待たない。リリースPRとリリース判断書のURLを付ける
 - **自動マージ**：下書きを外した後に、AI が `gh api -X PUT repos/goataka/kynt-ai/pulls/<番号>/ccr/auto_merge -f merge_method=merge` で有効にする。「公開の判定」と必須のチェックがそろうと GitHub がマージコミットでマージする
 - **判定の仕方**：レビューの役は、RP-13 と同じ会話で行ってよい。作った役の書いた結果を写さず、3項目（11 重い不具合、12 検証の結果、14 費用）は自分で根拠を開く。書き方は[リリース判断書](release-decision/README.md#公開の判定の書き方)

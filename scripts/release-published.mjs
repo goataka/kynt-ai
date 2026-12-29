@@ -6,7 +6,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { addHistoryEntries } from "./changes.mjs";
-import { isTrustedReview, parseReview } from "./check-pr-record.mjs";
+import {
+  isTrustedReview,
+  parseReview,
+} from "kynt-ai-team/scripts/check-pr-record.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { ownerStand, verdictRecord } from "./release-criteria.mjs";
 import { prNumbers } from "./release-prs.mjs";

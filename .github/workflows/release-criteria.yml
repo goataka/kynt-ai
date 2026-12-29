@@ -87,6 +87,10 @@ jobs:
         with:
           node-version-file: main/.nvmrc
       - if: steps.pr.outputs.number
+        uses: ./main/.github/actions/team-scripts
+        with:
+          dir: main
+      - if: steps.pr.outputs.number
         name: 公開の基準の合否を出す
         working-directory: main
         env:

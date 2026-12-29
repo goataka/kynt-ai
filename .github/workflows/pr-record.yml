@@ -2,7 +2,7 @@ name: PRの記録
 
 # PRの本文の「手順の記録」と、作成とは別のセッションのレビューの記録を確かめる（docs/process.md）
 # 欠けていれば落ちる。ルールセットで必須の確かめにすると、落ちたPRはマージできない
-# 確かめのスクリプトは元のブランチ（main）の版を使う。このワークフローの定義そのものはPRの版で動くため、変えたPRはレビューの役が特に見る（docs/process.md の限界の表）
+# 確かめのスクリプトは、元のブランチ（main）の package.json に固定した kynt-ai-team の版を使う。PRの中で固定を変えても、そのPRには効かない。このワークフローの定義そのものはPRの版で動くため、変えたPRはレビューの役が特に見る（docs/process.md の限界の表）
 # 根拠：オーナーの指示（2026-12-15 20:01）「各対応毎に実行されたか記録を残すようにしてください。それをレビューする人は別の役割として定義して、不正が行われないようにしてください。」
 
 on:
@@ -35,13 +35,9 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
-      # 元のブランチにまだ確かめの仕組みが無い時（仕組みを入れるPR）だけ、PRの版を使う
-      - name: 元のブランチに無ければPRの版を使う
-        if: hashFiles('scripts/check-pr-record.mjs') == ''
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
+      # 元のブランチが、確かめのスクリプトを kynt-ai-team へ移す前の版の時（移すPRと、0.11.0 のリリースPR）は、元のブランチにあるものを使う
+      - if: hashFiles('.github/actions/team-scripts/action.yml') != ''
+        uses: ./.github/actions/team-scripts
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
@@ -49,7 +45,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node scripts/check-pr-record.mjs
+        run: |
+          if [ -f .github/actions/team-scripts/action.yml ]; then
+            node node_modules/kynt-ai-team/scripts/check-pr-record.mjs
+          else
+            node scripts/check-pr-record.mjs
+          fi
       # 確かめが通った時だけ動く。動かし直した実行も、その時のPRの本文とレビューを読んで確かめ直す
       - name: 同じコミットで前に落ちた実行を動かし直す
         env:

@@ -1,0 +1,32 @@
+name: kynt-ai-team のスクリプトを取り出す
+# PRごとの手順の確かめと道具は、組織と統制のリポジトリ（goataka/kynt-ai-team、公開）にある（docs/process.md）
+# 依存を入れない（pnpm install をしない）ジョブで使う。package.json に固定したコミットだけを取り出し、そのコミットが
+# kynt-ai-team の main に入っている（レビューを通った）ことも確かめる。どれかが違えば落ち、確かめをせずに進まない
+description: package.json に固定したコミットの kynt-ai-team を取り出し、main に入っていることを確かめる
+inputs:
+  dir:
+    description: このリポジトリを取り出した場所
+    default: "."
+  into:
+    description: 置く場所。無ければ、dir の node_modules/kynt-ai-team
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DIR: ${{ inputs.dir }}
+        INTO: ${{ inputs.into }}
+      run: |
+        set -euo pipefail
+        commit=$(jq -er '.devDependencies["kynt-ai-team"] | capture("^github:goataka/kynt-ai-team#(?<commit>[0-9a-f]{40})$").commit' "$DIR/package.json")
+        into=${INTO:-"$DIR/node_modules/kynt-ai-team"}
+        git init -q "$into"
+        git -C "$into" remote add origin https://github.com/goataka/kynt-ai-team.git
+        git -C "$into" fetch -q --no-tags --filter=blob:none origin main
+        if ! git -C "$into" merge-base --is-ancestor "$commit" origin/main; then
+          echo "::error::package.json に固定した kynt-ai-team のコミット（$commit）が、kynt-ai-team の main にありません"
+          exit 1
+        fi
+        git -C "$into" checkout -q --detach "$commit"
+        echo "kynt-ai-team $commit を取り出した"

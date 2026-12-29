@@ -125,7 +125,7 @@ jobs:
           shopt -s nullglob
           files=(./*.txt)
           if [ ${#files[@]} -eq 0 ]; then echo "この35日の本文とコメントはありません"; exit 0; fi
-          node "$GITHUB_WORKSPACE/scripts/check-personal-info.mjs" "${files[@]}"
+          node "$GITHUB_WORKSPACE/node_modules/kynt-ai-team/scripts/check-personal-info.mjs" "${files[@]}"
 
       - id: sec02
         name: SEC-02 秘密情報が入っていない
