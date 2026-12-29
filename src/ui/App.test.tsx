@@ -2020,6 +2020,40 @@ describe("申請と承認の画面", () => {
     ).toBeGreaterThan(1);
   });
 
+  it("AC-K96 使い始める前の月は案内を先に出し、人ごとの表と割増賃金をたたむ。使い始めた月はたたまない", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    const foldOf = (month: string) =>
+      screen
+        .getByRole("table", {
+          name: new RegExp(`^${month}分の給与向けの集計`),
+          hidden: true,
+        })
+        .closest("details");
+    expect(foldOf("2026-12")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    const fold = foldOf("2026-11");
+    expect(fold?.open).toBe(false);
+    expect(fold?.querySelector("summary")?.textContent).toBe(
+      "この月の人ごとの表を開く（打刻の記録が無いため0）",
+    );
+    // 案内は、たたんだ所の外に出る
+    const note = screen.getByText(/2026-11分は、このシステムを使い始めた日/);
+    expect(fold?.contains(note)).toBe(false);
+    // 締めと書き出しは無くさず、開けば今までどおり使える
+    expect(
+      fold?.contains(
+        screen.getByRole("button", {
+          name: "給与向けのCSVを書き出す",
+          hidden: true,
+        }),
+      ),
+    ).toBe(true);
+  });
+
   it("L-30 AC-C27 勤務表の上に、空いた欄と「記録なし」の意味が出る", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));

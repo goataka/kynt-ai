@@ -201,93 +201,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
     );
   };
 
-  return (
-    <section aria-labelledby="closing-heading">
-      <h2 id="closing-heading">月の締めと給与向けの出力</h2>
-      <h3>月の締めの流れ</h3>
-      {/* 流れは短い名前の4つの手順で見せ、詳しい説明は畳む（1画面に置く量） */}
-      <ol className="steps" aria-label="月の締めの手順">
-        <li>本人が勤務表を確定</li>
-        <li>上長が承認</li>
-        <li>人事が締める</li>
-        <li>CSVを書き出す</li>
-      </ol>
-      <details>
-        <summary>手順の詳しい説明</summary>
-        <ol>
-          <li>従業員が、勤務表のタブでその月を確定する</li>
-          <li>上長が、承認のタブの「月の確定」で承認する</li>
-          <li>
-            人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
-          </li>
-          <li>
-            全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある
-          </li>
-        </ol>
-      </details>
-      {!canManage && (
-        <p className="hint">
-          給与の担当は、締めの状態を見て給与向けのCSVを書き出せます。締めと解除、締め日や書き出しの決まりは、人事・労務が行います。
-        </p>
-      )}
-      {/* 締め日と書き出しの決まりと列は年に数回しか変えないため、たたんで出す。毎月の締めの表を先に読めるようにする（AC-G24） */}
-      <details className="agreement-view">
-        <summary>{closingSettingsSummary(state)}</summary>
-        {canManage && (
-          <>
-            <ClosingDayForm
-              state={state}
-              user={user}
-              onError={onError}
-              onDone={setStatus}
-            />
-            <PayrollExportRuleForm
-              state={state}
-              user={user}
-              onError={onError}
-              onDone={setStatus}
-            />
-          </>
-        )}
-        <PayrollLayoutForm
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={setStatus}
-        />
-      </details>
-      {canManage && (
-        <PcLogImport
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={setStatus}
-        />
-      )}
-      <MonthPicker label="対象月" value={month} onChange={setMonth} />
-      {month === currentMonthOf(state.dependencies) &&
-        previous.employeeIds.length > 0 && (
-          <PreviousMonthNote
-            month={previous.month}
-            text={`は、締めていない人が${previous.employeeIds.length}人います。`}
-            onOpen={setMonth}
-          />
-        )}
-      <p>
-        集計期間：{period.first}から{period.last}
-      </p>
-      {monthState.beforeStart && (
-        <p role="note">
-          {month}分は、このシステムを使い始めた日（{monthState.startedOn}
-          ）より前の月です。打刻の記録が無いため集計は0で、給与向けのCSVは出せません。前の仕組みの集計を使ってください。
-        </p>
-      )}
-      {monthState.partlyBeforeStart && (
-        <p role="note">
-          集計期間のうち、このシステムを使い始めた日（{monthState.startedOn}
-          ）より前の日は、打刻の記録が無いため集計に入っていません。
-        </p>
-      )}
+  // 使い始める前の月は、案内を先に読めるよう、書き出し、締め、人ごとの表、割増賃金をまとめてたたむ。AC-K96
+  const monthTable = (
+    <>
       {!monthState.beforeStart && monthState.openEmployeeIds.length > 0 && (
         <p role="note">
           締めていない人が{monthState.openEmployeeIds.length}
@@ -483,6 +399,104 @@ export function ClosingPanel({ state, user, onError }: Props) {
         month={month}
         onError={onError}
       />
+    </>
+  );
+
+  return (
+    <section aria-labelledby="closing-heading">
+      <h2 id="closing-heading">月の締めと給与向けの出力</h2>
+      <h3>月の締めの流れ</h3>
+      {/* 流れは短い名前の4つの手順で見せ、詳しい説明は畳む（1画面に置く量） */}
+      <ol className="steps" aria-label="月の締めの手順">
+        <li>本人が勤務表を確定</li>
+        <li>上長が承認</li>
+        <li>人事が締める</li>
+        <li>CSVを書き出す</li>
+      </ol>
+      <details>
+        <summary>手順の詳しい説明</summary>
+        <ol>
+          <li>従業員が、勤務表のタブでその月を確定する</li>
+          <li>上長が、承認のタブの「月の確定」で承認する</li>
+          <li>
+            人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
+          </li>
+          <li>
+            全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある
+          </li>
+        </ol>
+      </details>
+      {!canManage && (
+        <p className="hint">
+          給与の担当は、締めの状態を見て給与向けのCSVを書き出せます。締めと解除、締め日や書き出しの決まりは、人事・労務が行います。
+        </p>
+      )}
+      {/* 締め日と書き出しの決まりと列は年に数回しか変えないため、たたんで出す。毎月の締めの表を先に読めるようにする（AC-G24） */}
+      <details className="agreement-view">
+        <summary>{closingSettingsSummary(state)}</summary>
+        {canManage && (
+          <>
+            <ClosingDayForm
+              state={state}
+              user={user}
+              onError={onError}
+              onDone={setStatus}
+            />
+            <PayrollExportRuleForm
+              state={state}
+              user={user}
+              onError={onError}
+              onDone={setStatus}
+            />
+          </>
+        )}
+        <PayrollLayoutForm
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+      </details>
+      {canManage && (
+        <PcLogImport
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+        />
+      )}
+      <MonthPicker label="対象月" value={month} onChange={setMonth} />
+      {month === currentMonthOf(state.dependencies) &&
+        previous.employeeIds.length > 0 && (
+          <PreviousMonthNote
+            month={previous.month}
+            text={`は、締めていない人が${previous.employeeIds.length}人います。`}
+            onOpen={setMonth}
+          />
+        )}
+      <p>
+        集計期間：{period.first}から{period.last}
+      </p>
+      {monthState.beforeStart && (
+        <p role="note">
+          {month}分は、このシステムを使い始めた日（{monthState.startedOn}
+          ）より前の月です。打刻の記録が無いため集計は0で、給与向けのCSVは出せません。前の仕組みの集計を使ってください。
+        </p>
+      )}
+      {monthState.partlyBeforeStart && (
+        <p role="note">
+          集計期間のうち、このシステムを使い始めた日（{monthState.startedOn}
+          ）より前の日は、打刻の記録が無いため集計に入っていません。
+        </p>
+      )}
+      {monthState.beforeStart ? (
+        <details className="agreement-view">
+          <summary>この月の人ごとの表を開く（打刻の記録が無いため0）</summary>
+          {monthTable}
+        </details>
+      ) : (
+        monthTable
+      )}
     </section>
   );
 }
