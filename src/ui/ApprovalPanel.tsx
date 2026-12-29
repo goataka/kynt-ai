@@ -1,3 +1,4 @@
+import { leaveTextOn } from "../usecases/leave-text";
 import { useEffect, useRef, useState } from "react";
 import { workDateGroupsOf } from "../usecases/work-dates";
 import { canDecide } from "../domain/approval";
@@ -129,7 +130,14 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const allRequests = state.dependencies.repositories.requests.list();
   const { leaveTypes } = state.dependencies.repositories.settings.get();
   const summaryOf = (r: (typeof allRequests)[number]) =>
-    requestSummary(r, leaveTypes, allRequests);
+    requestSummary(r, leaveTypes, allRequests, (request, leave) =>
+      leaveTextOn(
+        state.dependencies,
+        request.applicantId,
+        request.targetDate,
+        leave,
+      ),
+    );
   // 自分が判断した申請。承認の後に一覧から消えても、何をいつ判断したかを確かめられるようにする
   const history = allRequests
     .filter(

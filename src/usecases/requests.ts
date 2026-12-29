@@ -1,3 +1,4 @@
+import { leaveTextOn } from "./leave-text";
 import { AbsenceKind, absenceOn, describeAbsence } from "../domain/absence";
 import {
   approverIdsFor,
@@ -45,7 +46,6 @@ import {
   annualLeaveTypeId,
   type LeaveDetail,
   LeaveUnit,
-  leaveUnitText,
 } from "../domain/leave";
 import { splitIntervals } from "../domain/work-intervals";
 import { effectivePunchesOf } from "./attendance";
@@ -771,7 +771,12 @@ function describeRequest(
     const typeId = request.leave.typeId;
     parts.push(
       leaveTypes.find(({ id }) => id === typeId)?.name ?? typeId,
-      leaveUnitText(request.leave),
+      leaveTextOn(
+        dependencies,
+        request.applicantId,
+        request.targetDate,
+        request.leave,
+      ),
     );
   }
   if (request.swapDate) parts.push(`休みにする日${request.swapDate}`);

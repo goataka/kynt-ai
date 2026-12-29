@@ -1512,6 +1512,37 @@ describe("申請と承認の画面", () => {
     );
   });
 
+  it("AC-E44 夜勤の人の半休は、申請の選択肢でも、申請と承認の一覧でも「勤務の前半の半休」と出る", async () => {
+    await renderWithDemoData("E009");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    fireEvent.change(screen.getByLabelText("申請の種類"), {
+      target: { value: "leave" },
+    });
+    const unit = screen.getByLabelText<HTMLSelectElement>("単位");
+    const names = () => [...unit.options].map(({ text }) => text).slice(0, 3);
+    // 早番（7時から16時）の日は昼をまたぐ
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: "2026-12-21" },
+    });
+    expect(names()).toEqual(["全日", "午前半休", "午後半休"]);
+    // 夜勤（22時から7時）の日
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: "2026-12-20" },
+    });
+    expect(names()).toEqual(["全日", "勤務の前半の半休", "勤務の後半の半休"]);
+    fireEvent.change(unit, { target: { value: "morning" } });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "通院のため" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    const name = /年次有給休暇、勤務の前半の半休/;
+    expect(await screen.findByText(name)).toBeTruthy();
+
+    await switchUser("E008");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+  });
+
   it("L-42 AC-F37 月80時間を超えた月の無い人にも、申請のタブに医師の面接指導の申出の入口の案内が出る", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));

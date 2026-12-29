@@ -3,7 +3,7 @@ import {
   toBusinessDate,
   toBusinessTime,
 } from "../domain/business-date";
-import { leaveUnitText, type LeaveType } from "../domain/leave";
+import type { LeaveType } from "../domain/leave";
 import { punchKindLabels } from "../domain/punch";
 import {
   requestKindLabels,
@@ -22,6 +22,11 @@ export function requestSummary(
   request: AttendanceRequest,
   leaveTypes: readonly LeaveType[],
   allRequests: readonly AttendanceRequest[],
+  /** 休暇の単位の文。半休の名前は、その人のその日の勤務で替わる（leaveTextOn） */
+  leaveTextOf: (
+    request: AttendanceRequest,
+    leave: NonNullable<AttendanceRequest["leave"]>,
+  ) => string,
 ) {
   const timing = requestTimingOf(request, toBusinessDate(request.requestedAt));
   // 残業と休日出勤は、事前の申請か事後の申請かを添える。要件 D-12、AC-D25
@@ -35,7 +40,7 @@ export function requestSummary(
     const name =
       leaveTypes.find(({ id }) => id === request.leave?.typeId)?.name ??
       request.leave.typeId;
-    parts.push(`（${name}、${leaveUnitText(request.leave)}）`);
+    parts.push(`（${name}、${leaveTextOf(request, request.leave)}）`);
   }
   // 休憩の始まりと終わりを1つの申請で直す時は、両方を出す（AC-D33）
   for (const corrected of [request.correctedPunch, request.breakEndPunch]) {

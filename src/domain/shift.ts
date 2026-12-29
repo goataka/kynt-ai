@@ -1,6 +1,8 @@
 import { DayType } from "./calendar";
 import type { EmployeeId } from "./employee";
 import {
+  minutesOf,
+  overnightSpanOf,
   patternScheduledMinutesOf,
   type ShiftPattern,
   type WorkStyle,
@@ -36,6 +38,17 @@ export function styleWithPattern(
     endTime: pattern.endTime,
     breakMinutes: pattern.breakMinutes,
   };
+}
+
+/** 勤務の時間が昼の12時をまたぐか。夜勤は、次の日の12時を過ぎる時だけ */
+export function crossesNoon(startTime: string, endTime: string) {
+  const noon = 12 * 60;
+  const start = minutesOf(startTime);
+  const end = start + overnightSpanOf(startTime, endTime);
+  return (
+    (start < noon && noon < end) ||
+    (start < noon + 24 * 60 && noon + 24 * 60 < end)
+  );
 }
 
 export const patternLabelOf = (pattern: ShiftPattern) =>
