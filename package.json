@@ -37,17 +37,19 @@
     "lint:unique-ids": "node scripts/check-unique-ids.mjs",
     "pr:body": "node scripts/check-pr-body.mjs",
     "pr:build": "node scripts/build-pr-body.mjs",
+    "pr:open": "node scripts/pr.mjs open",
+    "pr:land": "node scripts/pr.mjs land",
     "pr:ready": "node scripts/check-review-ready.mjs",
     "prepare": "husky",
     "e2e": "playwright test"
   },
   "lint-staged": {
     "*": [
-      "prettier --check --ignore-unknown",
+      "prettier --write --ignore-unknown",
       "secretlint",
       "node scripts/check-personal-info.mjs"
     ],
-    "*.md": "markdownlint",
+    "*.md": "markdownlint --fix",
     ".github/workflows/*.yml": "node-actionlint"
   },
   "dependencies": {
