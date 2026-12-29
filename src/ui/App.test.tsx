@@ -2020,6 +2020,30 @@ describe("申請と承認の画面", () => {
     ).toBeGreaterThan(1);
   });
 
+  it("AC-K96 使い始める前の月は割増賃金の節をたたみ、案内と人ごとの締めの表はそのまま出す。使い始めた月はたたまない", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    const premiumFold = () =>
+      screen
+        .getByRole("heading", { name: /割増賃金/, hidden: true })
+        .closest("details");
+    expect(premiumFold()).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    expect(premiumFold()?.open).toBe(false);
+    expect(premiumFold()?.querySelector("summary")?.textContent).toBe(
+      "割増賃金の分を開く（打刻の記録が無いため0）",
+    );
+    // 案内と人ごとの表は、たたまずに出す。前の月も締められる
+    for (const shown of [
+      screen.getByText(/2026-11分は、このシステムを使い始めた日/),
+      screen.getByRole("table", { name: /^2026-11分の給与向けの集計/ }),
+    ])
+      expect(shown.closest("details")).toBeNull();
+  });
+
   it("L-30 AC-C27 勤務表の上に、空いた欄と「記録なし」の意味が出る", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
