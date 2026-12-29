@@ -85,7 +85,12 @@ function copiedRecords(root) {
   const list = join(root, copiedList);
   if (!existsSync(list)) return new Set();
   return new Set(
-    [...readFileSync(list, "utf8").matchAll(/^([0-9a-f]{64}) {2}(\S+)$/gm)]
+    [
+      ...readFileSync(list, "utf8").matchAll(
+        // 名前は記録のものだけ。ほかの場所のファイルを、写しとして外せないように
+        /^([0-9a-f]{64}) {2}(\d{4}-[^/\s]+\.md)$/gm,
+      ),
+    ]
       .map(([, hash, name]) => ({ hash, file: join(root, copiedDir, name) }))
       .filter(
         ({ hash, file }) =>

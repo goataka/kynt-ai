@@ -68,6 +68,18 @@ describe("kynt-ai から写した意思決定の記録", () => {
     ).toHaveLength(1);
   });
 
+  it("一覧に、記録ではない場所のファイルを書いても、外れない", () => {
+    const root = make("中身\n");
+    const readme = "[無い](docs/nai.md)\n";
+    writeFileSync(join(root, "README.md"), readme);
+    const hash = createHash("sha256").update(readme).digest("hex");
+    writeFileSync(
+      join(root, "docs/records/decisions-origin.sha256"),
+      `${hash}  ../../../README.md\n`,
+    );
+    expect(brokenLinks(root)).toHaveLength(1);
+  });
+
   it("一覧に無い記録（0055 から）は、今までどおり確かめる", () => {
     const root = make("中身\n");
     writeFileSync(
