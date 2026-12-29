@@ -98,7 +98,7 @@ describe("PRごとの追記（docs/changes/）", () => {
     );
   });
 
-  it("更新の履歴の終わりに、日付と文の項目を足し、文の < と & は文字のまま見せる", () => {
+  it("更新の履歴に、日付と文の項目を日付の順に足し、文の < と & は文字のまま見せる", () => {
     const page =
       '<h2 id="history-heading">更新の履歴</h2>\n          <dl class="history">\n            <div>\n              <dt>2026年12月24日</dt>\n              <dd>前</dd>\n            </div>\n          </dl>\n';
     const result = addHistoryEntries(page, [
@@ -110,6 +110,15 @@ describe("PRごとの追記（docs/changes/）", () => {
     expect(result.indexOf("2026年12月25日")).toBeGreaterThan(
       result.indexOf("2026年12月24日"),
     );
+    // 先に書いてある項目より前の日の追記は、その前に入る。同じ日なら後ろに入る
+    const sorted = addHistoryEntries(page, [
+      { date: "2026-12-24", text: "同じ日" },
+      { date: "2026-12-23", text: "前の日" },
+    ]);
+    const orderOf = (text) => sorted.indexOf(text);
+    expect(orderOf("前の日")).toBeLessThan(orderOf("<dd>前</dd>"));
+    expect(orderOf("<dd>前</dd>")).toBeLessThan(orderOf("同じ日"));
+    expect(sorted.match(/<div>/g)).toHaveLength(3);
   });
 
   it("使用量の記録の追記から、表の行だけを読む", () => {

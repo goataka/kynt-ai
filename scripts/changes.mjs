@@ -220,20 +220,35 @@ const japaneseDate = (date) => {
 const escapeHtml = (text) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** リリース情報のページの更新の履歴の終わりに項目を足す */
+/**
+ * リリース情報のページの更新の履歴に項目を足し、書いた日の順に並べる。同じ日の中は、今の順の後に足す
+ * 終わりに足すだけだと、先に手で書いた項目より前の日の追記があった時に、並びの確かめ（check-release-info）で落ちる
+ */
 export function addHistoryEntries(page, entries) {
   if (entries.length === 0) return page;
   const start = page.indexOf('id="history-heading"');
   const end = page.indexOf("          </dl>", start);
   if (start === -1 || end === -1)
     throw new Error(`${releasesPagePath} の更新の履歴が見つかりません`);
-  const added = entries
-    .map(
-      ({ date, text }) =>
-        `            <div>\n              <dt>${japaneseDate(date)}</dt>\n              <dd>\n                ${escapeHtml(text)}\n              </dd>\n            </div>\n`,
-    )
-    .join("");
-  return page.slice(0, end) + added + page.slice(end);
+  const added = entries.map(
+    ({ date, text }) =>
+      `            <div>\n              <dt>${japaneseDate(date)}</dt>\n              <dd>\n                ${escapeHtml(text)}\n              </dd>\n            </div>\n`,
+  );
+  const listStart = page.indexOf("\n", page.indexOf("<dl", start)) + 1;
+  const items = page
+    .slice(listStart, end)
+    .split(/(?<=\n {12}<\/div>\n)/)
+    .filter(Boolean);
+  const dayOf = (item) => {
+    const [, y, m, d] = /<dt>(\d+)年(\d+)月(\d+)日/.exec(item) ?? [];
+    if (!y)
+      throw new Error(
+        `${releasesPagePath} の更新の履歴に、日付の読めない項目があります`,
+      );
+    return Number(y) * 10000 + Number(m) * 100 + Number(d);
+  };
+  const sorted = [...items, ...added].sort((a, b) => dayOf(a) - dayOf(b));
+  return page.slice(0, listStart) + sorted.join("") + page.slice(end);
 }
 
 /** 追記のファイルの一覧（名前の順） */
