@@ -10,6 +10,7 @@ import {
   rowsByRole,
   usagePath,
   usageText,
+  withMissing,
 } from "./daily-report.mjs";
 
 const log = [
@@ -141,6 +142,18 @@ describe("組織と統制のリポジトリ（kynt-ai-team）の記録も日次�
     return team;
   };
 
+  const pr = (number, ref, merged_at) => ({
+    number,
+    merged_at,
+    state: "closed",
+    head: { ref },
+  });
+  // この側にも同じ名前のブランチと同じ番号の PR がある時に、取り違えない
+  const lookup = prLookup(
+    [pr(2, "docs/rules", null)],
+    [pr(2, "docs/rules", "2026-12-22T03:10:00Z")],
+  );
+
   it("PRごとの記録を読み、team の PR の番号と状態を名前付きで出す", () => {
     const team = teamWith("docs/changes");
     writeFileSync(
@@ -151,17 +164,6 @@ describe("組織と統制のリポジトリ（kynt-ai-team）の記録も日次�
       ].join("\n"),
     );
     const text = usageText([], undefined, team);
-    const pr = (number, ref, merged_at) => ({
-      number,
-      merged_at,
-      state: "closed",
-      head: { ref },
-    });
-    // この側にも同じ名前のブランチと同じ番号の PR がある時に、取り違えない
-    const lookup = prLookup(
-      [pr(2, "docs/rules", null)],
-      [pr(2, "docs/rules", "2026-12-22T03:10:00Z")],
-    );
     const rows = [...rowsByRole(text, "2026-12-22", lookup).values()]
       .flat()
       .filter((r) => ["決まりを移す", "番号も書いた行"].includes(r.work));
@@ -172,13 +174,36 @@ describe("組織と統制のリポジトリ（kynt-ai-team）の記録も日次�
     }
   });
 
-  it("team の使用量の記録ができたら、それも読む", () => {
+  it("team の集めた後の記録も読み、この側の同じ番号や同じ名前のブランチと取り違えない", () => {
     const team = teamWith("docs/records");
     writeFileSync(
       join(team, "docs/records/usage-log.md"),
-      row("記録にまとめた作業"),
+      [
+        "# 使用量の記録",
+        row("番号の行").replace("| - | - |", "| #2 | - |"),
+        row("ブランチの行").replace("| - | - |", "| ブランチ docs-rules | - |"),
+      ].join("\n"),
     );
-    expect(usageText([], undefined, team)).toContain("記録にまとめた作業");
+    const rows = [
+      ...rowsByRole(
+        usageText([], undefined, team),
+        "2026-12-22",
+        lookup,
+      ).values(),
+    ]
+      .flat()
+      .filter((r) => ["番号の行", "ブランチの行"].includes(r.work));
+    expect(rows.map((r) => r.status)).toEqual([
+      "完了（kynt-ai-team#2 をマージ）",
+      "完了（kynt-ai-team#2 をマージ）",
+    ]);
+  });
+
+  it("team を読めない時は、この側に活動が無い日も、読めなかったことを出す", () => {
+    const report = withMissing("", "2026-12-22", "記録");
+    expect(report).toContain("# 2026-12-22 の日次レポート（自動）");
+    expect(report).toContain("kynt-ai-team の記録は読めなかった");
+    expect(withMissing("", "2026-12-22", "")).toBe("");
   });
 
   it("team を取り出していない時は、この側の記録だけを読む", () => {

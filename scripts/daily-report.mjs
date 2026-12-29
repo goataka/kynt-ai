@@ -24,23 +24,30 @@ export const usagePath = "docs/records/usage-log.md";
 export const teamName = "kynt-ai-team";
 export const teamDir = "team";
 
-/** まだ集めていないPRごとの記録の行。name があれば、どのリポジトリのブランチかを印に入れる */
-const pendingRows = (files, read, name = "") =>
+/** まだ集めていないPRごとの記録の行 */
+const pendingRows = (files, read) =>
   files
     .filter((f) => kindOfChangeFile(f) === "usage-log")
     .map((f) =>
       usageRows(read(f))
-        .map((row) => markBranch(row, name + branchOfChangeFile(f)))
+        .map((row) => markBranch(row, branchOfChangeFile(f)))
         .join("\n"),
     );
 
-/** 取り出した kynt-ai-team の使用量の記録。無い時は空 */
+/** PR の欄の番号とブランチの印に、team のものだと分かる名前を付ける。この側の同じ番号や同じ名前のブランチと取り違えないため */
+const teamRow = (row) => {
+  const cells = row.split("|");
+  const cell = (cells[8] ?? "").trim();
+  if (/^#?\d+$/.test(cell)) cells[8] = ` ${teamName}#${cell.replace("#", "")} `;
+  else if (cell.startsWith(branchMark))
+    cells[8] = ` ${branchMark}${teamName}/${cell.slice(branchMark.length).trim()} `;
+  return cells.join("|");
+};
+
+/** 取り出した kynt-ai-team の使用量の記録の行。無い時は空 */
 function teamUsage(team, read) {
   const readTeam = (path) => read(`${team}/${path}`);
   const dir = `${team}/${changesDir}`;
-  // PR の番号はこの側と重なるので、書いてあっても外し、ブランチの印で引く
-  const readRows = (path) =>
-    readTeam(path).replace(/^((?:\|[^|\n]*){7}\|)[^|\n]*\|/gm, "$1 - |");
   const files = existsSync(dir)
     ? readdirSync(dir)
         .sort()
@@ -48,8 +55,10 @@ function teamUsage(team, read) {
     : [];
   return [
     ...(existsSync(`${team}/${usagePath}`) ? [readTeam(usagePath)] : []),
-    ...pendingRows(files, readRows, `${teamName}/`),
-  ];
+    ...pendingRows(files, readTeam),
+  ]
+    .flatMap(usageRows)
+    .map(teamRow);
 }
 
 /**
@@ -78,7 +87,7 @@ export function previousJapanDay(now = new Date()) {
 /**
  * PR の一覧から、ブランチの印か PR の番号で PR を引く関数を作る
  * 書いた時には PR の番号もマージも分からないため、レポートを作る時に引く
- * teamPulls は kynt-ai-team の PR。番号がこの側の PR と重なるので、ブランチの印だけで引き、名前を付けて出す
+ * teamPulls は kynt-ai-team の PR。番号とブランチの名前がこの側の PR と重なるので、名前の付いた形（teamRow）で引く
  */
 export function prLookup(pulls, teamPulls = []) {
   const byBranch = new Map();
@@ -91,14 +100,15 @@ export function prLookup(pulls, teamPulls = []) {
   }
   for (const pr of teamPulls) {
     const branch = `${teamName}/${pr.head.ref.replaceAll("/", "-")}`;
-    if (!byBranch.has(branch))
-      byBranch.set(branch, { ...pr, repoName: teamName });
+    const named = { ...pr, repoName: teamName };
+    if (!byBranch.has(branch)) byBranch.set(branch, named);
+    byNumber.set(`${teamName}#${pr.number}`, named);
   }
   return (cell) => {
     if (cell.startsWith(branchMark))
       return byBranch.get(cell.slice(branchMark.length).trim());
     const number = /^#?(\d+)$/.exec(cell)?.[1];
-    return number === undefined ? undefined : byNumber.get(Number(number));
+    return byNumber.get(number === undefined ? cell : Number(number));
   };
 }
 
@@ -133,6 +143,8 @@ export function rowsByRole(markdown, day, lookup = () => undefined) {
   return groups;
 }
 
+const titleOf = (day) => `# ${day} の日次レポート（自動）`;
+
 /** 日次レポートの本文を作る。活動が無い日は空の文字を返す */
 export function dailyReport(
   markdown,
@@ -142,7 +154,7 @@ export function dailyReport(
 ) {
   const groups = rowsByRole(markdown, day, lookup);
   if (groups.size === 0 && reviewResults.length === 0) return "";
-  const out = [`# ${day} の日次レポート（自動）`, ""];
+  const out = [titleOf(day), ""];
   out.push(
     "使用量の記録と、PRのレビューの記録から作った。マネージャーはこのレポートをそのままオーナーに届ける。",
     "記録はPRのマージで main に入るため、マージ前の作業は次の日のレポートに出ることがある。完了・未完了と PR は、レポートを作る時の PR の状態から出す。",
@@ -170,6 +182,12 @@ export function dailyReport(
   }
   return out.join("\n");
 }
+
+/** team の読めなかったものをレポートに書く。この側に活動が無い日も「活動なし」にせず、読めなかったことを出す */
+export const withMissing = (report, day, missing) =>
+  missing
+    ? `${report || `${titleOf(day)}\n\nこの側の活動は無い\n`}\n- ${teamName} の${missing}は読めなかった\n`
+    : report;
 
 function main() {
   const day = process.argv[2] ?? previousJapanDay();
@@ -201,26 +219,26 @@ function main() {
   // team を読めない時も、この側のレポートは出す。黙って減らず、読めなかったことを書く
   let teamPulls = [];
   let teamResults = [];
-  let missing = !existsSync(`${teamDir}/docs`);
-  try {
-    if (!missing) {
+  let missing = existsSync(`${teamDir}/docs`) ? "" : "記録";
+  if (!missing)
+    try {
       teamPulls = pullsOf(teamRepo, [1]);
       teamResults = reviewsOf(teamRepo, teamPulls);
+    } catch {
+      missing = "PRの状態とレビューの数";
     }
-  } catch {
-    missing = true;
-  }
-  const report = dailyReport(
-    usageText(),
-    day,
-    [...reviewsOf(repo, pulls), ...teamResults],
-    prLookup(pulls, teamPulls),
+  process.stdout.write(
+    withMissing(
+      dailyReport(
+        usageText(),
+        day,
+        [...reviewsOf(repo, pulls), ...teamResults],
+        prLookup(pulls, teamPulls),
+      ),
+      day,
+      missing,
+    ),
   );
-  process.stdout.write(report);
-  if (report && missing)
-    process.stdout.write(
-      `\n- ${teamName} の記録は読めなかった。このレポートは、この側の分だけ\n`,
-    );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
