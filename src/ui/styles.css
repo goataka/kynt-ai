@@ -21,6 +21,8 @@
   --warn-text: #7a5400;
   --danger: #b3261e;
   --danger-bg: #fdecea;
+  /* お知らせの欄を開いている間、後ろの画面を暗くする幕。明るい配色も暗い配色も同じ */
+  --scrim: rgb(0 0 0 / 40%);
   /* 差し色。飾りの線だけに使い、状態や知らせの意味は持たせない */
   --brand: var(--brand-color);
   /* 文字 */
@@ -284,6 +286,21 @@ nav.tab-groups .tab-more,
     white-space: nowrap;
   }
 
+  /* 上の帯は、どの幅でも1行。足りない時は、会社の名前だけを短くする（全部の名前は、会社のルールで読める） */
+  main:has(.workspace) .site-switch,
+  main:has(.workspace) .signed-in {
+    flex-flow: row nowrap;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  main:has(.workspace) .company-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .panel-card {
     margin-top: var(--space-5);
     padding: var(--space-5) var(--space-6);
@@ -389,6 +406,55 @@ nav.tab-groups .tab-more,
   main:has(.workspace) > .app-bar .company-name,
   main:has(.workspace) > .app-bar .signed-in {
     display: none;
+  }
+
+  main:has(.workspace) > .app-bar {
+    gap: var(--space-2);
+  }
+
+  main:has(.workspace) .site-switch a {
+    padding: 0 var(--space-2);
+  }
+
+  /* 打刻のボタンを1画面目に入れるため、帯と打刻の箱を低くする。残りの件数は、すぐ上のお知らせのボタンに出ている。AC-K44、D-097 */
+  .workspace > .notices {
+    margin: var(--space-2) 0;
+    padding: var(--space-2) var(--space-3);
+    line-height: 1.5;
+  }
+
+  .workspace .notices-rest {
+    display: none;
+  }
+
+  .punch-main > .punch-now {
+    padding: var(--space-2) var(--space-4) var(--space-3);
+  }
+
+  /* 絵と件数だけを出す。名前は読み上げに残る */
+  .notice-button {
+    position: relative;
+    justify-content: center;
+    min-width: 2.75rem;
+    padding: 0;
+  }
+
+  .notice-button-label {
+    display: none;
+  }
+
+  .notice-button .tab-count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 1rem;
+    margin: 0;
+  }
+
+  dialog.notice-panel {
+    width: 100%;
+    max-width: none;
+    border-left: 0;
   }
 
   /* 見出しや欄へ移った時に、下の帯に隠れないようにする */
@@ -1446,6 +1512,108 @@ table.dense th:nth-child(-n + 2) {
   background: var(--bg-alt);
 }
 
+/* 320pxの幅で、版の切り替えとお知らせのボタンを同じ行に入れる。AC-K86 */
+@media (max-width: 22.4rem) {
+  main:has(.workspace) .app-name-rest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* 上の帯のお知らせ。AC-K107 */
+.notice-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  align-items: center;
+  border-color: transparent;
+  background: transparent;
+}
+
+/* 幅の狭いパソコンでは、上の帯の版の切り替えが2行に折れないよう、絵と件数だけにする。名前は読み上げに残る */
+@media (max-width: 72rem) {
+  .notice-button-label {
+    display: none;
+  }
+}
+
+.notice-button .tab-count {
+  margin-left: 0;
+}
+
+/* 全部の知らせを読む欄。右の端に、画面の高さいっぱいで開く */
+.notice-panel {
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  width: 24rem;
+  height: 100%;
+  max-width: 100vw;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  background: var(--bg);
+  border: 0;
+  border-left: 1px solid var(--border-strong);
+}
+
+.notice-panel::backdrop {
+  background: var(--scrim);
+}
+
+.notice-panel-body {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* 長い一覧を下まで動かしても、閉じられるようにする */
+.notice-panel-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.notice-panel-head h2 {
+  margin: 0;
+}
+
+.notice-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice-panel li {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  background: var(--warn-bg);
+  border-left: 4px solid var(--warn-border);
+  border-radius: var(--radius);
+}
+
+.notice-panel li.violation {
+  background: var(--danger-bg);
+  border-left-color: var(--danger);
+}
+
+.notice-panel li p {
+  margin: 0;
+  max-width: none;
+}
+
+.notice-panel li button {
+  margin-top: var(--space-2);
+}
+
 /* 実証版の知らせ。画面のいちばん下に1行だけ出す。AC-K07 */
 .demo-line {
   margin: 0 0 var(--space-2);
@@ -1520,9 +1688,8 @@ table.dense th:nth-child(-n + 2) {
   list-style: none;
 }
 
-.notices summary {
+.notices-rest {
   margin-top: var(--space-2);
-  color: var(--warn-text);
 }
 
 .notices .warning,

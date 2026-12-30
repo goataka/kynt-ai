@@ -545,8 +545,27 @@ export function rankedNoticesFor(
  * 法令で知らせるものかの印を付けた知らせ。年5日と36協定と月80時間は法令、打刻漏れは法令でない
  * correctionDate は、本人の打刻漏れの日。画面はこの日の打刻修正へ1回で進めるようにする（X-09、使いやすさの目標 T-5）
  */
-type LabeledNotice = Notice &
-  Readonly<{ legal: boolean; correctionDate: string | undefined }>;
+export type LabeledNotice = Notice &
+  Readonly<{
+    legal: boolean;
+    correctionDate: string | undefined;
+    kind: NoticeKind;
+  }>;
+
+/** 何についての知らせか。画面は、これを見て直しに行く先を決める。AC-K107 */
+export type NoticeKind =
+  | "agreement"
+  | "missingPunch"
+  | "leave"
+  | "overtime"
+  | "secondJob"
+  | "nightWork"
+  | "socialInsurance"
+  | "contract"
+  | "minor"
+  | "healthInterview"
+  | "proxyCorrection"
+  | "nightStreak";
 
 /**
  * 36協定の有効期間の知らせ。会社に1つで、人事・労務、システム管理者、経営者に出す。要件 F-12、AC-F29
@@ -587,6 +606,7 @@ function agreementValidityNotices(
       ...notice,
       legal: true,
       correctionDate: undefined,
+      kind: "agreement",
     },
   ];
 }
@@ -602,6 +622,18 @@ function labeledNoticesFor(
     ...employeeNoticesFor(dependencies, user, employees, today),
   ];
 }
+
+const labeled = (
+  kind: NoticeKind,
+  legal: boolean,
+  notices: readonly AddressedNotice[],
+) =>
+  notices.map((notice) => ({
+    ...notice,
+    legal,
+    correctionDate: undefined,
+    kind,
+  }));
 
 function employeeNoticesFor(
   dependencies: Dependencies,
@@ -624,43 +656,60 @@ function employeeNoticesFor(
                   message: `${date}の退勤の打刻がありません（打刻漏れ）。`,
                   legal: false,
                   correctionDate: date,
+                  kind: "missingPunch" as const,
                 }
-              : { ...notice, legal: false, correctionDate: undefined },
+              : {
+                  ...notice,
+                  legal: false,
+                  correctionDate: undefined,
+                  kind: "missingPunch" as const,
+                },
         ),
-        ...[
-          ...leaveNotices(dependencies, employee),
-          ...overtimeNotices(dependencies, employee),
-          ...secondJobNotices(dependencies, employee),
-          ...nightWorkHealthNotices(dependencies, employee),
-          ...socialInsuranceNotices(dependencies, employee),
-          ...fixedTermContractNotices(dependencies, employee),
-          ...minorNotices(dependencies, employee),
-          ...healthInterviewNotices(dependencies, employee),
-        ].map((notice) => ({
-          ...notice,
-          legal: true,
-          correctionDate: undefined,
-        })),
-        ...proxyCorrectionNotices(dependencies, employee).map((notice) => ({
-          ...notice,
-          legal: false,
-          correctionDate: undefined,
-        })),
-        ...nightStreakNotices(dependencies, employee).map((notice) => ({
-          ...notice,
-          legal: false,
-          correctionDate: undefined,
-        })),
+        ...labeled("leave", true, leaveNotices(dependencies, employee)),
+        ...labeled("overtime", true, overtimeNotices(dependencies, employee)),
+        ...labeled("secondJob", true, secondJobNotices(dependencies, employee)),
+        ...labeled(
+          "nightWork",
+          true,
+          nightWorkHealthNotices(dependencies, employee),
+        ),
+        ...labeled(
+          "socialInsurance",
+          true,
+          socialInsuranceNotices(dependencies, employee),
+        ),
+        ...labeled(
+          "contract",
+          true,
+          fixedTermContractNotices(dependencies, employee),
+        ),
+        ...labeled("minor", true, minorNotices(dependencies, employee)),
+        ...labeled(
+          "healthInterview",
+          true,
+          healthInterviewNotices(dependencies, employee),
+        ),
+        ...labeled(
+          "proxyCorrection",
+          false,
+          proxyCorrectionNotices(dependencies, employee),
+        ),
+        ...labeled(
+          "nightStreak",
+          false,
+          nightStreakNotices(dependencies, employee),
+        ),
       ]
         .filter((notice) =>
           canSee(user, employee, notice.audience, employees, today),
         )
-        .map(({ employeeId, level, message, legal, correctionDate }) => ({
+        .map(({ employeeId, level, message, legal, correctionDate, kind }) => ({
           employeeId,
           level,
           message,
           legal,
           correctionDate,
+          kind,
         })),
     );
 }
