@@ -369,6 +369,32 @@ test(
 );
 
 test(
+  "AC-B44 スマートフォンの幅で全員のシフトの表を開くと、今日の列から見え、氏名は横に動かしても残る",
+  { tag: ["@UC-12", "@P-02"] },
+  async ({ page }) => {
+    await at(page, "2026-12-15T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "シフト");
+    const table = page.getByRole("table", { name: "2026-12の全員の表" });
+    const today = await table
+      .getByRole("columnheader", { name: "12/15（火）" })
+      .boundingBox();
+    const name = await table
+      .getByRole("rowheader", { name: /^小林 亮/ })
+      .boundingBox();
+    if (!today || !name) throw new Error("表が見えない");
+    // 今日の列が、氏名の列の右で、画面の中にある
+    expect(today.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
+    expect(today.x + today.width).toBeLessThanOrEqual(
+      page.viewportSize()?.width ?? 0,
+    );
+    expect(name.x).toBeGreaterThanOrEqual(0);
+    await expectNoSideScroll(page);
+  },
+);
+
+test(
   "AC-K88 スマートフォンの幅で会社のルールを開くと、所定休日の曜日のチェックは1つずつ縦に並ばず、横に並ぶ",
   { tag: ["@UC-03", "@P-02"] },
   async ({ page }) => {

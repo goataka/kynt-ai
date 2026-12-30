@@ -4141,6 +4141,46 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(row && within(row).getByText("遅番（13:00から22:00）")).toBeTruthy();
   });
 
+  it("AC-B44 人事がシフトを開くと、全員の1か月の表に人数と注意が出て、氏名と注意のある日から、その人の割り当てへ動く", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    const table = screen.getByRole("table", { name: "2026-12の全員の表" });
+    const people = within(table).getAllByRole("button");
+    expect(people.length).toBeGreaterThan(1);
+    // 氏名の列と、31日
+    const counts = within(
+      within(table).getByRole("row", { name: /^入っている人数/ }),
+    ).getAllByRole("cell");
+    expect(counts).toHaveLength(31);
+
+    fireEvent.click(people[1]!);
+    const target = screen.getByLabelText<HTMLSelectElement>("対象の人");
+    expect(document.activeElement).toBe(target);
+    expect(target.selectedOptions[0]?.textContent).toContain(
+      people[1]?.textContent,
+    );
+
+    const [warning] = screen.getAllByRole("button", {
+      name: /　12\/\d+（.）$/,
+    });
+    const day = /12\/(\d+)/.exec(warning?.textContent ?? "")?.[1] ?? "";
+    fireEvent.click(warning!);
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(`2026-12-${day.padStart(2, "0")}の勤務パターン`),
+    );
+
+    // 所属で絞ると、その所属の人だけが表に出る
+    const group = screen.getByLabelText<HTMLSelectElement>("表に出す人");
+    const option = [...group.options].at(-1)!;
+    fireEvent.change(group, { target: { value: option.value } });
+    expect(within(table).getAllByRole("button")).toHaveLength(
+      Number(/（(\d+)人）/.exec(option.textContent ?? "")?.[1]),
+    );
+  });
+
   it("L-50 AC-C39 上長が遅番の次の日に早番を割り当てると、休息の注意が出て、保存はできる", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "シフト" }));
