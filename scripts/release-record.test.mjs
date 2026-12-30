@@ -7,14 +7,51 @@ import {
   fillDoneTimes,
   fillHeader,
   matrixChanges,
+  pickSecurityRun,
   refreshCriteria,
   securityDraft,
+  staleCandidateProblems,
 } from "./release-record.mjs";
 
 const report =
   "| 番号 | 基準 | 結果 | 根拠 |\n| --- | --- | --- | --- |\n| 1 | 単体テストと lint | クリア | check が成功 |\n| 11 | 重い不具合 | AIが書く | 判断書 |\n| 13 | レビュー役の確認 | 未達 | 無い |\n";
 const table = (no, how, rest) =>
   `| ${no} | 名前 | 満たすこと | ${how} |${rest}`;
+
+describe("候補の Security check の実行", () => {
+  const run = (head_sha, run_number, conclusion, status = "completed") => ({
+    head_sha,
+    run_number,
+    conclusion,
+    status,
+  });
+
+  it("候補の実行が失敗でも、前の版の成功した実行ではなく、候補の実行を選ぶ", () => {
+    const picked = pickSecurityRun(
+      [run("old", 9, "success"), run("head", 8, "failure")],
+      "head",
+    );
+    expect(picked).toMatchObject({ run_number: 8, conclusion: "failure" });
+  });
+
+  it("動かし直した時は、終わった中でいちばん新しい実行を選ぶ", () => {
+    const picked = pickSecurityRun(
+      [
+        run("head", 8, "failure"),
+        run("head", 9, "success"),
+        run("head", 10, null, "in_progress"),
+      ],
+      "head",
+    );
+    expect(picked.run_number).toBe(9);
+  });
+
+  it("候補の実行が無い時は、下書きを作らずに止まる", () => {
+    expect(() => pickSecurityRun([run("old", 9, "success")], "head")).toThrow(
+      "Security check が、まだ終わっていません",
+    );
+  });
+});
 
 describe("リリースの記録の下書き", () => {
   it("済んだ日時は、書き終えた手順にだけ入れ、もう入っている時刻は変えない", () => {
@@ -86,8 +123,29 @@ describe("リリースの記録の下書き", () => {
     });
     expect(text).toContain("| SEC-02 | 満たさない | y | |");
     // ログから読めなかった項目も、行を消さずに書く所を残す
-    for (const id of ["SEC-09", "SEC-10", "SEC-11", "SEC-12"])
+    for (const id of ["SEC-09", "SEC-10", "SEC-11"])
       expect(text).toContain(`| ${id} | （書く） | （書く） | |`);
+    // 画面で試す項目は、どの候補で試したかを残す
+    expect(text).toContain(
+      "| SEC-12 | （書く） | 候補の s を組み立てた画面で試した：（書く） | |",
+    );
+  });
+
+  it("候補を進めた後に、前の候補のまま残っている所を見つける", () => {
+    const texts = (sha) => ({
+      record: `- **リリース候補**：\`rc/1.0.0\`、先頭のSHA \`${sha}00\``,
+      decision: `- **公開する版**：\`${sha}\``,
+      security: `| SEC-12 | 満たす | 候補の ${sha} を組み立てた画面で試した | |`,
+    });
+    expect(staleCandidateProblems(texts("new1234"), "new1234")).toEqual([]);
+    expect(staleCandidateProblems(texts("old1234"), "new1234")).toHaveLength(3);
+    // 前の候補で試したと書いた文は、試し直すまで止める
+    expect(
+      staleCandidateProblems(
+        { ...texts("new1234"), security: texts("old1234").security },
+        "new1234",
+      ),
+    ).toEqual([expect.stringContaining("SEC-12")]);
   });
 
   it("ひな形に無い欄と、残った「（書く）」で止まる", () => {

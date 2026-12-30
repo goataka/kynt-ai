@@ -135,6 +135,44 @@ export function complianceDraft({
   ].join("\n");
 }
 
+/**
+ * 候補のコミットの、いちばん新しい Security check の実行。失敗した実行も選ぶ
+ * 前の版の成功した実行は選ばない。0.12.0 の時、候補の実行が失敗だったのに、前の版の成功を写した
+ */
+export function pickSecurityRun(runs, head) {
+  const run = runs
+    .filter((r) => r.head_sha === head && r.status === "completed")
+    .sort((a, b) => a.run_number - b.run_number)
+    .at(-1);
+  if (!run)
+    throw new Error(
+      `候補の ${head.slice(0, 7)} の Security check が、まだ終わっていません。候補のブランチで動かしてください`,
+    );
+  return run;
+}
+
+/** 画面で手を動かして試す項目。どの候補で試したかが要る */
+const triedOnScreen = "SEC-12";
+
+/**
+ * 候補を進めた後に、前の候補のまま残っている所
+ * 0.12.0 の時、前の候補の画面で試した SEC-12 の文が、進めた後の候補の記録にそのまま残った（#676 のレビュー）
+ */
+export function staleCandidateProblems({ record, decision, security }, sha) {
+  const lineOf = (text, head) =>
+    text.split("\n").find((line) => line.startsWith(head)) ?? "";
+  return [
+    ["実行の記録の「リリース候補」", lineOf(record, "- **リリース候補**")],
+    ["判断書の「公開する版」", lineOf(decision, "- **公開する版**")],
+    [
+      `セキュリティの確認の ${triedOnScreen}（進めた候補で試し直し、その SHA を書く）`,
+      lineOf(security, `| ${triedOnScreen} |`),
+    ],
+  ]
+    .filter(([, line]) => !line.includes(sha))
+    .map(([name]) => name);
+}
+
 /** セキュリティの確認の下書き。Security check の実行の表を写す。チェックリストの項目は必ず全部の行を作り、読めない行と、機械で確かめられない行は、読んで書く */
 export function securityDraft({ date, version, sha, run, table, items }) {
   const found = new Map(
@@ -144,6 +182,8 @@ export function securityDraft({ date, version, sha, run, table, items }) {
   );
   const rows = items.map((id) => {
     const [result, note] = found.get(id) ?? [];
+    if (id === triedOnScreen)
+      return `| ${id} | ${todo} | 候補の ${sha} を組み立てた画面で試した：${todo} | |`;
     return result === "満たす" || result === "満たさない"
       ? `| ${id} | ${result} | ${note} | |`
       : `| ${id} | ${todo} | ${todo} | |`;
@@ -198,9 +238,12 @@ function main() {
     });
   const git = (...args) => run("git", args).trim();
   const gh = (path) => JSON.parse(run("gh", ["api", path]));
-  const logsOf = (runId, name) =>
+  // 失敗したジョブの表も読む時は、conclusions に failure を足す
+  const logsOf = (runId, name, conclusions = ["success"]) =>
     gh(`repos/${repo}/actions/runs/${runId}/jobs?per_page=100`)
-      .jobs.filter((j) => name.test(j.name) && j.conclusion === "success")
+      .jobs.filter(
+        (j) => name.test(j.name) && conclusions.includes(j.conclusion),
+      )
       .map((j) => jobLog(run, repo, j.id));
 
   const pull = gh(`repos/${repo}/pulls/${pr}`);
@@ -233,6 +276,26 @@ function main() {
   const criteriaNow = () =>
     criteriaOf(run("node", ["scripts/release-criteria.mjs", "--pr", pr]));
   if (refresh) {
+    const directory = "docs/security/audits";
+    const audit = readdirSync(directory)
+      .map((f) => readFileSync(`${directory}/${f}`, "utf8"))
+      .find((text) => text.includes(`\n- 対象の版：${sha}`));
+    if (!audit)
+      throw new Error(
+        `候補の ${sha} を対象にしたセキュリティの確認がありません`,
+      );
+    const stale = staleCandidateProblems(
+      {
+        record: readFileSync(targets.record, "utf8"),
+        decision: readFileSync(targets.decision, "utf8"),
+        security: audit,
+      },
+      sha,
+    );
+    if (stale.length > 0)
+      throw new Error(
+        `候補の ${sha} が書かれていません：\n- ${stale.join("\n- ")}`,
+      );
     const results = criteriaNow();
     writeFileSync(
       targets.decision,
@@ -360,14 +423,15 @@ function main() {
           .length + 1,
     }),
   );
-  const securityRun = gh(
-    `repos/${repo}/actions/workflows/security-check.yml/runs?status=success&per_page=1`,
-  ).workflow_runs[0];
-  const securityLog = securityRun
-    ? logsOf(securityRun.id, /./)
-        .join("\n")
-        .replaceAll(/^\S+Z /gm, "")
-    : "";
+  const securityRun = pickSecurityRun(
+    gh(
+      `repos/${repo}/actions/workflows/security-check.yml/runs?head_sha=${head}&per_page=100`,
+    ).workflow_runs,
+    head,
+  );
+  const securityLog = logsOf(securityRun.id, /./, ["success", "failure"])
+    .join("\n")
+    .replaceAll(/^\S+Z /gm, "");
   const security = auditPath("docs/security/audits", () =>
     securityDraft({
       date,
@@ -375,9 +439,7 @@ function main() {
       sha,
       table: securityLog,
       items: securityItems(readFileSync("docs/security/checklist.md", "utf8")),
-      run: securityRun
-        ? `${link("Security check", securityRun.id)}（main の ${securityRun.head_sha.slice(0, 7)}、${japanTime(securityRun.created_at)}）${git("diff", "--name-only", `${securityRun.head_sha}..${head}`) === "" ? "" : `。候補と違うコミットの実行なので、間の変更を見て決める：${todo}`}`
-        : todo,
+      run: `${link("Security check", securityRun.id)}（候補の ${securityRun.head_sha.slice(0, 7)}、${japanTime(securityRun.created_at)}）${securityRun.conclusion === "success" ? "" : `。この実行は成功していない。わけと直しを書く：${todo}`}`,
     }),
   );
 
