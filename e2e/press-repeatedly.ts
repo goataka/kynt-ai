@@ -51,9 +51,6 @@ export async function pressRepeatedly(
             for (const [key, value] of Object.entries(JSON.parse(text)))
               localStorage.setItem(key, String(value));
           }, saved);
-          // 続けて押した所に下のリンクが来て、説明書のページへ移ることがある
-          if (new URL(page.url()).pathname !== new URL(app).pathname)
-            await page.goto(app);
           await page.reload();
           await openPanel();
           const before = await statesOf(page);
@@ -79,6 +76,8 @@ export async function pressRepeatedly(
             failures.push(
               `${width}×${height} ${block} ${interval}ミリ秒 ${part}：${actual.join("、") || "変わらない"}`,
             );
+          // 続けて押した所に下のリンクが来て、説明書のページへ移ることがある。次の回も、次に続けて呼ぶ時も、同じ画面から始める
+          await page.goto(app);
         }
   expect(failures).toEqual([]);
 }
