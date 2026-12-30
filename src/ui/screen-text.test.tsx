@@ -91,6 +91,12 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   },
 };
 
+/** 画面の中の切り替えの先の上限。人によらない */
+const viewLimits: Readonly<Record<string, number>> = {
+  "締めと出力／割増の分": 145,
+  "締めと出力／取り込みと設定": 217,
+};
+
 const roles = [
   ["E004", "従業員"],
   ["E008", "上長"],
@@ -115,6 +121,17 @@ describe("1画面の説明の文字の量", () => {
           screenTextLength(document.body),
           `${id} の「${name}」の説明の文字数`,
         ).toBeLessThanOrEqual(limit[name] ?? 0);
+        // 画面の中の切り替えの先（締めと出力の「取り込みと設定」など）も、同じように数える
+        for (const view of document.querySelectorAll(
+          '.sub-tabs button[aria-pressed="false"]',
+        )) {
+          fireEvent.click(view);
+          const key = `${name}／${view.textContent}`;
+          expect(
+            screenTextLength(document.body),
+            `${id} の「${key}」の説明の文字数`,
+          ).toBeLessThanOrEqual(viewLimits[key] ?? 0);
+        }
       }
     },
   );
@@ -136,6 +153,9 @@ describe("長い説明の要約と「くわしく」", () => {
       await loginWithDemo("E002");
       const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
       fireEvent.click(within(nav).getByRole("button", { name }));
+      // 締めと出力の長い説明は、めったに変えない設定の側にある（AC-G24）
+      if (name === "締めと出力")
+        fireEvent.click(screen.getByRole("button", { name: "取り込みと設定" }));
       const mores = [
         ...document.querySelectorAll<HTMLDetailsElement>("details.hint-more"),
       ];

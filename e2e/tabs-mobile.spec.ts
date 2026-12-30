@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, buttonNames, login, openTab, openWithTestData } from "./helpers";
+import {
+  at,
+  buttonNames,
+  login,
+  openTab,
+  openWithTestData,
+  eachView,
+} from "./helpers";
 
 /**
  * スマートフォンの幅で、ログインした後の全てのタブが横にはみ出さないかを確かめる（使いやすさの見直し2、要件 K-05、受け入れ基準 AC-K06）
@@ -89,18 +96,22 @@ for (const { label, viewport } of widths) {
             includeHidden: true,
           }),
         ).toHaveAttribute("aria-pressed", "true");
-        // 開くと数が減るため、閉じたものが無くなるまで先頭から開く
-        const closed = page.locator("details:not([open]) > summary");
-        while ((await closed.count()) > 0) {
-          await closed.first().click();
-        }
-        for (const name of formOpeners) {
-          const opener = page.getByRole("button", { name, exact: true });
-          if ((await opener.count()) > 0) await opener.click();
-        }
-        if ((await sideOverflow(page)) > 1) {
-          found.push(`${tab}：${(await overflowingElements(page)).join("、")}`);
-        }
+        await eachView(page, tab, async (view) => {
+          // 開くと数が減るため、閉じたものが無くなるまで先頭から開く
+          const closed = page.locator("details:not([open]) > summary");
+          while ((await closed.count()) > 0) {
+            await closed.first().click();
+          }
+          for (const name of formOpeners) {
+            const opener = page.getByRole("button", { name, exact: true });
+            if ((await opener.count()) > 0) await opener.click();
+          }
+          if ((await sideOverflow(page)) > 1) {
+            found.push(
+              `${view}：${(await overflowingElements(page)).join("、")}`,
+            );
+          }
+        });
       }
       expect(found).toEqual([]);
     });

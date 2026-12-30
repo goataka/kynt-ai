@@ -49,6 +49,8 @@ import { MonthPicker } from "./MonthPicker";
 import { PreviousMonthNote } from "./PreviousMonthNote";
 import { PersonTimesheet } from "./PersonTimesheet";
 import { LongHint } from "./LongHint";
+import { SubTabs } from "./SubTabs";
+import { isSettingUp } from "./SetupSteps";
 
 type Props = Readonly<{
   state: AppState;
@@ -77,7 +79,23 @@ type Confirm =
       warnings: readonly string[];
     }>;
 
-/** たたんだ設定の見出し。開かなくても今の締め日と書き出しの決まりが分かるようにする（AC-G24） */
+/** 画面の中の切り替え。毎月の締めの表を先に見せ、年に数回しか変えない設定を分ける（AC-G24） */
+const viewLabels = {
+  closing: "締めの状況",
+  premium: "割増の分",
+  settings: "取り込みと設定",
+} as const;
+type View = keyof typeof viewLabels;
+
+/** 段階の絞りに添える、だれを待っているか。月の締めの流れも、この並びで分かる（AC-G10） */
+const stageWaits: Readonly<Record<CloseStage, string>> = {
+  open: "本人の確定を待つ",
+  confirmed: "上長の承認を待つ",
+  approved: "人事が締める",
+  closed: "書き出せる",
+};
+
+/** 設定の見出しに添える、今の締め日と書き出しの決まり（AC-G24） */
 function closingSettingsSummary(state: AppState) {
   const settings = state.dependencies.repositories.settings.get();
   const day =
@@ -86,7 +104,7 @@ function closingSettingsSummary(state: AppState) {
     settings.closedPayrollExportOnly === true
       ? "全員を締めた月だけ"
       : "締めていない月も未確定で書き出せる";
-  return `締め日と書き出しの設定（締め日：${day}、給与向けのCSV：${rule}）`;
+  return `今の設定：締め日は${day}、給与向けのCSVは${rule}`;
 }
 
 /** 表の見出しで、時間がどの形かを短く言う */
@@ -98,6 +116,12 @@ const timeUnitLabels: Readonly<Record<PayrollTimeFormat, string>> = {
 
 export function ClosingPanel({ state, user, onError }: Props) {
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
+  // はじめの登録の「締め日」から来た時は、締める人がまだいないので、設定から見せる（AC-K97）
+  const [view, setView] = useState<View>(() =>
+    isSettingUp(state, user) ? "settings" : "closing",
+  );
+  /** 表に出す締めの段階。選ばない時はすべて */
+  const [stage, setStage] = useState<CloseStage>();
   const [confirm, setConfirm] = useState<Confirm>();
   /** 済んだ時、やめた時、月や決まりを変えた時に畳む。前の月の知らせを見たまま、変えた後の月を進めない */
   const fold = () => setConfirm(undefined);
@@ -159,13 +183,20 @@ export function ClosingPanel({ state, user, onError }: Props) {
     // 知らせの無い人も、1回押しただけでは締めない。締めた後に表が動き、続けて押すと別の人の「締める」に当たる（D-091、AC-G27）
     setConfirm({ kind: "one", employeeId, warnings });
   };
+  const stageOf = new Map(
+    rows.map(({ employeeId }) => [
+      employeeId,
+      closeStageOf(state.dependencies, employeeId, month),
+    ]),
+  );
+  const shownRows =
+    stage === undefined
+      ? rows
+      : rows.filter(({ employeeId }) => stageOf.get(employeeId) === stage);
   // 上長が承認した人のうち、締める前の知らせの無い人。まとめて締められる（PURE の P-11、AC-G22）
   const approvedIds = rows
     .map(({ employeeId }) => employeeId)
-    .filter(
-      (id) =>
-        closeStageOf(state.dependencies, id, month) === CloseStage.approved,
-    );
+    .filter((id) => stageOf.get(id) === CloseStage.approved);
   const quietIds = approvedIds.filter(
     (id) =>
       closeWarningsOf(state.dependencies, id, month, CloseAction.close)
@@ -228,143 +259,70 @@ export function ClosingPanel({ state, user, onError }: Props) {
     />
   );
 
+  /** 知らせの無い人がいる時は、まとめての締めを主のボタンにする。いない時は、CSVの書き出しが主 */
+  const bulk = canManage && quietIds.length > 0;
+  const premiumView = monthState.beforeStart ? (
+    // 使い始める前の月は打刻が無く、「賃金が未登録」の行が直すことに見えるので、たたむ。
+    // 人ごとの表は、前の月を締める時と5分で試す手順で使うので、たたまない。AC-K96
+    <details className="agreement-view">
+      <summary>割増賃金の分を開く（打刻の記録が無いため0）</summary>
+      {premiumWage}
+    </details>
+  ) : (
+    premiumWage
+  );
   return (
     <section aria-labelledby="closing-heading">
-      <h2 id="closing-heading">月の締めと給与向けの出力</h2>
-      <h3>月の締めの流れ</h3>
-      {/* 流れは短い名前の4つの手順で見せ、詳しい説明は畳む（1画面に置く量） */}
-      <ol className="steps" aria-label="月の締めの手順">
-        <li>本人が勤務表を確定</li>
-        <li>上長が承認</li>
-        <li>人事が締める</li>
-        <li>CSVを書き出す</li>
-      </ol>
-      <details>
-        <summary>手順の詳しい説明</summary>
-        <ol>
-          <li>従業員が、勤務表のタブでその月を確定する</li>
-          <li>上長が、承認のタブの「月の確定」で承認する</li>
-          <li>
-            人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
-          </li>
-          <li>
-            全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある
-          </li>
-        </ol>
-      </details>
-      {!canManage && (
+      <div className="month-bar">
+        <h2 id="closing-heading">締めと出力</h2>
+        <MonthPicker label="対象月" value={month} onChange={changeMonth} />
         <p className="hint">
-          給与の担当は、締めの状態を見て給与向けのCSVを書き出せます。締めと解除、締め日や書き出しの決まりは、人事・労務が行います。
+          集計期間：{period.first}から{period.last}
         </p>
-      )}
-      {/* 締め日と書き出しの決まりと列は年に数回しか変えないため、たたんで出す。毎月の締めの表を先に読めるようにする（AC-G24） */}
-      <details className="agreement-view">
-        <summary>{closingSettingsSummary(state)}</summary>
-        {canManage && (
-          <>
-            <ClosingDayForm
-              state={state}
-              user={user}
-              onError={onError}
-              onDone={done}
-            />
-            <PayrollExportRuleForm
-              state={state}
-              user={user}
-              onError={onError}
-              onDone={done}
-            />
-          </>
-        )}
-        <PayrollLayoutForm
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={done}
+      </div>
+      <div className="sub-tabs-row">
+        <SubTabs
+          label="締めと出力の中の切り替え"
+          tabs={viewLabels}
+          value={view}
+          onChange={(to) => {
+            fold();
+            setView(to);
+          }}
         />
-      </details>
-      {canManage && (
-        <PcLogImport
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={done}
-        />
-      )}
-      <MonthPicker label="対象月" value={month} onChange={changeMonth} />
-      {month === currentMonthOf(state.dependencies) &&
-        previous.employeeIds.length > 0 && (
-          <PreviousMonthNote
-            month={previous.month}
-            text={`は、締めていない人が${previous.employeeIds.length}人います。`}
-            onOpen={changeMonth}
-          />
-        )}
-      <p>
-        集計期間：{period.first}から{period.last}
-      </p>
-      {monthState.beforeStart && (
-        <p role="note">
-          {month}分は、このシステムを使い始めた日（{monthState.startedOn}
-          ）より前の月です。打刻の記録が無いため集計は0で、給与向けのCSVは出せません。前の仕組みの集計を使ってください。
-        </p>
-      )}
-      {monthState.partlyBeforeStart && (
-        <p role="note">
-          集計期間のうち、このシステムを使い始めた日（{monthState.startedOn}
-          ）より前の日は、打刻の記録が無いため集計に入っていません。
-        </p>
-      )}
-      {!monthState.beforeStart && monthState.openEmployeeIds.length > 0 && (
-        <p role="note">
-          締めていない人が{monthState.openEmployeeIds.length}
-          人います。その人の数は未確定で、締めるまでに変わることがあります。
-          {closedPayrollExportOnly
-            ? "この会社は全員を締めた月だけ書き出す決まりなので、全員を締めるまで給与向けのCSVは書き出せません。"
-            : "書き出すCSVのファイル名には「未確定」が付きます。"}
-        </p>
-      )}
-      <label>
-        時間の形
-        <select
-          value={timeFormat}
-          onChange={(event) =>
-            setTimeFormat(event.target.value as PayrollTimeFormat)
-          }
-        >
-          {Object.values(PayrollTimeFormat).map((format) => (
-            <option key={format} value={format}>
-              {payrollTimeFormatLabels[format]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {timeFormat === PayrollTimeFormat.decimalHours && (
-        <p role="note">
-          時間の小数は小数第2位までで、端数は切り上げます。正確な値が要る時は、分の整数か時:分を選んでください。
-        </p>
-      )}
-      <button
-        type="button"
-        className="primary"
-        onClick={() => {
-          // 締めていない人がいる月は、すぐには書き出さず、未確定であることを確かめてもらう。AC-G08
-          // 全員を締めた月だけ書き出す決まりの時は、確かめずに理由を出す。AC-G14
-          if (
-            !closedPayrollExportOnly &&
-            !monthState.beforeStart &&
-            monthState.openEmployeeIds.length > 0
-          ) {
-            onError(undefined);
-            setStatus(undefined);
-            setConfirm({ kind: "export" });
-            return;
-          }
-          exportCsv(false);
-        }}
-      >
-        給与向けのCSVを書き出す
-      </button>
+        <div className="buttons head-actions">
+          <button
+            type="button"
+            className={bulk ? "secondary" : "primary"}
+            onClick={() => {
+              // 締めていない人がいる月は、すぐには書き出さず、未確定であることを確かめてもらう。AC-G08
+              // 全員を締めた月だけ書き出す決まりの時は、確かめずに理由を出す。AC-G14
+              if (
+                !closedPayrollExportOnly &&
+                !monthState.beforeStart &&
+                monthState.openEmployeeIds.length > 0
+              ) {
+                onError(undefined);
+                setStatus(undefined);
+                setConfirm({ kind: "export" });
+                return;
+              }
+              exportCsv(false);
+            }}
+          >
+            給与向けのCSVを書き出す
+          </button>
+          {bulk && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setConfirm({ kind: "bulk" })}
+            >
+              {`知らせの無い${quietIds.length}人をまとめて締める`}
+            </button>
+          )}
+        </div>
+      </div>
       {confirm?.kind === "export" && monthState.openEmployeeIds.length > 0 && (
         <div role="alert">
           <p>
@@ -383,158 +341,305 @@ export function ClosingPanel({ state, user, onError }: Props) {
           </div>
         </div>
       )}
-      <StatusMessage shown={status} />
-      {canManage && approvedIds.length > 0 && (
+      {confirm?.kind === "bulk" && (
         <div className="bulk-close" role="group" aria-label="まとめて締める">
-          <p className="hint">
-            {`上長が承認した人が${approvedIds.length}人います。締める前の知らせの無い人は${quietIds.length}人で、まとめて締められます。${approvedIds.length - quietIds.length > 0 ? `知らせのある${approvedIds.length - quietIds.length}人は、表で1人ずつ確かめて締めます。` : ""}${noRecordCount > 0 ? `うち記録なしの日が残る人が${noRecordCount}人います。記録なしの日は欠勤に数えないので、休んだ日は勤務表で欠勤と決め、打刻を忘れた日は打刻修正で直してから締めます。` : ""}`}
-          </p>
-          {confirm?.kind === "bulk" ? (
-            <ConfirmBox
-              confirmLabel="まとめての締めを確定"
-              onConfirm={closeQuiet}
-              onCancel={fold}
-            >
-              <p>
-                {`${quietIds.join("、")}の${month}分を締めます。締めた月は、解除するまで変えられません。`}
-              </p>
-            </ConfirmBox>
-          ) : (
-            <button
-              type="button"
-              disabled={quietIds.length === 0}
-              onClick={() => setConfirm({ kind: "bulk" })}
-            >
-              {`知らせの無い${quietIds.length}人をまとめて締める`}
-            </button>
-          )}
+          <ConfirmBox
+            confirmLabel="まとめての締めを確定"
+            onConfirm={closeQuiet}
+            onCancel={fold}
+          >
+            <p>
+              {`${quietIds.join("、")}の${month}分を締めます。締めた月は、解除するまで変えられません。`}
+            </p>
+          </ConfirmBox>
         </div>
       )}
-      <TableScroll
-        label={`${month}分の給与向けの集計（時間は${timeUnitLabels[timeFormat]}）`}
-      >
-        <table>
-          <caption>
-            {month}分の給与向けの集計（時間は{timeUnitLabels[timeFormat]}）
-          </caption>
-          <thead>
-            <tr>
-              {payrollColumns.slice(0, 2).map(([label]) => (
-                <th key={label}>{label}</th>
+      <StatusMessage shown={status} />
+      {view === "premium" && premiumView}
+      {view === "settings" && (
+        <>
+          <h3>締め日と書き出しの設定</h3>
+          <p>{closingSettingsSummary(state)}</p>
+          {canManage && (
+            <>
+              <ClosingDayForm
+                state={state}
+                user={user}
+                onError={onError}
+                onDone={done}
+              />
+              <PayrollExportRuleForm
+                state={state}
+                user={user}
+                onError={onError}
+                onDone={done}
+              />
+            </>
+          )}
+          <PayrollLayoutForm
+            state={state}
+            user={user}
+            onError={onError}
+            onDone={done}
+          />
+          {canManage && (
+            <PcLogImport
+              state={state}
+              user={user}
+              onError={onError}
+              onDone={done}
+            />
+          )}
+        </>
+      )}
+      {view === "closing" && (
+        <>
+          {!canManage && (
+            <p className="hint">
+              給与の担当は、締めの状態を見て給与向けのCSVを書き出せます。締めと解除、締め日や書き出しの決まりは、人事・労務が行います。
+            </p>
+          )}
+          {month === currentMonthOf(state.dependencies) &&
+            previous.employeeIds.length > 0 && (
+              <PreviousMonthNote
+                month={previous.month}
+                text={`は、締めていない人が${previous.employeeIds.length}人います。`}
+                onOpen={changeMonth}
+              />
+            )}
+          {monthState.beforeStart && (
+            <p role="note">
+              {month}分は、このシステムを使い始めた日（{monthState.startedOn}
+              ）より前の月です。打刻の記録が無いため集計は0で、給与向けのCSVは出せません。前の仕組みの集計を使ってください。
+            </p>
+          )}
+          {monthState.partlyBeforeStart && (
+            <p role="note">
+              集計期間のうち、このシステムを使い始めた日（{monthState.startedOn}
+              ）より前の日は、打刻の記録が無いため集計に入っていません。
+            </p>
+          )}
+          {!monthState.beforeStart && monthState.openEmployeeIds.length > 0 && (
+            <p role="note">
+              締めていない人が{monthState.openEmployeeIds.length}
+              人います。その人の数は未確定で、締めるまでに変わることがあります。
+              {closedPayrollExportOnly
+                ? "この会社は全員を締めた月だけ書き出す決まりなので、全員を締めるまで給与向けのCSVは書き出せません。"
+                : "書き出すCSVのファイル名には「未確定」が付きます。"}
+            </p>
+          )}
+          <div
+            className="stage-filter"
+            role="group"
+            aria-label="締めの段階で絞る"
+          >
+            {[undefined, ...Object.values(CloseStage)].map((to) => {
+              const count =
+                to === undefined
+                  ? rows.length
+                  : [...stageOf.values()].filter((of) => of === to).length;
+              return (
+                <button
+                  key={to ?? "all"}
+                  type="button"
+                  aria-pressed={to === stage}
+                  onClick={() => {
+                    fold();
+                    setStage(to);
+                  }}
+                >
+                  <span className="stage-name">
+                    {to === undefined ? "すべて" : closeStageLabels[to]}
+                  </span>
+                  <span className="stage-count">
+                    {count}
+                    <span className="stage-unit">人</span>
+                  </span>
+                  <span className="stage-wait">
+                    {to === undefined ? "この月の対象の人" : stageWaits[to]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {canManage && approvedIds.length > quietIds.length && (
+            <p className="hint">
+              {`上長が承認した${approvedIds.length}人のうち、知らせのある${approvedIds.length - quietIds.length}人は、表で1人ずつ確かめて締めます。${noRecordCount > 0 ? `うち記録なしの日が残る人が${noRecordCount}人います。記録なしの日は欠勤に数えないので、休んだ日は勤務表で欠勤と決め、打刻を忘れた日は打刻修正で直してから締めます。` : ""}`}
+            </p>
+          )}
+          <label>
+            時間の形
+            <select
+              value={timeFormat}
+              onChange={(event) =>
+                setTimeFormat(event.target.value as PayrollTimeFormat)
+              }
+            >
+              {Object.values(PayrollTimeFormat).map((format) => (
+                <option key={format} value={format}>
+                  {payrollTimeFormatLabels[format]}
+                </option>
               ))}
-              {/* 締めの欄を名前の隣に置き、横にスクロールしなくても締められるようにする（PURE の P-11、AC-G22） */}
-              <th>締めの状態</th>
-              <th>締め</th>
-              {payrollColumns.slice(2).map(([label]) => (
-                <th key={label}>{label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <Fragment key={row.employeeId}>
+            </select>
+          </label>
+          {timeFormat === PayrollTimeFormat.decimalHours && (
+            <p role="note">
+              時間の小数は小数第2位までで、端数は切り上げます。正確な値が要る時は、分の整数か時:分を選んでください。
+            </p>
+          )}
+          <TableScroll
+            label={`${month}分の給与向けの集計（時間は${timeUnitLabels[timeFormat]}）`}
+          >
+            <table>
+              <caption>
+                {month}分の給与向けの集計（時間は{timeUnitLabels[timeFormat]}）
+              </caption>
+              <thead>
                 <tr>
-                  {payrollColumns.slice(0, 2).map(([label, key]) => (
-                    <td key={label}>
-                      {key === "name" ? (
-                        <PersonTimesheet
-                          employeeId={row.employeeId}
-                          month={month}
-                        >
-                          {row.name}
-                        </PersonTimesheet>
-                      ) : (
-                        payrollValueOf(row, key, timeFormat)
-                      )}
-                    </td>
+                  {payrollColumns.slice(0, 2).map(([label]) => (
+                    <th key={label}>{label}</th>
                   ))}
-                  <CloseCells
-                    canChange={canManage}
-                    state={state}
-                    user={user}
-                    onError={onError}
-                    onDone={done}
-                    employeeId={row.employeeId}
-                    month={month}
-                    onAskClose={askClose}
-                  />
-                  {payrollColumns.slice(2).map(([label, key]) => (
-                    <td key={label}>{payrollValueOf(row, key, timeFormat)}</td>
+                  {/* 締めの欄を名前の隣に置き、横にスクロールしなくても締められるようにする（PURE の P-11、AC-G22） */}
+                  <th>締めの状態</th>
+                  <th>締め</th>
+                  {payrollColumns.slice(2).map(([label]) => (
+                    <th key={label}>{label}</th>
                   ))}
                 </tr>
-                {/* 締める前の確かめは、セルの中ではなく、その人の下の行に表の幅で出す（PURE の P-11、AC-G22） */}
-                {confirm?.kind === "one" &&
-                  confirm.employeeId === row.employeeId && (
-                    <tr className="close-warning-row">
-                      <td colSpan={payrollColumns.length + 2}>
-                        {/* 知らせが無い時は、誤りと同じ赤い囲みにしない */}
-                        {confirm.warnings.length === 0 ? (
-                          <ConfirmBox
-                            confirmLabel="月の締めを確定する"
-                            onConfirm={() =>
-                              closeOne(row.employeeId, false, "")
-                            }
-                            onCancel={fold}
-                          >
-                            <p>
-                              {row.name}さんの{month}分を締めます。
-                            </p>
-                          </ConfirmBox>
-                        ) : (
-                          <CloseWarningConfirm
-                            warnings={confirm.warnings}
-                            proceedLabel="このまま締める"
-                            onProceed={() =>
-                              closeOne(row.employeeId, true, closeReason.text)
-                            }
-                            onCancel={() => {
-                              // 閉じた時は理由も消し、別の人の締めに残さない
-                              fold();
-                              setCloseReason({ of: "", text: "" });
-                            }}
-                            reason={
-                              attentionDaysToPass(state.dependencies, {
-                                action: CloseAction.close,
-                                employeeId: row.employeeId,
-                                month,
-                              }) > 0
-                                ? {
-                                    value: closeReason.text,
-                                    onChange: (text) =>
-                                      setCloseReason({ ...closeReason, text }),
-                                  }
-                                : undefined
-                            }
-                          />
-                        )}
-                      </td>
+              </thead>
+              <tbody>
+                {shownRows.map((row) => (
+                  <Fragment key={row.employeeId}>
+                    <tr>
+                      {payrollColumns.slice(0, 2).map(([label, key]) => (
+                        <td key={label}>
+                          {key === "name" ? (
+                            <PersonTimesheet
+                              employeeId={row.employeeId}
+                              month={month}
+                            >
+                              {row.name}
+                            </PersonTimesheet>
+                          ) : (
+                            payrollValueOf(row, key, timeFormat)
+                          )}
+                        </td>
+                      ))}
+                      <CloseCells
+                        canChange={canManage}
+                        state={state}
+                        user={user}
+                        onError={onError}
+                        onDone={done}
+                        employeeId={row.employeeId}
+                        month={month}
+                        onAskClose={askClose}
+                      />
+                      {payrollColumns.slice(2).map(([label, key]) => (
+                        <td key={label}>
+                          {payrollValueOf(row, key, timeFormat)}
+                        </td>
+                      ))}
                     </tr>
-                  )}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </TableScroll>
-      <details>
-        <summary>給与向けのCSVの列の意味</summary>
-        <dl>
-          {payrollColumns.map(([label, key]) => (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd>{payrollColumnNotes[key]}</dd>
+                    {/* 締める前の確かめは、セルの中ではなく、その人の下の行に表の幅で出す（PURE の P-11、AC-G22） */}
+                    {confirm?.kind === "one" &&
+                      confirm.employeeId === row.employeeId && (
+                        <tr className="close-warning-row">
+                          <td colSpan={payrollColumns.length + 2}>
+                            {/* 知らせが無い時は、誤りと同じ赤い囲みにしない */}
+                            {confirm.warnings.length === 0 ? (
+                              <ConfirmBox
+                                confirmLabel="月の締めを確定する"
+                                onConfirm={() =>
+                                  closeOne(row.employeeId, false, "")
+                                }
+                                onCancel={fold}
+                              >
+                                <p>
+                                  {row.name}さんの{month}分を締めます。
+                                </p>
+                              </ConfirmBox>
+                            ) : (
+                              <CloseWarningConfirm
+                                warnings={confirm.warnings}
+                                proceedLabel="このまま締める"
+                                onProceed={() =>
+                                  closeOne(
+                                    row.employeeId,
+                                    true,
+                                    closeReason.text,
+                                  )
+                                }
+                                onCancel={() => {
+                                  // 閉じた時は理由も消し、別の人の締めに残さない
+                                  fold();
+                                  setCloseReason({ of: "", text: "" });
+                                }}
+                                reason={
+                                  attentionDaysToPass(state.dependencies, {
+                                    action: CloseAction.close,
+                                    employeeId: row.employeeId,
+                                    month,
+                                  }) > 0
+                                    ? {
+                                        value: closeReason.text,
+                                        onChange: (text) =>
+                                          setCloseReason({
+                                            ...closeReason,
+                                            text,
+                                          }),
+                                      }
+                                    : undefined
+                                }
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+          {shownRows.length === 0 && (
+            <div className="empty">
+              <p>
+                {rows.length === 0
+                  ? "この月に対象の人はいません。"
+                  : "当てはまる人はいません。"}
+              </p>
+              {rows.length > 0 && (
+                <button type="button" onClick={() => setStage(undefined)}>
+                  すべてを見る
+                </button>
+              )}
             </div>
-          ))}
-        </dl>
-      </details>
-      {monthState.beforeStart ? (
-        // 使い始める前の月は打刻が無く、「賃金が未登録」の行が直すことに見えるので、たたむ。
-        // 人ごとの表は、前の月を締める時と5分で試す手順で使うので、たたまない。AC-K96
-        <details className="agreement-view">
-          <summary>割増賃金の分を開く（打刻の記録が無いため0）</summary>
-          {premiumWage}
-        </details>
-      ) : (
-        premiumWage
+          )}
+          <details>
+            <summary>給与向けのCSVの列の意味</summary>
+            <dl>
+              {payrollColumns.map(([label, key]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>{payrollColumnNotes[key]}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+          <details>
+            <summary>月の締めの流れ</summary>
+            <ol>
+              <li>従業員が、勤務表のタブでその月を確定する</li>
+              <li>上長が、承認のタブの「月の確定」で承認する</li>
+              <li>
+                人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
+              </li>
+              <li>
+                全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある
+              </li>
+            </ol>
+          </details>
+        </>
       )}
     </section>
   );

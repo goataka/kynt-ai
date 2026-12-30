@@ -257,7 +257,7 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
       page.getByRole("button", { name: `${employee.id}の締めを解除する` }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "月の締めと給与向けの出力" }),
+      page.getByRole("heading", { level: 2, name: "締めと出力" }),
     ).toBeFocused();
     await expect(page.getByRole("status")).toContainText(`${employee.id}の`);
   });
