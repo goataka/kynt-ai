@@ -52,6 +52,7 @@ import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { useFieldErrors } from "./field-error";
 import { ConfirmBox } from "./ConfirmBox";
+import { ownRequestsOf } from "./own-requests";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { reasonText, requestSummary } from "./request-summary";
 
@@ -246,6 +247,7 @@ export function RequestPanel({
         .list()
         .filter((r) => r.applicantId === applicant.id)
     : mine;
+  const { shown, older } = ownRequestsOf(mine, dependencies.now());
   const sources = compensatorySourcesOf(applicantRequests);
   const pastSwapDayNote = isSwap
     ? pastSwapDayNoteOf(dependencies, {
@@ -317,6 +319,54 @@ export function RequestPanel({
         : undefined,
     );
     if (!error) setReason("");
+  };
+
+  const itemOf = (r: (typeof mine)[number]) => {
+    const summary = requestSummary(r, leaveTypes, mine, (request, detail) =>
+      leaveTextOn(
+        dependencies,
+        request.applicantId,
+        request.targetDate,
+        detail,
+      ),
+    );
+    return (
+      <li key={r.id}>
+        {summary}：{requestStatusLabels[r.status]}
+        {r.status === "pending" &&
+          r.firstDeciderId !== undefined &&
+          "（1段目は承認済み）"}
+        {r.decisionComment && `（${r.decisionComment}）`}
+        {r.deciderOnBehalfOf !== undefined && r.deciderId !== undefined && (
+          <span className="hint">
+            {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で${r.status === "returned" ? "差し戻し" : "承認"}`}
+          </span>
+        )}
+        <span className="hint"> {reasonText(r)}</span>
+        {r.proxyId !== undefined && (
+          <span className="hint">
+            {` ${nameOfEmployee(r.proxyId)}さんが代わりに申請`}
+          </span>
+        )}
+        {r.status === "pending" &&
+          (withdrawing === r.id ? (
+            <ConfirmBox
+              confirmLabel="取り消しを確定する"
+              onConfirm={() => withdraw(r.id)}
+              onCancel={() => setWithdrawing(undefined)}
+            >
+              <p>
+                {summary}
+                の申請を取り消します。取り消した申請は戻せません。要る時は、申請し直します。
+              </p>
+            </ConfirmBox>
+          ) : (
+            <button type="button" onClick={() => setWithdrawing(r.id)}>
+              取り消す
+            </button>
+          ))}
+      </li>
+    );
   };
 
   return (
@@ -697,60 +747,13 @@ export function RequestPanel({
       </form>
       <StatusMessage shown={status} />
       <h3>自分の申請</h3>
-      <ul aria-label="自分の申請">
-        {mine.map((r) => {
-          const summary = requestSummary(
-            r,
-            leaveTypes,
-            mine,
-            (request, detail) =>
-              leaveTextOn(
-                dependencies,
-                request.applicantId,
-                request.targetDate,
-                detail,
-              ),
-          );
-          return (
-            <li key={r.id}>
-              {summary}：{requestStatusLabels[r.status]}
-              {r.status === "pending" &&
-                r.firstDeciderId !== undefined &&
-                "（1段目は承認済み）"}
-              {r.decisionComment && `（${r.decisionComment}）`}
-              {r.deciderOnBehalfOf !== undefined &&
-                r.deciderId !== undefined && (
-                  <span className="hint">
-                    {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で${r.status === "returned" ? "差し戻し" : "承認"}`}
-                  </span>
-                )}
-              <span className="hint"> {reasonText(r)}</span>
-              {r.proxyId !== undefined && (
-                <span className="hint">
-                  {` ${nameOfEmployee(r.proxyId)}さんが代わりに申請`}
-                </span>
-              )}
-              {r.status === "pending" &&
-                (withdrawing === r.id ? (
-                  <ConfirmBox
-                    confirmLabel="取り消しを確定する"
-                    onConfirm={() => withdraw(r.id)}
-                    onCancel={() => setWithdrawing(undefined)}
-                  >
-                    <p>
-                      {summary}
-                      の申請を取り消します。取り消した申請は戻せません。要る時は、申請し直します。
-                    </p>
-                  </ConfirmBox>
-                ) : (
-                  <button type="button" onClick={() => setWithdrawing(r.id)}>
-                    取り消す
-                  </button>
-                ))}
-            </li>
-          );
-        })}
-      </ul>
+      <ul aria-label="自分の申請">{shown.map(itemOf)}</ul>
+      {older.length > 0 && (
+        <details className="history">
+          <summary>前の申請（{older.length}件）</summary>
+          <ul aria-label="前の申請">{older.map(itemOf)}</ul>
+        </details>
+      )}
       <HealthInterviewRequestSection
         state={state}
         user={user}
