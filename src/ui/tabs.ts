@@ -66,7 +66,7 @@ export const tabGroups: readonly Readonly<{
 
 /**
  * スマートフォンの下の帯に置く画面の順。その人が開ける画面のうち、先頭から4つを帯に置き、
- * 残りは「その他」から開く。毎日使う画面ほど前に置く。AC-K55
+ * 残りとログアウトは「その他」から開く。毎日使う画面ほど前に置く。AC-K55
  */
 export const bottomBarOrder: readonly Tab[] = [
   Tab.punch,
@@ -86,8 +86,7 @@ export const bottomBarOrder: readonly Tab[] = [
   Tab.password,
 ];
 
-/** 下の帯に置く画面。開ける画面が5つまでなら全部を置き、「その他」は出さない */
+/** 下の帯に置く画面。5つ目の所は、だれでも「その他」にする */
 export function bottomBarTabs(tabs: readonly Tab[]): readonly Tab[] {
-  if (tabs.length <= 5) return tabs;
   return bottomBarOrder.filter((t) => tabs.includes(t)).slice(0, 4);
 }

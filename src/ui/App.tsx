@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
@@ -132,6 +138,28 @@ export function App({
   const [tab, setTab] = useState<Tab>(Tab.punch);
   // スマートフォンの下の帯で「その他」を開いているか
   const [moreOpen, setMoreOpen] = useState(false);
+  // 開き直した一覧は、いつも上から見せる。前に下まで動かした所が残ると、上の画面が隠れて見える（D-096）
+  // 下にまだ画面がある間は、一覧の下の端を濃くし、縦に動くと分かるようにする（表の右の端の AC-K58 と同じ）
+  // パソコンの左の帯も、画面が低い時は帯の中を縦に動かすので、同じ印を出す
+  const navRef = useRef<HTMLElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  useLayoutEffect(() => {
+    if (moreOpen && navRef.current) navRef.current.scrollTop = 0;
+  }, [moreOpen]);
+  useLayoutEffect(() => {
+    const list = navRef.current;
+    if (!list) return;
+    // 端まで動かした時の小数の誤差は、動かし切ったとみなす
+    const measure = () =>
+      setMoreBelow(list.scrollHeight - list.clientHeight - list.scrollTop > 1);
+    measure();
+    list.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      list.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [moreOpen, userId]);
   const [error, setError] = useState<string>();
   // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
   const [startShown, showStart] = useStatusMessage();
@@ -177,6 +205,10 @@ export function App({
     field?.scrollIntoView?.({ block: "center" });
     field?.focus();
   }, [loginFocus]);
+  // 入った時は、画面のいちばん上から見せる。ログインの欄まで動かした分が残ると、上の帯と知らせが隠れる
+  useEffect(() => {
+    if (userId !== undefined) document.documentElement.scrollTop = 0;
+  }, [userId]);
   // 役割を選ぶ欄へ移る求め。試しのデータを読み込んだ時に増やす。AC-K42
   const [tryFocus, setTryFocus] = useState(0);
   useEffect(() => {
@@ -274,6 +306,7 @@ export function App({
     );
     session.clear();
     clearCorrection();
+    setMoreOpen(false);
     setUserId(undefined);
     setLoginFocus((count) => count + 1);
   };
@@ -428,25 +461,30 @@ export function App({
     </p>
   );
 
+  const signedInLine = (employee: Employee) => (
+    <p className="signed-in">
+      <span className="signed-in-name">
+        {employee.name}（{employee.roles.map((r) => roleLabels[r]).join("、")}）
+      </span>
+      <button type="button" onClick={() => signOut(employee)}>
+        ログアウト
+      </button>
+    </p>
+  );
+
   const page = (
     <main>
-      {/* 画面の上は1本の帯にまとめ、仕事の画面がすぐ目に入るようにする。AC-K44 */}
+      {/*
+       * 画面の上は1本の帯にまとめ、仕事の画面がすぐ目に入るようにする。AC-K44
+       * スマートフォンでは1行にし、会社の名前、ログインしている人、ログアウトは「その他」の中に出す。AC-K86
+       */}
       <header className="app-bar">
         <div className="app-bar-title">
           <h1>kynt-ai 勤怠管理</h1>
           {companyName && <p className="company-name">{companyName}</p>}
         </div>
         <SiteSwitch />
-        {user && (
-          <p className="signed-in">
-            <span className="signed-in-name">
-              {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
-            </span>
-            <button type="button" onClick={() => signOut(user)}>
-              ログアウト
-            </button>
-          </p>
-        )}
+        {user && signedInLine(user)}
       </header>
       {error && (
         <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
@@ -504,9 +542,11 @@ export function App({
               />
               {/*
                * パソコンでは左の帯、スマートフォンでは下の帯になる。どちらも同じ1つの nav で、見た目だけを変える
-               * スマートフォンでは毎日使う4つだけを帯に置き、残りは「その他」で開く一覧から選ぶ。AC-K41 AC-K55
+               * スマートフォンでは毎日使う4つだけを帯に置き、残りとログアウトは「その他」で開く一覧から選ぶ。AC-K41 AC-K55
                */}
               <nav
+                ref={navRef}
+                data-more-below={moreBelow || undefined}
                 aria-label="画面の切り替え"
                 className={moreOpen ? "tab-groups more-open" : "tab-groups"}
               >
@@ -568,19 +608,26 @@ export function App({
                     ))}
                   </div>
                 ))}
-                {barTabs.length < tabs.length && (
-                  <button
-                    type="button"
-                    className="tab-more"
-                    aria-expanded={moreOpen}
-                    onClick={() => setMoreOpen((open) => !open)}
-                  >
-                    <Icon name={moreOpen ? "close" : "more"} />
-                    <span className="tab-label">
-                      {moreOpen ? "閉じる" : "その他"}
-                    </span>
-                  </button>
+                {/* 上の帯に出さない、会社の名前、ログインしている人、ログアウト。どの役割の人も、ここからログアウトする。AC-K55 */}
+                {moreOpen && (
+                  <div className="more-account">
+                    {companyName && (
+                      <p className="company-name">{companyName}</p>
+                    )}
+                    {signedInLine(user)}
+                  </div>
                 )}
+                <button
+                  type="button"
+                  className="tab-more"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((open) => !open)}
+                >
+                  <Icon name={moreOpen ? "close" : "more"} />
+                  <span className="tab-label">
+                    {moreOpen ? "閉じる" : "その他"}
+                  </span>
+                </button>
               </nav>
               <OpenTimesheetContext.Provider value={openTimesheet}>
                 <div ref={panelRef} className="panel-card">

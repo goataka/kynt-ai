@@ -36,6 +36,7 @@
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
   --radius: 0.375rem;
   --radius-lg: 0.75rem;
@@ -224,7 +225,23 @@ nav.tab-groups button[aria-pressed="true"] {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-nav.tab-groups .tab-more {
+/*
+ * 縦に動かせる一覧で、下にまだ画面がある間は、下の端に帯を重ねて濃くする
+ * 行の切れ目で終わる高さでも、続きがあると分かる。下まで動かしたら消す（D-096）
+ */
+nav.tab-groups[data-more-below]::after {
+  position: sticky;
+  z-index: 1;
+  flex-shrink: 0;
+  order: 98;
+  height: 0.75rem;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to top, var(--border-strong), transparent);
+}
+
+nav.tab-groups .tab-more,
+.more-account {
   display: none;
 }
 
@@ -236,24 +253,40 @@ nav.tab-groups .tab-more {
 
 /* パソコンでは、左に画面の切り替え、右に知らせと画面を並べる */
 @media (min-width: 60rem) {
-  /* ログインの後は、背景の上に上の帯と画面のカードを置く。外側の白い面はなくす */
+  /* ログインの後は、上の帯と左の帯を画面の端まで付け、残りの幅を全部、仕事の画面に使う。外側の白い面はなくす */
   main:has(.workspace) {
-    max-width: 80rem;
-    padding: var(--space-4) var(--space-6);
+    max-width: none;
+    margin: 0;
+    padding: 0;
     background: transparent;
     border: 0;
+    border-radius: 0;
   }
 
   main:has(.workspace) > .app-bar {
-    padding: var(--space-3) var(--space-4);
+    flex-wrap: nowrap;
+    box-sizing: border-box;
+    min-height: 3.5rem;
+    padding: 0 var(--space-6);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+  }
+
+  main:has(.workspace) .app-bar-title {
+    display: flex;
+    flex: 1 1 auto;
+    gap: var(--space-3);
+    align-items: baseline;
+    min-width: 0;
+  }
+
+  main:has(.workspace) h1 {
+    font-size: 1.0625rem;
+    white-space: nowrap;
   }
 
   .panel-card {
-    margin-top: var(--space-4);
-    padding: var(--space-6);
+    margin-top: var(--space-5);
+    padding: var(--space-5) var(--space-6);
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -261,21 +294,69 @@ nav.tab-groups .tab-more {
 
   .workspace {
     display: grid;
-    grid-template-columns: 14rem minmax(0, 1fr);
-    column-gap: var(--space-6);
+    grid-template-columns: var(--side) minmax(0, 1fr);
     align-items: start;
   }
 
-  .workspace > * {
+  .workspace > :not(nav) {
     grid-column: 2;
+    margin-inline: var(--space-6);
   }
 
+  .workspace > .notices {
+    margin-top: var(--space-4);
+    margin-bottom: 0;
+  }
+
+  /* 左の帯の白い面は、中の画面が長くても、画面の下の文の横まで続くよう、ページの地に描く */
+  body:has(.workspace) {
+    --side: 13rem;
+
+    min-height: 100vh;
+    background: linear-gradient(
+      to right,
+      var(--bg) calc(var(--side) - 1px),
+      var(--border) calc(var(--side) - 1px) var(--side),
+      transparent var(--side)
+    );
+  }
+
+  /*
+   * 画面が低い時も全部の項目に届くよう、帯の中だけを縦に動かす。折り返すと、2列目が帯の右の外に隠れる（D-096）
+   * 高さは、上の帯が見えている時に、下の端が画面の中に収まるようにする
+   */
   .workspace > nav.tab-groups {
     position: sticky;
-    top: var(--space-4);
+    top: 0;
     grid-row: 1 / span 6;
     grid-column: 1;
-    margin-top: var(--space-4);
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+    box-sizing: border-box;
+    max-height: calc(100vh - 3.5rem);
+    margin: 0;
+    padding: var(--space-3) var(--space-2);
+    overflow-y: auto;
+  }
+
+  .workspace > nav.tab-groups .tab-group {
+    flex-shrink: 0;
+    gap: 0;
+  }
+
+  .workspace > nav.tab-groups[data-more-below]::after {
+    bottom: calc(-1 * var(--space-3));
+    margin: calc(-0.75rem - var(--space-3)) calc(-1 * var(--space-2)) 0;
+  }
+
+  /* 本文の幅の上限が無いので、長い文だけは1行を40文字ほどに抑える */
+  .panel-card p {
+    max-width: 42rem;
+  }
+
+  /* 打刻の箱の中は、中央にそろえるので抑えない */
+  .panel-card .punch p {
+    max-width: none;
   }
 }
 
@@ -284,6 +365,32 @@ nav.tab-groups .tab-more {
  * 毎日使う4つと「その他」だけを置き、「その他」を押すと、帯が全部の画面の一覧になる
  */
 @media (max-width: 59.99rem) {
+  /*
+   * 上の帯は1行。会社の名前、ログインしている人、ログアウトは「その他」の中に出す（AC-K86）
+   * 下の帯が無い画面（ログインの前、最初のパスワードを決める画面）では、今までどおり上の帯に出す
+   */
+  main:has(.workspace) > .app-bar {
+    flex-wrap: nowrap;
+    box-sizing: border-box;
+    min-height: 3.25rem;
+    padding: 0;
+  }
+
+  main:has(.workspace) > .app-bar .app-bar-title {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  main:has(.workspace) > .app-bar h1 {
+    font-size: var(--text-md);
+    white-space: nowrap;
+  }
+
+  main:has(.workspace) > .app-bar .company-name,
+  main:has(.workspace) > .app-bar .signed-in {
+    display: none;
+  }
+
   /* 見出しや欄へ移った時に、下の帯に隠れないようにする */
   html {
     scroll-padding-bottom: 5rem;
@@ -322,8 +429,8 @@ nav.tab-groups .tab-more {
     justify-content: center;
     min-width: 0;
     min-height: 3.5rem;
-    padding: var(--space-1);
-    font-size: 0.75rem;
+    padding: var(--space-1) 0;
+    font-size: var(--text-sm);
     text-align: center;
   }
 
@@ -354,12 +461,13 @@ nav.tab-groups .tab-more {
   nav.tab-groups:not(.more-open) .tab-count {
     position: absolute;
     top: var(--space-1);
-    left: calc(50% + var(--space-1));
+    /* 絵の右の上に置く。幅が狭いタブでは、2桁でもタブの外に出ないよう、右の端から決める */
+    right: max(var(--space-1), calc(50% - 2rem));
     box-sizing: border-box;
     min-width: 1rem;
     margin-left: 0;
-    font-size: 0.6875rem;
-    line-height: 1rem;
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
   }
 
   /* 下の帯に、画面の下の文が隠れないようにする */
@@ -367,13 +475,17 @@ nav.tab-groups .tab-more {
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 
+  /* 折り返すと、高さに入らない画面が右の外に並ぶ。1列のまま、一覧の中を縦に動かす（D-096） */
   nav.tab-groups.more-open {
-    flex-direction: column;
+    flex-flow: column nowrap;
     gap: var(--space-3);
-    max-height: 80vh;
-    padding: var(--space-4) var(--space-4)
-      calc(var(--space-2) + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    max-height: 82vh;
+    /* 高さが半端な数だと、下の端に後ろの画面の文字が1ピクセルだけ見える */
+    max-height: round(down, 82vh, 1px);
+    padding: var(--space-4) var(--space-4) 0;
     overflow-y: auto;
+    scroll-padding-bottom: 5rem;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
 
@@ -402,14 +514,46 @@ nav.tab-groups .tab-more {
     box-shadow: inset 3px 0 0 var(--accent);
   }
 
-  /* 開いた一覧では、閉じるを一覧の途中に置かず、いちばん上の右に留める */
+  nav.tab-groups.more-open[data-more-below]::after {
+    bottom: calc(4rem + env(safe-area-inset-bottom));
+    margin: calc(-0.75rem - var(--space-3)) calc(-1 * var(--space-4)) 0;
+  }
+
+  /* いちばん下に、会社の名前、ログインしている人、ログアウト */
+  .more-account {
+    display: block;
+    padding: var(--space-3) var(--space-3) var(--space-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .more-account .signed-in {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+
+  nav.tab-groups.more-open .more-account button {
+    flex-shrink: 0;
+    width: auto;
+    border-color: var(--border-strong);
+  }
+
+  /*
+   * 「閉じる」は、開く前に「その他」があった所を覆うように、下の端に留める
+   * 同じ所を続けて押しても、開いて閉じるだけで、下の画面へ移ったりログアウトしたりしない（D-091 と同じ守り）
+   */
   nav.tab-groups.more-open .tab-more {
     position: sticky;
-    top: 0;
-    z-index: 1;
-    order: -1;
-    align-self: flex-end;
+    bottom: 0;
+    z-index: 2;
+    order: 99;
+    justify-content: center;
+    width: auto;
+    min-height: calc(4rem + env(safe-area-inset-bottom));
+    margin: 0 calc(-1 * var(--space-4));
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
     background: var(--bg);
+    border-top: 1px solid var(--border);
+    border-radius: 0;
   }
 }
 
@@ -539,6 +683,10 @@ li > span + button {
   background: var(--bg-alt);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+.punch-now > .hint:last-child {
+  margin-bottom: 0;
 }
 
 .punch-clock {
@@ -1150,6 +1298,14 @@ table.dense th:nth-child(-n + 2) {
   padding: 0 var(--space-4) var(--space-4);
   color: var(--muted);
   font-size: var(--text-sm);
+}
+
+@media (min-width: 60rem) {
+  body:has(.workspace) .app-footer {
+    max-width: none;
+    margin-left: var(--side);
+    padding-inline: var(--space-6);
+  }
 }
 
 .hint {

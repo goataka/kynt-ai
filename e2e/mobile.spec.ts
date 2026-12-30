@@ -110,6 +110,8 @@ test(
     if (box === null) return;
     expect(box.height).toBeGreaterThanOrEqual(56);
     expect(box.width).toBeGreaterThanOrEqual(viewport.width * 0.8);
+    // 入った時は、画面のいちばん上から見せる。下がったままだと、ボタンが見えても上の帯と知らせが隠れる（D-097）
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     // 打刻のボタンより上の帯（名前と知らせ、お知らせ）は、画面の高さの40%以下（使いやすさの目標 T-1）。
     // E004 は打刻漏れの知らせがある人で、知らせが出ていても収まることを確かめる。知らせの帯を低くした AC-K85 も、この高さで確かめる
@@ -150,6 +152,8 @@ test(
     await expect(page.getByText("勤務中（08:55から）")).toBeVisible();
     const clockOut = page.getByRole("button", { name: "退勤" });
     await expect(clockOut).toBeInViewport();
+    // 押した後も、画面は動かず、次のボタンが同じ所に出る（D-097）
+    expect(await clockOut.boundingBox()).toEqual(box);
     // 同じ所が退勤に変わるため、押した直後は押せず、二度押しで退勤が残らない。少し待つと押せる
     await expect(clockOut).toBeDisabled();
     await expect(clockOut).toBeEnabled();
@@ -212,28 +216,100 @@ test("AC-K37 スマートフォンで、版の切り替えは押す所の高さ�
   }
 });
 
-test("AC-K86 スマートフォンで、上の帯は、製品と会社の名前の横に版の切り替えを置き、名前とログアウトの行と合わせて2行になる", async ({
+test("AC-K86 スマートフォンで、上の帯は、製品の名前と版の切り替えだけの1行になる", async ({
   page,
 }) => {
   await openWithTestData(page);
   await login(page, "E004");
-  const title = await page.locator(".app-bar-title").boundingBox();
-  const switcher = await page
-    .locator("header.app-bar")
-    .getByRole("group", { name: "版の切り替え" })
-    .boundingBox();
-  const name = await page.locator(".signed-in-name").boundingBox();
-  expect(title).not.toBeNull();
-  expect(switcher).not.toBeNull();
-  expect(name).not.toBeNull();
-  if (title === null || switcher === null || name === null) return;
-  // 切り替えは名前の右で、名前と同じ行にある
-  expect(switcher.x).toBeGreaterThan(title.x);
-  expect(switcher.y).toBeLessThan(title.y + title.height);
-  // ログインしている人の行は、その下の1行
-  expect(name.y).toBeGreaterThanOrEqual(
-    Math.max(title.y + title.height, switcher.y + switcher.height) - 1,
-  );
+  const bar = page.locator("header.app-bar");
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const title = (await bar.getByRole("heading", { level: 1 }).boundingBox())!;
+    const switcher = (await bar
+      .getByRole("group", { name: "版の切り替え" })
+      .boundingBox())!;
+    // 名前の右に、重ならずに同じ行で並び、右の外に出ない
+    expect(switcher.x, `幅${width}`).toBeGreaterThanOrEqual(
+      title.x + title.width,
+    );
+    expect(switcher.x + switcher.width, `幅${width}`).toBeLessThanOrEqual(
+      width,
+    );
+    expect(switcher.y, `幅${width}`).toBeLessThan(title.y + title.height);
+    // 帯は3.25rem（52px）と下の線で、2行にならない
+    expect((await bar.boundingBox())!.height, `幅${width}`).toBeLessThan(60);
+  }
+  // 会社の名前、ログインしている人、ログアウトは「その他」の中
+  await expect(bar.locator(".signed-in")).toBeHidden();
+  const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+  await nav.getByRole("button", { name: "その他" }).click();
+  await expect(nav.getByText("田中 翔太（従業員）")).toBeVisible();
+  await expect(nav.getByText("サンプル商事株式会社")).toBeVisible();
+  await nav.getByRole("button", { name: "ログアウト" }).click();
+  await expect(
+    page.getByRole("heading", { name: "ログイン", exact: true }),
+  ).toBeVisible();
+});
+
+// E004 は一覧が短く、開くと「その他」のあった所のすぐ上に「ログアウト」が来る
+for (const id of ["E004", "E003", "E001"]) {
+  test(`AC-K55 スマートフォンで「その他」と同じ所を続けて押しても、下の画面へ移らず、ログアウトもしない（${id}）`, async ({
+    page,
+  }) => {
+    await openWithTestData(page);
+    await login(page, id);
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    for (const [width, height] of [
+      [390, 844],
+      [390, 664],
+      [320, 568],
+      [740, 360],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const box = (await nav
+        .getByRole("button", { name: "その他" })
+        .boundingBox())!;
+      for (const [dx, dy] of [
+        [0.5, 0.5],
+        [0.1, 0.1],
+        [0.9, 0.9],
+      ] as const) {
+        const x = box.x + box.width * dx;
+        const y = box.y + box.height * dy;
+        await page.mouse.click(x, y);
+        await expect(nav).toHaveClass(/more-open/);
+        await page.mouse.click(x, y);
+        // 開いて閉じただけで、打刻の画面のまま
+        await expect(nav).not.toHaveClass(/more-open/);
+        await expect(nav.getByRole("button", { name: "打刻" })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+      }
+    }
+  });
+}
+
+test("AC-K55 下の帯の名前は14px以上で、幅320pxでも切れない", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const id of ["E003", "E004"]) {
+    if (id === "E003") await login(page, id);
+    else await switchUser(page, id);
+    const names = await page
+      .locator("nav.tab-groups .tab-label:visible")
+      .evaluateAll((labels) =>
+        labels.map((label) => ({
+          name: label.textContent,
+          small: parseFloat(getComputedStyle(label).fontSize) < 14,
+          cut: label.scrollWidth > label.clientWidth,
+        })),
+      );
+    expect(names).toHaveLength(5);
+    expect(names.filter(({ small, cut }) => small || cut)).toEqual([]);
+  }
 });
 
 test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で出る", async ({
@@ -242,7 +318,9 @@ test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で�
   await openWithTestData(page);
   // 試しのデータで役割がいちばん多い人（従業員、システム管理者、経営者）
   await login(page, "E001");
-  const logout = page.getByRole("button", { name: "ログアウト" });
+  await page.getByRole("button", { name: "その他" }).click();
+  const account = page.locator(".more-account");
+  const logout = account.getByRole("button", { name: "ログアウト" });
   const lines = await logout.evaluate((button) => {
     const range = document.createRange();
     range.selectNodeContents(button);
@@ -250,7 +328,8 @@ test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で�
       .size;
   });
   expect(lines).toBe(1);
-  const name = await page.locator(".signed-in-name").boundingBox();
+  await logout.scrollIntoViewIfNeeded();
+  const name = await account.locator(".signed-in-name").boundingBox();
   const box = await logout.boundingBox();
   expect(name).not.toBeNull();
   expect(box).not.toBeNull();
@@ -621,6 +700,64 @@ test(
         ].filter(({ over }) => over > 0);
       });
       expect(spills, `幅${width}`).toEqual([]);
+    }
+  },
+);
+
+test(
+  "AC-K55 スマートフォンで「その他」を開くと、画面が多い人でも、一覧は1列に並び、右の外にはみ出さず、下に続きがある間は印が出る（D-096）",
+  { tag: ["@P-04", "@P-08"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    for (const id of ["E001", "E002"]) {
+      if (id === "E001") await login(page, id);
+      else await switchUser(page, id);
+      // 低い画面は、ブラウザの帯が出ている時の高さ。740×360は、横向き
+      for (const [width, height] of [
+        [390, 844],
+        [390, 664],
+        [320, 640],
+        [740, 360],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await nav.getByRole("button", { name: "その他" }).click();
+        const list = await nav.evaluate((element) => ({
+          over: element.scrollWidth - element.clientWidth,
+          outside: [...element.querySelectorAll("button")]
+            .filter(
+              (button) =>
+                button.getBoundingClientRect().right > window.innerWidth,
+            )
+            .map((button) => button.textContent),
+        }));
+        expect(list, `${width}×${height} ${id}`).toEqual({
+          over: 0,
+          outside: [],
+        });
+        // 行の切れ目で終わる高さ（390×844の E001 など）でも、続きがあると分かる
+        await expect(nav).toHaveAttribute("data-more-below", "true");
+        await nav.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        await expect(nav).not.toHaveAttribute("data-more-below");
+        await expect(
+          nav.getByRole("button", { name: "ログアウト" }),
+        ).toBeInViewport({ ratio: 1 });
+        // いちばん下の画面まで、一覧の中を縦に動かして開ける
+        const last = nav.getByRole("button", { name: "勤務形態" });
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport({ ratio: 1 });
+        await last.click();
+        await expect(
+          page.getByRole("heading", { level: 2, name: /勤務形態/ }),
+        ).toBeVisible();
+        // 開き直すと、また上から見える
+        await nav.getByRole("button", { name: "その他" }).click();
+        await expect(nav.getByText("自分の勤務")).toBeInViewport({ ratio: 1 });
+        expect(await nav.evaluate((element) => element.scrollTop)).toBe(0);
+        await nav.getByRole("button", { name: "打刻" }).click();
+      }
     }
   },
 );

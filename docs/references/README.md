@@ -17,7 +17,7 @@
 
 ## 記録に結び付かない資料
 
-- **勤怠の他社の画面との比べ**：[competitor-ui.md](competitor-ui.md)。デザインの方針を作る時に比べた相手、比べた点、取り込んだ点
+- **勤怠の他社の画面との比べ**：[competitor-ui.md](competitor-ui.md)。日本の勤怠と近い業務の製品16の画面、利用者の不満、画面の型、取り込む点、似すぎの確かめ。[画面を直す設計図](../design/screen-redesign-plan.md)の元
 - **手順の重さの採点（PURE）**：[pure-scorecard.md](pure-scorecard.md)。役割ごとの主な作業の手順の重さと、直す順
 - **差し戻しと再レビューの理由**：[rework-causes.md](https://github.com/goataka/kynt-ai-team/blob/main/docs/references/rework-causes.md)。レビューのやり直しの理由の内訳と、出す前に防ぐ案、減る見込み、量り方
 - **返事を待つ工程**：[owner-waits.md](https://github.com/goataka/kynt-ai-team/blob/main/docs/references/owner-waits.md)。オーナーの返事を待つ工程の洗い出しと、待ちを減らす形
