@@ -5829,6 +5829,24 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     expect(invalidFields()).toEqual([]);
   });
 
+  it("AC-K10 同じ誤りを続けて出しても、そのたびに誤りの文まで画面と位置が移る（D-099）", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "パスワード" }));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const change = screen.getByRole("button", { name: "変える" });
+    for (const times of [1, 2, 3]) {
+      change.focus();
+      fireEvent.click(change);
+      const alert = await screen.findByRole("alert");
+      await waitFor(() =>
+        expect(document.activeElement, `${times}回目`).toBe(alert),
+      );
+      expect(scrolled).toHaveBeenCalledTimes(times);
+      expect(scrolled.mock.contexts.at(-1)).toBe(alert);
+    }
+  });
+
   it("AC-K11 今のパスワードが違う時は、今のパスワードの欄にだけ誤りの印を付ける", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "パスワード" }));

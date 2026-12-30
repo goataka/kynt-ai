@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useLayoutEffect,
@@ -168,7 +169,14 @@ export function App({
       window.removeEventListener("resize", measure);
     };
   }, [moreOpen, userId]);
-  const [error, setError] = useState<string>();
+  // 同じ誤りを続けて出した時も見分けられるよう、文と一緒に、出すたびに新しくなる物として持つ（D-099）
+  const [shownError, setShownError] = useState<Readonly<{ message: string }>>();
+  const error = shownError?.message;
+  const setError = useCallback(
+    (message: string | undefined) =>
+      setShownError(message === undefined ? undefined : { message }),
+    [],
+  );
   // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
   const [startShown, showStart] = useStatusMessage();
   // ログインの欄へ移る求め。試しのデータを読み込んだ時とログアウトした時に増やす
@@ -203,10 +211,10 @@ export function App({
   // 誤りは画面の上に出るので、下の欄で操作した時も見えるところまで動く
   const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (!error) return;
+    if (!shownError) return;
     alertRef.current?.scrollIntoView?.({ block: "center" });
     alertRef.current?.focus();
-  }, [error]);
+  }, [shownError]);
   useEffect(() => {
     if (loginFocus === 0) return;
     const field = document.getElementById(loginIdFieldId);
