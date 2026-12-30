@@ -2632,7 +2632,7 @@ describe("申請と承認の画面", () => {
     ]);
   });
 
-  it("AC-G30 差し戻しの文を書きかけた人の月は、まとめての承認に入れず、文も残す", async () => {
+  it("AC-G30 差し戻しの途中の人の月は、まとめての承認に入れず、文も残す", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);
     await loadDemo();
@@ -2651,21 +2651,22 @@ describe("申請と承認の画面", () => {
         screen.getByRole("list", { name: "承認待ちの月の確定" }),
       ).getByText(/^渡辺 拓也：/).parentElement!,
     );
-    const write = (text: string) => {
-      fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
-      fireEvent.change(card.getByLabelText("本人に伝えること（任意）"), {
-        target: { value: text },
-      });
-    };
-    write("10日の退勤を直してください");
+    // 書いている間は、上の文と件数を変えない（書いている欄を動かさない）。まとめての欄を開く時に外す
+    const hint = () => screen.getByText(/要確認の日が無い月が/).textContent;
+    const before = hint();
+    fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
+    fireEvent.change(card.getByLabelText("本人に伝えること（任意）"), {
+      target: { value: "10日の退勤を直してください" },
+    });
+    expect(hint()).toBe(before);
     fireEvent.click(
       screen.getByRole("button", {
-        name: "知らせの無い2件の合計を見てまとめて承認",
+        name: "知らせの無い3件の合計を見てまとめて承認",
       }),
     );
     expect(
       screen.getByText(
-        /要確認の日が無い月が3件あります。.*差し戻しの文を書きかけた1件は入れていません。$/,
+        /要確認の日が無い月が3件あります。.*差し戻しの途中の1件は入れていません。$/,
       ),
     ).toBeTruthy();
     const box = screen.getByRole("group", { name: "まとめて承認する月" });
@@ -2687,15 +2688,51 @@ describe("申請と承認の画面", () => {
         .value,
     ).toBe("10日の退勤を直してください");
 
-    // 「やめる」で文が消えると、一覧に入る。残りが1件なら、まとめての欄は出ない（AC-G28）
+    // 残りが1件なら、まとめての欄は出ない（AC-G28）
+    fireEvent.click(card.getByRole("button", { name: "やめる" }));
+    expect(screen.queryByText(/要確認の日が無い月が/)).toBeNull();
+    // 「やめる」で文が消えると、一覧に入る
     monthlyCloses.save({ ...source, id: "E011-2026-11", employeeId: "E011" });
+    fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
     fireEvent.click(card.getByRole("button", { name: "やめる" }));
     expect(
       screen.getByRole("button", {
         name: "知らせの無い2件の合計を見てまとめて承認",
       }),
     ).toBeTruthy();
-    expect(screen.queryByText(/書きかけた/)).toBeNull();
+    expect(screen.queryByText(/差し戻しの途中/)).toBeNull();
+  });
+
+  it("AC-G30 まとめての欄を開いた後に増えた月を、差し戻しの途中と数えない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    const add = (employeeId: string) =>
+      monthlyCloses.save({
+        ...source,
+        id: `${employeeId}-2026-11`,
+        employeeId,
+      });
+    add("E006");
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    // 別のタブで、もう1人が確定した
+    add("E007");
+    fireEvent(window, new StorageEvent("storage"));
+    expect(
+      await screen.findByText(/要確認の日が無い月が3件あります。/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/差し戻しの途中/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "2件の月の承認を確定する" }),
+    ).toBeTruthy();
   });
 
   it("AC-G28 まとめて承認する途中で承認できない月があれば、その月と理由を出し、ほかの月は承認する", async () => {
