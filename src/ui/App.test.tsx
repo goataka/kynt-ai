@@ -1230,6 +1230,79 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
   });
 
+  it("AC-D35 1件を判断すると、カードのあった所に、だれのどの申請をどうしたかが出る。次に判断するか、絞りを変えると消える", async () => {
+    await renderWithDemoData("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    for (const date of ["2026-12-09", "2026-12-10", "2026-12-11"]) {
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    }
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（3件）" }));
+    const list = screen.getByRole("list", { name: "承認待ちの申請" });
+    // 並びを、日付か、済んだことの文で書き出す
+    const places = () =>
+      [...list.children].map((place) =>
+        place.className === "decided-place"
+          ? place.textContent
+          : /2026-12-\d\d/.exec(place.textContent!)![0],
+      );
+    const [first, second, third] = places();
+    const decide = (index: number, press: string, confirm: string) => {
+      const card = within(list).getAllByRole("listitem")[index]!;
+      if (press === "差し戻す")
+        fireEvent.change(
+          within(card).getByLabelText("コメント（差し戻す時は必須）"),
+          { target: { value: "確かめてください" } },
+        );
+      fireEvent.click(within(card).getByRole("button", { name: press }));
+      fireEvent.click(within(card).getByRole("button", { name: confirm }));
+    };
+
+    decide(1, "承認する", "承認を確定する");
+    expect(places()).toEqual([
+      first,
+      expect.stringMatching(
+        new RegExp(`^加藤 恵：${second} 残業.*。承認しました。$`),
+      ),
+      third,
+    ]);
+    // 読み上げは、今までどおり上の知らせの欄で1回だけ。文の場所は、承認待ちの件数に数えない
+    expect(screen.getAllByRole("status")[0]!.textContent).toBe(
+      "承認しました。",
+    );
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+
+    // 絞りを変えると、並びが変わるので文を消す
+    const applicant = screen.getByLabelText("申請した人");
+    for (const value of ["E010", ""])
+      fireEvent.change(applicant, { target: { value } });
+    expect(places()).toEqual([first, third]);
+    // 隠していた上の文が出てきて、触っている欄をずらすことも無い（#690 のレビュー）
+    expect(screen.getAllByRole("status")[0]!.textContent).toBe("");
+
+    decide(1, "差し戻す", "差し戻しを確定する");
+    expect(places()).toEqual([
+      first,
+      expect.stringMatching(
+        new RegExp(`^加藤 恵：${third} 残業.*。差し戻しました。$`),
+      ),
+    ]);
+
+    // 最後の1件でも、文は残る
+    decide(0, "承認する", "承認を確定する");
+    expect(places()).toEqual([expect.stringContaining(`${first} 残業`)]);
+    expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
+  });
+
   it("AC-D32 上長が申請の種類と人で絞り、表示中の申請をすべて選んでまとめて承認する。絞りで出さなくなった申請は選びから外れ、承認されない", async () => {
     const overtime = async (date: string) => {
       fireEvent.click(screen.getByRole("button", { name: "申請" }));
@@ -2548,6 +2621,72 @@ describe("申請と承認の画面", () => {
       "approved",
       "confirmed",
     ]);
+  });
+
+  it("AC-G30 差し戻しの文を書きかけた人の月は、まとめての承認に入れず、文も残す", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    for (const employeeId of ["E006", "E007"])
+      monthlyCloses.save({
+        ...source,
+        id: `${employeeId}-2026-11`,
+        employeeId,
+      });
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    const card = within(
+      within(
+        screen.getByRole("list", { name: "承認待ちの月の確定" }),
+      ).getByText(/^渡辺 拓也：/).parentElement!,
+    );
+    const write = (text: string) => {
+      fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
+      fireEvent.change(card.getByLabelText("本人に伝えること（任意）"), {
+        target: { value: text },
+      });
+    };
+    write("10日の退勤を直してください");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    expect(
+      screen.getByText(
+        /要確認の日が無い月が3件あります。.*差し戻しの文を書きかけた1件は入れていません。$/,
+      ),
+    ).toBeTruthy();
+    const box = screen.getByRole("group", { name: "まとめて承認する月" });
+    expect(box.textContent).not.toContain("渡辺 拓也");
+    fireEvent.click(
+      within(box).getByRole("button", { name: "2件の月の承認を確定する" }),
+    );
+    const stageOf = (id: string) =>
+      monthlyCloses.list().find((c) => c.employeeId === id)?.stage;
+    expect(["E005", "E006", "E007"].map(stageOf)).toEqual([
+      "approved",
+      "confirmed",
+      "approved",
+    ]);
+    // 書きかけた文は残っている
+    fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
+    expect(
+      card.getByLabelText<HTMLTextAreaElement>("本人に伝えること（任意）")
+        .value,
+    ).toBe("10日の退勤を直してください");
+
+    // 「やめる」で文が消えると、一覧に入る。残りが1件なら、まとめての欄は出ない（AC-G28）
+    monthlyCloses.save({ ...source, id: "E011-2026-11", employeeId: "E011" });
+    fireEvent.click(card.getByRole("button", { name: "やめる" }));
+    expect(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/書きかけた/)).toBeNull();
   });
 
   it("AC-G28 まとめて承認する途中で承認できない月があれば、その月と理由を出し、ほかの月は承認する", async () => {

@@ -71,6 +71,9 @@ type Confirm =
   // 開いた時に並べた月だけを承認する。開いた後に増えた月は、見ていないので入れない（AC-G28）
   | Readonly<{ kind: "quietCloses"; ids: readonly string[] }>;
 
+/** 1件の申請を判断した後に、カードのあった所に出す文と、その後ろに並んでいた申請 */
+type Decided = Readonly<{ text: string; nextIds: readonly string[] }>;
+
 export function ApprovalPanel({ state, user, onError }: Props) {
   const [comments, setComments] = useState<Readonly<Record<string, string>>>(
     {},
@@ -217,7 +220,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
   };
   // 知らせの無い月は、合計を並べて確かめ、まとめて承認できる（新-94、AC-G28）
-  const quietCloses = closes.filter(
+  const closesWithoutWarning = closes.filter(
     ({ employeeId, month }) =>
       closeWarningsOf(
         state.dependencies,
@@ -226,6 +229,10 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         CloseAction.approve,
       ).length === 0,
   );
+  // 差し戻しの文を書きかけた月は、差し戻すつもりだったと見て入れない（新-97、AC-G30）
+  const isSendingBack = ({ id }: (typeof closes)[number]) =>
+    (closeTexts[`${id} ${CloseAction.sendBack}`] ?? "").trim() !== "";
+  const quietCloses = closesWithoutWarning.filter((c) => !isSendingBack(c));
   const shownCloses =
     confirm?.kind === "quietCloses"
       ? quietCloses.filter(({ id }) => confirm.ids.includes(id))
@@ -253,8 +260,17 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       `${shownCloses.length - failed.length}件の月の確定を承認しました。${failed.length > 0 ? `承認できなかった月：${failed.join("、")}` : ""}`,
     );
   };
+  // 1件の申請で済んだことの文は、そのカードのあった所に出す。下の方の申請でも、済んだことが画面の中に見える（新-92、AC-D35）
+  const [decided, setDecided] = useState<Decided>();
+  const decidedRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    // 上のカードが消えた分だけ画面の外に出た時は、見える所まで送る
+    if (decided) decidedRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [decided]);
   const decide = (requestId: string, decision: Decision) => {
     fold();
+    const request = pending.find(({ id }) => id === requestId);
+    const place = shown.findIndex(({ id }) => id === requestId);
     // 1段目の承認で2段目に回ったかを、書き込みの中で受け取る。要件 D-07
     const outcome: { result: DecideResult } = {
       result: DecideResult.decided,
@@ -268,13 +284,19 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       });
     }, record(requestId));
     onError(error);
-    setStatus(
-      error === undefined
-        ? decision === "approved"
-          ? outcome.result === DecideResult.firstApproved
-            ? "1段目を承認しました。2段目の承認者が承認すると決まります。"
-            : "承認しました。"
-          : "差し戻しました。"
+    const done =
+      decision === "approved"
+        ? outcome.result === DecideResult.firstApproved
+          ? "1段目を承認しました。2段目の承認者が承認すると決まります。"
+          : "承認しました。"
+        : "差し戻しました。";
+    setStatus(error === undefined ? done : undefined);
+    setDecided(
+      error === undefined && request
+        ? {
+            text: `${nameOf(request.applicantId)}：${summaryOf(request)}。${done}`,
+            nextIds: shown.slice(place + 1).map(({ id }) => id),
+          }
         : undefined,
     );
   };
@@ -299,6 +321,26 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       (applicantShown === "" || r.applicantId === applicantShown),
   );
 
+  // 済んだことの文は、判断した申請の後ろに並んでいた申請の前に置く。後ろに残っていなければ、終わりに置く
+  const nextAt = shown.findIndex(({ id }) => decided?.nextIds.includes(id));
+  const decidedAt = nextAt === -1 ? shown.length : nextAt;
+  // 済んだことは、一覧の上の知らせの欄で読み上げるので、こちらは読み上げない
+  const decidedCard = decided && (
+    <li
+      key="decided"
+      ref={decidedRef}
+      className="decided-place"
+      aria-hidden="true"
+    >
+      {decided.text}
+    </li>
+  );
+
+  // undefined は、済んだことの文の場所
+  const entries = decided
+    ? [...shown.slice(0, decidedAt), undefined, ...shown.slice(decidedAt)]
+    : shown;
+
   // まとめて承認に選んだ申請。承認待ちに残っているものだけを数える。要件 D-10、受け入れ基準 AC-D13
   const [selected, setSelected] = useState<readonly string[]>([]);
   // 表示している申請だけを数える。絞って出していない申請は、選んでいても承認しない（#508 のレビュー、中身を見ずに通さない）
@@ -310,6 +352,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const changeFilter = (kind: string, applicant: string) => {
     // 開いたままにすると、絞りを戻した時に、確かめのボタンへキーボードの位置が飛ぶ（AC-K104）
     fold();
+    // 上の知らせの欄の文も消す。残すと、隠していた文が目に見える所に出て、触っている欄が下へずれる
+    setDecided(undefined);
+    setStatus(undefined);
     setKindFilter(kind);
     setApplicantFilter(applicant);
     setSelected((list) =>
@@ -345,6 +390,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   };
   const approveChosen = () => {
     fold();
+    setDecided(undefined);
     let result = { count: 0, firstApproved: 0 };
     const error = state.run(() => {
       result = approveRequests(state.dependencies, user.id, chosen);
@@ -365,7 +411,10 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="approval-heading">
       <h2 id="approval-heading">承認</h2>
-      <StatusMessage shown={status} />
+      {/* カードのあった所に文を出した時は、目に見える文を2か所に出さない */}
+      <div className={decided ? "sr-only" : undefined}>
+        <StatusMessage shown={status} />
+      </div>
       {pending.length === 0 && <p>承認待ちの申請はありません。</p>}
       {pending.length > 1 && (
         <div className="approval-filters">
@@ -437,7 +486,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         </div>
       )}
       <ul aria-label="承認待ちの申請" className="request-cards">
-        {shown.map((r) => {
+        {entries.map((r) => {
+          if (r === undefined) return decidedCard;
           const asking =
             confirm?.kind === "request" && confirm.id === r.id
               ? confirm.decision
@@ -556,9 +606,11 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       {(quietCloses.length > 1 || shownCloses.length > 0) && (
         <div className="bulk-approval">
           <p className="hint">
-            {`期間が終わり、要確認の日が無い月が${quietCloses.length}件あります。合計を並べて確かめ、まとめて承認できます。`}
-            {closes.length > quietCloses.length &&
-              `知らせのある${closes.length - quietCloses.length}件は、下で1件ずつ確かめます。`}
+            {`期間が終わり、要確認の日が無い月が${closesWithoutWarning.length}件あります。合計を並べて確かめ、まとめて承認できます。`}
+            {closesWithoutWarning.length > quietCloses.length &&
+              `差し戻しの文を書きかけた${closesWithoutWarning.length - quietCloses.length}件は入れていません。`}
+            {closes.length > closesWithoutWarning.length &&
+              `知らせのある${closes.length - closesWithoutWarning.length}件は、下で1件ずつ確かめます。`}
           </p>
           {shownCloses.length > 0 ? (
             <ConfirmBox
