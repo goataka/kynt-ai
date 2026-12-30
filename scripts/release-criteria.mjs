@@ -10,7 +10,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { allPages } from "./all-pages.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import {
   compareFeatures,
@@ -25,6 +24,7 @@ import {
   exempt,
   testedCriteria,
 } from "./check-compliance-tests.mjs";
+import { allPages } from "kynt-ai-team/scripts/all-pages.mjs";
 import { latestRun } from "kynt-ai-team/scripts/check-head-checks.mjs";
 import { prNumbers } from "./release-prs.mjs";
 import {
