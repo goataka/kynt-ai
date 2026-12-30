@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useLayoutEffect,
   useRef,
   useState,
@@ -451,10 +452,23 @@ export function App({
     setTabChosen((n) => n + 1);
   };
   const barTabs = bottomBarTabs(tabs);
-  const noticeItems =
-    user === undefined || mustChange
-      ? []
-      : noticeItemsFor(state, user, storageUsage());
+  // 知らせは、見える人の全員の勤怠から計算するので重い。データか時刻（分）が変わった時だけ計算し、画面の切り替えを待たせない
+  const minute = Math.floor(state.dependencies.now().getTime() / 60_000);
+  const noticeItems = useMemo(
+    () =>
+      user === undefined || mustChange
+        ? []
+        : noticeItemsFor(state, user, storageUsage()),
+    // user と state は描くたびに作り直すので、中身が変わる元の値で見分ける
+    [
+      state.dependencies,
+      state.revision,
+      state.externalChanges,
+      user?.id,
+      mustChange,
+      minute,
+    ],
+  );
   const noticeActions = user && {
     tabs,
     onOpenTab: openTab,

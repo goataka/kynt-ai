@@ -641,6 +641,30 @@ describe("App", () => {
     ).toBeTruthy();
   });
 
+  it("AC-K21 AC-K107 ほかのタブでデータが変わると、覚えておいた知らせも作り直す", async () => {
+    localStorage.clear();
+    const appStorage = scopedStorage(localStorage, releaseKeyPrefix);
+    render(<App store={createLocalStorageStore(appStorage)} />);
+    await loadDemo();
+    await loginAs("E002");
+    expect(screen.getAllByText(/吉田 美咲（E011）/).length).toBeGreaterThan(0);
+    const other = createCollectionRepositories(
+      createLocalStorageStore(appStorage),
+    );
+    const employee = other.employees.list().find(({ id }) => id === "E011");
+    if (!employee) throw new Error("E011 がいない");
+    other.employees.save({ ...employee, name: "ほかのタブ 変更" });
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: `${releaseKeyPrefix}${storageKey("employees")}`,
+      }),
+    );
+    expect(
+      screen.getAllByText(/ほかのタブ 変更（E011）/).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("AC-K107 知らせが無い人には、件数の丸を出さず、開くと「お知らせはありません。」と出る", async () => {
     await renderWithDemoData("E010");
     const button = screen.getByRole("button", { name: "お知らせ" });
