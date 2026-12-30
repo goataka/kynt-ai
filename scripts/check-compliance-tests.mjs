@@ -30,7 +30,7 @@ export const exempt = new Map([
   ],
 ]);
 
-const acPattern = /AC-[A-Z]\d{2}/g;
+const acPattern = /AC-[A-Z]\d{2,}/g;
 
 /** 対応表の「設計で対応」の行の、行の番号と受け入れ基準を取り出す */
 export function designedCriteria(markdown) {
@@ -52,7 +52,7 @@ const listOf = (item) =>
   );
 export const cellPatterns = {
   要件: listOf("[A-Z]-\\d{2}"),
-  受け入れ基準: listOf("AC-[A-Z]\\d{2}"),
+  受け入れ基準: listOf("AC-[A-Z]\\d{2,}"),
   確認日: /^\d{4}-\d{2}-\d{2}$/,
   出典: listOf("S-\\d{2}"),
 };
@@ -86,7 +86,7 @@ export function malformedCells(markdown) {
 
 /** 受け入れ基準の一覧から、基準の番号を取り出す */
 export function allCriteria(markdown) {
-  return [...markdown.matchAll(/^\| (AC-[A-Z]\d{2}) \|/gm)].map((m) => m[1]);
+  return [...markdown.matchAll(/^\| (AC-[A-Z]\d{2,}) \|/gm)].map((m) => m[1]);
 }
 
 function testFiles(dir) {

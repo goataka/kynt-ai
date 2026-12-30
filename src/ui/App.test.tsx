@@ -2445,17 +2445,13 @@ describe("申請と承認の画面", () => {
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
-    const proceed = within(item).queryByRole("button", {
-      name: "このまま承認する",
-    });
-    if (proceed) {
-      const reason =
-        within(item).queryByLabelText("直さないまま進める理由（必須）");
-      if (reason) {
-        fireEvent.change(reason, { target: { value: "本人に確かめた" } });
-      }
-      fireEvent.click(proceed);
-    }
+    // 知らせの無い月も、確かめてから承認する（AC-K104、D-091）
+    expect(item.textContent).toContain(
+      "伊藤 大輔さんの2026-11分を承認します。",
+    );
+    fireEvent.click(
+      within(item).getByRole("button", { name: "月の承認を確定する" }),
+    );
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
@@ -4872,6 +4868,8 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
 
     fireEvent.change(comment, { target: { value: "日を確かめてください" } });
     fireEvent.click(screen.getByRole("button", { name: "差し戻す" }));
+    // 差し戻しも、だれの何かを確かめてから行う（AC-K104）
+    fireEvent.click(screen.getByRole("button", { name: "差し戻しを確定する" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(invalidFields()).toEqual([]);
   });

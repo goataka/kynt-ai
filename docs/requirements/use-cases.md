@@ -80,7 +80,9 @@
 - `src/ui/MonthPicker.tsx`
 - `src/ui/OutOfScope.tsx`
 - `src/ui/download.ts`
+- `src/ui/ConfirmBox.tsx`
 - `src/ui/field-error.ts`
+- `src/ui/focus-in-view.ts`
 - `src/ui/format.ts`
 - `src/ui/storage-notice.ts`
 - `src/ui/version.ts`
