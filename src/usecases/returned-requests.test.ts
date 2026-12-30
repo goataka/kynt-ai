@@ -67,6 +67,27 @@ describe("まだ直していない、差し戻された申請（AC-D37）", () =
     expect(idsOf(later)).toEqual([]);
   });
 
+  it("同じ日の同じ種類が2件差し戻された時は、1件の出し直しで1件だけを外す（#705 のレビュー）", () => {
+    // 出勤と退勤を両方打ち忘れ、打刻修正を2件出して、2件とも差し戻された時など
+    const dependencies = setup();
+    const first = submit(dependencies);
+    const second = submit(dependencies);
+    const decided = at(dependencies, "2026-12-14T00:30:00Z");
+    decide(decided, first, "returned");
+    decide(decided, second, "returned");
+    expect(idsOf(dependencies)).toHaveLength(2);
+
+    const later = at(dependencies, "2026-12-14T01:00:00Z");
+    const again = submit(later);
+    expect(idsOf(later)).toHaveLength(1);
+    submit(at(dependencies, "2026-12-14T02:00:00Z"));
+    expect(idsOf(later)).toEqual([]);
+
+    // 出し直した申請がまた差し戻されると、その1件を数える
+    decide(at(dependencies, "2026-12-14T03:00:00Z"), again, "returned");
+    expect(idsOf(later)).toEqual([again]);
+  });
+
   it("その日の月を確定すると外す", () => {
     const dependencies = setup();
     decide(dependencies, submit(dependencies), "returned");
