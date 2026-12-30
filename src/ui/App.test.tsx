@@ -2331,6 +2331,11 @@ describe("申請と承認の画面", () => {
     fireEvent.change(comment, {
       target: { value: "10日の退勤を直してください" },
     });
+    // 欄を出した後に同じボタンをもう一度押しても、書いた文は消えない
+    press("月の確定を差し戻す");
+    expect((comment as HTMLTextAreaElement).value).toBe(
+      "10日の退勤を直してください",
+    );
     press("差し戻しを確定する");
     expect(card()).toBeUndefined();
     expect(

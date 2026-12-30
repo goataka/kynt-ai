@@ -321,7 +321,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="approval-heading">
       <h2 id="approval-heading">承認</h2>
-      <StatusMessage shown={status} />
+      <StatusMessage shown={status} sticky />
       {pending.length === 0 && <p>承認待ちの申請はありません。</p>}
       {pending.length > 1 && (
         <div className="approval-filters">
@@ -519,6 +519,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               <button
                 type="button"
                 onClick={() => {
+                  // 欄を出した後もこのボタンは残る。もう一度押しても、書いた文を消さない
+                  if (sendingBack === c.id) return;
                   setCloseWarning(undefined);
                   setPassReason("");
                   setSendBackComment("");
@@ -530,7 +532,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             </div>
             {sendingBack === c.id && (
               <CloseWarningConfirm
-                notice={`${nameOf(c.employeeId)}さんの${c.month}分を未確定に戻します。本人が直して、もう一度確定します。`}
+                notice={`${nameOf(c.employeeId)}さんの${c.month}分を未確定に戻します。本人が直して、もう一度確定します。伝えることは、この人の勤務表を見られる人（人事・労務など）にも出ます。`}
                 warnings={[]}
                 proceedLabel="差し戻しを確定する"
                 onProceed={() =>

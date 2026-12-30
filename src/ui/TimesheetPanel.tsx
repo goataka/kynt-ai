@@ -416,10 +416,10 @@ export function TimesheetPanel({
         )}
       {/* 差し戻された月は、誰がいつ、なぜ戻したかを出す。本人が直す所を探さずに済むようにする（新-89、AC-G26） */}
       {sentBack && (
-        <p className="previous-month" role="note" aria-label="差し戻し">
-          {`${nameOf(sentBack.by)}さんが${instantText(sentBack.at)}に差し戻しました。`}
-          {sentBack.comment !== "" && `伝えること：${sentBack.comment}`}
-        </p>
+        <div className="sent-back" role="note" aria-label="差し戻し">
+          <p>{`${nameOf(sentBack.by)}さんが${instantText(sentBack.at)}に差し戻しました。${sentBack.comment === "" ? "" : "伝えること："}`}</p>
+          {sentBack.comment !== "" && <p>{sentBack.comment}</p>}
+        </div>
       )}
       <dl className="summary-tiles" aria-label={`${month}の合計`}>
         <div>

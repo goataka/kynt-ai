@@ -25,9 +25,19 @@ export function useStatusMessage() {
  */
 export function StatusMessage({
   shown,
-}: Readonly<{ shown: Shown | undefined }>) {
+  sticky = false,
+}: Readonly<{
+  shown: Shown | undefined;
+  /** 長い一覧の下の方で操作した時も見えるよう、画面の上の端に留める。済んだカードが一覧から消える画面で使う（AC-G26） */
+  sticky?: boolean;
+}>) {
   return (
-    <p role="status" className="status-message">
+    <p
+      role="status"
+      className={
+        sticky && shown ? "status-message is-sticky" : "status-message"
+      }
+    >
       {shown && <span key={shown.count}>{shown.text}</span>}
     </p>
   );

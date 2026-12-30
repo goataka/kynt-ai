@@ -1478,6 +1478,28 @@ details summary {
   margin: 0;
 }
 
+/* 一覧の下の方で操作した時も、済んだことが画面の外に出ないよう、上の端に留める（AC-G26） */
+.status-message.is-sticky {
+  position: sticky;
+  top: var(--space-2);
+  z-index: 2;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* 差し戻した人が書いた文。行の分け方を残し、切れ目の無い長い文字も折り返す（AC-G26） */
+.sent-back {
+  margin: var(--space-3) 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.sent-back > p {
+  margin: 0;
+}
+
 /* 役割を選んで試す。AC-K42 */
 .try-as-list {
   display: grid;
