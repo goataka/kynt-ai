@@ -6,7 +6,7 @@ export type TimesheetTarget = Readonly<{ employeeId: string; month: string }>;
 /** 押した名前。戻った時に位置を戻すため、押したボタンも持つ */
 export type PressedName = TimesheetTarget & Readonly<{ button: HTMLElement }>;
 
-type OpenTimesheet = Readonly<{
+export type OpenTimesheet = Readonly<{
   /** 見る人が、その人の勤務表を見られるか（要件 J-02） */
   canOpen: (employeeId: string) => boolean;
   open: (pressed: PressedName) => void;

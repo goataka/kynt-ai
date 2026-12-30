@@ -33,6 +33,16 @@ import { createMemorySession, createStorageSession } from "./session";
 
 // 試しのデータは 2026年12月の決まった日付で作ってあるため、時計をデータの「今日」に合わせる。
 // 本当の日付のままだと、月が変わると締めや給与向けの集計の月がずれて落ちる（不具合の記録 D-004）
+// jsdom には dialog の開け閉めが無いので、開いているかの印だけをまねる。本当の動きは e2e/notices.spec.ts で見る
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+});
+
 beforeEach(() => {
   vi.useFakeTimers({
     toFake: ["Date"],
@@ -584,7 +594,7 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "休憩の終了" })).toBeNull();
   });
 
-  it("AC-K45 L-04 L-12 知らせは1件だけを出し、ほかは件数を出して畳み、法令の知らせを打刻漏れより先にする", async () => {
+  it("AC-K45 AC-K107 L-04 L-12 最初の画面には知らせを1件だけ出し、上の帯のお知らせで全部を、法令の知らせを打刻漏れより先にして読める", async () => {
     // 人事・労務の E002 には、試しのデータで36協定の予告2件と打刻漏れ2件が出る。上限超過の並びは notices.test の AC-K45
     await renderWithDemoData("E002");
 
@@ -592,17 +602,78 @@ describe("App", () => {
     const shown = [...region.querySelectorAll(":scope > ul > li")];
     expect(shown).toHaveLength(1);
     expect(shown[0]?.textContent).toMatch(/E011/);
-    const folded = region.querySelector("details");
-    const rest = [...(folded?.querySelectorAll("li") ?? [])];
-    expect(folded?.querySelector("summary")?.textContent).toBe(
-      `ほかのお知らせ（${rest.length}件）`,
-    );
-    const texts = rest.map((li) => li.textContent ?? "");
+    const button = screen.getByRole("button", { name: /^お知らせ \d+件$/ });
+    const count = Number(button.getAttribute("aria-label")?.match(/\d+/)?.[0]);
+    expect(
+      within(region).getByRole("button", {
+        name: `ほかのお知らせ（${count - 1}件）`,
+      }),
+    ).toBeTruthy();
+
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog", { name: "お知らせ" });
+    const texts = within(dialog)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent ?? "");
+    expect(texts).toHaveLength(count);
     const firstPunch = texts.findIndex((text) => text.includes("打刻漏れ"));
     expect(firstPunch).toBeGreaterThan(0);
     expect(texts.slice(firstPunch).every((t) => t.includes("打刻漏れ"))).toBe(
       true,
     );
+    // 1件ずつ、直しに行くボタンがある
+    expect(
+      within(dialog).getAllByRole("button", { name: /を開く$/ }),
+    ).toHaveLength(count);
+    fireEvent.click(
+      within(dialog).getAllByRole("button", { name: "36協定を開く" })[0]!,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "36協定" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    // ほかの画面では、帯を出さず、件数だけで知らせる
+    expect(screen.queryByRole("region", { name: "お知らせ" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: `お知らせ ${count}件` }),
+    ).toBeTruthy();
+  });
+
+  it("AC-K21 AC-K107 ほかのタブでデータが変わると、覚えておいた知らせも作り直す", async () => {
+    localStorage.clear();
+    const appStorage = scopedStorage(localStorage, releaseKeyPrefix);
+    render(<App store={createLocalStorageStore(appStorage)} />);
+    await loadDemo();
+    await loginAs("E002");
+    expect(screen.getAllByText(/吉田 美咲（E011）/).length).toBeGreaterThan(0);
+    const other = createCollectionRepositories(
+      createLocalStorageStore(appStorage),
+    );
+    const employee = other.employees.list().find(({ id }) => id === "E011");
+    if (!employee) throw new Error("E011 がいない");
+    other.employees.save({ ...employee, name: "ほかのタブ 変更" });
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: `${releaseKeyPrefix}${storageKey("employees")}`,
+      }),
+    );
+    expect(
+      screen.getAllByText(/ほかのタブ 変更（E011）/).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("AC-K107 知らせが無い人には、件数の丸を出さず、開くと「お知らせはありません。」と出る", async () => {
+    await renderWithDemoData("E010");
+    const button = screen.getByRole("button", { name: "お知らせ" });
+    expect(button.querySelector(".tab-count")).toBeNull();
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog", { name: "お知らせ" });
+    expect(within(dialog).getByText("お知らせはありません。")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("AC-A17 勤務表の記録なしの日を「欠勤にする」と、欠勤と決めた日に決めた人と時刻が出て、取り消すと記録なしに戻る", async () => {
@@ -4620,8 +4691,16 @@ describe("JSONの読み込みの前の確かめ", () => {
 
 describe("ホームの知らせと、退職した人のログインの状態", () => {
   const dayMs = 24 * 60 * 60 * 1000;
-  const noticesText = () =>
-    screen.queryByRole("region", { name: "お知らせ" })?.textContent ?? "";
+  /** 帯に出さない知らせもあるので、お知らせの欄を開いて全部を読む */
+  const noticesText = () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: /^お知らせ( \d+件)?$/ }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "お知らせ" });
+    const text = dialog.textContent ?? "";
+    fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    return text;
+  };
 
   it("AC-K85 知らせが1件の時は箇条書きの印を付けず、打刻修正のボタンは日付を読み上げの名前にだけ入れる", async () => {
     const store = createMemoryStore();
