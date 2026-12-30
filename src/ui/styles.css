@@ -661,6 +661,12 @@ form fieldset > legend {
   flex-basis: 100%;
 }
 
+/* 何も書かないと、横の欄の高さまでボタンが縦に伸びる。欄の下の端にそろえる（D-089） */
+form fieldset > :is(button, .buttons) {
+  align-self: flex-end;
+  margin-block: var(--space-3);
+}
+
 form fieldset > label > input:not([type="checkbox"], [type="radio"]) {
   width: 8rem;
 }

@@ -1,0 +1,82 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  buttonNames,
+  login,
+  openTab,
+  openWithTestData,
+  switchUser,
+} from "./helpers";
+
+/**
+ * 中の文字と決めた最小の高さより、縦に伸びているボタンを返す
+ * 横の欄の高さに引かれて伸びるので、折りたたみをすべて開いてから測る
+ */
+async function stretchedButtons(page: Page) {
+  return page.evaluate(() => {
+    for (const details of document.querySelectorAll("main details"))
+      (details as HTMLDetailsElement).open = true;
+    return [...document.querySelectorAll("main button")].flatMap((button) => {
+      const height = button.getBoundingClientRect().height;
+      if (height === 0) return [];
+      const style = getComputedStyle(button);
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const needed =
+        range.getBoundingClientRect().height +
+        parseFloat(style.paddingTop) +
+        parseFloat(style.paddingBottom) +
+        parseFloat(style.borderTopWidth) +
+        parseFloat(style.borderBottomWidth);
+      const expected = Math.max(needed, parseFloat(style.minHeight) || 0);
+      // 文字の行の高さの分の差は許す
+      return height > expected + 10
+        ? [
+            `「${button.textContent}」${Math.round(height)}px（中身は${Math.round(expected)}px）`,
+          ]
+        : [];
+    });
+  });
+}
+
+test(
+  "AC-K101 パソコンの幅で、ボタンは横の欄の高さまで縦に伸びない（D-089）",
+  { tag: ["@UC-05", "@P-02", "@P-03", "@P-04"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    const widths = [1280, 1024, 768] as const;
+    await page.setViewportSize({ width: widths[0], height: 800 });
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    const stretched: string[] = [];
+    let measured = 0;
+    await login(page, "E003");
+    for (const id of ["E003", "E002", "E001"]) {
+      if (id !== "E003") await switchUser(page, id);
+      const tabs = (await buttonNames(nav.getByRole("button"))).map((name) =>
+        name.replace(/（\d+件）$/, ""),
+      );
+      for (const tab of tabs) {
+        await openTab(page, tab);
+        // 欄の折り返し方で、ボタンが高い欄と同じ行に来るかが変わるので、幅を変えて測る
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: 800 });
+          const found = await stretchedButtons(page);
+          stretched.push(
+            ...found.map((text) => `幅${width} ${id} ${tab}${text}`),
+          );
+        }
+        await page.setViewportSize({ width: widths[0], height: 800 });
+        // もとの不具合のあった所を、開いて測っていることを確かめる
+        if (tab === "シフト") {
+          await expect(
+            page.getByRole("button", {
+              name: "曜日ごとのパターンをこの月に入れる",
+            }),
+          ).toBeVisible();
+          measured += 1;
+        }
+      }
+    }
+    expect(measured).toBe(3);
+    expect(stretched).toEqual([]);
+  },
+);
