@@ -106,6 +106,14 @@ async function confirmLastRequest(page: Page): Promise<Locator> {
   return card.getByRole("button", { name: "承認を確定する" });
 }
 
+/** 全部の申請で、伝えることを書いておく。別の行を開くと畳まれるが、文は残る */
+async function writeAllReturns(page: Page) {
+  for (const card of await requestCards(page).all()) {
+    await card.getByRole("button", { name: "差し戻す" }).click();
+    await card.getByLabel("本人に伝えること（必須）").fill("確かめた");
+  }
+}
+
 const approvalScenes: Readonly<
   Record<
     string,
@@ -121,11 +129,10 @@ const approvalScenes: Readonly<
       changed: ["E004 2026-12-18"],
     }),
   },
-  // どのカードにもコメントを書いておく。書いてあるだけで、続けて差し戻されないことを見る
+  // どの行にも伝えることを書いておく。書いてあるだけで、続けて差し戻されないことを見る
   いちばん上の申請を差し戻す: {
     open: async (page) => {
-      for (const card of await requestCards(page).all())
-        await card.getByLabel("コメント（差し戻す時は必須）").fill("確かめた");
+      await writeAllReturns(page);
       const card = requestCards(page).first();
       await card.getByRole("button", { name: "差し戻す" }).click();
       return {
@@ -277,6 +284,28 @@ const approvalScenes: Readonly<
         .getByRole("button", { name: "承認する" }),
       changed: [],
     }),
+  },
+  申請を差し戻す欄を開くボタン: {
+    open: async (page) => {
+      await writeAllReturns(page);
+      return {
+        button: requestCards(page)
+          .nth(1)
+          .getByRole("button", { name: "差し戻す" }),
+        changed: [],
+      };
+    },
+  },
+  ほかの確かめを開いた後に申請の差し戻しをやめる: {
+    open: async (page) => {
+      await openConfirms(page);
+      const card = requestCards(page).first();
+      await card.getByRole("button", { name: "差し戻す" }).click();
+      return {
+        button: card.getByRole("button", { name: "やめる" }),
+        changed: [],
+      };
+    },
   },
   月の確定の確かめを開くボタン: {
     open: async (page) => ({
@@ -455,6 +484,8 @@ test.describe("画面を送れない時に、確かめを開くボタンを続�
   > = {
     申請を承認する: (page, index) =>
       requestCards(page).nth(index).getByRole("button", { name: "承認する" }),
+    申請を差し戻す: (page, index) =>
+      requestCards(page).nth(index).getByRole("button", { name: "差し戻す" }),
     月の確定を承認する: (page, index) =>
       closeCards(page)
         .nth(index)
@@ -824,3 +855,70 @@ test.describe("月の確定をまとめて承認する確かめ", () => {
         },
       );
 });
+
+test(
+  "AC-K110 承認待ちの申請は、パソコンでは1件が1行で列がそろい、スマートフォンでは重ならず横にもはみ出さない",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await prepareApproval(page, threeDays);
+    const boxesOf = (selector: string) =>
+      requestCards(page)
+        .locator(selector)
+        .evaluateAll((places) =>
+          places.map((place) => {
+            const { left, right, top, bottom } = place.getBoundingClientRect();
+            return { left, right, top, bottom };
+          }),
+        );
+    const columns = [
+      ".request-choose",
+      ".request-person",
+      ".request-kind",
+      ".request-date",
+      ".request-detail",
+      ".request-reason",
+      ".request-time",
+      ".request-actions",
+    ];
+    for (const width of [1280, 1440, 1920, 1024, 393, 360, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openTab(page, "承認");
+      const places = await Promise.all(columns.map(boxesOf));
+      if (width >= 1280)
+        for (const place of places)
+          expect(new Set(place.map(({ left }) => Math.round(left))).size).toBe(
+            1,
+          );
+      // 1件の中の、どの2つの欄も重ならない
+      for (const row of threeDays.keys())
+        for (const [i, column] of places.entries())
+          for (const other of places.slice(i + 1)) {
+            const [a, b] = [column[row]!, other[row]!];
+            const apart =
+              a.right <= b.left + 0.5 ||
+              b.right <= a.left + 0.5 ||
+              a.bottom <= b.top + 0.5 ||
+              b.bottom <= a.top + 0.5;
+            expect(apart, `幅${width}、${columns[i]}`).toBe(true);
+          }
+      const heights = await requestCards(page).evaluateAll((rows) =>
+        rows.map((row) => row.getBoundingClientRect().height),
+      );
+      if (width >= 1280) expect(Math.max(...heights)).toBeLessThanOrEqual(66);
+      // 差し戻す欄を開いても、ページは横にはみ出さない
+      const first = requestCards(page).first();
+      await first.getByRole("button", { name: "差し戻す" }).click();
+      await expect(first.getByLabel("本人に伝えること（必須）")).toBeInViewport(
+        { ratio: 1 },
+      );
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(0);
+      await first.getByRole("button", { name: "やめる" }).click();
+    }
+  },
+);

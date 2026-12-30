@@ -165,7 +165,7 @@ describe("申請と承認", () => {
 
     expect(() =>
       decideRequest(dependencies, decide(id, "E008", "returned", "　 ")),
-    ).toThrow("差し戻す時はコメントを書いてください。");
+    ).toThrow("差し戻す時は、本人に伝えることを書いてください。");
     expect(dependencies.repositories.requests.list()).toMatchObject([
       { id, status: "pending", deciderId: undefined },
     ]);

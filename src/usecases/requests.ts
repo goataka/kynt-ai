@@ -1056,7 +1056,7 @@ export function decideRequest(
     input.comment.trim() === ""
   ) {
     throw withField(
-      new RequestRuleError("差し戻す時はコメントを書いてください。"),
+      new RequestRuleError("差し戻す時は、本人に伝えることを書いてください。"),
       "comment",
     );
   }
