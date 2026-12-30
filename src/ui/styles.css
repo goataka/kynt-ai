@@ -367,8 +367,9 @@ nav.tab-groups .tab-more {
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 
+  /* 折り返すと、高さに入らない画面が右の外に並ぶ。1列のまま、一覧の中を縦に動かす（D-096） */
   nav.tab-groups.more-open {
-    flex-direction: column;
+    flex-flow: column nowrap;
     gap: var(--space-3);
     max-height: 80vh;
     padding: var(--space-4) var(--space-4)

@@ -624,3 +624,47 @@ test(
     }
   },
 );
+
+test(
+  "AC-K55 スマートフォンで「その他」を開くと、画面が多い人でも、一覧は1列に並び、右の外にはみ出さない（D-096）",
+  { tag: ["@P-04", "@P-08"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    // 低い画面は、ブラウザの帯が出ている時の高さ
+    for (const [width, height] of [
+      [390, 844],
+      [390, 664],
+      [320, 640],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const id of ["E001", "E002"]) {
+        if (await page.getByRole("button", { name: "ログアウト" }).isVisible())
+          await switchUser(page, id);
+        else await login(page, id);
+        await nav.getByRole("button", { name: "その他" }).click();
+        const list = await nav.evaluate((element) => ({
+          over: element.scrollWidth - element.clientWidth,
+          outside: [...element.querySelectorAll("button")]
+            .filter(
+              (button) =>
+                button.getBoundingClientRect().right > window.innerWidth,
+            )
+            .map((button) => button.textContent),
+        }));
+        expect(list, `${width}×${height} ${id}`).toEqual({
+          over: 0,
+          outside: [],
+        });
+        // いちばん下の画面まで、一覧の中を縦に動かして開ける
+        const last = nav.getByRole("button", { name: "勤務形態" });
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport({ ratio: 1 });
+        await last.click();
+        await expect(
+          page.getByRole("heading", { level: 2, name: /勤務形態/ }),
+        ).toBeVisible();
+      }
+    }
+  },
+);
