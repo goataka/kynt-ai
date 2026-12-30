@@ -225,6 +225,8 @@ function main() {
       stdio: "pipe",
     });
   const gh = (path) => JSON.parse(run("gh", ["api", path]));
+  // 公開のマージコミットは release にだけある。手元に無いと、入ったPRを数える所で途中まで書いて止まる
+  run("git", ["fetch", "-q", "origin", "release"]);
   const stop = (message) => {
     console.error(message);
     process.exit(1);
