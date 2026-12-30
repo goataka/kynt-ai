@@ -151,7 +151,7 @@ legend {
   display: block;
   box-sizing: border-box;
   width: min(100%, 24rem);
-  margin-top: var(--space-1);
+  margin: var(--space-1) 0 0;
 }
 
 nav,
@@ -620,6 +620,13 @@ label > textarea {
   margin-left: var(--space-2);
 }
 
+/* ファイルを選ぶ欄は幅が広く、名前も長いので、いつも名前の下に置き、左の端をそろえる（AC-K103） */
+label > input[type="file"] {
+  display: block;
+  max-width: 100%;
+  margin: var(--space-1) 0 0;
+}
+
 /*
  * キーボードで移った先を、明るい配色でも暗い配色でも太い枠で見せる。WCAG 2.4.7
  * ブラウザ任せの枠は細く、弱視の人や画面を拡大して使う人が見失いやすい
@@ -655,7 +662,8 @@ form label > textarea {
   display: block;
   box-sizing: border-box;
   width: min(100%, 24rem);
-  margin-top: var(--space-1);
+  /* 欄が名前の下に来るので、名前との間の左の余白を消し、左の端をそろえる（新-90、AC-K103） */
+  margin: var(--space-1) 0 0;
 }
 
 /* 時間と分のように、続けて入れる短い欄は横に並べる */
