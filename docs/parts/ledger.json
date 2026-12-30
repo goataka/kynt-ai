@@ -185,7 +185,7 @@
       "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
       "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
       "purpose": "GitHub Actions のワークフローの誤りを、main に入る前に見つける。npm の @tktco/node-actionlint は基準8を満たさないので替えた",
-      "sends": "無し。公式の文書では、渡したファイルを読んで結果を出すだけ。通信を止めた場所でも動くことを確かめる",
+      "sends": "無し。2026-12-30 に、通信を止めた場所でも、渡したファイルを読んで同じ結果を出すことを確かめた",
       "cost": "無料。登録も契約も要らない",
       "judgedOn": "2026-12-30"
     }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { buildReports } from "./parts-report.mjs";
 
 const a = "a".repeat(40);
@@ -21,9 +22,7 @@ describe("部品の報告", () => {
       ["kynt-ai", a],
       ["kynt-ai-team", a],
     ]);
-    expect(files.map((f) => f.file)).toEqual([
-      "2026-12-30-kynt-ai-bbbbbbb.md",
-    ]);
+    expect(files.map((f) => f.file)).toEqual(["2026-12-30-kynt-ai-bbbbbbb.md"]);
     expect(files[0].text).toContain("aaaaaaa から bbbbbbb まで");
     expect(notice).toContain("すべて満たす");
     expect(notice).toContain(
@@ -56,5 +55,28 @@ describe("部品の報告", () => {
     expect(bases).toEqual([undefined, undefined]);
     expect(files).toHaveLength(2);
     expect(files[1].text).toContain("bbbbbbb のすべて");
+  });
+});
+
+describe("部品の判定と報告のワークフロー", () => {
+  const read = (name) => readFileSync(`.github/workflows/${name}.yml`, "utf8");
+
+  it("CI は、部品を入れる前に判定する", () => {
+    const ci = read("ci");
+    const judged = ci.indexOf('scripts/parts.mjs" check');
+    expect(judged).toBeGreaterThan(0);
+    expect(ci.indexOf("pnpm install --frozen-lockfile")).toBeGreaterThan(
+      judged,
+    );
+  });
+
+  it("Slack への知らせは、部品の報告の後に動き、その成果物を読む", () => {
+    const report = read("parts-report");
+    const notice = read("notice");
+    const [, name] = /^name: (.+)$/m.exec(report);
+    expect(/workflows: \[(.+)\]/.exec(notice)[1].split(", ")).toContain(name);
+    expect(report).toContain("name: parts-report");
+    expect(notice).toContain("name: parts-report");
+    expect(notice).toContain("source/notice.md");
   });
 });

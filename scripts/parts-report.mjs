@@ -35,7 +35,10 @@ export function buildReports({ state, heads, judge, date }) {
     const from = base
       ? `${base.slice(0, 7)} から ${head.slice(0, 7)} まで`
       : `${head.slice(0, 7)} のすべて`;
-    files.push({ file, text: `${text}\n\n- **見た範囲**：${target.name} の main の ${from}\n` });
+    files.push({
+      file,
+      text: `${text}\n\n- **見た範囲**：${target.name} の main の ${from}\n`,
+    });
     notices.push(shortReport(text, `${reportsUrl}/${file}`).trim());
   }
   return { files, notice: notices.join("\n\n") };

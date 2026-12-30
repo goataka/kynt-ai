@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execMaxBuffer } from "./exec-buffer.mjs";
 
 /** 台帳の sha256 と同じ中身か。違えば止める */
 export function verified(bytes, sha256) {
@@ -46,13 +47,11 @@ async function install(tool, dir) {
   // 途中で止まった時に、壊れたものを次に使わないよう、できてから置く
   const work = mkdtempSync(join(dir, "work-"));
   writeFileSync(join(work, "actionlint.tar.gz"), bytes);
-  execFileSync("tar", [
-    "-xzf",
-    join(work, "actionlint.tar.gz"),
-    "-C",
-    work,
-    "actionlint",
-  ]);
+  execFileSync(
+    "tar",
+    ["-xzf", join(work, "actionlint.tar.gz"), "-C", work, "actionlint"],
+    { maxBuffer: execMaxBuffer },
+  );
   renameSync(join(work, "actionlint"), bin);
   return bin;
 }
