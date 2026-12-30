@@ -323,7 +323,7 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
           </tbody>
         </table>
       </TableScroll>
-      <LongHint summary={"取得日数は、基準日から1年の間に取った日数です。"}>
+      <LongHint summary={"取得日数は基準日から1年に取った日数です。"}>
         年次有給休暇は古い付与から先に使うので、取った日が次の基準日の後でも、前の付与から引くことがあります。付与日数は、この付与から使った日数と、時効で消えた日数と、残りを足した数です。
       </LongHint>
     </>
