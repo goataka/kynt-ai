@@ -20,6 +20,14 @@ describe("版を付ける", () => {
     expect(() => parseSummary(text.replace("- **c**", "**c**"))).toThrow(
       "知らせ",
     );
+    expect(() =>
+      parseSummary(
+        text.replace(
+          "直しを足し",
+          "[実証版 第12版](#実証版-第12版)に、直しを足し",
+        ),
+      ),
+    ).toThrow("リンク");
     expect(() => parseSummary(text.replace("一覧 <b>", "一\n二"))).toThrow(
       "1つの段落",
     );
