@@ -92,7 +92,8 @@ const stageWaits: Readonly<Record<CloseStage, string>> = {
   open: "本人の確定を待つ",
   confirmed: "上長の承認を待つ",
   approved: "人事が締める",
-  closed: "書き出せる",
+  // 書き出せるかは、書き出しの決まりと、使い始めた月で変わる。ここでは、その人の段階だけを言う
+  closed: "締めが済んだ",
 };
 
 /** 設定の見出しに添える、今の締め日と書き出しの決まり（AC-G24） */

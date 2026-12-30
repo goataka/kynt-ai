@@ -2278,7 +2278,7 @@ describe("申請と承認の画面", () => {
       expect.stringMatching(/^未確定\d+人本人の確定を待つ$/),
       expect.stringMatching(/^本人が確定\d+人上長の承認を待つ$/),
       expect.stringMatching(/^上長が承認\d+人人事が締める$/),
-      expect.stringMatching(/^締め済み\d+人書き出せる$/),
+      expect.stringMatching(/^締め済み\d+人締めが済んだ$/),
     ]);
     expect(screen.getByText("月の締めの流れ")).toBeTruthy();
     expect(screen.getByText(/「（従業員番号）を締める」を押す/)).toBeTruthy();

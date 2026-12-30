@@ -115,7 +115,10 @@ export async function eachView(
 ) {
   await visit(tab);
   const others = page.locator('.sub-tabs button[aria-pressed="false"]');
-  for (const name of await others.allTextContents()) {
+  const names = await others.allTextContents();
+  // 部品の名前が変わって、先を見ないまま通るのを防ぐ。締めと出力には、いつも切り替えがある
+  if (tab === "締めと出力") expect(names.length).toBeGreaterThan(0);
+  for (const name of names) {
     await page.locator(".sub-tabs").getByRole("button", { name }).click();
     await visit(`${tab}／${name}`);
   }
