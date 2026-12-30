@@ -230,13 +230,17 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       ).length === 0,
   );
   // 差し戻しの文を書きかけた月は、差し戻すつもりだったと見て入れない（新-97、AC-G30）
-  const isSendingBack = ({ id }: (typeof closes)[number]) =>
+  const hasDraft = ({ id }: (typeof closes)[number]) =>
     (closeTexts[`${id} ${CloseAction.sendBack}`] ?? "").trim() !== "";
-  const quietCloses = closesWithoutWarning.filter((c) => !isSendingBack(c));
+  // 書いている間は、件数と上の文を変えない。変えると、書いている欄が動く。まとめての欄を開く時に外す
+  const isLeftOut = (c: (typeof closes)[number]) =>
+    hasDraft(c) && !(confirm?.kind === "close" && confirm.id === c.id);
+  const quietCloses = closesWithoutWarning.filter((c) => !isLeftOut(c));
   const shownCloses =
     confirm?.kind === "quietCloses"
       ? quietCloses.filter(({ id }) => confirm.ids.includes(id))
       : [];
+  const leftOut = closesWithoutWarning.filter(isLeftOut).length;
   const approveShownCloses = () => {
     const failed = shownCloses.flatMap(({ id, employeeId, month }) => {
       const message = state.run(() =>
@@ -605,8 +609,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         <div className="bulk-approval">
           <p className="hint">
             {`期間が終わり、要確認の日が無い月が${closesWithoutWarning.length}件あります。合計を並べて確かめ、まとめて承認できます。`}
-            {closesWithoutWarning.length > quietCloses.length &&
-              `差し戻しの文を書きかけた${closesWithoutWarning.length - quietCloses.length}件は入れていません。`}
+            {leftOut > 0 && `差し戻しの途中の${leftOut}件は入れていません。`}
             {closes.length > closesWithoutWarning.length &&
               `知らせのある${closes.length - closesWithoutWarning.length}件は、下で1件ずつ確かめます。`}
           </p>
@@ -633,7 +636,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               onClick={() =>
                 setConfirm({
                   kind: "quietCloses",
-                  ids: quietCloses.map(({ id }) => id),
+                  ids: quietCloses
+                    .filter((c) => !hasDraft(c))
+                    .map(({ id }) => id),
                 })
               }
             >
