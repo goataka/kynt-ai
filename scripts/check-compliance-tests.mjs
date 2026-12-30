@@ -15,12 +15,6 @@ const testDirs = ["src", "e2e", "scripts"];
 /** テストが無くてよい基準と、その理由 */
 export const exempt = new Map([
   [
-    "AC-E10",
-    "年末の範囲では出勤率を計算せず、8割を満たすものとして付与する（受け入れ基準の AC-E10 の説明）",
-  ],
-  ["AC-C23", "年末の候補の基準で、年末の範囲の外（0049 に入っていない）"],
-  ["AC-C24", "年末の候補の基準で、年末の範囲の外（0049 に入っていない）"],
-  [
     "AC-B14",
     "シフトのCSVの読み込み（要件 B-10 は候補）をまだ作っていない。作る時に外す",
   ],
@@ -32,18 +26,23 @@ export const exempt = new Map([
 
 const acPattern = /AC-[A-Z]\d{2,}/g;
 
-/** 対応表の「設計で対応」の行の、行の番号と受け入れ基準を取り出す */
-export function designedCriteria(markdown) {
-  const rows = [];
-  for (const line of markdown.split("\n")) {
-    if (!/^\| L-\d+ /.test(line)) continue;
-    const cells = line.split("|").map((c) => c.trim());
-    const [, id, , , , criteria, handling] = cells;
-    if (!handling?.startsWith("設計で対応")) continue;
-    rows.push({ id, criteria: criteria.match(acPattern) ?? [] });
-  }
-  return rows;
+/** 対応表のすべての行の、行の番号、受け入れ基準、対応 */
+export function matrixRows(markdown) {
+  return markdown
+    .split("\n")
+    .filter((line) => /^\| L-\d+ /.test(line))
+    .map((line) => {
+      const cells = line.split("|").map((c) => c.trim());
+      const [, id, , , , criteria, handling] = cells;
+      return { id, criteria: criteria?.match(acPattern) ?? [], handling };
+    });
 }
+
+/** 対応表の「設計で対応」の行の、行の番号と受け入れ基準を取り出す */
+export const designedCriteria = (markdown) =>
+  matrixRows(markdown)
+    .filter(({ handling }) => handling?.startsWith("設計で対応"))
+    .map(({ id, criteria }) => ({ id, criteria }));
 
 /** 欄ごとの形。要件、受け入れ基準、出典は番号を「、」で並べ、「から」で範囲を、最後の「ほか」で残りを書ける。無い時は - */
 const listOf = (item) =>
@@ -130,6 +129,10 @@ export function missingTests(rows, tested, exemptions = exempt) {
   return missing;
 }
 
+/** 試験があるのに、無くてよい一覧に残っている基準。残すと、後で試験が無くなっても気づけない（#683 のレビュー） */
+export const staleExemptions = (tested, exemptions = exempt) =>
+  [...exemptions.keys()].filter((ac) => tested.has(ac));
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const malformed = malformedCells(readFileSync(matrixPath, "utf8"));
   if (malformed.length > 0) {
@@ -137,9 +140,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const m of malformed) console.error(`- ${m}`);
     process.exit(1);
   }
-  const rows = designedCriteria(readFileSync(matrixPath, "utf8"));
+  const matrix = readFileSync(matrixPath, "utf8");
+  const rows = designedCriteria(matrix);
+  // 番号の書き間違いは、「一部だけ対応」などの行でも起きるので、すべての行で見る（版 0.12.0 の振り返りの RT-42）
   const noRow = missingInTable(
-    rows,
+    matrixRows(matrix),
     allCriteria(readFileSync(criteriaPath, "utf8")),
   );
   if (noRow.length > 0) {
@@ -149,6 +154,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const tested = testedCriteria();
+  const stale = staleExemptions(tested);
+  if (stale.length > 0) {
+    console.error(
+      `試験があるので、scripts/check-compliance-tests.mjs の exempt から外します：${stale.join("、")}`,
+    );
+    process.exit(1);
+  }
   const missing = missingTests(rows, tested);
   if (process.argv.includes("--summary")) {
     const all = allCriteria(readFileSync(criteriaPath, "utf8"));
