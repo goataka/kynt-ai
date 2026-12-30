@@ -310,6 +310,7 @@ function main() {
     );
     run("npx", [
       "--no",
+      "--",
       "prettier",
       "--write",
       targets.decision,
@@ -621,7 +622,7 @@ function main() {
     ),
   );
   const files = [targets.record, targets.decision, compliance, security];
-  run("npx", ["--no", "prettier", "--write", ...files]);
+  run("npx", ["--no", "--", "prettier", "--write", ...files]);
   for (const file of files) {
     const rest = readFileSync(file, "utf8").split(todo).length - 1;
     console.log(`${file}：書く所 ${rest}か所`);

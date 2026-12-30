@@ -151,7 +151,13 @@ function main() {
   copyFileSync(fixture(previous, "data"), fixture(version, "data"));
   execFileSync(
     "npx",
-    ["--no", "vitest", "run", "src/usecases/closed-months-compat.test.ts"],
+    [
+      "--no",
+      "--",
+      "vitest",
+      "run",
+      "src/usecases/closed-months-compat.test.ts",
+    ],
     {
       stdio: ["ignore", "ignore", "inherit"],
       maxBuffer: execMaxBuffer,
@@ -160,7 +166,14 @@ function main() {
   );
   execFileSync(
     "npx",
-    ["--no", "prettier", "--write", notesPath, fixture(version, "expected")],
+    [
+      "--no",
+      "--",
+      "prettier",
+      "--write",
+      notesPath,
+      fixture(version, "expected"),
+    ],
     {
       stdio: "ignore",
       maxBuffer: execMaxBuffer,

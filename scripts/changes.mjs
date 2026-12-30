@@ -249,7 +249,7 @@ export function assemble(heading) {
       `${readFileSync(usageLogPath, "utf8").replace(/\n*$/, "\n")}${rows.join("\n")}\n`,
     );
   for (const f of files) unlinkSync(f);
-  execFileSync("npx", ["--no", "prettier", "--write", releasesPagePath], {
+  execFileSync("npx", ["--no", "--", "prettier", "--write", releasesPagePath], {
     stdio: "inherit",
     maxBuffer: execMaxBuffer,
   });
