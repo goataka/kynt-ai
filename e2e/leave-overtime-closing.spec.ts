@@ -17,12 +17,24 @@ import {
  * 時計を日本時間の決まった日時に合わせ、役割ごとにログインして操作する
  */
 
+/**
+ * お知らせの欄を閉じ、人と同じようにマウスを次に押す所へ動かす
+ * 動かさずに同じ所を押すと、続けて押した分として2秒の間は受けない。下に来るログアウトを押さないための守り（AC-K107）
+ */
+async function closeNotices(page: Page) {
+  await page
+    .getByRole("dialog", { name: "お知らせ" })
+    .getByRole("button", { name: "閉じる" })
+    .click();
+  await page.mouse.move(0, 0);
+}
+
 /** 上の帯のお知らせを開き、知らせがその人に出ていることを見て閉じる。帯に出すのは1件だけなので、欄で見る（AC-K45、AC-K107） */
 async function expectNotice(page: Page, text: string) {
   await page.getByRole("button", { name: /^お知らせ \d+件$/ }).click();
   const panel = page.getByRole("dialog", { name: "お知らせ" });
   await expect(panel).toContainText(text);
-  await panel.getByRole("button", { name: "閉じる" }).click();
+  await closeNotices(page);
 }
 
 /**
@@ -44,7 +56,7 @@ async function expectNoNotice(page: Page, text: string) {
   const panel = page.getByRole("dialog", { name: "お知らせ" });
   await expect(panel).toBeVisible();
   await expect(page.getByText(text, { exact: true })).toHaveCount(0);
-  await panel.getByRole("button", { name: "閉じる" }).click();
+  await closeNotices(page);
 }
 
 function pendingRequest(page: Page, ...texts: string[]) {
