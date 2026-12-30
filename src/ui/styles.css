@@ -286,6 +286,21 @@ nav.tab-groups .tab-more,
     white-space: nowrap;
   }
 
+  /* 上の帯は、どの幅でも1行。足りない時は、会社の名前だけを短くする（全部の名前は、会社のルールで読める） */
+  main:has(.workspace) .site-switch,
+  main:has(.workspace) .signed-in {
+    flex-flow: row nowrap;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  main:has(.workspace) .company-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .panel-card {
     margin-top: var(--space-5);
     padding: var(--space-5) var(--space-6);

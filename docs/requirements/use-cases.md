@@ -83,6 +83,7 @@
 - `src/ui/ConfirmBox.tsx`
 - `src/ui/field-error.ts`
 - `src/ui/focus-in-view.ts`
+- `src/ui/press-guard.ts`
 - `src/ui/format.ts`
 - `src/ui/storage-notice.ts`
 - `src/ui/version.ts`

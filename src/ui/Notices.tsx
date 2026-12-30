@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { Icon } from "./Icon";
 import type { NoticeItem } from "./notice-items";
 import type { OpenTimesheet } from "./PersonTimesheet";
+import { ignoreRepeatedPress } from "./press-guard";
 import { tabLabels, type Tab } from "./tabs";
 
 type Actions = Readonly<{
@@ -154,10 +155,15 @@ export function NoticePanel({
     // 欄が画面から消える前に閉じ、開いたボタンへ位置を戻す
     return () => element.close();
   }, []);
+  const closed = useRef(false);
+  const close = () => {
+    closed.current = true;
+    onClose();
+  };
   const go =
     <T,>(move: (value: T) => void) =>
     (value: T) => {
-      onClose();
+      close();
       move(value);
     };
   const closing: Actions = {
@@ -173,17 +179,19 @@ export function NoticePanel({
       aria-labelledby={`${id}-title`}
       // Esc で閉じた時。開き直した後に届いた前の知らせでは、閉じない
       onClose={() => {
-        if (!dialog.current?.open) onClose();
+        if (!dialog.current?.open) close();
       }}
-      // 欄の外の、暗くなった所を押しても閉じる
+      // 欄の外の、暗くなった所を押しても閉じる。中のボタンで閉じた時も、ここまで届く
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) close();
+        // 続けて押した時に、下に現れたログアウトや打刻のボタンを押さない
+        if (closed.current) ignoreRepeatedPress(event);
       }}
     >
       <div className="notice-panel-body">
         <div className="notice-panel-head">
           <h2 id={`${id}-title`}>お知らせ</h2>
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={close}>
             閉じる
           </button>
         </div>

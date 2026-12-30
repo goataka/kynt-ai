@@ -109,6 +109,8 @@ export function bandItemsOf(
         : tab === Tab.punch || tab === Tab.timesheet
           ? others.find(({ place }) => place === "daily")
           : undefined;
-  // 上限超過が出ている時は、それだけにする。ほかも足すと、仕事の画面が下がる
-  return always.length > 0 ? always : first === undefined ? [] : [first];
+  // 上限超過が出ている時は、ほかの1件は足さない。足すと、仕事の画面が下がる
+  // 保存の容量の知らせだけの時は足す。足さないと、最初の画面から法令の知らせが消える
+  if (always.some(({ level }) => level === "violation")) return always;
+  return items.filter((item) => item === first || always.includes(item));
 }

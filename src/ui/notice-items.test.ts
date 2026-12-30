@@ -46,6 +46,24 @@ describe("AC-K107 画面ごとに帯で出す知らせ", () => {
       ]);
   });
 
+  it("L-12 保存の容量の知らせはどの画面でも出し、その画面の1件も一緒に出す。上限超過がある時は、上限超過と容量だけ", () => {
+    const storage = {
+      ...item("容量", "everywhere"),
+      level: "warning" as const,
+    };
+    expect(messagesOf([...items, storage], Tab.approval)).toEqual([
+      "年5日",
+      "容量",
+    ]);
+    expect(messagesOf([...items, storage], Tab.closing)).toEqual(["容量"]);
+    expect(
+      messagesOf(
+        [item("上限超過", "everywhere"), ...items, storage],
+        Tab.approval,
+      ),
+    ).toEqual(["上限超過", "容量"]);
+  });
+
   it("書き出しの促しだけの時は、最初の画面にだけ出す", () => {
     expect(messagesOf([backup], Tab.approval)).toEqual(["書き出し"]);
     expect(messagesOf([backup], Tab.punch)).toEqual([]);
