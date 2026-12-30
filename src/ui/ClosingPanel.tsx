@@ -678,8 +678,7 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
             <table className="csv-columns">
               <thead>
                 <tr>
-                  <th scope="col">入れる</th>
-                  <th scope="col">中身</th>
+                  <th scope="col">入れる列</th>
                   <th scope="col">見出し</th>
                   <th scope="col">並び</th>
                 </tr>
@@ -688,16 +687,19 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
                 {rows.map((row, index) => (
                   <tr key={row.key}>
                     <td>
-                      <input
-                        type="checkbox"
-                        checked={row.on}
-                        aria-label={`列「${nameOf(row.key)}」を入れる`}
-                        onChange={(e) =>
-                          update(index, { on: e.target.checked })
-                        }
-                      />
+                      {/* 名前は、表を横に動かしても残る1列目に置く。並びのボタンを押す時に、どの行かが分かる（#673 のレビュー、AC-K105） */}
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={row.on}
+                          aria-label={`列「${nameOf(row.key)}」を入れる`}
+                          onChange={(e) =>
+                            update(index, { on: e.target.checked })
+                          }
+                        />
+                        {nameOf(row.key)}
+                      </label>
                     </td>
-                    <td>{nameOf(row.key)}</td>
                     <td>
                       <input
                         value={row.label}
