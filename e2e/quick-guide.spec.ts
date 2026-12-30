@@ -172,10 +172,11 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await openTab(page, "締めと出力");
         await page.getByLabel("対象月").fill("2026-11");
         await page.getByRole("button", { name: "E005を締める" }).click();
-        // 11月は期間が終わり、要確認の日も無いので、知らせを出さずに締まる。手順に知らせの操作は書かない（AC-G12）
+        // 11月は期間が終わり、要確認の日も無いので、知らせを出さずに、確かめるだけで締まる。手順に知らせの操作は書かない（AC-G12、AC-G27）
         await expect(
           page.getByRole("button", { name: "このまま締める" }),
         ).toHaveCount(0);
+        await page.getByRole("button", { name: "月の締めを確定する" }).click();
         await expect(
           page.getByRole("button", { name: "E005の締めを解除する" }),
         ).toBeVisible();
