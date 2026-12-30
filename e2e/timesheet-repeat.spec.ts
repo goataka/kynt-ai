@@ -90,3 +90,41 @@ for (const [id, width] of [
       expect(await statesOf(page), "マウス").toEqual(before);
     },
   );
+
+test(
+  "AC-A17 「欠勤にする」を同じ所で続けて押しても、欠勤に決まったまま、取り消されない（D-091）",
+  { tag: ["@UC-10", "@P-03"] },
+  async ({ page }) => {
+    test.setTimeout(180_000);
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E003");
+    const open = async () => {
+      await openTab(page, "勤務表");
+      await page.getByLabel("対象の人").selectOption("E006");
+    };
+    await open();
+    await pressRepeatedly(
+      page,
+      statesOf,
+      open,
+      async () => {
+        const absent = page.getByRole("button", {
+          name: "2026-12-10を欠勤にする",
+        });
+        // スマートフォンの幅では、行を開いてから押す（AC-K109）
+        if (!(await absent.isVisible()))
+          await page
+            .getByRole("listitem")
+            .filter({ hasText: "2026-12-10" })
+            .getByRole("button")
+            .click();
+        return { button: absent, changed: ["欠勤"] };
+      },
+      [
+        [393, 700],
+        [1280, 800],
+      ],
+    );
+  },
+);

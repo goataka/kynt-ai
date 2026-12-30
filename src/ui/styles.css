@@ -2526,6 +2526,181 @@ details summary {
   display: none;
 }
 
+/*
+ * スマートフォンの勤務表。1日1行で、左に日付、中に時刻と印、右に実労働か「申請へ」（AC-K84、AC-K109）
+ * 行の全部が、くわしく開くボタンになる
+ */
+.day-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.day-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  /* 押し間違えないよう、行のボタンと「申請へ」の間を8px空ける（AC-K98） */
+  column-gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.day-item:first-child {
+  border-top: 0;
+}
+
+.day-item.needs-attention {
+  background: var(--warn-bg);
+}
+
+.day-item.holiday-row:not(.needs-attention) {
+  background: var(--bg-alt);
+}
+
+.day-toggle {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto 0.5rem;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-height: 3.25rem;
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+
+.day-toggle:has(+ .link-button) {
+  padding-right: 0;
+}
+
+.day-toggle:hover:not(:disabled) {
+  background: none;
+}
+
+/* 枠の丸い角で切れないよう、位置の線は内側に出す */
+.day-toggle:focus-visible,
+.day-item:focus-visible {
+  outline-offset: -3px;
+}
+
+/* 開く向きの印 */
+.day-toggle::after {
+  grid-row: 1;
+  grid-column: 4;
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.day-toggle[aria-expanded="true"]::after {
+  transform: translateY(25%) rotate(225deg);
+}
+
+.day-date {
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.day-times,
+.day-actual {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.day-plan {
+  color: var(--muted);
+}
+
+.day-marks {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / 4;
+  gap: var(--space-1) 0;
+}
+
+.day-marks-below {
+  grid-row: 2;
+}
+
+.day-marks .day-mark {
+  white-space: nowrap;
+}
+
+/* 幅320pxでは、長い印が折れず、日をまたぐ退勤と実労働が重ならないよう、印を日付の下から始め、間を詰める */
+@media (max-width: 22rem) {
+  .day-toggle {
+    grid-template-columns: 4.625rem minmax(0, 1fr) auto 0.5rem;
+    column-gap: var(--space-1);
+  }
+
+  .day-date {
+    font-size: var(--text-sm);
+  }
+
+  .day-times {
+    font-size: 0.9375rem;
+  }
+
+  .day-marks-below {
+    grid-column: 1 / 4;
+  }
+
+  /* 印が下の行にある時は、開く印も下に送り、時刻に行の幅を使う */
+  .day-toggle:has(.day-marks-below)::after {
+    grid-row: 2;
+  }
+}
+
+.day-item > .link-button {
+  min-height: 2.75rem;
+  margin: 0 var(--space-2) 0 0;
+  white-space: nowrap;
+}
+
+.day-detail {
+  grid-column: 1 / -1;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.day-detail dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.day-detail dl > div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.day-detail dt {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.day-detail dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-detail .link-button {
+  min-height: 2.75rem;
+  margin: var(--space-2) var(--space-2) 0 0;
+}
+
 /* 期間が終わった月の、印刷と確定。上の帯の右に寄せて置く（AC-K46） */
 .month-bar > .buttons {
   margin: 0 0 0 auto;
