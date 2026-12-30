@@ -24,6 +24,7 @@ import {
   canApproveAnyClose,
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
+import { returnedRequestsToFix } from "../usecases/returned-requests";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
 import { AuditPanel } from "./AuditPanel";
 import { canSeeAuditLogs } from "../usecases/audit-view";
@@ -399,10 +400,16 @@ export function App({
     ? pendingApprovals(state, user).length +
       closesAwaitingApproval(state.dependencies, user).length
     : 0;
+  // 差し戻されたことは、申請のタブを開くまで分からないので、件数で知らせる（新-99、AC-D37）
+  const returnedCount = user
+    ? returnedRequestsToFix(state.dependencies, user.id).length
+    : 0;
+  const countOf = (t: Tab) =>
+    t === Tab.approval ? approvalCount : t === Tab.request ? returnedCount : 0;
   const labelOf = (t: Tab) =>
-    t === Tab.approval && approvalCount > 0
-      ? `${tabLabels[t]}（${approvalCount}件）`
-      : tabLabels[t];
+    countOf(t) === 0
+      ? tabLabels[t]
+      : `${tabLabels[t]}（${t === Tab.request ? "差し戻し" : ""}${countOf(t)}件）`;
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
   /** 日と種類を入れた申請の欄へ進む。勤務表の要確認の日（AC-K73）と休暇の画面（AC-K92）から使う */
   const openRequest = (prefill: RequestPrefill) => {
@@ -573,11 +580,7 @@ export function App({
                         type="button"
                         aria-pressed={t === shownTab}
                         // 件数を丸の数字で出す時も、読み上げは「承認（2件）」にする。文字の間に空きが入らないよう、名前で渡す。AC-K89
-                        aria-label={
-                          t === Tab.approval && approvalCount > 0
-                            ? labelOf(t)
-                            : undefined
-                        }
+                        aria-label={countOf(t) > 0 ? labelOf(t) : undefined}
                         className={
                           barTabs.includes(t) ? undefined : "tab-secondary"
                         }
@@ -591,14 +594,14 @@ export function App({
                       >
                         <Icon name={t} />
                         {/* 件数は丸の数字で出し、下の帯でも「承認（2…」と切れないようにする。読み上げはボタンの名前で渡す。AC-K89 */}
-                        {t === Tab.approval && approvalCount > 0 ? (
+                        {countOf(t) > 0 ? (
                           <span className="tab-label">
                             {tabLabels[t]}
                             {/* 数字は CSS で出し、見える文字を「承認」だけにして、読み上げの名前「承認（2件）」に含まれるようにする（WCAG 2.5.3） */}
                             <span
                               className="tab-count"
                               aria-hidden="true"
-                              data-count={approvalCount}
+                              data-count={countOf(t)}
                             />
                           </span>
                         ) : (

@@ -1238,6 +1238,44 @@ describe("申請と承認の画面", () => {
     expect(olderCount()).toBe(before + 1);
   });
 
+  it("AC-D37 申請が差し戻されると、本人の申請のタブに件数が出て、出し直すと消える", async () => {
+    await renderWithDemoData();
+    const nav = () =>
+      within(screen.getByRole("navigation", { name: "画面の切り替え" }));
+    const submit = () => {
+      fireEvent.click(nav().getByRole("button", { name: /^申請/ }));
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: "2026-12-10" },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    };
+    submit();
+    expect(nav().getByRole("button", { name: "申請" })).toBeTruthy();
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    fireEvent.change(screen.getByLabelText(/^コメント/), {
+      target: { value: "時間を直してください" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "差し戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "差し戻しを確定する" }));
+    // 差し戻した上長のタブには出さない
+    expect(nav().getByRole("button", { name: "申請" })).toBeTruthy();
+
+    await switchUser("E010");
+    expect(
+      nav().getByRole("button", { name: "申請（差し戻し1件）" }).textContent,
+    ).toBe("申請");
+    submit();
+    expect(nav().getByRole("button", { name: "申請" })).toBeTruthy();
+  });
+
   it("AC-D13 上長が承認待ちの申請を選んで、確かめてからまとめて承認する", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
