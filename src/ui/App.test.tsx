@@ -63,6 +63,11 @@ async function switchUser(id: string) {
   await loginAs(id);
 }
 
+/** ボタンの説明として読み上げられる文（aria-describedby の先） */
+const descriptionOf = (button: HTMLElement) =>
+  document.getElementById(button.getAttribute("aria-describedby") ?? "")
+    ?.textContent;
+
 async function loadDemo() {
   fireEvent.click(
     screen.getByRole("button", { name: "試しのデータを読み込む" }),
@@ -1183,6 +1188,10 @@ describe("申請と承認の画面", () => {
     press("2026-12-10", "取り消す");
     press("2026-12-11", "取り消す");
     expect(confirms()).toHaveLength(1);
+    // キーボードの位置はボタンに移るので、どの申請かと、戻せないことを、読み上げの説明で伝える
+    expect(descriptionOf(confirms()[0]!)).toMatch(
+      /2026-12-11.*残業.*の申請を取り消します。取り消した申請は戻せません。/,
+    );
     press("2026-12-11", "やめる");
     expect(confirms()).toHaveLength(0);
     expect(screen.queryByText("申請を取り消しました。")).toBeNull();
@@ -3687,6 +3696,9 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("button", { name: "2026-12-28を外す" }),
     ).toBeTruthy();
+    expect(
+      descriptionOf(screen.getByRole("button", { name: "外すのを確定する" })),
+    ).toBe("リフレッシュ休暇を休暇の種類から外します。");
     press("外すのを確定する");
     expect(screen.getByText("リフレッシュ休暇を外しました。")).toBeTruthy();
     expect(
@@ -4744,6 +4756,7 @@ describe("キーボードと読み上げの位置", () => {
     ).toBeTruthy();
     const confirm = screen.getByRole("button", { name: "外すのを確定する" });
     expect(document.activeElement).toBe(confirm);
+    expect(descriptionOf(confirm)).toBe(`${holiday}を会社の休日から外します。`);
     fireEvent.click(confirm);
 
     expect(

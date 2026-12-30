@@ -535,7 +535,6 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               </label>
               {asking === "approved" && (
                 <ConfirmBox
-                  describedBy={`request-${r.id}`}
                   confirmLabel="承認を確定する"
                   onConfirm={() => decide(r.id, "approved")}
                   onCancel={fold}
@@ -549,7 +548,6 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               )}
               {asking === "returned" && (
                 <ConfirmBox
-                  describedBy={`request-${r.id}`}
                   confirmLabel="差し戻しを確定する"
                   onConfirm={() => decide(r.id, "returned")}
                   onCancel={fold}

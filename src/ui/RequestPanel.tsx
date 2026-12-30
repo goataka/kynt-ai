@@ -698,50 +698,58 @@ export function RequestPanel({
       <StatusMessage shown={status} />
       <h3>自分の申請</h3>
       <ul aria-label="自分の申請">
-        {mine.map((r) => (
-          <li key={r.id}>
-            {requestSummary(r, leaveTypes, mine, (request, detail) =>
+        {mine.map((r) => {
+          const summary = requestSummary(
+            r,
+            leaveTypes,
+            mine,
+            (request, detail) =>
               leaveTextOn(
                 dependencies,
                 request.applicantId,
                 request.targetDate,
                 detail,
               ),
-            )}
-            ：{requestStatusLabels[r.status]}
-            {r.status === "pending" &&
-              r.firstDeciderId !== undefined &&
-              "（1段目は承認済み）"}
-            {r.decisionComment && `（${r.decisionComment}）`}
-            {r.deciderOnBehalfOf !== undefined && r.deciderId !== undefined && (
-              <span className="hint">
-                {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で${r.status === "returned" ? "差し戻し" : "承認"}`}
-              </span>
-            )}
-            <span className="hint"> {reasonText(r)}</span>
-            {r.proxyId !== undefined && (
-              <span className="hint">
-                {` ${nameOfEmployee(r.proxyId)}さんが代わりに申請`}
-              </span>
-            )}
-            {r.status === "pending" &&
-              (withdrawing === r.id ? (
-                <ConfirmBox
-                  confirmLabel="取り消しを確定する"
-                  onConfirm={() => withdraw(r.id)}
-                  onCancel={() => setWithdrawing(undefined)}
-                >
-                  <p>
-                    この申請を取り消します。取り消した申請は戻せません。要る時は、申請し直します。
-                  </p>
-                </ConfirmBox>
-              ) : (
-                <button type="button" onClick={() => setWithdrawing(r.id)}>
-                  取り消す
-                </button>
-              ))}
-          </li>
-        ))}
+          );
+          return (
+            <li key={r.id}>
+              {summary}：{requestStatusLabels[r.status]}
+              {r.status === "pending" &&
+                r.firstDeciderId !== undefined &&
+                "（1段目は承認済み）"}
+              {r.decisionComment && `（${r.decisionComment}）`}
+              {r.deciderOnBehalfOf !== undefined &&
+                r.deciderId !== undefined && (
+                  <span className="hint">
+                    {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で${r.status === "returned" ? "差し戻し" : "承認"}`}
+                  </span>
+                )}
+              <span className="hint"> {reasonText(r)}</span>
+              {r.proxyId !== undefined && (
+                <span className="hint">
+                  {` ${nameOfEmployee(r.proxyId)}さんが代わりに申請`}
+                </span>
+              )}
+              {r.status === "pending" &&
+                (withdrawing === r.id ? (
+                  <ConfirmBox
+                    confirmLabel="取り消しを確定する"
+                    onConfirm={() => withdraw(r.id)}
+                    onCancel={() => setWithdrawing(undefined)}
+                  >
+                    <p>
+                      {summary}
+                      の申請を取り消します。取り消した申請は戻せません。要る時は、申請し直します。
+                    </p>
+                  </ConfirmBox>
+                ) : (
+                  <button type="button" onClick={() => setWithdrawing(r.id)}>
+                    取り消す
+                  </button>
+                ))}
+            </li>
+          );
+        })}
       </ul>
       <HealthInterviewRequestSection
         state={state}
