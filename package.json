@@ -69,7 +69,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "husky": "^9.1.7",
     "jsdom": "^31.2.0",
-    "kynt-ai-team": "github:goataka/kynt-ai-team#737178846ee47999d463d6b19a10544a7d054f03",
+    "kynt-ai-team": "github:goataka/kynt-ai-team#980d668efac375e0f430860f4a448a5bff5cab0f",
     "lint-staged": "^17.7.0",
     "markdown-it": "15.2.0",
     "markdownlint-cli": "^0.50.1",
