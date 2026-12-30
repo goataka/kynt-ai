@@ -4,7 +4,7 @@ import { login, openTab, openWithTestData, switchUser } from "./helpers";
 /*
  * 守る条件（不具合 D-091、AC-K104、AC-G27）
  * 1. 承認の画面と、締めと出力の画面で、同じ所を何度続けて押しても、判断されるのは、初めに確かめた分だけ
- * 2. 画面の幅と高さ、押す所、押す間、残りの件数、ほかの確かめの欄が開いているかによらない
+ * 2. 画面の幅と高さ（ページが画面に収まり、送れない時も）、押す所、押す間、残りの件数、ほかの確かめの欄が開いているかによらない
  * 3. 確かめを開くボタンや「やめる」を続けて押しても、判断されることは無い
  * 4. 確かめの欄は、いつも画面に1つだけ開く
  * 5. キーボードで Enter を続けて押しても、絞りを変えても同じ
@@ -56,27 +56,38 @@ const stagesOf = (page: Page) =>
     ]) as Record<string, string>;
   });
 
-/** 要確認の日の無い E005 の11月の確定を、ほかの3人にも写し、4人とも同じ段階にする */
-const copyCloses = (page: Page, stage: "confirmed" | "approved") =>
-  page.evaluate((to) => {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.endsWith("monthlyCloses")) continue;
-      const closes = JSON.parse(localStorage.getItem(key)!);
-      const source = closes.find(
-        (close: { stage: string }) => close.stage === "confirmed",
-      );
-      source.stage = to;
-      const text = JSON.stringify(source);
-      for (const id of ["E006", "E007", "E011"])
-        closes.push(JSON.parse(text.replaceAll("E005", id)));
-      localStorage.setItem(key, JSON.stringify(closes));
-    }
-  }, stage);
+/** 要確認の日の無い E005 の11月の確定を、ほかの人にも写し、同じ段階にする */
+const copyCloses = (
+  page: Page,
+  stage: "confirmed" | "approved",
+  others: readonly string[] = ["E006", "E007", "E011"],
+) =>
+  page.evaluate(
+    ([to, ids]) => {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.endsWith("monthlyCloses")) continue;
+        const closes = JSON.parse(localStorage.getItem(key)!);
+        const source = closes.find(
+          (close: { stage: string }) => close.stage === "confirmed",
+        );
+        source.stage = to;
+        const text = JSON.stringify(source);
+        for (const id of ids)
+          closes.push(JSON.parse(text.replaceAll("E005", id)));
+        localStorage.setItem(key, JSON.stringify(closes));
+      }
+    },
+    [stage, others] as const,
+  );
 
-/** 申請と、月の確定4件が、上長（E003）の承認を待つ形にする */
-async function prepareApproval(page: Page, days: readonly string[]) {
+/** 申請と、月の確定（ふつうは4件）が、上長（E003）の承認を待つ形にする */
+async function prepareApproval(
+  page: Page,
+  days: readonly string[],
+  others?: readonly string[],
+) {
   await openWithTestData(page);
-  await copyCloses(page, "confirmed");
+  await copyCloses(page, "confirmed", others);
   await page.reload();
   await login(page, "E004");
   await openTab(page, "申請");
@@ -344,10 +355,12 @@ async function pressRepeatedly(
   page: Page,
   openPanel: () => Promise<void>,
   openScene: (page: Page) => Promise<Scene>,
+  screens = sizes,
 ) {
   const saved = await page.evaluate(() => JSON.stringify(localStorage));
+  const app = page.url();
   const failures: string[] = [];
-  for (const [width, height] of sizes)
+  for (const [width, height] of screens)
     for (const block of blocks)
       for (const interval of intervals)
         // ボタンのまん中と、下の端
@@ -358,6 +371,9 @@ async function pressRepeatedly(
             for (const [key, value] of Object.entries(JSON.parse(text)))
               localStorage.setItem(key, String(value));
           }, saved);
+          // 続けて押した所に下のリンクが来て、説明書のページへ移ることがある
+          if (new URL(page.url()).pathname !== new URL(app).pathname)
+            await page.goto(app);
           await page.reload();
           await openPanel();
           const before = await stagesOf(page);
@@ -421,6 +437,115 @@ test.describe("同じ所を続けて押す", () => {
         await pressRepeatedly(page, () => openClosing(page), open);
       },
     );
+});
+
+/*
+ * ページが画面に収まると、送って外すことができない（#678 の2回目のレビュー）。
+ * 前の欄が畳まれた分だけ下が上がり、新しく開いた「確定する」が、ちょうど押した所に来る
+ */
+test.describe("画面を送れない時に、確かめを開くボタンを続けて押す", () => {
+  test.describe.configure({ timeout: wide ? 900_000 : 60_000 });
+  const tall: typeof sizes = wide
+    ? [
+        [1024, 2100],
+        [1200, 2100],
+        [1920, 2100],
+      ]
+    : [[1024, 2100]];
+  /** ページを下へ送れる量 */
+  const roomOf = (page: Page) =>
+    page.evaluate(
+      () =>
+        document.documentElement.scrollHeight -
+        document.documentElement.clientHeight,
+    );
+  /** 1件目で開くボタンと、2件目で続けて押すボタン */
+  const openers: Readonly<
+    Record<string, (page: Page, index: number) => Locator>
+  > = {
+    申請を承認する: (page, index) =>
+      requestCards(page).nth(index).getByRole("button", { name: "承認する" }),
+    月の確定を承認する: (page, index) =>
+      closeCards(page)
+        .nth(index)
+        .getByRole("button", { name: "月の確定を承認する" }),
+    月の確定を差し戻す: (page, index) =>
+      closeCards(page)
+        .nth(index)
+        .getByRole("button", { name: "月の確定を差し戻す" }),
+  };
+  for (const [name, second] of Object.entries(openers))
+    test(
+      `AC-K104 ほかの確かめを開いた後に続けて押しても、確かめを読まずに判断されない：${name}`,
+      { tag: ["@UC-06", "@P-03"] },
+      async ({ page }) => {
+        await prepareApproval(page, ["2026-12-16", "2026-12-18"], ["E006"]);
+        for (const first of Object.values(openers))
+          await pressRepeatedly(
+            page,
+            async () => {
+              await openTab(page, "承認");
+              await expect(closeCards(page)).toHaveCount(2);
+              // 送れると、この場面を見たことにならない
+              expect(await roomOf(page)).toBe(0);
+            },
+            async () => {
+              await first(page, 0).click();
+              return { button: second(page, 1), changed: [] };
+            },
+            tall,
+          );
+      },
+    );
+
+  test(
+    "AC-G27 締めの確かめを開いた後に、別の人の締めるを続けて押しても、確かめを読まずに締まらない",
+    { tag: ["@UC-03", "@P-02"] },
+    async ({ page }) => {
+      await openWithTestData(page);
+      await copyCloses(page, "approved");
+      await page.reload();
+      await login(page, "E002");
+      await pressRepeatedly(
+        page,
+        async () => {
+          await openClosing(page);
+          await expect(
+            page.getByRole("button", { name: "E011を締める" }),
+          ).toBeVisible();
+          expect(await roomOf(page)).toBe(0);
+        },
+        async () => {
+          await confirmClose(page, "E005");
+          return {
+            button: page.getByRole("button", { name: "E011を締める" }),
+            changed: [],
+          };
+        },
+        wide
+          ? [
+              [1440, 3400],
+              [1280, 4000],
+            ]
+          : [[1280, 4000]],
+      );
+    },
+  );
+
+  test(
+    "AC-K104 送るために足した余白は、確かめを畳むと無くなる",
+    { tag: ["@UC-06", "@P-03"] },
+    async ({ page }) => {
+      await prepareApproval(page, ["2026-12-16", "2026-12-18"], ["E006"]);
+      await page.setViewportSize({ width: 1024, height: 2100 });
+      await openTab(page, "承認");
+      await openers["月の確定を承認する"]!(page, 0).click();
+      await openers["月の確定を承認する"]!(page, 1).click();
+      expect(await roomOf(page)).toBeGreaterThan(0);
+      await page.getByRole("button", { name: "やめる" }).click();
+      expect(await roomOf(page)).toBe(0);
+    },
+  );
 });
 
 test(

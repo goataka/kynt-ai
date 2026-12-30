@@ -23,14 +23,14 @@ document.addEventListener(
   { capture: true },
 );
 
-/** 押した所に確かめのボタンが無くなる、いちばん小さい送りの量。初めから無ければ 0 */
+/** 押した所に確かめのボタンが無くなる、いちばん小さい送りの量。初めから無ければ 0。range の中で外せなければ undefined */
 export function shiftAway(
   point: Point,
   boxes: readonly Readonly<
     Record<"left" | "right" | "top" | "bottom", number>
   >[],
   range: Readonly<{ min: number; max: number }>,
-): number {
+): number | undefined {
   const near = boxes.filter(
     ({ left, right }) => point.x > left - margin && point.x < right + margin,
   );
@@ -45,20 +45,22 @@ export function shiftAway(
       bottom + margin - point.y,
     ])
     .filter((shift) => shift >= range.min && shift <= range.max);
-  return (
-    [0, ...shifts]
-      .sort((a, b) => Math.abs(a) - Math.abs(b))
-      .find((shift) => isClear(shift)) ?? 0
-  );
+  return [0, ...shifts]
+    .sort((a, b) => Math.abs(a) - Math.abs(b))
+    .find((shift) => isClear(shift));
 }
 
-/** 開いた確かめの欄に、キーボードの位置を移す。確かめのボタンが画面の外なら送り、押した所からは外す */
+/**
+ * 開いた確かめの欄に、キーボードの位置を移す。確かめのボタンが画面の外なら送り、押した所からは外す
+ * ページが画面に収まるなど、送る先が足りない時は、ページの下に余白ができるまで高さを足してから送る
+ * 返す関数は、欄を畳む時に呼ぶ。足した高さを外す
+ */
 export function focusInView(
   target: HTMLElement | null,
   proceed: HTMLElement | null,
-) {
+): (() => void) | undefined {
   target?.focus({ preventScroll: true });
-  if (!proceed) return;
+  if (!proceed) return undefined;
   const root = document.documentElement;
   // スマートフォンの幅では、下の端に画面の切り替えの帯がある
   const covered =
@@ -66,16 +68,20 @@ export function focusInView(
   const { top, bottom } = proceed.getBoundingClientRect();
   if (top < 0 || bottom > root.clientHeight - covered)
     proceed.scrollIntoView?.({ block: "center" });
-  if (!pressed) return;
-  const shift = shiftAway(
-    pressed,
-    [...document.querySelectorAll("[data-proceed]")].map((button) =>
-      button.getBoundingClientRect(),
-    ),
-    {
-      min: -window.scrollY,
-      max: root.scrollHeight - root.clientHeight - window.scrollY,
-    },
+  if (!pressed) return undefined;
+  const boxes = [...document.querySelectorAll("[data-proceed]")].map((button) =>
+    button.getBoundingClientRect(),
   );
+  const min = -window.scrollY;
+  const max = root.scrollHeight - root.clientHeight - window.scrollY;
+  const shift =
+    shiftAway(pressed, boxes, { min, max }) ??
+    // 下へは、高さを足せばいくらでも送れるので、必ず外せる
+    shiftAway(pressed, boxes, { min, max: Number.POSITIVE_INFINITY }) ??
+    0;
+  const isShort = shift > max;
+  if (isShort)
+    root.style.minHeight = `${Math.ceil(root.clientHeight + window.scrollY + shift)}px`;
   if (shift !== 0) window.scrollBy({ top: shift, behavior: "instant" });
+  return isShort ? () => root.style.removeProperty("min-height") : undefined;
 }

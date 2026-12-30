@@ -29,6 +29,20 @@ describe("AC-K104 押した所に、確かめのボタンを来させない", ()
     ).toBe(51);
   });
 
+  it("上にも下にも送れない時は、外せないことが分かる", () => {
+    const fixed = { min: 0, max: 0 };
+    expect(shiftAway({ x: 50, y: 300 }, [box(280)], fixed)).toBeUndefined();
+    // 下に余白を足せば外せる
+    expect(
+      shiftAway({ x: 50, y: 300 }, [box(280)], {
+        min: 0,
+        max: Number.POSITIVE_INFINITY,
+      }),
+    ).toBe(36);
+    // 初めから無ければ、送れなくてもよい
+    expect(shiftAway({ x: 50, y: 300 }, [box(100)], fixed)).toBe(0);
+  });
+
   it("外した先に、ほかの確かめのボタンが来る時は、それも避ける", () => {
     // 近い方（-17）へ動かすと、上のボタンが押した所に来る
     expect(shiftAway({ x: 50, y: 285 }, [box(280), box(230)], anywhere)).toBe(
