@@ -62,6 +62,8 @@ test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れ
             );
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
               if (node.textContent?.trim() === "") continue;
+              // セルの中の注意の文は長いので、折り返して読む（AC-K99）
+              if (node.parentElement?.closest("p.hint")) continue;
               const range = document.createRange();
               range.selectNodeContents(node);
               const tops = new Set(
@@ -132,5 +134,41 @@ test(
     const printable = page.locator(".printable");
     await expect(printable).toHaveCSS("color", "rgb(27, 35, 41)");
     await expect(printable).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  },
+);
+
+test(
+  "AC-K99 パソコンの幅で、シフトの表の注意の文は折り返し、表を横に動かさずにすべて読める",
+  { tag: ["@UC-12", "@P-03", "@P-05"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await login(page, "E008");
+    await openTab(page, "シフト");
+    // 夜勤を続けて入れ、いちばん長い注意（連続の夜勤）を出す
+    for (const day of ["01", "02", "03"]) {
+      await page
+        .getByLabel(`2026-12-${day}の勤務パターン`)
+        .selectOption({ label: "夜勤（22:00から07:00）" });
+    }
+    await expect(
+      page.getByRole("note", { name: "2026-12-03の連続の夜勤の注意" }),
+    ).toBeVisible();
+    const table = page.locator(".table-scroll", {
+      has: page.getByRole("table", { name: /のシフト$/ }),
+    });
+    for (const width of [1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      const { over, narrowest } = await table.evaluate((frame) => ({
+        over: frame.scrollWidth - frame.clientWidth,
+        narrowest: Math.min(
+          ...[...frame.querySelectorAll("p.hint")].map(
+            (note) => note.getBoundingClientRect().width,
+          ),
+        ),
+      }));
+      expect(over, `幅${width}px`).toBeLessThanOrEqual(1);
+      // 1字ずつ縦に折れない
+      expect(narrowest, `幅${width}px`).toBeGreaterThan(160);
+    }
   },
 );
