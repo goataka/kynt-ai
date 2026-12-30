@@ -84,10 +84,11 @@ export async function openTab(page: Page, name: string | RegExp) {
       ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)
       : name;
   const button = nav.getByRole("button", { name: pattern });
+  const others = nav.getByRole("button", { name: "その他" });
+  // 開き直した直後は、切り替えの帯がまだ出ていないことがある。出るのを待ってから、「その他」を開くかを決める
+  await button.or(others).first().waitFor();
   // スマートフォンでは、下の帯に無い画面は「その他」を開いてから選ぶ（AC-K55）
-  if (!(await button.isVisible())) {
-    await nav.getByRole("button", { name: "その他" }).click();
-  }
+  if (!(await button.isVisible())) await others.click();
   await button.click();
 }
 
