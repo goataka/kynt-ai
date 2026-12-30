@@ -20,7 +20,7 @@ test(
 );
 
 test(
-  "AC-K108 AC-K84 PC の幅で、要確認の日数を押すと最初の日の「申請へ」に移る。操作の列は、表が枠より広くても右の端に見える",
+  "AC-K108 AC-K84 PC の幅で、要確認の日数を押すと最初の日の行に移り、次の Tab で「申請へ」に進む。操作の列は、表が枠より広くても右の端に見える",
   { tag: ["@UC-10", "@P-04"] },
   async ({ page }) => {
     // 状態の列までは入りきらない幅で見る
@@ -39,6 +39,10 @@ test(
       .getByRole("button", { name: /^要確認\d+日。最初の日へ動く$/ })
       .click();
     const request = table.getByRole("button", { name: /の申請へ$/ }).first();
+    await expect(
+      table.getByRole("row", { name: /要確認/ }).first(),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(request).toBeFocused();
     await expect(request).toBeInViewport({ ratio: 1 });
     // 左の日付の列とは重ならない

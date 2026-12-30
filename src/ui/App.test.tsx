@@ -939,7 +939,7 @@ describe("App", () => {
     expect(plain?.querySelector(".day-flag")).toBeNull();
   });
 
-  it("AC-K108 勤務表の上の合計に要確認の日数が出て、押すと最初の要確認の日の操作へ移る。要確認の日が無い月は0日と出て、押せない", async () => {
+  it("AC-K108 勤務表の上の合計に要確認の日数が出て、押すと最初の要確認の日の行へ移る。要確認の日が無い月は0日と出て、押せない", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
     const scrolled = vi.fn();
@@ -953,7 +953,8 @@ describe("App", () => {
     );
     expect(scrolled).toHaveBeenCalledTimes(1);
     expect(scrolled.mock.contexts[0]).toBe(flagged[0]);
-    expect(document.activeElement).toBe(flagged[0]?.querySelector("button"));
+    // 続けて押した分で何かが決まらないよう、ボタンではなく行へ移る
+    expect(document.activeElement).toBe(flagged[0]);
 
     fireEvent.change(screen.getByLabelText("月"), {
       target: { value: "2027-03" },

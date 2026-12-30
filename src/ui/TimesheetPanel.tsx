@@ -390,40 +390,55 @@ export function TimesheetPanel({
   const hasActionColumn =
     !isNarrow &&
     [...actionsByDate.values()].some((actions) => actions !== undefined);
-  /** 最初の要確認の日へ動く。押せる操作があれば操作へ、無ければ日の行へ移る */
+  /** 最初の要確認の日の行へ動く。続けて押した分で「欠勤にする」などが押されないよう、ボタンには移らない（D-091、AC-K108） */
   const goToAttention = () => {
     const row = table.current?.querySelector<HTMLElement>("tr.needs-attention");
     if (!row) return;
     row.scrollIntoView({ block: "center" });
-    (row.querySelector("button") ?? row).focus({ preventScroll: true });
+    row.focus({ preventScroll: true });
   };
 
   // 期間が終わった月は、パソコンでは印刷と確定を上の帯に置く。期間の途中と、狭い幅では表と合計の後ろに置く（AC-K46）
   const closeAtTop = !isNarrow && period.last < today;
-  const closeButtons = (
-    <div className="buttons">
-      <button type="button" onClick={() => setPrinting(true)}>
-        印刷用に開く
+  const printButton = (
+    <button type="button" onClick={() => setPrinting(true)}>
+      印刷用に開く
+    </button>
+  );
+  const isAsking = closeWarnings !== undefined;
+  const confirmButton = isSelf &&
+    stage === CloseStage.open &&
+    (closeAtTop || !isAsking) && (
+      <button
+        type="button"
+        // 確かめを開いた時に、続けて押した所へ「印刷用に開く」が動いてこないよう、見えなくしても場所は残す（D-091、AC-K46）
+        style={isAsking ? { visibility: "hidden" } : undefined}
+        onClick={() => {
+          // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
+          // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
+          setCloseWarnings(
+            closeWarningsOf(
+              state.dependencies,
+              user.id,
+              month,
+              CloseAction.confirm,
+            ),
+          );
+        }}
+      >
+        この月の勤務表を確定する
       </button>
-      {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
-        <button
-          type="button"
-          onClick={() => {
-            // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
-            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
-            setCloseWarnings(
-              closeWarningsOf(
-                state.dependencies,
-                user.id,
-                month,
-                CloseAction.confirm,
-              ),
-            );
-          }}
-        >
-          この月の勤務表を確定する
-        </button>
-      )}
+    );
+  // 右に寄せる上の帯では、確定が消えても動かないよう、印刷を右の端に置く
+  const closeButtons = closeAtTop ? (
+    <div className="buttons">
+      {confirmButton}
+      {printButton}
+    </div>
+  ) : (
+    <div className="buttons">
+      {printButton}
+      {confirmButton}
     </div>
   );
   const closeMessages = (
