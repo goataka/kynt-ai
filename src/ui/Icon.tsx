@@ -2,7 +2,7 @@
 // 決まりは docs/design/visual-guidelines.md の「アイコン」
 import type { Tab } from "./tabs";
 
-export type IconName = Tab | "more" | "close";
+export type IconName = Tab | "more" | "close" | "notice";
 
 /** 線で描く形。どれも 24×24 の中に収める */
 const shapes: Readonly<Record<IconName, string>> = {
@@ -25,6 +25,7 @@ const shapes: Readonly<Record<IconName, string>> = {
   data: "M12 4c4.4 0 8 1.3 8 3s-3.6 3-8 3s-8-1.3-8-3s3.6-3 8-3M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
   password: "M8 10a4 4 0 1 0 0 8a4 4 0 1 0 0-8M11 12l9-9M17 6l2 2M15 8l2 2",
   more: "M5 12h.01M12 12h.01M19 12h.01",
+  notice: "M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4",
   close: "M6 6l12 12M18 6L6 18",
 };
 

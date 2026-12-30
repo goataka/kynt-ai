@@ -17,11 +17,14 @@ import {
  * 時計を日本時間の決まった日時に合わせ、役割ごとにログインして操作する
  */
 
-function notices(page: Page) {
-  return page.getByRole("region", { name: "お知らせ" });
+/** 上の帯のお知らせを開き、知らせがその人に出ていることを見て閉じる。帯に出すのは1件だけなので、欄で見る（AC-K45、AC-K107） */
+async function expectNotice(page: Page, text: string) {
+  await page.getByRole("button", { name: /^お知らせ \d+件$/ }).click();
+  const panel = page.getByRole("dialog", { name: "お知らせ" });
+  await expect(panel).toContainText(text);
+  await panel.getByRole("button", { name: "閉じる" }).click();
 }
 
-/** 知らせが出ていないこと。知らせが1件も無い時は、お知らせの欄そのものが無い */
 /**
  * 従業員の欄で、当てはまる人だけの項目のまとまりを、見出しを押して開く。開いていれば押さない（AC-K74）
  */
@@ -35,9 +38,13 @@ async function openDisclosure(page: Page, summary: string) {
   await expect(details).toHaveAttribute("open", "");
 }
 
+/** 知らせが出ていないこと。帯に出ない知らせもあるので、お知らせの欄を開いて全部を見る */
 async function expectNoNotice(page: Page, text: string) {
-  await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
+  await page.getByRole("button", { name: /^お知らせ( \d+件)?$/ }).click();
+  const panel = page.getByRole("dialog", { name: "お知らせ" });
+  await expect(panel).toBeVisible();
   await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: "閉じる" }).click();
 }
 
 function pendingRequest(page: Page, ...texts: string[]) {
@@ -175,11 +182,11 @@ test(
     await test.step("期限の3か月前から、本人、上長、人事に年5日の知らせが出て、ほかの人には出ない（AC-E04 L-12）", async () => {
       await at(page, "2027-07-01T09:00");
       await switchUser(page, "E007");
-      await expect(notices(page)).toContainText(fiveDayNotice);
+      await expectNotice(page, fiveDayNotice);
       await switchUser(page, "E003");
-      await expect(notices(page)).toContainText(fiveDayNotice);
+      await expectNotice(page, fiveDayNotice);
       await switchUser(page, "E002");
-      await expect(notices(page)).toContainText(fiveDayNotice);
+      await expectNotice(page, fiveDayNotice);
       await switchUser(page, "E004");
       await expectNoNotice(page, fiveDayNotice);
     });
@@ -281,11 +288,11 @@ test(
 
     await test.step("月45時間の8割の36時間に達した人の予告が、本人、上長、代理承認者、人事に出る（AC-F01 L-04）", async () => {
       await login(page, "E011");
-      await expect(notices(page)).toContainText(warning);
+      await expectNotice(page, warning);
       // 店舗の上長 E008 と、その代理承認者 E003
       for (const viewer of ["E008", "E003", "E002"]) {
         await switchUser(page, viewer);
-        await expect(notices(page)).toContainText(warning);
+        await expectNotice(page, warning);
       }
       await openTab(page, "36協定");
       await expect(
@@ -304,9 +311,9 @@ test(
     await test.step("1月になっても、12月を締めるまでは本人と上長に12月の分が出る（AC-F17 L-04）", async () => {
       await at(page, "2027-01-05T09:00");
       await switchUser(page, "E011");
-      await expect(notices(page)).toContainText(warning);
+      await expectNotice(page, warning);
       await switchUser(page, "E008");
-      await expect(notices(page)).toContainText(warning);
+      await expectNotice(page, warning);
     });
 
     await test.step("本人が確定し、上長が承認し、人事が12月を締める（AC-G01）", async () => {

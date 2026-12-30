@@ -704,6 +704,59 @@ test(
   },
 );
 
+// 法令の知らせが出る人事・労務。12月は36協定の予告、1月は年5日を取れていない知らせ（上限超過と同じ扱い）
+for (const day of ["2026-12-18", "2027-01-20"])
+  test(`AC-K44 法令の知らせが出ている人事・労務でも、打刻のボタンが1画面目に全部見える：${day}（D-097）`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 393, height: 659 });
+    await at(page, `${day}T08:55`);
+    await openWithTestData(page);
+    await login(page, "E002");
+    await expect(page.getByRole("region", { name: "お知らせ" })).toBeVisible();
+    const button = (await page
+      .getByRole("button", { name: "出勤", exact: true })
+      .boundingBox())!;
+    const bar = (await page.locator(".tab-groups").boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(bar.y);
+  });
+
+test("AC-K107 スマートフォンで、上の帯のお知らせを開くと画面いっぱいに出て、閉じると元の画面に戻る", async ({
+  page,
+}) => {
+  await at(page, "2026-12-28T10:00");
+  await openWithTestData(page);
+  await login(page, "E002");
+  await openTab(page, "申請");
+  // ほかの画面では、帯を出さずに件数だけで知らせる
+  await expect(page.getByRole("region", { name: "お知らせ" })).toHaveCount(0);
+  const button = page.getByRole("button", { name: /^お知らせ \d+件$/ });
+  for (const [width, height] of [
+    [390, 844],
+    [320, 568],
+    [740, 360],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expectNoSideScroll(page);
+    // 上の帯は1行のまま
+    const [bar, box] = await Promise.all([
+      page.locator(".app-bar").boundingBox(),
+      button.boundingBox(),
+    ]);
+    expect(bar!.height).toBeLessThanOrEqual(56);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+    await button.click();
+    const panel = page.getByRole("dialog", { name: "お知らせ" });
+    expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, width, height });
+    // いちばん下まで動かしても、閉じられる
+    await panel.getByRole("listitem").last().scrollIntoViewIfNeeded();
+    await panel.getByRole("button", { name: "閉じる" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(button).toBeFocused();
+  }
+});
+
 test(
   "AC-K55 スマートフォンで「その他」を開くと、画面が多い人でも、一覧は1列に並び、右の外にはみ出さず、下に続きがある間は印が出る（D-096）",
   { tag: ["@P-04", "@P-08"] },
