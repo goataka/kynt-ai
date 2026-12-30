@@ -1640,9 +1640,42 @@ describe("申請と承認の画面", () => {
       "",
       "9日",
     ]);
+    // 初めは今の基準日の分だけを出し、前の分は押すと出る（AC-E45）
+    expect(
+      within(ledger).queryByRole("row", { name: /E002.*2024-10-01/ }),
+    ).toBeNull();
+    fireEvent.click(screen.getByLabelText(/^前の基準日の分も出す（\d+件）$/));
     // 2024-10-01の付与は、期間の取得6日のほかに、次の基準日の後の取得にも使われた（D-058）
     const expired = cellsOf(/E002.*2024-10-01/);
     expect(expired.slice(5)).toEqual(["6日", "14日", "6日", "0日"]);
+  });
+
+  it("AC-E45 管理簿は、人ごとに今の基準日の1行を出し、番号か氏名で絞り込め、前の基準日の分も出せる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    const ledger = screen.getByRole("table", { name: "年次有給休暇の管理簿" });
+    const ids = () =>
+      within(ledger)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.querySelector("td")?.textContent);
+    expect(ids().length).toBeGreaterThan(5);
+    expect(new Set(ids()).size).toBe(ids().length);
+
+    fireEvent.change(screen.getByLabelText("管理簿を番号か氏名で絞り込む"), {
+      target: { value: "佐藤" },
+    });
+    expect(ids()).toEqual(["E002"]);
+    expect(
+      screen.getByText("1人、今の基準日の分だけを出しています。"),
+    ).toBeTruthy();
+    const past = screen.getByLabelText(/^前の基準日の分も出す（/);
+    const count = Number(
+      /（(\d+)件）/.exec(past.closest("label")?.textContent ?? "")?.[1],
+    );
+    expect(count).toBeGreaterThan(0);
+    fireEvent.click(past);
+    expect(ids()).toHaveLength(1 + count);
   });
 
   it("従業員の休暇の画面には管理簿が出ない", async () => {

@@ -218,11 +218,22 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
   const { dependencies } = state;
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
-  const rows = employees.flatMap((employee) => {
+  // 毎月見るのは今の基準日の分なので、それだけを先に出す。前の分は、残す期間のものをすべて見られる（AC-E45）
+  const [query, setQuery] = useState("");
+  const [showsPast, setShowsPast] = useState(false);
+  const word = query.trim();
+  const allRows = employees.flatMap((employee) => {
     const summary = leaveSummaryOf(dependencies, employee, today);
     const dayHours = familyLeaveDayHoursOn(dependencies, employee, today);
-    return leaveLedgerOf(summary.grants, summary.taken, today).map((row) => ({
+    const ledger = leaveLedgerOf(summary.grants, summary.taken, today);
+    // 管理簿は今日までの付与だけを載せるので、いちばん新しいものが今の基準日
+    const currentDate = ledger
+      .map((row) => row.grant.grantDate)
+      .sort()
+      .at(-1);
+    return ledger.map((row) => ({
       employee,
+      isPast: row.grant.grantDate !== currentDate,
       ...row,
       amounts: ledgerAmountTexts(row, dayHours),
       takenDates: row.taken.map(
@@ -233,9 +244,37 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
       ),
     }));
   });
+  const matched = allRows.filter(
+    ({ employee }) =>
+      employee.id.includes(word) || employee.name.includes(word),
+  );
+  const pastCount = matched.filter(({ isPast }) => isPast).length;
+  const rows = matched.filter(({ isPast }) => showsPast || !isPast);
+  const people = new Set(matched.map(({ employee }) => employee.id)).size;
 
   return (
     <>
+      <div className="list-filters">
+        <label>
+          管理簿を番号か氏名で絞り込む
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={showsPast}
+            onChange={(event) => setShowsPast(event.target.checked)}
+          />
+          {`前の基準日の分も出す（${pastCount}件）`}
+        </label>
+      </div>
+      <p className="hint" aria-live="polite">
+        {`${people}人、${showsPast ? "残す期間のすべての基準日の分" : "今の基準日の分だけ"}を出しています。`}
+      </p>
       <TableScroll label="年次有給休暇の管理簿">
         <table>
           <caption>年次有給休暇の管理簿</caption>
