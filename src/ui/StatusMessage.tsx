@@ -25,9 +25,17 @@ export function useStatusMessage() {
  */
 export function StatusMessage({
   shown,
-}: Readonly<{ shown: Shown | undefined }>) {
+  readOnlyAloud = false,
+}: Readonly<{
+  shown: Shown | undefined;
+  /** 同じことを、操作した所のそばに目で見える形で出している時は、読み上げだけに伝える */
+  readOnlyAloud?: boolean;
+}>) {
   return (
-    <p role="status" className="status-message">
+    <p
+      role="status"
+      className={readOnlyAloud ? "status-message sr-only" : "status-message"}
+    >
       {shown && <span key={shown.count}>{shown.text}</span>}
     </p>
   );

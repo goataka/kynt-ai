@@ -1,5 +1,5 @@
 import { leaveTextOn } from "../usecases/leave-text";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { workDateGroupsOf } from "../usecases/work-dates";
 import { canDecide } from "../domain/approval";
 import { timeOnWorkDate, toBusinessDate } from "../domain/business-date";
@@ -150,6 +150,12 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const shownHistory = history.slice(0, historyShown);
   // 承認は確かめてから行う。押し間違いで承認しないため
   const [confirming, setConfirming] = useState<string>();
+  // 1件ずつ判断した時は、済んだことを、消えたカードのあった所に出す。一覧の下の方で押しても、画面の中に見える。新-92、AC-D34
+  const [done, setDone] = useState<{ index: number; text: string }>();
+  const doneRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (done) doneRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [done]);
   const confirmRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (confirming !== undefined) confirmRef.current?.focus();
@@ -218,6 +224,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
 
   const decide = (requestId: string, decision: Decision) => {
     setConfirming(undefined);
+    // 保存すると一覧から消えるので、場所と中身を先に取っておく
+    const index = shown.findIndex(({ id }) => id === requestId);
+    const target = shown[index];
     // 1段目の承認で2段目に回ったかを、書き込みの中で受け取る。要件 D-07
     const outcome: { result: DecideResult } = {
       result: DecideResult.decided,
@@ -231,14 +240,22 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       });
     }, record(requestId));
     onError(error);
-    setStatus(
-      error === undefined
-        ? decision === "approved"
+    const text =
+      error !== undefined
+        ? undefined
+        : decision === "approved"
           ? outcome.result === DecideResult.firstApproved
             ? "1段目を承認しました。2段目の承認者が承認すると決まります。"
             : "承認しました。"
-          : "差し戻しました。"
-        : undefined,
+          : "差し戻しました。";
+    setStatus(text);
+    setDone(
+      text === undefined || target === undefined
+        ? undefined
+        : {
+            index,
+            text: `${nameOf(target.applicantId)}：${summaryOf(target)}。${text}`,
+          },
     );
   };
 
@@ -272,6 +289,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   ).length;
   // 絞りを変えた時は、出さなくなった申請を選びから外す（#508 のレビュー）
   const changeFilter = (kind: string, applicant: string) => {
+    setDone(undefined);
     setBulkConfirming(false);
     setKindFilter(kind);
     setApplicantFilter(applicant);
@@ -314,6 +332,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     });
     onError(error);
     if (error === undefined) setSelected([]);
+    setDone(undefined);
     setStatus(
       error === undefined
         ? `${result.count}件の申請を承認しました。${
@@ -325,10 +344,16 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
   };
 
+  // 読み上げには上の欄で伝えるので、二重に読まない
+  const doneNote = (
+    <li ref={doneRef} className="done-note" aria-hidden="true">
+      {done?.text}
+    </li>
+  );
   return (
     <section aria-labelledby="approval-heading">
       <h2 id="approval-heading">承認</h2>
-      <StatusMessage shown={status} />
+      <StatusMessage shown={status} readOnlyAloud={done !== undefined} />
       {pending.length === 0 && <p>承認待ちの申請はありません。</p>}
       {pending.length > 1 && (
         <div className="approval-filters">
@@ -408,93 +433,97 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         </div>
       )}
       <ul aria-label="承認待ちの申請" className="request-cards">
-        {shown.map((r) => (
-          <li key={r.id}>
-            <p id={`request-${r.id}`}>
-              {nameOf(r.applicantId)}：{summaryOf(r)}
-            </p>
-            {currentPunchText(r) && (
-              <p className="hint">{currentPunchText(r)}</p>
-            )}
-            {reopenTextOf(r) && (
-              <p className="warning" id={`reopen-${r.id}`}>
-                {reopenTextOf(r)}
+        {shown.map((r, index) => (
+          <Fragment key={r.id}>
+            {index === done?.index && doneNote}
+            <li>
+              <p id={`request-${r.id}`}>
+                {nameOf(r.applicantId)}：{summaryOf(r)}
               </p>
-            )}
-            <p className="hint">
-              {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
-              {r.proxyId !== undefined &&
-                `。${nameOf(r.proxyId)}が代わりに申請`}
-              {r.firstDeciderId !== undefined &&
-                `。1段目は${nameOf(r.firstDeciderId)}が承認済みで、2段目の承認を待っています`}
-            </p>
-            {pending.length > 1 && (
-              <label>
-                <input
-                  type="checkbox"
-                  aria-describedby={`request-${r.id}`}
-                  checked={chosen.includes(r.id)}
-                  onChange={(e) => toggle(r.id, e.target.checked)}
-                />
-                まとめて承認に選ぶ
-              </label>
-            )}
-            <label>
-              コメント（差し戻す時は必須）
-              <input
-                value={comments[r.id] ?? ""}
-                onChange={(e) =>
-                  setComments({ ...comments, [r.id]: e.target.value })
-                }
-                {...fieldProps("comment", { scope: r.id })}
-              />
-            </label>
-            {confirming === r.id ? (
-              <div>
-                <p>
-                  {nameOf(r.applicantId)}さんの{summaryOf(r)}
-                  を承認します。承認すると本人の勤務表に反映されます。
+              {currentPunchText(r) && (
+                <p className="hint">{currentPunchText(r)}</p>
+              )}
+              {reopenTextOf(r) && (
+                <p className="warning" id={`reopen-${r.id}`}>
                   {reopenTextOf(r)}
                 </p>
+              )}
+              <p className="hint">
+                {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
+                {r.proxyId !== undefined &&
+                  `。${nameOf(r.proxyId)}が代わりに申請`}
+                {r.firstDeciderId !== undefined &&
+                  `。1段目は${nameOf(r.firstDeciderId)}が承認済みで、2段目の承認を待っています`}
+              </p>
+              {pending.length > 1 && (
+                <label>
+                  <input
+                    type="checkbox"
+                    aria-describedby={`request-${r.id}`}
+                    checked={chosen.includes(r.id)}
+                    onChange={(e) => toggle(r.id, e.target.checked)}
+                  />
+                  まとめて承認に選ぶ
+                </label>
+              )}
+              <label>
+                コメント（差し戻す時は必須）
+                <input
+                  value={comments[r.id] ?? ""}
+                  onChange={(e) =>
+                    setComments({ ...comments, [r.id]: e.target.value })
+                  }
+                  {...fieldProps("comment", { scope: r.id })}
+                />
+              </label>
+              {confirming === r.id ? (
+                <div>
+                  <p>
+                    {nameOf(r.applicantId)}さんの{summaryOf(r)}
+                    を承認します。承認すると本人の勤務表に反映されます。
+                    {reopenTextOf(r)}
+                  </p>
+                  <div className="buttons">
+                    <button
+                      type="button"
+                      className="primary"
+                      ref={confirmRef}
+                      aria-describedby={`request-${r.id}`}
+                      onClick={() => decide(r.id, "approved")}
+                    >
+                      承認を確定する
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(undefined)}
+                    >
+                      やめる
+                    </button>
+                  </div>
+                </div>
+              ) : (
                 <div className="buttons">
+                  {/* 申請ごとに並ぶので、主のボタンの見た目にしない（使いやすさの採点 X-16） */}
                   <button
                     type="button"
-                    className="primary"
-                    ref={confirmRef}
                     aria-describedby={`request-${r.id}`}
-                    onClick={() => decide(r.id, "approved")}
+                    onClick={() => setConfirming(r.id)}
                   >
-                    承認を確定する
+                    承認する
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirming(undefined)}
+                    aria-describedby={`request-${r.id}`}
+                    onClick={() => decide(r.id, "returned")}
                   >
-                    やめる
+                    差し戻す
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="buttons">
-                {/* 申請ごとに並ぶので、主のボタンの見た目にしない（使いやすさの採点 X-16） */}
-                <button
-                  type="button"
-                  aria-describedby={`request-${r.id}`}
-                  onClick={() => setConfirming(r.id)}
-                >
-                  承認する
-                </button>
-                <button
-                  type="button"
-                  aria-describedby={`request-${r.id}`}
-                  onClick={() => decide(r.id, "returned")}
-                >
-                  差し戻す
-                </button>
-              </div>
-            )}
-          </li>
+              )}
+            </li>
+          </Fragment>
         ))}
+        {done !== undefined && done.index >= shown.length && doneNote}
       </ul>
       <div ref={closeHeadRef}>
         <h3>月の確定</h3>

@@ -1563,6 +1563,14 @@ details summary {
   border-radius: var(--radius-lg);
 }
 
+/* 済んだことの文は、消えたカードのあった所に、枠を付けずに出す（AC-D34） */
+.request-cards > .done-note {
+  padding: var(--space-2) var(--space-4);
+  color: var(--accent);
+  background: none;
+  border-color: transparent;
+}
+
 /* カードの終わりのボタンの並びは、カードの余白だけを下に空ける */
 .request-cards > li > .buttons:last-child {
   margin-bottom: 0;

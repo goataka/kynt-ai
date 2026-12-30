@@ -393,6 +393,41 @@ async function crookedButtons(page: Page) {
 }
 
 test(
+  "AC-D34 スマートフォンの幅で、一覧の下の方の申請を承認しても、だれのどの申請を承認したかが、消えた所に見える",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await login(page, "E004");
+    await openTab(page, "申請");
+    for (const day of ["2026-12-16", "2026-12-17", "2026-12-18"]) {
+      await page.getByLabel("対象の日").first().fill(day);
+      await page.getByLabel("時間", { exact: true }).fill("1");
+      await page.getByLabel("理由", { exact: true }).fill("締めの準備");
+      await page.getByRole("button", { name: "申請する", exact: true }).click();
+      await expect(page.getByRole("status")).toHaveText("申請しました。");
+    }
+    await switchUser(page, "E003");
+    await openTab(page, "承認");
+    const list = page.getByRole("list", { name: "承認待ちの申請" });
+    const cards = list.getByRole("listitem");
+    await expect(cards).toHaveCount(3);
+    // まん中の申請を承認すると、文は、前の申請と次の申請の間に出る
+    const middle = cards.nth(1);
+    await middle.getByRole("button", { name: "承認する" }).click();
+    await middle.getByRole("button", { name: "承認を確定する" }).click();
+    await expect(cards).toHaveCount(2);
+    const done = list.getByText(/^田中 翔太：2026-12-17 .*承認しました。$/);
+    await expect(done).toBeInViewport({ ratio: 1 });
+    const next = cards.nth(1).getByText(/^田中 翔太：/);
+    await expect(next).toBeInViewport({ ratio: 1 });
+    const doneBox = (await done.boundingBox())!;
+    const nextBox = (await next.boundingBox())!;
+    expect(nextBox.y).toBeGreaterThanOrEqual(doneBox.y + doneBox.height);
+  },
+);
+
+test(
   "AC-K98 スマートフォンの幅で、並んだボタンはくっつかず、折り返しても左がそろう（D-087）",
   { tag: ["@UC-06", "@UC-10", "@P-03", "@P-04"] },
   async ({ page }) => {
