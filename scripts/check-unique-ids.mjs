@@ -1,4 +1,5 @@
 // 要件、受け入れ基準、法令と機能の対応表、課題、ユースケース、不具合の記録で、番号が重なっていないかを確かめる
+// 受け入れ基準の最後の欄に、違う種類の番号（利用者像）が入っていないかも見る
 // 使い方：node scripts/check-unique-ids.mjs
 // 根拠：不具合 D-036（対応表に L-56 が2行あった）の再発防止と水平展開
 import { readdirSync, readFileSync } from "node:fs";
@@ -50,6 +51,16 @@ export function defectFileProblems(files, combined) {
   });
 }
 
+/**
+ * 受け入れ基準の最後の欄に、利用者像の番号（P-）を書いた行。最後の欄は要件とユースケースの欄で、だれのための基準かは、ユースケースの表から分かる
+ * 根拠：従業員のつもりで P-01（経営者）と書くなどの誤りが、2026-12-30 に #685 と #686 で続いた
+ */
+export const criteriaWithPersona = (markdown) =>
+  markdown
+    .split("\n")
+    .filter((line) => /^\| AC-[A-Z]\d+ .*\bP-\d+[^|]*\|\s*$/.test(line))
+    .map((line) => /AC-[A-Z]\d+/.exec(line)[0]);
+
 /** 文書の中で、2つ以上の行にある番号 */
 export function duplicateIds(markdown, pattern) {
   const ids = markdown
@@ -79,6 +90,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       "番号が重なっています。新しい行には、いちばん大きい番号の次を付けてください",
     );
     for (const p of problems) console.error(`- ${p}`);
+    process.exit(1);
+  }
+  const withPersona = criteriaWithPersona(
+    readFileSync("docs/requirements/acceptance-criteria.md", "utf8"),
+  );
+  if (withPersona.length > 0) {
+    console.error(
+      `受け入れ基準の最後の欄は、要件とユースケース（UC-）の番号です。利用者像の番号（P-）が入っています：${withPersona.join("、")}`,
+    );
     process.exit(1);
   }
   console.log(
