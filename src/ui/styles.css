@@ -1159,6 +1159,127 @@ thead th {
   text-overflow: ellipsis;
 }
 
+/* 押せるセル。勤務パターンを選ぶ欄が開く */
+.shift-team-table td[tabindex] {
+  cursor: pointer;
+}
+
+.shift-team-table td[aria-disabled="true"] {
+  cursor: default;
+}
+
+.shift-team-table td:focus-visible {
+  z-index: 1;
+  outline: 3px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 選ぶ欄を開いているセル */
+.shift-team-table td[aria-expanded="true"] {
+  outline: 3px solid var(--text);
+  outline-offset: -2px;
+}
+
+/* 矢印のキーで左へ動いた時に、氏名の列の下に隠れないようにする */
+.shift-team .table-scroll {
+  scroll-padding-left: 9.5rem;
+}
+
+/* 保存していない日は、内側の線で示す。色だけに頼らず、読み上げでも「保存していません」と伝える */
+.shift-chip[data-changed] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.shift-chip[data-band="night"][data-changed] {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    inset 0 0 0 4px var(--bg);
+}
+
+/* 勤務パターンを選ぶ欄。押したセルの下に出し、下に入らない時は上に出す */
+.shift-picker {
+  position: fixed;
+  inset: var(--picker-top, 0) auto auto var(--picker-left, 0);
+  z-index: 5;
+  box-sizing: border-box;
+  width: 17rem;
+  max-height: calc(100vh - 1rem);
+  margin: 0;
+  padding: var(--space-3);
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0.25rem 1rem var(--scrim);
+}
+
+.shift-picker-title {
+  margin: 0 0 var(--space-2);
+  font-weight: bold;
+}
+
+.shift-picker-choices {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.shift-picker-choices button {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 2.75rem;
+  padding: var(--space-1) var(--space-2);
+  font-weight: normal;
+  text-align: left;
+}
+
+.shift-picker-choices button[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration: none;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.shift-picker-choices .shift-chip {
+  padding: 0 var(--space-2);
+}
+
+.shift-picker label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+/* 保存していない変更がある間、画面の下に留める */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.save-bar p {
+  margin: 0;
+}
+
+/* 下の帯がある幅では、その上に留める */
+@media (max-width: 59.99rem) {
+  .save-bar {
+    bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
 .shift-warnings ul {
   margin: 0;
   padding: 0;
@@ -1184,6 +1305,21 @@ thead th {
 
   .shift-team-style {
     display: none;
+  }
+
+  /* 指で押せる大きさにする（使いやすさの目標 T-8） */
+  .shift-team-table .shift-chip {
+    min-width: 2.75rem;
+    line-height: 2.25rem;
+  }
+
+  /* 選ぶ欄は、親指の届く画面の下から出す */
+  .shift-picker {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
 }
 

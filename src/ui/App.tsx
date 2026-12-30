@@ -57,7 +57,7 @@ import { DataPanel } from "./DataPanel";
 import { errorMessageId, ShownErrorContext } from "./field-error";
 import { canSeeEmployees, EmployeesPanel } from "./EmployeesPanel";
 import { RequestPanel, type RequestPrefill } from "./RequestPanel";
-import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
+import { canSeeShifts, ShiftPanel, type ShiftDrafts } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
 import { OpenTimesheetContext, type PressedName } from "./PersonTimesheet";
@@ -144,6 +144,8 @@ export function App({
   const [noticesOpen, setNoticesOpen] = useState(false);
   // スマートフォンの下の帯で「その他」を開いているか
   const [moreOpen, setMoreOpen] = useState(false);
+  // 保存していないシフトの変更。勤務表などを見に行って戻っても残し、ログアウトすると消す。AC-B45
+  const [shiftDrafts, setShiftDrafts] = useState<ShiftDrafts>({});
   // 開き直した一覧は、いつも上から見せる。前に下まで動かした所が残ると、上の画面が隠れて見える（D-096）
   // 下にまだ画面がある間は、一覧の下の端を濃くし、縦に動くと分かるようにする（表の右の端の AC-K58 と同じ）
   // パソコンの左の帯も、画面が低い時は帯の中を縦に動かすので、同じ印を出す
@@ -316,6 +318,7 @@ export function App({
     setMoreOpen(false);
     setNoticesOpen(false);
     setUserId(undefined);
+    setShiftDrafts({});
     setLoginFocus((count) => count + 1);
   };
   // 共用の端末で、操作が無いまま決めた分がたつと自動でログアウトする。要件 K-31、AC-K66
@@ -735,7 +738,13 @@ export function App({
                     </div>
                   )}
                   {shownTab === Tab.shifts && (
-                    <ShiftPanel state={state} user={user} onError={setError} />
+                    <ShiftPanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                      drafts={shiftDrafts}
+                      onDrafts={setShiftDrafts}
+                    />
                   )}
                   {keeps(Tab.closing) && (
                     <div hidden={shownTab !== Tab.closing}>

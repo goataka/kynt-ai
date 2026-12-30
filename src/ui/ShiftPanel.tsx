@@ -20,7 +20,6 @@ import {
 import {
   canAssignShiftsOf,
   previousShiftMonthOf,
-  saveShiftMonth,
   shiftEmployeesFor,
   shiftMonthOf,
 } from "../usecases/shifts";
@@ -32,7 +31,15 @@ import type { AppState } from "./useAppState";
 import { canSeeWorkStyles } from "./WorkStylesPanel";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { ShiftCopyToOthers, ShiftFillTools } from "./ShiftBulkTools";
+import { ConfirmBox } from "./ConfirmBox";
 import { ShiftTeamTable } from "./ShiftTeamTable";
+import {
+  changedDayCountOf,
+  noEdit,
+  saveShiftEdits,
+  type ShiftEdit,
+  type ShiftEdits,
+} from "../usecases/shift-team";
 import { shiftPlanWarningsOf } from "../usecases/shift-bulk";
 import { TableScroll } from "./TableScroll";
 
@@ -40,7 +47,12 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 月ごとの、保存していない変更。ほかの画面へ移っても消えないよう、画面の外で持つ */
+  drafts: ShiftDrafts;
+  onDrafts: (drafts: ShiftDrafts) => void;
 }>;
+
+export type ShiftDrafts = Readonly<Record<string, ShiftEdits>>;
 
 /** シフトの画面を開ける人。人事・労務、システム管理者と、だれかの承認者 */
 export function canSeeShifts(
@@ -54,7 +66,7 @@ export function canSeeShifts(
 }
 
 /** シフトの割り当て。要件 B-02、受け入れ基準 AC-B05 */
-export function ShiftPanel({ state, user, onError }: Props) {
+export function ShiftPanel({ state, user, onError, drafts, onDrafts }: Props) {
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   const targets = shiftEmployeesFor(state.dependencies, user, month);
   const [targetId, setTargetId] = useState<string>();
@@ -73,6 +85,74 @@ export function ShiftPanel({ state, user, onError }: Props) {
           );
     (day ?? single.current.querySelector<HTMLElement>("select"))?.focus();
   }, [opened]);
+
+  const edits = drafts[month] ?? {};
+  const setEdit = (employeeId: string, edit: ShiftEdit) =>
+    onDrafts({ ...drafts, [month]: { ...edits, [employeeId]: edit } });
+  const changed = targets
+    .map((employee) => ({
+      employee,
+      days: changedDayCountOf(
+        state.dependencies,
+        employee,
+        month,
+        edits[employee.id],
+      ),
+    }))
+    .filter(({ days }) => days > 0);
+  const otherMonths = Object.entries(drafts)
+    .filter(([key, value]) => key !== month && Object.keys(value).length > 0)
+    .map(([key]) => key);
+
+  const save = () => {
+    const nameOf = (id: string) =>
+      targets.find((employee) => employee.id === id)?.name ?? id;
+    let result: ReturnType<typeof saveShiftEdits> | undefined;
+    const message = state.run(() => {
+      result = saveShiftEdits(
+        state.dependencies,
+        user,
+        month,
+        Object.fromEntries(
+          changed.map(({ employee }) => [
+            employee.id,
+            edits[employee.id] ?? noEdit,
+          ]),
+        ),
+      );
+    });
+    if (message !== undefined || result === undefined) {
+      onError(message);
+      return;
+    }
+    const { saved, failed } = result;
+    onError(
+      failed.length === 0
+        ? undefined
+        : changed.length === 1
+          ? failed[0]?.reason
+          : `保存できなかった人がいます。${failed.map(({ employeeId, reason }) => `${nameOf(employeeId)}さん：${reason}`).join("")}`,
+    );
+    // 保存できなかった人の変更だけを残し、直してもう一度保存できるようにする
+    onDrafts({
+      ...drafts,
+      [month]: Object.fromEntries(
+        failed.map(({ employeeId }) => [
+          employeeId,
+          edits[employeeId] ?? noEdit,
+        ]),
+      ),
+    });
+    if (saved.length === 0) return;
+    const days = saved.reduce((total, one) => total + one.days, 0);
+    const who =
+      saved.length === 1
+        ? `${nameOf(saved[0]?.employeeId ?? "")}さん`
+        : `${saved.length}人`;
+    setStatus(
+      `${who}の${month}のシフトを保存しました（${days}日を変えました）。`,
+    );
+  };
 
   return (
     <section aria-labelledby="shift-heading">
@@ -107,6 +187,11 @@ export function ShiftPanel({ state, user, onError }: Props) {
         </details>
       </div>
       <StatusMessage shown={status} />
+      {otherMonths.length > 0 && (
+        <p role="note">
+          {`${otherMonths.join("、")}に、保存していないシフトの変更があります。`}
+        </p>
+      )}
       {target === undefined ? (
         <p>この月に勤務形態がシフトか変形労働時間制の人はいません。</p>
       ) : (
@@ -121,6 +206,22 @@ export function ShiftPanel({ state, user, onError }: Props) {
               setTargetId(employeeId);
               setOpened({ date });
             }}
+            edits={edits}
+            onEdit={(employeeId, date, { patternId, onCall }) => {
+              setStatus(undefined);
+              const edit = edits[employeeId] ?? noEdit;
+              setEdit(employeeId, {
+                patternIds:
+                  patternId === undefined
+                    ? edit.patternIds
+                    : { ...edit.patternIds, [date]: patternId },
+                onCall:
+                  onCall === undefined
+                    ? edit.onCall
+                    : { ...edit.onCall, [date]: onCall },
+              });
+            }}
+            onLocked={setStatus}
           />
           <div ref={single}>
             <h3>1人ずつ割り当てる</h3>
@@ -148,28 +249,65 @@ export function ShiftPanel({ state, user, onError }: Props) {
               employee={target}
               month={month}
               canEditPatterns={canSeeWorkStyles(user)}
-              onSave={(patternIds, onCall) => {
-                let count = 0;
-                const message = state.run(() => {
-                  count = saveShiftMonth(state.dependencies, user, {
-                    employeeId: target.id,
-                    month,
-                    patternIds,
-                    onCall,
-                  });
-                });
-                onError(message);
-                if (message === undefined) {
-                  setStatus(
-                    `${target.name}さんの${month}のシフトを保存しました（${count}日を変えました）。`,
-                  );
-                }
-              }}
+              edit={edits[target.id] ?? noEdit}
+              hasChanges={changed.length > 0}
+              onEdit={(edit) => setEdit(target.id, edit)}
             />
           </div>
+          {changed.length > 0 && (
+            <SaveBar
+              people={changed.length}
+              days={changed.reduce((total, { days }) => total + days, 0)}
+              onSave={save}
+              onDiscard={() => {
+                onError(undefined);
+                onDrafts({ ...drafts, [month]: {} });
+              }}
+            />
+          )}
         </>
       )}
     </section>
+  );
+}
+
+/** 保存していない変更がある間、画面の下に留めて出す。全員分を1回で保存する。AC-B45 */
+function SaveBar({
+  people,
+  days,
+  onSave,
+  onDiscard,
+}: Readonly<{
+  people: number;
+  days: number;
+  onSave: () => void;
+  onDiscard: () => void;
+}>) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <div className="save-bar" role="group" aria-label="保存していない変更">
+      {asking ? (
+        <ConfirmBox
+          confirmLabel={`${days}日の変更を捨てる`}
+          onConfirm={onDiscard}
+          onCancel={() => setAsking(false)}
+        >
+          {`保存していない${people}人の${days}日の変更を捨て、保存してあるシフトに戻します。`}
+        </ConfirmBox>
+      ) : (
+        <>
+          <p>{`保存していない変更：${people}人の${days}日`}</p>
+          <div className="buttons">
+            <button type="button" className="primary" onClick={onSave}>
+              シフトを保存する
+            </button>
+            <button type="button" onClick={() => setAsking(true)}>
+              変更を捨てる
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -207,10 +345,11 @@ type FormProps = Readonly<{
   month: string;
   /** 勤務パターンを足せる人か。足せない人には、頼む相手を示す */
   canEditPatterns: boolean;
-  onSave: (
-    patternIds: Readonly<Record<string, string>>,
-    onCall: Readonly<Record<string, boolean>>,
-  ) => void;
+  /** この人の、保存していない変更。全員の表と同じ物を出し、どちらで変えても同じになる */
+  edit: ShiftEdit;
+  onEdit: (edit: ShiftEdit) => void;
+  /** だれかの保存していない変更があるか */
+  hasChanges: boolean;
 }>;
 
 function ShiftMonthForm({
@@ -220,7 +359,9 @@ function ShiftMonthForm({
   employee,
   month,
   canEditPatterns,
-  onSave,
+  edit,
+  onEdit,
+  hasChanges,
 }: FormProps) {
   const { closingDay } = state.dependencies.repositories.settings.get();
   const {
@@ -232,11 +373,14 @@ function ShiftMonthForm({
     staleDates,
     ambiguousDates,
   } = shiftMonthOf(state.dependencies, employee, month);
-  const [onCall, setOnCall] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(days.map(({ date, onCall }) => [date, onCall])),
+  const onCall: Readonly<Record<string, boolean>> = Object.fromEntries(
+    days.map(({ date, onCall }) => [date, edit.onCall[date] ?? onCall]),
   );
-  const [patternIds, setPatternIds] = useState<Record<string, string>>(() =>
-    Object.fromEntries(days.map(({ date, patternId }) => [date, patternId])),
+  const patternIds: Readonly<Record<string, string>> = Object.fromEntries(
+    days.map(({ date, patternId }) => [
+      date,
+      edit.patternIds[date] ?? patternId,
+    ]),
   );
   // 振替のある人は、振り替えた後の区分を出す。1か月単位の変形の人は、選んでいる割り当てで労働日と休日を出す。要件 B-07、D-09
   const dayTypeOf = personalDayTypeFor(state.dependencies, employee.id, [], {
@@ -296,12 +440,7 @@ function ShiftMonthForm({
   );
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(patternIds, onCall);
-      }}
-    >
+    <>
       <p>
         勤務形態：{style.name}。集計期間：{period.first}から{period.last}
       </p>
@@ -344,7 +483,7 @@ function ShiftMonthForm({
           patterns={patterns}
           current={patternIds}
           previous={previousShiftMonthOf(state.dependencies, employee, month)}
-          onApply={(next) => setPatternIds({ ...next })}
+          onApply={(next) => onEdit({ ...edit, patternIds: next })}
         />
       )}
       {patterns.length > 0 && (
@@ -355,9 +494,7 @@ function ShiftMonthForm({
           month={month}
           periodFirst={period.first}
           patternIds={patternIds}
-          dirty={days.some(
-            ({ date, patternId }) => (patternIds[date] ?? "") !== patternId,
-          )}
+          dirty={hasChanges}
           onDone={onStatus}
         />
       )}
@@ -389,10 +526,13 @@ function ShiftMonthForm({
                     aria-label={`${date}の勤務パターン`}
                     value={patternIds[date] ?? ""}
                     onChange={(event) =>
-                      setPatternIds((current) => ({
-                        ...current,
-                        [date]: event.target.value,
-                      }))
+                      onEdit({
+                        ...edit,
+                        patternIds: {
+                          ...edit.patternIds,
+                          [date]: event.target.value,
+                        },
+                      })
                     }
                   >
                     <option value="">なし</option>
@@ -446,10 +586,13 @@ function ShiftMonthForm({
                     aria-label={`${date}のオンコールの待機`}
                     checked={onCall[date] ?? false}
                     onChange={(event) =>
-                      setOnCall((current) => ({
-                        ...current,
-                        [date]: event.target.checked,
-                      }))
+                      onEdit({
+                        ...edit,
+                        onCall: {
+                          ...edit.onCall,
+                          [date]: event.target.checked,
+                        },
+                      })
                     }
                   />
                 </td>
@@ -458,7 +601,6 @@ function ShiftMonthForm({
           </tbody>
         </table>
       </TableScroll>
-      <button type="submit">シフトを保存する</button>
-    </form>
+    </>
   );
 }
