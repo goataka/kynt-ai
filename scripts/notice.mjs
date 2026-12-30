@@ -142,6 +142,7 @@ export function dailyNotice(report, japanHour, limit = 3000) {
     title.split("\n")[0],
     "",
     ...sections.map(roleSummary),
+    "",
     `[くわしいレポート](${dailyReportUrl})`,
   ].join("\n");
 }
