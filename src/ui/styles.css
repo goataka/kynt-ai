@@ -1514,6 +1514,11 @@ details summary {
   border-radius: var(--radius-lg);
 }
 
+/* カードの終わりのボタンの並びは、カードの余白だけを下に空ける */
+.request-cards > li > .buttons:last-child {
+  margin-bottom: 0;
+}
+
 .request-cards > li > p:first-child {
   margin-top: 0;
   font-weight: bold;

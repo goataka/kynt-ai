@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   at,
+  buttonNames,
   expectTimesheetFirstView,
   login,
   logScreenshot,
@@ -352,5 +353,60 @@ test(
     expect(heights.length).toBeGreaterThan(1);
     expect(Math.min(...heights), heights.join(" ")).toBeGreaterThanOrEqual(44);
     await expectNoSideScroll(page);
+  },
+);
+
+test(
+  "AC-K98 スマートフォンの幅で、並んだボタンが折り返しても、左がそろい、上下に間が空く（D-087）",
+  { tag: ["@UC-06", "@UC-05", "@P-03"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    // 国内で使われる小さめの幅にし、ボタンの折り返しが起きやすくする
+    await page.setViewportSize({ width: 360, height: 800 });
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    const wrapped: string[] = [];
+    const crooked: string[] = [];
+    await login(page, "E003");
+    for (const id of ["E003", "E002", "E001"]) {
+      if (id !== "E003") await switchUser(page, id);
+      const tabs = (await buttonNames(nav.getByRole("button")))
+        .map((name) => name.replace(/（\d+件）$/, ""))
+        .filter((name) => !name.startsWith("その他"));
+      expect(tabs.length).toBeGreaterThan(3);
+      for (const tab of tabs) {
+        await openTab(page, tab);
+        // 隣り合うボタンのうち、2つ目が次の行に折り返したものを、左のずれと上下の間と合わせて集める
+        const pairs = await page.evaluate(() => {
+          for (const details of document.querySelectorAll("details")) {
+            details.open = true;
+          }
+          return [...document.querySelectorAll("main button + button")].flatMap(
+            (button) => {
+              const box = button.getBoundingClientRect();
+              const before =
+                button.previousElementSibling?.getBoundingClientRect();
+              if (before === undefined || box.height === 0) return [];
+              if (box.top < before.bottom - 2) return [];
+              return [
+                {
+                  name: button.textContent ?? "",
+                  shift: Math.round(box.left - before.left),
+                  gap: Math.round(box.top - before.bottom),
+                },
+              ];
+            },
+          );
+        });
+        for (const { name, shift, gap } of pairs) {
+          const text = `${id} ${tab}「${name}」左のずれ${shift}px 間${gap}px`;
+          wrapped.push(text);
+          // 折り返したボタンは行の頭から始まり、押し間違えないよう8px以上空ける
+          if (shift > 0 || gap < 8) crooked.push(text);
+        }
+      }
+    }
+    // 折り返しが1つも無いと確かめにならないので、もとの不具合の所が折り返していることも見る
+    expect(wrapped.join("\n")).toContain("月の確定を差し戻す");
+    expect(crooked).toEqual([]);
   },
 );

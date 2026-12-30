@@ -479,12 +479,23 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 勤務表を見る
               </PersonTimesheet>
             </p>
-            <button
-              type="button"
-              onClick={() => approveClose(c.id, c.employeeId, c.month)}
-            >
-              月の確定を承認する
-            </button>
+            {/* 並びの部品に入れ、折り返しても左がそろい、間が空くようにする（AC-K98、D-087） */}
+            <div className="buttons">
+              <button
+                type="button"
+                onClick={() => approveClose(c.id, c.employeeId, c.month)}
+              >
+                月の確定を承認する
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  decideClose(c.employeeId, c.month, CloseAction.sendBack)
+                }
+              >
+                月の確定を差し戻す
+              </button>
+            </div>
             {closeWarning?.id === c.id && (
               <CloseWarningConfirm
                 warnings={closeWarning.warnings}
@@ -514,14 +525,6 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 }
               />
             )}
-            <button
-              type="button"
-              onClick={() =>
-                decideClose(c.employeeId, c.month, CloseAction.sendBack)
-              }
-            >
-              月の確定を差し戻す
-            </button>
           </li>
         ))}
       </ul>
