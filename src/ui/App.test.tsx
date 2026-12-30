@@ -2436,6 +2436,65 @@ describe("申請と承認の画面", () => {
     expect(within(row).getByText("締め済み")).toBeTruthy();
   });
 
+  it("AC-G28 上長が、知らせの無い月を、合計を並べて確かめてからまとめて承認する。知らせのある月は入らない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    // 1件だけの時は、1件ずつの承認と同じ回数なので出さない
+    expect(screen.queryByRole("button", { name: /合計を見て/ })).toBeNull();
+    logoutNow();
+    // E006 は同じ月、E007 は期間の途中の月
+    for (const [employeeId, month] of [
+      ["E006", "2026-11"],
+      ["E007", "2026-12"],
+    ] as const)
+      monthlyCloses.save({
+        ...source,
+        id: `${employeeId}-${month}`,
+        employeeId,
+        month,
+      });
+
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    expect(screen.getByText(/知らせのある1件は、下で1件ずつ/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    const box = screen.getByRole("group", { name: "まとめて承認する月" });
+    // 押したボタンは消えるので、キーボードの位置は、読む一覧の欄に移る
+    expect(document.activeElement).toBe(box);
+    const cards = screen.getByRole("list", { name: "承認待ちの月の確定" });
+    const rows = within(box).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const [name, , totals] = row.textContent!.split("：");
+      // カードと同じ合計を並べる
+      const card = within(cards).getByText(
+        `${name}：2026-11分の勤務表を確定しました`,
+      );
+      expect(card.nextElementSibling!.textContent).toBe(totals);
+    }
+    fireEvent.click(
+      within(box).getByRole("button", { name: "2件の月の承認を確定する" }),
+    );
+
+    expect(screen.getByText("2件の月の確定を承認しました。")).toBeTruthy();
+    const stageOf = (id: string) =>
+      monthlyCloses.list().find((c) => c.employeeId === id)?.stage;
+    expect(["E005", "E006", "E007"].map(stageOf)).toEqual([
+      "approved",
+      "approved",
+      "confirmed",
+    ]);
+  });
+
   it("AC-G22 人事が、上長の承認した人のうち締める前の知らせの無い人を、確かめてからまとめて締める", async () => {
     // 試しのデータで、E005 は 2026-11 分を確定している。上長の E003 が承認する
     await renderWithDemoData("E003");

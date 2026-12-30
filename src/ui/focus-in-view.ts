@@ -52,6 +52,7 @@ export function shiftAway(
 
 /**
  * 開いた確かめの欄に、キーボードの位置を移す。確かめのボタンが画面の外なら送り、押した所からは外す
+ * 読んでから確かめる一覧のある欄は、キーボードの位置を欄そのものに置き、ボタンでなく一覧の初めを見せる（AC-G28）
  * ページが画面に収まるなど、送る先が足りない時は、ページの下に余白ができるまで高さを足してから送る
  * 返す関数は、欄を畳む時に呼ぶ。足した高さを外す
  */
@@ -66,7 +67,10 @@ export function focusInView(
   const covered =
     Number.parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0;
   const { top, bottom } = proceed.getBoundingClientRect();
-  if (top < 0 || bottom > root.clientHeight - covered)
+  if (target?.contains(proceed) && target !== proceed) {
+    if (target.getBoundingClientRect().top < 0)
+      target.scrollIntoView?.({ block: "start" });
+  } else if (top < 0 || bottom > root.clientHeight - covered)
     proceed.scrollIntoView?.({ block: "center" });
   if (!pressed) return undefined;
   const boxes = [...document.querySelectorAll("[data-proceed]")].map((button) =>
