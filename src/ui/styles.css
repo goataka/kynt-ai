@@ -1775,3 +1775,23 @@ details summary {
     padding-left: var(--space-1);
   }
 }
+
+/* 給与向けのCSVの列の表。狭い画面でも、入れた見出しの文字が読める広さを残す（新-91、AC-K105） */
+.csv-columns input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 13.5rem;
+}
+
+.csv-columns td label {
+  margin: 0;
+}
+
+/* 横に動かしても左に残る1列目が、画面の半分より広くならないように、長い名前は折り返す */
+@media (max-width: 600px) {
+  .csv-columns td:first-child {
+    min-width: 7.5rem;
+    max-width: 8.5rem;
+    white-space: normal;
+  }
+}

@@ -134,3 +134,59 @@ test(
     expect(shifted).toEqual([]);
   },
 );
+
+test(
+  "AC-K105 スマートフォンの幅で、給与向けのCSVの列の見出しの文字が、欄の中で切れない（新-91）",
+  { tag: ["@UC-07", "@P-09"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await login(page, "E030");
+    await openTab(page, "締めと出力");
+    await page.getByText("締め日と書き出しの設定").click();
+    await page.getByText("給与向けのCSVの列の並びと見出し").click();
+    const labels = page.getByLabel(/^列「.*」の見出し$/);
+    await expect(labels.first()).toBeVisible();
+    const found = await labels.evaluateAll((fields) =>
+      (fields as HTMLInputElement[]).map((field) => ({
+        value: field.value,
+        cut: field.scrollWidth > field.clientWidth,
+      })),
+    );
+    expect(found.length).toBeGreaterThan(10);
+    expect(found.every(({ value }) => value !== "")).toBe(true);
+    expect(found.filter(({ cut }) => cut)).toEqual([]);
+    // 並びのボタンが見える所まで表を動かしても、どの行かが分かるよう、列の名前が隠れずに見える
+    const table = page.getByRole("table").filter({ has: labels.first() });
+    const hidden = await table.evaluate((element) => {
+      element.parentElement!.scrollLeft = element.scrollWidth;
+      return [...element.querySelectorAll("tbody tr")].flatMap((row) => {
+        const name = row.querySelector("label")!;
+        const words = document.createRange();
+        words.selectNodeContents(name.lastChild!);
+        const box = words.getBoundingClientRect();
+        const down = row.querySelector("td:last-child button:last-child")!;
+        const arrow = down.getBoundingClientRect();
+        // 名前の左の端とまん中と右の端が、ほかの物に隠れていない
+        const seen = [box.left + 1, (box.left + box.right) / 2, box.right - 1]
+          .map((x) => {
+            row.scrollIntoView({ block: "center" });
+            const now = words.getBoundingClientRect();
+            const top = document.elementFromPoint(x, now.top + now.height / 2);
+            return top !== null && name.contains(top);
+          })
+          .every(Boolean);
+        return seen && arrow.right <= window.innerWidth
+          ? []
+          : [name.textContent];
+      });
+    });
+    expect(hidden).toEqual([]);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+  },
+);
