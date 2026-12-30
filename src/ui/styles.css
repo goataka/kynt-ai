@@ -1177,6 +1177,37 @@ thead th {
   }
 }
 
+/* 表の上の、見せ方を選ぶ欄。1行に並べ、狭い幅では折り返す */
+.table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-2);
+}
+
+.table-tools label {
+  white-space: nowrap;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+/* 数の列。桁を縦に見比べる */
+th.num,
+td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 見出しのすぐ下の、合計の行 */
+.total-row > td,
+.table-scroll .total-row > th:first-child {
+  font-weight: bold;
+  background: var(--bg-alt);
+  border-bottom: 2px solid var(--border-strong);
+}
+
 /* 今月を開いている時に、先月が残っていることを知らせる行。文とボタンを1行に並べ、狭い幅では折り返す（AC-K93） */
 .previous-month {
   display: flex;

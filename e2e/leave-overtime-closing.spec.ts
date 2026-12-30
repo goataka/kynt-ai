@@ -461,10 +461,11 @@ test(
     await test.step("人事が理由を書いて11月の締めを解除すると、締め日を20日にできる（AC-G03 AC-G05）", async () => {
       await page.getByRole("button", { name: "締めの状況" }).click();
       await page.getByLabel("対象月").fill("2026-11");
+      await page.getByRole("button", { name: "E004の締めを解除する" }).click();
       await page
         .getByLabel("E004の解除の理由")
         .fill("締め日を20日に変えるため");
-      await page.getByRole("button", { name: "E004の締めを解除する" }).click();
+      await page.getByRole("button", { name: "締めの解除を確定する" }).click();
       await expect(
         page.getByRole("button", { name: "E004の締めを解除する" }),
       ).toHaveCount(0);
@@ -757,6 +758,9 @@ test(
     await openWithTestData(page);
     await login(page, "E002");
     await openTab(page, "締めと出力");
+    await page
+      .getByRole("combobox", { name: "列" })
+      .selectOption({ label: "すべての列（CSVと同じ）" });
     const table = page.getByRole("table", { name: /給与向けの集計/ });
     await expect(
       table.getByRole("columnheader", { name: "勤務形態の種類" }),
