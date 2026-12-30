@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { buildReports } from "./parts-report.mjs";
 
 const a = "a".repeat(40);
@@ -61,13 +61,32 @@ describe("部品の報告", () => {
 describe("部品の判定と報告のワークフロー", () => {
   const read = (name) => readFileSync(`.github/workflows/${name}.yml`, "utf8");
 
-  it("CI は、部品を入れる前に判定する", () => {
-    const ci = read("ci");
-    const judged = ci.indexOf('scripts/parts.mjs" check');
-    expect(judged).toBeGreaterThan(0);
-    expect(ci.indexOf("pnpm install --frozen-lockfile")).toBeGreaterThan(
-      judged,
+  it("PRで部品を入れるワークフローは、どれも、入れる前に判定する", () => {
+    // E2E が判定の前に入れていたのに、CI だけを見て気づかなかった（#660 のレビュー）
+    const installs = readdirSync(".github/workflows")
+      .filter((file) => file.endsWith(".yml"))
+      .map((file) => [file, readFileSync(`.github/workflows/${file}`, "utf8")])
+      .filter(
+        ([, text]) =>
+          /^  pull_request:/m.test(text) && text.includes("pnpm install"),
+      );
+    expect(installs.map(([file]) => file)).toEqual(
+      expect.arrayContaining(["ci.yml", "e2e.yml"]),
     );
+    for (const [file, text] of installs) {
+      const before = text.slice(0, text.indexOf("pnpm install"));
+      expect(before, file).toContain("uses: ./.github/actions/parts-check");
+    }
+    expect(
+      readFileSync(".github/actions/parts-check/action.yml", "utf8"),
+    ).toContain('scripts/parts.mjs" check');
+  });
+
+  it("reports ブランチに書くワークフローは、書く時が重なったら取り直して置き直す", () => {
+    for (const name of ["parts-report", "status-digest"])
+      expect(read(name), name).toMatch(
+        /for _ in 1 2 3; do[\s\S]+push -q origin reports; then exit 0; fi[\s\S]+exit 1/,
+      );
   });
 
   it("Slack への知らせは、部品の報告の後に動き、その成果物を読む", () => {
@@ -76,7 +95,10 @@ describe("部品の判定と報告のワークフロー", () => {
     const [, name] = /^name: (.+)$/m.exec(report);
     expect(/workflows: \[(.+)\]/.exec(notice)[1].split(", ")).toContain(name);
     expect(report).toContain("name: parts-report");
-    expect(notice).toContain("name: parts-report");
     expect(notice).toContain("source/notice.md");
+    // 成果物の名前は、ワークフローのファイルの名前から決める。有るのに取れない時は落ちる
+    expect(notice).toContain('name=$(basename "$SOURCE" .yml)');
+    expect(read("release-criteria")).toContain("name: release-criteria");
+    expect(notice).not.toContain("continue-on-error");
   });
 });

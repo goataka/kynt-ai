@@ -58,6 +58,13 @@ async function install(tool, dir) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.platform !== "linux" || process.arch !== "x64") {
+    // CI の機械の種類が替わった時に、黙って見なくなるのを防ぐ
+    if (process.env.CI) {
+      console.error(
+        "この機械の actionlint は台帳に無いので、確かめられません。台帳に足してください",
+      );
+      process.exit(1);
+    }
     console.log(
       "この機械の actionlint は台帳に無いので、動かしていません。CI（Linux）で確かめます",
     );

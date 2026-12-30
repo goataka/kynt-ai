@@ -84,7 +84,7 @@
       "name": "kynt-ai-team",
       "source": "https://github.com/goataka/kynt-ai-team",
       "purpose": "PRごとの手順の確かめと道具を、統制のリポジトリの1か所に置いて使う",
-      "sends": "GitHub と npm の公開の API を読む。送るのは、読む対象の名前と版だけ",
+      "sends": "有り。動かした時だけで、裏では動かない。(1) 部品の判定（parts.mjs）は、GitHub と npm の公開の API を読む。渡すのは部品の名前と版だけ。(2) PRの道具（pr.mjs）は、AI が手で動かした時に、GitHub の自分たちのリポジトリへ、変えた中身の push、PRの題名と本文の作成と書き換え、下書きを外す、マージをし、着手の文（題名、だれの困りごと、理由）を渡して notice.yml を動かす。notice.yml はそれを自分たちの Slack に送る。push の前に、秘密と個人情報の確かめを必ず通す。(3) 手順の確かめ（check-pr-record.mjs など）は、GitHub の PR と実行の記録を読む。利用者の画面には入らない",
       "cost": "無料。登録も契約も要らない",
       "judgedOn": "2026-12-30"
     },

@@ -125,18 +125,28 @@ jobs:
           cd "$dir"
           git init -q
           git remote add origin "https://github.com/${GH_REPO}.git"
-          if git -c http.extraheader="$auth" fetch -q --depth=1 origin reports; then
-            git checkout -q -b reports FETCH_HEAD
-          else
-            git checkout -q --orphan reports
-          fi
-          cp "$RUNNER_TEMP/new/digest.md" status-digest.md
-          cp "$RUNNER_TEMP/new/daily-report.md" daily-report.md
-          printf '%s\n' "# 自動の置き場所" "" "状況の要約（status-digest.md）と前の日の日次レポート（daily-report.md）を、Status digest のワークフローが毎日 6:30 と 16:30（日本時間）に書き換えます。手で直さないでください。" > README.md
-          git add -A
-          if git diff --cached --quiet; then
-            echo "置き場所は変わらない" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" -c user.email="41898283+github-actions[bot]@users.noreply.github.com" commit -q -m "chore: 状況の要約と日次レポートを書き換える（$day）"
-          git -c http.extraheader="$auth" push -q origin reports
+          # 部品の報告も同じブランチに書く。書く時が重なって push が断られたら、取り直して置き直す
+          for _ in 1 2 3; do
+            if git -c http.extraheader="$auth" ls-remote --exit-code origin refs/heads/reports > /dev/null; then
+              git -c http.extraheader="$auth" fetch -q --depth=1 origin reports
+              git checkout -q -B reports FETCH_HEAD
+            elif [ $? -eq 2 ]; then
+              git checkout -q --orphan reports
+            else
+              # ブランチの有無を読めない時に新しく作ると、残してある部品の記録を無いものとして扱う
+              sleep 5
+              continue
+            fi
+            cp "$RUNNER_TEMP/new/digest.md" status-digest.md
+            cp "$RUNNER_TEMP/new/daily-report.md" daily-report.md
+            printf '%s\n' "# 自動の置き場所" "" "状況の要約（status-digest.md）と前の日の日次レポート（daily-report.md）を、Status digest のワークフローが毎日 6:30 と 16:30（日本時間）に書き換えます。部品の判定の記録（parts/）は、部品の報告のワークフローが足します。手で直さないでください。" > README.md
+            git add -A
+            if git diff --cached --quiet; then
+              echo "置き場所は変わらない" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git -c user.name="github-actions[bot]" -c user.email="41898283+github-actions[bot]@users.noreply.github.com" commit -q -m "chore: 状況の要約と日次レポートを書き換える（$day）"
+            if git -c http.extraheader="$auth" push -q origin reports; then exit 0; fi
+            sleep 5
+          done
+          exit 1

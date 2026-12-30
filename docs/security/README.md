@@ -84,7 +84,7 @@ kynt-ai の開発と運用で守る、情報セキュリティの決まりです
 - **作業場所**：クローンや worktree を作ったら、最初に `pnpm install` する。入れないとコミット前の確かめが動かないまま、何も知らせずにコミットできてしまう
 - **push の前**：コミット前の確かめが動いたかを見る。動いていなければ `pnpm lint:secrets` と `pnpm lint:personal-info` を走らせてから push する。CIは push の後に動くため、そこで見つかったときは中身がもう公開されている
 - **インストール時のスクリプト**：依存のスクリプトは pnpm の既定どおり動かさない。動かすことを許すときは、理由を作業記録に残す
-- **足すとき、版を上げるとき**：[使ってよい部品の判断基準](https://github.com/goataka/kynt-ai-team/blob/main/docs/parts-criteria.md)の11の基準をすべて満たすものだけを使う。根拠は[台帳](../parts/ledger.json)に書く。CI が入れる前に判定し、main に入ると結果を reports ブランチに残して Slack に知らせる
+- **足すとき、版を上げるとき**：[使ってよい部品の判断基準](https://github.com/goataka/kynt-ai-team/blob/main/docs/parts-criteria.md)の11の基準をすべて満たすものだけを使う。根拠は[台帳](../parts/ledger.json)に書く。CI と E2E が、入れる前に判定し、main に入ると結果を reports ブランチに残して Slack に知らせる
 - **脆弱性**：Dependabot の知らせと `pnpm audit` を確かめる
   - critical と high：見つけた日に直すか、使い方で影響がないことを確かめて記録する
   - medium と low：次の月の確認までに直す

@@ -66,21 +66,20 @@ jobs:
         with:
           node-version-file: .nvmrc
       - uses: ./.github/actions/team-scripts
-      - if: github.event.workflow_run.path == '.github/workflows/release-criteria.yml'
-        # リリースPRが無くて判定しなかった実行には、成果物が無い
-        continue-on-error: true
+      # リリースPRが無くて判定しなかった実行と、増えた部品が無かった実行には、成果物が無い。その時は送る知らせも無い
+      # 有るのに取り出せない時は、知らせが黙って抜けないよう、ここで落ちる（状況の要約が失敗として出す）
+      - id: source
+        name: 知らせのもとになる成果物があるかを見る
+        if: contains(fromJSON('[".github/workflows/release-criteria.yml", ".github/workflows/parts-report.yml"]'), github.event.workflow_run.path)
+        run: |
+          set -euo pipefail
+          name=$(basename "$SOURCE" .yml)
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?name=$name" --jq .total_count)
+          if [ "$count" -gt 0 ]; then echo "name=$name" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.source.outputs.name
         uses: actions/download-artifact@v8.0.2
         with:
-          name: release-criteria
-          path: source
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
-      - if: github.event.workflow_run.path == '.github/workflows/parts-report.yml'
-        # 増えた部品が無かった実行には、成果物が無い
-        continue-on-error: true
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: parts-report
+          name: ${{ steps.source.outputs.name }}
           path: source
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
