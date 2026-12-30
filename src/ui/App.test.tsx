@@ -2321,14 +2321,30 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
     press("月の確定を差し戻す");
     // 押しただけでは戻らず、やめられる
-    expect(screen.getByRole("alert").textContent).toContain("未確定に戻します");
-    press("やめる");
+    // 誤りではないので、赤い囲み（alert）にせず、読み上げではボタンの説明として読む（AC-G29）
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "差し戻しを確定する",
+        description: /未確定に戻します/,
+      }),
+    ).toBeTruthy();
+    press("やめる");
+    expect(
+      screen.queryByRole("button", { name: "差し戻しを確定する" }),
+    ).toBeNull();
     expect(card()).toBeTruthy();
 
     press("月の確定を差し戻す");
     const comment = screen.getByLabelText("本人に伝えること（任意）");
     expect(document.activeElement).toBe(comment);
+    // 初めに移るのは書く欄なので、だれに見えるかを、書く前に読み上げる（AC-G29）
+    expect(
+      screen.getByRole("textbox", {
+        name: "本人に伝えること（任意）",
+        description: /未確定に戻します.*人事・労務など）にも出ます。/,
+      }),
+    ).toBe(comment);
     fireEvent.change(comment, {
       target: { value: "10日の退勤を直してください" },
     });
@@ -2630,6 +2646,27 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("button", { name: "この月の勤務表を確定する" }),
     ).toBeTruthy();
+  });
+
+  it("AC-G29 期間が終わり、要確認の日が無い月の本人の確定は、確かめを誤りと同じ赤い囲みにしない", async () => {
+    // 試しのデータの E006 の11月は、要確認の日が無い
+    await renderWithDemoData("E006");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-11" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    const proceed = screen.getByRole("button", {
+      name: "確定する",
+      description: /^2026-11分の勤務表を確定し、上長に出します。/,
+    });
+    // 押したボタンは消えるので、キーボードの位置は進めるボタンに移る（AC-K32）
+    expect(document.activeElement).toBe(proceed);
+    fireEvent.click(proceed);
+    expect(screen.getByText("締めの状態：本人が確定")).toBeTruthy();
   });
 
   const attentionGuide = () => {
