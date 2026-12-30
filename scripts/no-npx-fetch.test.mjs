@@ -12,7 +12,7 @@ function fetchingLines(text) {
   const lines = text.replaceAll(/^\s*(\/\/|\*|\/\*|#).*$/gm, "").split("\n");
   return lines.flatMap((line, i) => {
     // 引数は、次の行に続くことがある
-    const near = lines.slice(i, i + 3).join(" ");
+    const near = lines.slice(i, i + 5).join(" ");
     const calls =
       /\bnpx\b(?!["'`,\s[]*--no\b["'`,\s]*--["'`,\s])|\bpnpx\b|\bbunx\b|\b(?:pnpm|yarn)\b["'`,\s[]*dlx\b|\bnpm\b["'`,\s[]*(?:exec|x)\b/;
     const at = near.search(calls);
