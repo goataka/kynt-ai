@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { allPages } from "./all-pages.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import {
   compareFeatures,
@@ -525,22 +526,15 @@ function main() {
       cwd,
     });
   const gh = (path) => JSON.parse(run("gh", ["api", path]));
-  // 100件を超えても、後から出たレビューを見落とさない
-  const ghPages = (path) => {
-    const all = [];
-    for (let page = 1; ; page += 1) {
-      const items = gh(`${path}?per_page=100&page=${page}`);
-      all.push(...items);
-      if (items.length < 100) return all;
-    }
-  };
+  // 100件を超えても、後から出たレビューや、後のページにある確かめを見落とさない
+  const ghPages = (path, key) => allPages(gh, path, key);
+  const checkRunsOf = (sha) =>
+    ghPages(`repos/${repo}/commits/${sha}/check-runs`, "check_runs");
   const rcFile = (path) => readFileSync(join(rc, path), "utf8");
 
   const pull = gh(`repos/${repo}/pulls/${pr}`);
   const headSha = pull.head.sha;
-  const runs = gh(
-    `repos/${repo}/commits/${headSha}/check-runs?per_page=100`,
-  ).check_runs;
+  const runs = checkRunsOf(headSha);
   const results = {
     1: checkRunResult(runs, "check"),
     2: checkRunResult(runs, "e2e"),
@@ -599,9 +593,8 @@ function main() {
       numbers.map((n) => {
         const included = gh(`repos/${repo}/pulls/${n}`);
         authors.push([n, authorSession(included.body ?? "")]);
-        const sha = included.head.sha;
         const [status, evidence] = checkRunResult(
-          gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`).check_runs,
+          checkRunsOf(included.head.sha),
           "PRの記録",
         );
         return [n, status, evidence];
