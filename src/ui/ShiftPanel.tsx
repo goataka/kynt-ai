@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   addDays,
   DayType,
@@ -32,6 +32,7 @@ import type { AppState } from "./useAppState";
 import { canSeeWorkStyles } from "./WorkStylesPanel";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { ShiftCopyToOthers, ShiftFillTools } from "./ShiftBulkTools";
+import { ShiftTeamTable } from "./ShiftTeamTable";
 import { shiftPlanWarningsOf } from "../usecases/shift-bulk";
 import { TableScroll } from "./TableScroll";
 
@@ -59,6 +60,19 @@ export function ShiftPanel({ state, user, onError }: Props) {
   const [targetId, setTargetId] = useState<string>();
   const target = targets.find(({ id }) => id === targetId) ?? targets[0];
   const [status, setStatus] = useStatusMessage();
+  // 全員の表で押した人と日。1人ずつ割り当てる所の、その日の欄へ動く
+  const [opened, setOpened] = useState<{ date?: string | undefined }>();
+  const single = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!opened || !single.current) return;
+    const day =
+      opened.date === undefined
+        ? null
+        : single.current.querySelector<HTMLElement>(
+            `select[aria-label="${opened.date}の勤務パターン"]`,
+          );
+    (day ?? single.current.querySelector<HTMLElement>("select"))?.focus();
+  }, [opened]);
 
   return (
     <section aria-labelledby="shift-heading">
@@ -97,48 +111,62 @@ export function ShiftPanel({ state, user, onError }: Props) {
         <p>この月に勤務形態がシフトか変形労働時間制の人はいません。</p>
       ) : (
         <>
-          <label>
-            対象の人
-            <select
-              value={target.id}
-              onChange={(event) => {
-                setStatus(undefined);
-                setTargetId(event.target.value);
-              }}
-            >
-              {targets.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.id} {e.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <ShiftMonthForm
-            key={`${target.id}:${month}:${state.revision}`}
+          <ShiftTeamTable
             state={state}
             user={user}
-            onStatus={setStatus}
-            employee={target}
+            employees={targets}
             month={month}
-            canEditPatterns={canSeeWorkStyles(user)}
-            onSave={(patternIds, onCall) => {
-              let count = 0;
-              const message = state.run(() => {
-                count = saveShiftMonth(state.dependencies, user, {
-                  employeeId: target.id,
-                  month,
-                  patternIds,
-                  onCall,
-                });
-              });
-              onError(message);
-              if (message === undefined) {
-                setStatus(
-                  `${target.name}さんの${month}のシフトを保存しました（${count}日を変えました）。`,
-                );
-              }
+            onOpen={(employeeId, date) => {
+              setStatus(undefined);
+              setTargetId(employeeId);
+              setOpened({ date });
             }}
           />
+          <div ref={single}>
+            <h3>1人ずつ割り当てる</h3>
+            <label>
+              対象の人
+              <select
+                value={target.id}
+                onChange={(event) => {
+                  setStatus(undefined);
+                  setTargetId(event.target.value);
+                }}
+              >
+                {targets.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.id} {e.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ShiftMonthForm
+              key={`${target.id}:${month}:${state.revision}`}
+              state={state}
+              user={user}
+              onStatus={setStatus}
+              employee={target}
+              month={month}
+              canEditPatterns={canSeeWorkStyles(user)}
+              onSave={(patternIds, onCall) => {
+                let count = 0;
+                const message = state.run(() => {
+                  count = saveShiftMonth(state.dependencies, user, {
+                    employeeId: target.id,
+                    month,
+                    patternIds,
+                    onCall,
+                  });
+                });
+                onError(message);
+                if (message === undefined) {
+                  setStatus(
+                    `${target.name}さんの${month}のシフトを保存しました（${count}日を変えました）。`,
+                  );
+                }
+              }}
+            />
+          </div>
         </>
       )}
     </section>

@@ -4212,6 +4212,123 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(row && within(row).getByText("遅番（13:00から22:00）")).toBeTruthy();
   });
 
+  it("AC-B44 人事がシフトを開くと、全員の1か月の表に人数と注意が出て、氏名と注意のある日から、その人の割り当てへ動く", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-12" },
+    });
+    const table = screen.getByRole("table", { name: "2026-12の全員の表" });
+    const people = within(table).getAllByRole("button");
+    expect(people.length).toBeGreaterThan(1);
+    // 氏名の列と、31日
+    const counts = within(
+      within(table).getByRole("row", { name: /^入っている人数/ }),
+    ).getAllByRole("cell");
+    expect(counts).toHaveLength(31);
+
+    fireEvent.click(people[1]!);
+    const target = screen.getByLabelText<HTMLSelectElement>("対象の人");
+    expect(document.activeElement).toBe(target);
+    expect(target.selectedOptions[0]?.textContent).toContain(
+      people[1]?.textContent,
+    );
+
+    const [warning] = screen.getAllByRole("button", {
+      name: /　12\/\d+（.）$/,
+    });
+    const day = /12\/(\d+)/.exec(warning?.textContent ?? "")?.[1] ?? "";
+    fireEvent.click(warning!);
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(`2026-12-${day.padStart(2, "0")}の勤務パターン`),
+    );
+
+    // 所属で絞ると、その所属の人だけが表に出る
+    const group = screen.getByLabelText<HTMLSelectElement>("表に出す人");
+    const option = [...group.options].at(-1)!;
+    fireEvent.change(group, { target: { value: option.value } });
+    expect(within(table).getAllByRole("button")).toHaveLength(
+      Number(/（(\d+)人）/.exec(option.textContent ?? "")?.[1]),
+    );
+  });
+
+  it("AC-K21 AC-B44 ほかのタブでシフトを保存すると、開いている全員の表の人数も変わる", async () => {
+    localStorage.clear();
+    const appStorage = scopedStorage(localStorage, releaseKeyPrefix);
+    render(<App store={createLocalStorageStore(appStorage)} />);
+    await loadDemo();
+    await loginAs("E002");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-02" },
+    });
+    const countOn = (day: number) =>
+      within(
+        within(
+          screen.getByRole("table", { name: "2027-02の全員の表" }),
+        ).getByRole("row", { name: /^入っている人数/ }),
+      ).getAllByRole("cell")[day - 1]?.textContent;
+    expect(countOn(3)).toBe("0");
+
+    createCollectionRepositories(
+      createLocalStorageStore(appStorage),
+    ).shiftAssignments.save({
+      id: "E009:2027-02-03",
+      employeeId: "E009",
+      date: "2027-02-03",
+      patternId: "P1",
+    });
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: `${releaseKeyPrefix}${storageKey("shiftAssignments")}`,
+      }),
+    );
+    expect(countOn(3)).toBe("1");
+    localStorage.clear();
+  });
+
+  it("AC-B44 50人を超えて表に出していない人の注意も、注意のある日に出る", async () => {
+    localStorage.clear();
+    const appStorage = scopedStorage(localStorage, releaseKeyPrefix);
+    render(<App store={createLocalStorageStore(appStorage)} />);
+    await loadDemo();
+    const repositories = createCollectionRepositories(
+      createLocalStorageStore(appStorage),
+    );
+    const base = repositories.employees.list().find(({ id }) => id === "E009");
+    if (!base) throw new Error("E009 がいない");
+    for (let n = 1; n <= 51; n++) {
+      const id = `T${String(n).padStart(3, "0")}`;
+      repositories.employees.save({ ...base, id, name: `試し ${id}` });
+    }
+    // 51人目だけに、遅番の次の日の早番（休息が9時間）を入れる
+    for (const [date, patternId] of [
+      ["2027-02-03", "P2"],
+      ["2027-02-04", "P1"],
+    ] as const)
+      repositories.shiftAssignments.save({
+        id: `T051:${date}`,
+        employeeId: "T051",
+        date,
+        patternId,
+      });
+    await loginAs("E002");
+    fireEvent.click(screen.getByRole("button", { name: "シフト" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-02" },
+    });
+    const table = screen.getByRole("table", { name: "2027-02の全員の表" });
+    expect(within(table).queryByText("試し T051")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /^続きの人を出す/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "試し T051　2/4（木）" }),
+    ).toBeTruthy();
+    localStorage.clear();
+  });
+
   it("L-50 AC-C39 上長が遅番の次の日に早番を割り当てると、休息の注意が出て、保存はできる", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "シフト" }));

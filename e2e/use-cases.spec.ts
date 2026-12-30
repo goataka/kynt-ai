@@ -24,6 +24,29 @@ test(
 );
 
 test(
+  "AC-B44 人事がパソコンでシフトを開くと、全員の1か月が、横に動かさずに見える",
+  { tag: ["@UC-12", "@P-02"] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await at(page, "2026-12-15T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "シフト");
+    const table = page.getByRole("table", { name: "2026-12の全員の表" });
+    await expect(table.getByRole("columnheader")).toHaveCount(32);
+    const frame = page.locator(".table-scroll", { has: table });
+    expect(
+      await frame.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await table
+      .getByRole("button", { name: "小林 亮のシフトを割り当てる" })
+      .click();
+    await expect(page.getByLabel("対象の人")).toHaveValue("E009");
+    await expect(page.getByLabel("対象の人")).toBeInViewport();
+  },
+);
+
+test(
   "AC-I01 AC-I02 監査 ログインした人で監査ログを探し、CSVで書き出せる",
   { tag: ["@UC-14", "@P-07"] },
   async ({ page }) => {
