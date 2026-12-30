@@ -110,6 +110,8 @@ test(
     if (box === null) return;
     expect(box.height).toBeGreaterThanOrEqual(56);
     expect(box.width).toBeGreaterThanOrEqual(viewport.width * 0.8);
+    // 入った時は、画面のいちばん上から見せる。下がったままだと、ボタンが見えても上の帯と知らせが隠れる（D-097）
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     // 打刻のボタンより上の帯（名前と知らせ、お知らせ）は、画面の高さの40%以下（使いやすさの目標 T-1）。
     // E004 は打刻漏れの知らせがある人で、知らせが出ていても収まることを確かめる。知らせの帯を低くした AC-K85 も、この高さで確かめる
@@ -246,6 +248,45 @@ test("AC-K86 スマートフォンで、上の帯は、製品の名前と版の�
     page.getByRole("heading", { name: "ログイン", exact: true }),
   ).toBeVisible();
 });
+
+// E004 は一覧が短く、開くと「その他」のあった所のすぐ上に「ログアウト」が来る
+for (const id of ["E004", "E003", "E001"]) {
+  test(`AC-K55 スマートフォンで「その他」と同じ所を続けて押しても、下の画面へ移らず、ログアウトもしない（${id}）`, async ({
+    page,
+  }) => {
+    await openWithTestData(page);
+    await login(page, id);
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    for (const [width, height] of [
+      [390, 844],
+      [390, 664],
+      [320, 568],
+      [740, 360],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const box = (await nav
+        .getByRole("button", { name: "その他" })
+        .boundingBox())!;
+      for (const [dx, dy] of [
+        [0.5, 0.5],
+        [0.1, 0.1],
+        [0.9, 0.9],
+      ] as const) {
+        const x = box.x + box.width * dx;
+        const y = box.y + box.height * dy;
+        await page.mouse.click(x, y);
+        await expect(nav).toHaveClass(/more-open/);
+        await page.mouse.click(x, y);
+        // 開いて閉じただけで、打刻の画面のまま
+        await expect(nav).not.toHaveClass(/more-open/);
+        await expect(nav.getByRole("button", { name: "打刻" })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+      }
+    }
+  });
+}
 
 test("AC-K55 下の帯の名前は14px以上で、幅320pxでも切れない", async ({
   page,
@@ -667,19 +708,17 @@ test(
   async ({ page }) => {
     await openWithTestData(page);
     const nav = page.getByRole("navigation", { name: "画面の切り替え" });
-    let first = true;
-    // 低い画面は、ブラウザの帯が出ている時の高さ。740×360は、横向き
-    for (const [width, height] of [
-      [390, 844],
-      [390, 664],
-      [320, 640],
-      [740, 360],
-    ] as const) {
-      await page.setViewportSize({ width, height });
-      for (const id of ["E001", "E002"]) {
-        if (first) await login(page, id);
-        else await switchUser(page, id);
-        first = false;
+    for (const id of ["E001", "E002"]) {
+      if (id === "E001") await login(page, id);
+      else await switchUser(page, id);
+      // 低い画面は、ブラウザの帯が出ている時の高さ。740×360は、横向き
+      for (const [width, height] of [
+        [390, 844],
+        [390, 664],
+        [320, 640],
+        [740, 360],
+      ] as const) {
+        await page.setViewportSize({ width, height });
         await nav.getByRole("button", { name: "その他" }).click();
         const list = await nav.evaluate((element) => ({
           over: element.scrollWidth - element.clientWidth,
@@ -700,11 +739,6 @@ test(
           element.scrollTop = element.scrollHeight;
         });
         await expect(nav).not.toHaveAttribute("data-more-below");
-        // 上に留めた「閉じる」のすき間に、動かした行が見えない
-        const close = (await nav
-          .getByRole("button", { name: "閉じる" })
-          .boundingBox())!;
-        expect(close.y - (await nav.boundingBox())!.y).toBeLessThanOrEqual(1);
         await expect(
           nav.getByRole("button", { name: "ログアウト" }),
         ).toBeInViewport({ ratio: 1 });

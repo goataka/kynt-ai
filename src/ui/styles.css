@@ -225,6 +225,21 @@ nav.tab-groups button[aria-pressed="true"] {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/*
+ * 縦に動かせる一覧で、下にまだ画面がある間は、下の端に帯を重ねて濃くする
+ * 行の切れ目で終わる高さでも、続きがあると分かる。下まで動かしたら消す（D-096）
+ */
+nav.tab-groups[data-more-below]::after {
+  position: sticky;
+  z-index: 1;
+  flex-shrink: 0;
+  order: 98;
+  height: 0.75rem;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to top, var(--border-strong), transparent);
+}
+
 nav.tab-groups .tab-more,
 .more-account {
   display: none;
@@ -306,27 +321,42 @@ nav.tab-groups .tab-more,
     );
   }
 
-  /* 画面が低い時も全部の項目に届くよう、帯の中だけで縦に動かせるようにする */
+  /*
+   * 画面が低い時も全部の項目に届くよう、帯の中だけを縦に動かす。折り返すと、2列目が帯の右の外に隠れる（D-096）
+   * 高さは、上の帯が見えている時に、下の端が画面の中に収まるようにする
+   */
   .workspace > nav.tab-groups {
     position: sticky;
     top: 0;
     grid-row: 1 / span 6;
     grid-column: 1;
+    flex-wrap: nowrap;
     gap: var(--space-3);
     box-sizing: border-box;
-    max-height: 100vh;
+    max-height: calc(100vh - 3.5rem);
     margin: 0;
     padding: var(--space-3) var(--space-2);
     overflow-y: auto;
   }
 
   .workspace > nav.tab-groups .tab-group {
+    flex-shrink: 0;
     gap: 0;
+  }
+
+  .workspace > nav.tab-groups[data-more-below]::after {
+    bottom: calc(-1 * var(--space-3));
+    margin: calc(-0.75rem - var(--space-3)) calc(-1 * var(--space-2)) 0;
   }
 
   /* 本文の幅の上限が無いので、長い文だけは1行を40文字ほどに抑える */
   .panel-card p {
     max-width: 42rem;
+  }
+
+  /* 打刻の箱の中は、中央にそろえるので抑えない */
+  .panel-card .punch p {
+    max-width: none;
   }
 }
 
@@ -431,7 +461,8 @@ nav.tab-groups .tab-more,
   nav.tab-groups:not(.more-open) .tab-count {
     position: absolute;
     top: var(--space-1);
-    left: calc(50% + var(--space-1));
+    /* 絵の右の上に置く。幅が狭いタブでは、2桁でもタブの外に出ないよう、右の端から決める */
+    right: max(var(--space-1), calc(50% - 2rem));
     box-sizing: border-box;
     min-width: 1rem;
     margin-left: 0;
@@ -448,10 +479,13 @@ nav.tab-groups .tab-more,
   nav.tab-groups.more-open {
     flex-flow: column nowrap;
     gap: var(--space-3);
-    max-height: 80vh;
-    padding: var(--space-4) var(--space-4)
-      calc(var(--space-2) + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    max-height: 82vh;
+    /* 高さが半端な数だと、下の端に後ろの画面の文字が1ピクセルだけ見える */
+    max-height: round(down, 82vh, 1px);
+    padding: var(--space-4) var(--space-4) 0;
     overflow-y: auto;
+    scroll-padding-bottom: 5rem;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
 
@@ -480,18 +514,9 @@ nav.tab-groups .tab-more,
     box-shadow: inset 3px 0 0 var(--accent);
   }
 
-  /* 下にまだ画面がある間は、一覧の下の端に帯を重ねて濃くする。行の切れ目で終わる高さでも、続きがあると分かる。下まで動かしたら消す（D-096） */
   nav.tab-groups.more-open[data-more-below]::after {
-    position: sticky;
-    bottom: calc(-1 * (var(--space-2) + env(safe-area-inset-bottom)));
-    z-index: 1;
-    flex-shrink: 0;
-    order: 100;
-    height: 0.75rem;
+    bottom: calc(4rem + env(safe-area-inset-bottom));
     margin: calc(-0.75rem - var(--space-3)) calc(-1 * var(--space-4)) 0;
-    content: "";
-    pointer-events: none;
-    background: linear-gradient(to top, var(--border-strong), transparent);
   }
 
   /* いちばん下に、会社の名前、ログインしている人、ログアウト */
@@ -512,17 +537,22 @@ nav.tab-groups .tab-more,
     border-color: var(--border-strong);
   }
 
-  /* 開いた一覧では、閉じるを一覧の途中に置かず、いちばん上に留める */
+  /*
+   * 「閉じる」は、開く前に「その他」があった所を覆うように、下の端に留める
+   * 同じ所を続けて押しても、開いて閉じるだけで、下の画面へ移ったりログアウトしたりしない（D-091 と同じ守り）
+   */
   nav.tab-groups.more-open .tab-more {
     position: sticky;
-    top: calc(-1 * var(--space-4));
-    z-index: 1;
-    order: -1;
+    bottom: 0;
+    z-index: 2;
+    order: 99;
+    justify-content: center;
     width: auto;
-    /* 動かした一覧の行が、上のすき間に見えないよう、端から端まで覆う */
-    margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
-    padding: var(--space-3) calc(var(--space-4) + var(--space-3)) 0;
+    min-height: calc(4rem + env(safe-area-inset-bottom));
+    margin: 0 calc(-1 * var(--space-4));
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
     background: var(--bg);
+    border-top: 1px solid var(--border);
     border-radius: 0;
   }
 }
@@ -653,6 +683,10 @@ li > span + button {
   background: var(--bg-alt);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+.punch-now > .hint:last-child {
+  margin-bottom: 0;
 }
 
 .punch-clock {

@@ -146,7 +146,7 @@ export function PunchPanel({ state, user, onError }: Props) {
               value={place}
               maxLength={placeMaxLength}
               onChange={(event) => setPlace(event.target.value)}
-              aria-describedby="place-hint"
+              aria-describedby="place-hint place-note"
               list={workSites.length === 0 ? undefined : "work-site-options"}
             />
           </label>
@@ -157,9 +157,9 @@ export function PunchPanel({ state, user, onError }: Props) {
               ))}
             </datalist>
           )}
+          {/* 書く前に読む決まりだけを欄に添え、残りはボタンの下に置く。スマートフォンの1画面目に打刻のボタンを入れるため（AC-K44） */}
           <p id="place-hint" className="hint">
-            {workSites.length > 0 && "勤務先の一覧から選べます。"}
-            訪問先を入れると「訪問の開始」が出ます。利用者の名前は入れず、番号や地名にします。
+            利用者の名前は入れず、番号や地名にします。
           </p>
         </div>
         <div className="punch-buttons">
@@ -200,6 +200,10 @@ export function PunchPanel({ state, user, onError }: Props) {
             私用で抜ける時は「中抜けの開始」、戻ったら「休憩の終了」を押します。労働時間に入りません。
           </p>
         )}
+        <p id="place-note" className="hint">
+          {workSites.length > 0 && "場所の名前は、勤務先の一覧から選べます。"}
+          訪問先を入れると「訪問の開始」が出ます。
+        </p>
         <StatusMessage shown={done} />
         {justPunched && (
           // ボタンを押せない間は、その理由を出す（使いやすさの採点 X-15、AC-K51）

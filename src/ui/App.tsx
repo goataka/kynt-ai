@@ -140,12 +140,15 @@ export function App({
   const [moreOpen, setMoreOpen] = useState(false);
   // 開き直した一覧は、いつも上から見せる。前に下まで動かした所が残ると、上の画面が隠れて見える（D-096）
   // 下にまだ画面がある間は、一覧の下の端を濃くし、縦に動くと分かるようにする（表の右の端の AC-K58 と同じ）
+  // パソコンの左の帯も、画面が低い時は帯の中を縦に動かすので、同じ印を出す
   const navRef = useRef<HTMLElement>(null);
   const [moreBelow, setMoreBelow] = useState(false);
   useLayoutEffect(() => {
+    if (moreOpen && navRef.current) navRef.current.scrollTop = 0;
+  }, [moreOpen]);
+  useLayoutEffect(() => {
     const list = navRef.current;
-    if (!moreOpen || !list) return;
-    list.scrollTop = 0;
+    if (!list) return;
     // 端まで動かした時の小数の誤差は、動かし切ったとみなす
     const measure = () =>
       setMoreBelow(list.scrollHeight - list.clientHeight - list.scrollTop > 1);
@@ -155,9 +158,8 @@ export function App({
     return () => {
       list.removeEventListener("scroll", measure);
       window.removeEventListener("resize", measure);
-      setMoreBelow(false);
     };
-  }, [moreOpen]);
+  }, [moreOpen, userId]);
   const [error, setError] = useState<string>();
   // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
   const [startShown, showStart] = useStatusMessage();

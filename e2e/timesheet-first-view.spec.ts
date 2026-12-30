@@ -5,6 +5,7 @@ import {
   login,
   openTab,
   openWithTestData,
+  switchUser,
 } from "./helpers";
 
 test(
@@ -172,3 +173,70 @@ test(
     }
   },
 );
+
+test(
+  "AC-K41 パソコンの低い画面でも、左の帯は1列に並び、右の外に隠れず、下に続きがある間は印が出る（D-096）",
+  { tag: ["@P-02", "@P-08"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    for (const id of ["E001", "E002"]) {
+      if (id === "E001") await login(page, id);
+      else await switchUser(page, id);
+      for (const [width, height] of [
+        [1366, 657],
+        [1280, 600],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        const list = await nav.evaluate((element) => {
+          const right = element.getBoundingClientRect().right;
+          return {
+            over: element.scrollWidth - element.clientWidth,
+            // 帯の下の端は、画面を動かす前から画面の中にある
+            below: element.getBoundingClientRect().bottom > window.innerHeight,
+            outside: [...element.querySelectorAll("button")]
+              .filter((button) => button.getBoundingClientRect().right > right)
+              .map((button) => button.textContent),
+          };
+        });
+        expect(list, `${width}×${height} ${id}`).toEqual({
+          over: 0,
+          below: false,
+          outside: [],
+        });
+        await expect(nav).toHaveAttribute("data-more-below", "true");
+        await nav.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        await expect(nav).not.toHaveAttribute("data-more-below");
+        const last = nav.getByRole("button", { name: "勤務形態" });
+        await expect(last).toBeInViewport({ ratio: 1 });
+        await last.click();
+        await expect(
+          page.getByRole("heading", { level: 2, name: /勤務形態/ }),
+        ).toBeVisible();
+        await nav.getByRole("button", { name: "打刻" }).click();
+        await nav.evaluate((element) => {
+          element.scrollTop = 0;
+        });
+      }
+    }
+  },
+);
+
+test("AC-K46 広い画面でも、打刻の時刻と欄は、出勤のボタンと同じ中央にそろう", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openWithTestData(page);
+  await login(page, "E004");
+  const centers = await page.locator(".punch").evaluate((punch) =>
+    [".punch-clock", ".punch-state", ".punch-location", ".punch-buttons"].map(
+      (selector) => {
+        const box = punch.querySelector(selector)!.getBoundingClientRect();
+        return Math.round((box.left + box.right) / 2);
+      },
+    ),
+  );
+  expect(new Set(centers).size, centers.join("、")).toBe(1);
+});
