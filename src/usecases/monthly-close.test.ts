@@ -5,6 +5,7 @@ import { RetiredEmployeeError } from "./employment";
 import {
   changeCloseStage,
   closeStageOf,
+  sentBackOf,
   CloseRuleError,
   CloseWarningError,
   closesAwaitingApproval,
@@ -123,6 +124,36 @@ describe("月の締め 要件 G-01、G-02", () => {
     step(dependencies, "E003", CloseAction.sendBack, "E004");
     expect(closeStageOf(dependencies, "E004", "2026-12")).toBe(CloseStage.open);
     step(dependencies, "E004", CloseAction.confirm, "E004");
+  });
+
+  it("AC-G26 差し戻した月に、誰が、いつ、何を伝えたかが残り、本人が確定し直すと消える。監査ログには残る", async () => {
+    const { dependencies } = await setup();
+    const sentBack = () => sentBackOf(dependencies, "E004", "2026-12");
+    const sendBack = (reason?: string) =>
+      changeCloseStage(dependencies, find(dependencies, "E003"), {
+        action: CloseAction.sendBack,
+        employeeId: "E004",
+        month: "2026-12",
+        reason,
+      });
+    expect(sentBack()).toBeUndefined();
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    expect(sentBack()).toBeUndefined();
+    sendBack(" 10日の退勤を直してください ");
+    expect(sentBack()).toMatchObject({
+      by: "E003",
+      comment: "10日の退勤を直してください",
+    });
+    expect(dependencies.repositories.auditLogs.list().at(-1)).toMatchObject({
+      action: "monthlyClose.sendBack",
+      actorId: "E003",
+      reason: "10日の退勤を直してください",
+    });
+    step(dependencies, "E004", CloseAction.confirm, "E004");
+    expect(sentBack()).toBeUndefined();
+    // 何も書かなくても差し戻せ、差し戻されたことは分かる
+    sendBack();
+    expect(sentBack()).toMatchObject({ by: "E003", comment: "" });
   });
 
   it("L-20 AC-G01 上長がいない E001 の月は、人事・労務の E002 が承認でき、締めまで進み、締めの監査ログが残る", async () => {

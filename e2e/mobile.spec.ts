@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   at,
   buttonNames,
+  confirmMonthProceed,
   expectTimesheetFirstView,
   login,
   logScreenshot,
@@ -434,5 +435,59 @@ test(
     // 折り返しが1つも無いと確かめにならないので、もとの不具合の所が折り返していることも見る
     expect(wrapped).toContain("月の確定を差し戻す");
     expect(crooked).toEqual([]);
+  },
+);
+
+test(
+  "AC-G26 スマートフォンの幅で、2件目の月の確定を差し戻しても済んだことが見え、伝えることは行を分けたまま横にはみ出さずに出る",
+  { tag: ["@UC-06", "@UC-10", "@P-03", "@P-04"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    await page
+      .getByRole("button", { name: "この月の勤務表を確定する" })
+      .click();
+    await page.getByRole("button", { name: confirmMonthProceed }).click();
+
+    await switchUser(page, "E003");
+    await openTab(page, "承認");
+    const cards = page
+      .getByRole("list", { name: "承認待ちの月の確定" })
+      .getByRole("listitem");
+    // 先に待っている月の確定があり、差し戻すのは2件目になる
+    await expect(cards).toHaveCount(2);
+    const card = cards.nth(1);
+    await expect(card).toContainText("田中 翔太");
+    await card.getByRole("button", { name: "月の確定を差し戻す" }).click();
+    const lines = ["10日：退勤を直してください", "a".repeat(100)];
+    await card.getByLabel("本人に伝えること（任意）").fill(lines.join("\n"));
+    await card.getByRole("button", { name: "差し戻しを確定する" }).click();
+    await expect(cards).toHaveCount(1);
+    const done = page.getByText(
+      /^田中 翔太さんの2026-12分の確定を差し戻しました/,
+    );
+    await expect(done).toBeInViewport({ ratio: 1 });
+    // 残ったカードの氏名が、文に隠れずに、文の下に見える。別の人の承認のボタンと取り違えないようにする
+    const name = cards.first().getByText(/^伊藤 大輔：/);
+    await expect(name).toBeInViewport({ ratio: 1 });
+    const doneBox = (await done.boundingBox())!;
+    const nameBox = (await name.boundingBox())!;
+    expect(nameBox.y).toBeGreaterThanOrEqual(doneBox.y + doneBox.height);
+
+    await switchUser(page, "E004");
+    await openTab(page, "勤務表");
+    const comment = page
+      .getByRole("note", { name: "差し戻し" })
+      .getByText(lines[0]!);
+    // innerText は、画面で行が分かれている時だけ改行を返す
+    expect((await comment.innerText()).split("\n")).toEqual(lines);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
   },
 );

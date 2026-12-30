@@ -2299,6 +2299,73 @@ describe("申請と承認の画面", () => {
     }
   });
 
+  it("AC-G26 上長が月の確定を差し戻す時は、確かめてから戻し、伝えることが本人の勤務表に出る。承認も差し戻しも、したことを文で出す", async () => {
+    await renderWithDemoData("E004");
+    const confirmMonth = () => {
+      fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "このまま確定する" }));
+    };
+    const card = () =>
+      within(
+        screen.getByRole("list", { name: "承認待ちの月の確定" }),
+      ).queryByText(/^田中 翔太：/)?.parentElement;
+    const press = (name: string) =>
+      fireEvent.click(within(card()!).getByRole("button", { name }));
+    confirmMonth();
+
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    press("月の確定を差し戻す");
+    // 押しただけでは戻らず、やめられる
+    expect(screen.getByRole("alert").textContent).toContain("未確定に戻します");
+    press("やめる");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(card()).toBeTruthy();
+
+    press("月の確定を差し戻す");
+    const comment = screen.getByLabelText("本人に伝えること（任意）");
+    expect(document.activeElement).toBe(comment);
+    fireEvent.change(comment, {
+      target: { value: "10日の退勤を直してください" },
+    });
+    // 欄を出した後に同じボタンをもう一度押しても、書いた文は消えない
+    press("月の確定を差し戻す");
+    expect((comment as HTMLTextAreaElement).value).toBe(
+      "10日の退勤を直してください",
+    );
+    press("差し戻しを確定する");
+    expect(card()).toBeUndefined();
+    expect(
+      await screen.findByText(
+        /^田中 翔太さんの2026-12分の確定を差し戻しました/,
+      ),
+    ).toBeTruthy();
+
+    await switchUser("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const note = screen.getByRole("note", { name: "差し戻し" });
+    expect(note.textContent).toMatch(/^鈴木 健一さんが.+に差し戻しました。/);
+    expect(note.textContent).toContain(
+      "伝えること：10日の退勤を直してください",
+    );
+    confirmMonth();
+    expect(screen.queryByRole("note", { name: "差し戻し" })).toBeNull();
+
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    press("月の確定を承認する");
+    fireEvent.change(screen.getByLabelText("直さないまま進める理由（必須）"), {
+      target: { value: "本人に確かめた" },
+    });
+    press("このまま承認する");
+    expect(
+      await screen.findByText("田中 翔太さんの2026-12分の確定を承認しました。"),
+    ).toBeTruthy();
+  });
+
   it("AC-G01 AC-G12 本人が勤務表で確定し、上長が承認し、人事が締める。期間の途中なので、どの段でも知らせを見てから進める", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
@@ -6010,6 +6077,40 @@ describe("先月の残りの知らせ", () => {
     expect(
       screen.queryByText("2026年12月の勤務表は、まだ確定していません。"),
     ).toBeNull();
+  });
+
+  it("AC-K93 AC-G26 先月が差し戻されている時は、今月を開いた時の知らせに、差し戻されていることが出る", async () => {
+    vi.setSystemTime(new Date("2026-12-28T10:00:00+09:00"));
+    await renderWithDemoData("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^(このまま)?確定する$/ }),
+    );
+    await switchUser("E003");
+    nextMonth();
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    const card = within(
+      screen.getByRole("list", { name: "承認待ちの月の確定" }),
+    ).getByText(/^伊藤 大輔：2026-12/).parentElement!;
+    fireEvent.click(
+      within(card).getByRole("button", { name: "月の確定を差し戻す" }),
+    );
+    // 何も書かなくても差し戻せる
+    fireEvent.click(
+      within(card).getByRole("button", { name: "差し戻しを確定する" }),
+    );
+    await switchUser("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(
+      screen.getByText("2026年12月の勤務表は、差し戻されています。"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "2026年12月を開く" }));
+    expect(
+      screen.getByRole("note", { name: "差し戻し" }).textContent,
+    ).not.toContain("伝えること");
   });
 
   it("AC-K93 人事・労務が月初に締めと出力を開くと、先月を締めていない人数が出て、その月を開ける", async () => {

@@ -146,6 +146,14 @@ legend {
   white-space: pre-line;
 }
 
+/* 確かめの欄の中の理由は、名前を上、欄を下に置く */
+[role="alert"] label > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: min(100%, 24rem);
+  margin-top: var(--space-1);
+}
+
 nav,
 .buttons {
   display: flex;
@@ -1473,6 +1481,17 @@ details summary {
 
 /* 済んだことを知らせる欄は、文が無い時も読み上げのために置いておく。空の時は場所を取らない（AC-K31） */
 .status-message:empty {
+  margin: 0;
+}
+
+/* 差し戻した人が書いた文。行の分け方を残し、切れ目の無い長い文字も折り返す（AC-G26） */
+.sent-back {
+  margin: var(--space-3) 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.sent-back > p {
   margin: 0;
 }
 

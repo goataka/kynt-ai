@@ -162,6 +162,16 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   }>();
   // 要確認の日を残したまま承認する時の理由。新-46、AC-G19
   const [passReason, setPassReason] = useState("");
+  // 差し戻しの前に確かめ、本人に伝えることを書ける欄を出す月の確定。新-89、AC-G26
+  const [sendingBack, setSendingBack] = useState<string>();
+  const [sendBackComment, setSendBackComment] = useState("");
+  // 月の確定で済んだことの文は、残りのカードのすぐ上に出す。画面の外なら、そこまで動かす。AC-G26
+  const [closeStatus, setCloseStatus] = useStatusMessage();
+  const closeHeadRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (closeStatus)
+      closeHeadRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [closeStatus]);
   const decideClose = (
     employeeId: string,
     month: string,
@@ -182,7 +192,17 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     if (error === undefined) {
       setCloseWarning(undefined);
       setPassReason("");
+      setSendingBack(undefined);
+      setSendBackComment("");
     }
+    // カードが一覧から消えるので、何が起きたかを文で残す
+    setCloseStatus(
+      error === undefined
+        ? action === CloseAction.sendBack
+          ? `${nameOf(employeeId)}さんの${month}分の確定を差し戻しました。本人が直して、もう一度確定します。`
+          : `${nameOf(employeeId)}さんの${month}分の確定を承認しました。`
+        : undefined,
+    );
   };
   const approveClose = (id: string, employeeId: string, month: string) => {
     const warnings = closeWarningsOf(
@@ -191,6 +211,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       month,
       CloseAction.approve,
     );
+    setSendingBack(undefined);
     if (warnings.length > 0) setCloseWarning({ id, warnings });
     else decideClose(employeeId, month, CloseAction.approve);
   };
@@ -475,7 +496,10 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
-      <h3>月の確定</h3>
+      <div ref={closeHeadRef}>
+        <h3>月の確定</h3>
+        <StatusMessage shown={closeStatus} />
+      </div>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
       <ul aria-label="承認待ちの月の確定" className="request-cards">
         {closes.map((c) => (
@@ -504,13 +528,40 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  decideClose(c.employeeId, c.month, CloseAction.sendBack)
-                }
+                onClick={() => {
+                  // 欄を出した後もこのボタンは残る。もう一度押しても、書いた文を消さない
+                  if (sendingBack === c.id) return;
+                  setCloseWarning(undefined);
+                  setPassReason("");
+                  setSendBackComment("");
+                  setSendingBack(c.id);
+                }}
               >
                 月の確定を差し戻す
               </button>
             </div>
+            {sendingBack === c.id && (
+              <CloseWarningConfirm
+                notice={`${nameOf(c.employeeId)}さんの${c.month}分を未確定に戻します。本人が直して、もう一度確定します。伝えることは、この人の勤務表を見られる人（人事・労務など）にも出ます。`}
+                warnings={[]}
+                proceedLabel="差し戻しを確定する"
+                onProceed={() =>
+                  decideClose(
+                    c.employeeId,
+                    c.month,
+                    CloseAction.sendBack,
+                    false,
+                    sendBackComment,
+                  )
+                }
+                onCancel={() => setSendingBack(undefined)}
+                reason={{
+                  label: "本人に伝えること（任意）",
+                  value: sendBackComment,
+                  onChange: setSendBackComment,
+                }}
+              />
+            )}
             {closeWarning?.id === c.id && (
               <CloseWarningConfirm
                 warnings={closeWarning.warnings}
