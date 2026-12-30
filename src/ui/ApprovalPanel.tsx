@@ -320,7 +320,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   // 済んだことの文は、判断した申請の後ろに並んでいた申請の前に置く。後ろに残っていなければ、終わりに置く
   const nextAt = shown.findIndex(({ id }) => decided?.nextIds.includes(id));
   const decidedAt = nextAt === -1 ? shown.length : nextAt;
-  // 同じ文を一覧の上の知らせの欄で読み上げるので、こちらは読み上げない
+  // 済んだことは、一覧の上の知らせの欄で読み上げるので、こちらは読み上げない
   const decidedCard = decided && (
     <li
       key="decided"
@@ -348,7 +348,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const changeFilter = (kind: string, applicant: string) => {
     // 開いたままにすると、絞りを戻した時に、確かめのボタンへキーボードの位置が飛ぶ（AC-K104）
     fold();
+    // 上の知らせの欄の文も消す。残すと、隠していた文が目に見える所に出て、触っている欄が下へずれる
     setDecided(undefined);
+    setStatus(undefined);
     setKindFilter(kind);
     setApplicantFilter(applicant);
     setSelected((list) =>

@@ -1248,6 +1248,8 @@ describe("申請と承認の画面", () => {
     for (const value of ["E010", ""])
       fireEvent.change(applicant, { target: { value } });
     expect(places()).toEqual([first, third]);
+    // 隠していた上の文が出てきて、触っている欄をずらすことも無い（#690 のレビュー）
+    expect(screen.getAllByRole("status")[0]!.textContent).toBe("");
 
     decide(1, "差し戻す", "差し戻しを確定する");
     expect(places()).toEqual([
