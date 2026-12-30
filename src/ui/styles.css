@@ -1342,6 +1342,13 @@ table.dense th:nth-child(-n + 2) {
   background: transparent;
 }
 
+/* 幅の狭いパソコンでは、上の帯の版の切り替えが2行に折れないよう、絵と件数だけにする。名前は読み上げに残る */
+@media (max-width: 72rem) {
+  .notice-button-label {
+    display: none;
+  }
+}
+
 .notice-button .tab-count {
   margin-left: 0;
 }
