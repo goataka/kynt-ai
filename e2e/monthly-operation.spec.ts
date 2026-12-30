@@ -158,6 +158,9 @@ test(
         .getByLabel(/^コメント/)
         .fill("退勤した時刻を、入館の記録で確かめてください");
       await correction.getByRole("button", { name: "差し戻す" }).click();
+      await correction
+        .getByRole("button", { name: "差し戻しを確定する" })
+        .click();
       await expect(pendingRequest(page, newcomer.name)).toHaveCount(0);
     });
 
