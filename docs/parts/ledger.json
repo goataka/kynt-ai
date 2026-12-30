@@ -105,10 +105,10 @@
       "judgedOn": "2026-12-30"
     },
     {
-      "name": "markdownlint-cli",
-      "source": "https://github.com/igorshubovych/markdownlint-cli",
+      "name": "markdownlint",
+      "source": "https://github.com/DavidAnson/markdownlint",
       "purpose": "文書の書式の誤りを機械で見つける。決まりが多く、自分で作ると保守の手間が大きい",
-      "sends": "無し。2026-12-30 に 0.50.1 と、それが使う部品のコードを、送信と計測の言葉で検索して確かめた（実行ファイルの形の部品は、中を読めないので除く）",
+      "sends": "無し。2026-12-30 に 0.42.2 と、それが使う部品のコードを、送信と計測の言葉で検索して確かめた",
       "cost": "無料。登録も契約も要らない",
       "judgedOn": "2026-12-30"
     },
