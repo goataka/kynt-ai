@@ -2,7 +2,7 @@ import { leaveTextOn } from "../usecases/leave-text";
 import { absenceKindLabels, absenceOn } from "../domain/absence";
 import { closedPayrollChangesOf } from "../usecases/payroll";
 import { finalizedUntilOf } from "../usecases/work-dates";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import {
   instantText,
   timeOnWorkDate,
@@ -83,6 +83,7 @@ import {
 } from "../domain/attention-guide";
 import { MonthPicker } from "./MonthPicker";
 import { PreviousMonthNote } from "./PreviousMonthNote";
+import { useMediaQuery } from "./useMediaQuery";
 
 type Props = Readonly<{
   state: AppState;
@@ -149,6 +150,8 @@ export function TimesheetPanel({
   );
   const [targetId, setTargetId] = useState(initial?.employeeId ?? user.id);
   const [printing, setPrinting] = useState(false);
+  const isNarrow = useMediaQuery("(max-width: 60rem)");
+  const table = useRef<HTMLTableElement>(null);
   // 値の無い詳しい列（所定外、深夜、休日）は最初は出さない。勤務表の列が多く、実労働の列が右に隠れていたため（PURE の P-3、AC-K77）
   const [showAllColumns, setShowAllColumns] = useState(false);
   const target = targets.find(({ id }) => id === targetId) ?? user;
@@ -306,6 +309,140 @@ export function TimesheetPanel({
       ? style.name
       : `${style.name}（${workStyleKindLabels[style.kind]}）`;
 
+  // 状態の欄の印。手を打つ要る印（要確認）は注意の色、休暇や遅刻などの知らせは灰色で分ける（AC-K57）
+  const marksOf = (date: string) => [
+    ...leaveLabelsOf(date).map((label) => ({ label, needsAttention: false })),
+    ...tardinessLabelsOf(
+      tardiness.days.get(date) ?? noTardiness,
+      style.kind,
+    ).map((label) => ({ label, needsAttention: false })),
+    ...(attentionByDate.get(date) ?? []).map((label) => ({
+      label,
+      needsAttention: true,
+    })),
+  ];
+  // その日にできる操作。申請へ、欠勤にする、欠勤を取り消す
+  const actionsOf = (date: string) => {
+    // 本人の勤務表では、直す申請の欄へ日と種類を入れて進める（PURE の P-6、AC-K73）
+    const request =
+      onRequest && isSelf
+        ? (attentionByDate.get(date) ?? [])
+            .map(attentionRequestOf)
+            .find((r) => r !== undefined)
+        : undefined;
+    // 記録なしの日を欠勤と決める。打刻を忘れた日は申請へで直す。締めた月は変えない（新-77、AC-A17）
+    const canChangeAbsence = canDecide && stage !== CloseStage.closed;
+    const canDecideAbsent =
+      canChangeAbsence && tardiness.days.get(date)?.noRecord === true;
+    const canUndoAbsent =
+      canChangeAbsence && absenceDecisions.some((d) => d.date === date);
+    if (!request && !canDecideAbsent && !canUndoAbsent) return undefined;
+    return (
+      <span className="day-actions">
+        {request && (
+          <button
+            type="button"
+            className="link-button"
+            aria-label={`${date}の申請へ`}
+            onClick={() =>
+              onRequest?.({
+                date,
+                ...request,
+                scheduledTime:
+                  request.punchKind === "clockOut"
+                    ? styleOn(date).endTime
+                    : request.punchKind === "clockIn"
+                      ? styleOn(date).startTime
+                      : undefined,
+              })
+            }
+          >
+            申請へ
+          </button>
+        )}
+        {canDecideAbsent && (
+          <button
+            type="button"
+            className="link-button"
+            aria-label={`${date}を欠勤にする`}
+            onClick={() => decideAbsence(date, true)}
+          >
+            欠勤にする
+          </button>
+        )}
+        {canUndoAbsent && (
+          <button
+            type="button"
+            className="link-button"
+            aria-label={`${date}の欠勤を取り消す`}
+            onClick={() => decideAbsence(date, false)}
+          >
+            欠勤を取り消す
+          </button>
+        )}
+      </span>
+    );
+  };
+  const actionsByDate = new Map(
+    result.days.map((day) => [day.date, actionsOf(day.date)]),
+  );
+  // 操作は、パソコンでは右の端に留まる列にそろえ、狭い幅では横に動かさずに押せるよう日付の欄に置く（AC-K84）
+  const hasActionColumn =
+    !isNarrow &&
+    [...actionsByDate.values()].some((actions) => actions !== undefined);
+  /** 最初の要確認の日へ動く。押せる操作があれば操作へ、無ければ日の行へ移る */
+  const goToAttention = () => {
+    const row = table.current?.querySelector<HTMLElement>("tr.needs-attention");
+    if (!row) return;
+    row.scrollIntoView({ block: "center" });
+    (row.querySelector("button") ?? row).focus({ preventScroll: true });
+  };
+
+  // 期間が終わった月は、パソコンでは印刷と確定を上の帯に置く。期間の途中と、狭い幅では表と合計の後ろに置く（AC-K46）
+  const closeAtTop = !isNarrow && period.last < today;
+  const closeButtons = (
+    <div className="buttons">
+      <button type="button" onClick={() => setPrinting(true)}>
+        印刷用に開く
+      </button>
+      {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
+        <button
+          type="button"
+          onClick={() => {
+            // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
+            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
+            setCloseWarnings(
+              closeWarningsOf(
+                state.dependencies,
+                user.id,
+                month,
+                CloseAction.confirm,
+              ),
+            );
+          }}
+        >
+          この月の勤務表を確定する
+        </button>
+      )}
+    </div>
+  );
+  const closeMessages = (
+    <>
+      {closeWarnings !== undefined && (
+        <CloseWarningConfirm
+          warnings={closeWarnings}
+          notice={`${month}分の勤務表を確定し、上長に出します。確定した後に直す時は、上長に差し戻してもらいます。`}
+          proceedLabel={
+            closeWarnings.length > 0 ? "このまま確定する" : "確定する"
+          }
+          onProceed={() => confirmMonth(closeWarnings.length > 0)}
+          onCancel={() => setCloseWarnings(undefined)}
+        />
+      )}
+      <StatusMessage shown={status} />
+    </>
+  );
+
   if (printing) {
     return (
       <section aria-labelledby="timesheet-heading">
@@ -400,7 +537,9 @@ export function TimesheetPanel({
             」と出ます。欠勤とするかは会社の決まりで決め、打刻を忘れた時は打刻修正を申請します。
           </p>
         </details>
+        {closeAtTop && closeButtons}
       </div>
+      {closeAtTop && closeMessages}
       {isSelf &&
         month === currentMonthOf(state.dependencies) &&
         previous.employeeIds.length > 0 && (
@@ -430,9 +569,28 @@ export function TimesheetPanel({
           <dt>法定外</dt>
           <dd>{formatMinutes(result.legalOvertimeMinutes)}</dd>
         </div>
-        <div>
+        <div className="tile-work-days">
           <dt>出勤日数</dt>
           <dd>{result.workDays}日</dd>
+        </div>
+        {/* 要確認の日が何日あるかを上に出し、押すと最初の日へ動く。月の確定の前の知らせと同じ数え方（AC-G12、AC-K108） */}
+        <div
+          className={attentionByDate.size > 0 ? "tile-attention" : undefined}
+        >
+          <dt>要確認</dt>
+          <dd>
+            {attentionByDate.size > 0 ? (
+              <button
+                type="button"
+                aria-label={`要確認${attentionByDate.size}日。最初の日へ動く`}
+                onClick={goToAttention}
+              >
+                {attentionByDate.size}日
+              </button>
+            ) : (
+              "0日"
+            )}
+          </dd>
         </div>
         <div>
           <dt>締め</dt>
@@ -448,36 +606,45 @@ export function TimesheetPanel({
         </div>
       </dl>
       <TableScroll label={`${target.name}さんの${month}の勤務表`}>
-        <table className="dense">
+        <table className="dense timesheet-table" ref={table}>
           <caption className="sr-only">{`${target.name}さんの${month}の勤務表`}</caption>
           <thead>
             <tr>
               <th>日付</th>
               <th>区分</th>
               {isShift && <th>シフト</th>}
-              <th>出勤</th>
-              <th>退勤</th>
-              <th>休憩</th>
-              <th>実労働</th>
-              {shownDetail.includes("scheduledExcess") && <th>所定外</th>}
-              <th>法定外</th>
-              {shownDetail.includes("night") && <th>深夜</th>}
-              {shownDetail.includes("legalHoliday") && <th>法定休日</th>}
-              {shownDetail.includes("scheduledHoliday") && <th>所定休日</th>}
+              <th className="num">出勤</th>
+              <th className="num">退勤</th>
+              <th className="num">休憩</th>
+              <th className="num">実労働</th>
+              {shownDetail.includes("scheduledExcess") && (
+                <th className="num">所定外</th>
+              )}
+              <th className="num">法定外</th>
+              {shownDetail.includes("night") && <th className="num">深夜</th>}
+              {shownDetail.includes("legalHoliday") && (
+                <th className="num">法定休日</th>
+              )}
+              {shownDetail.includes("scheduledHoliday") && (
+                <th className="num">所定休日</th>
+              )}
               <th>状態</th>
+              {hasActionColumn && <th className="action-column">操作</th>}
             </tr>
           </thead>
           <tbody>
             {result.days.map((day) => {
               // 打刻漏れや申請の無い残業など、手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、
               // 日付の横に印を付け、行に色を付ける。休暇の名前だけの日は知らせで、印は付けない（AC-K57）
-              const attention = attentionByDate.get(day.date) ?? [];
+              const needsAttention = attentionByDate.has(day.date);
+              const actions = actionsByDate.get(day.date);
               return (
                 <tr
                   key={day.date}
+                  tabIndex={needsAttention ? -1 : undefined}
                   className={
                     [
-                      attention.length > 0 ? "needs-attention" : "",
+                      needsAttention ? "needs-attention" : "",
                       day.dayType === DayType.workday ? "" : "holiday-row",
                     ]
                       .filter(Boolean)
@@ -485,104 +652,70 @@ export function TimesheetPanel({
                   }
                 >
                   <td className="day-cell">
-                    {/* スマートフォンでは年を隠し、ボタンを2行目に送って、出勤と退勤の列を見えるようにする（AC-K84） */}
-                    <span className="date-year">{day.date.slice(0, 5)}</span>
-                    {day.date.slice(5)}
-                    <span className="weekday" aria-hidden="true">
-                      （{weekdayNames[weekdayOf(day.date)]}）
+                    {/* 目で見る日付は月と日だけにし、年は上の月の欄に任せる。読み上げには年も残す（AC-K84） */}
+                    <span className="sr-only">{day.date}</span>
+                    <span
+                      aria-hidden="true"
+                      className={
+                        weekdayOf(day.date) === 0 ? "day-sunday" : undefined
+                      }
+                    >
+                      {`${Number(day.date.slice(5, 7))}/${Number(day.date.slice(8))}（${weekdayNames[weekdayOf(day.date)]}）`}
                     </span>
-                    {attention.length > 0 && " "}
-                    {attention.length > 0 && (
-                      <span className="day-flag">要確認</span>
-                    )}
-                    <span className="day-actions">
-                      {/* 本人の勤務表では、直す申請の欄へ日と種類を入れて進める（PURE の P-6、AC-K73） */}
-                      {onRequest &&
-                        target.id === user.id &&
-                        (() => {
-                          const request = attention
-                            .map(attentionRequestOf)
-                            .find((r) => r !== undefined);
-                          return (
-                            request && (
-                              <button
-                                type="button"
-                                className="link-button"
-                                aria-label={`${day.date}の申請へ`}
-                                onClick={() =>
-                                  onRequest({
-                                    date: day.date,
-                                    ...request,
-                                    scheduledTime:
-                                      request.punchKind === "clockOut"
-                                        ? styleOn(day.date).endTime
-                                        : request.punchKind === "clockIn"
-                                          ? styleOn(day.date).startTime
-                                          : undefined,
-                                  })
-                                }
-                              >
-                                申請へ
-                              </button>
-                            )
-                          );
-                        })()}
-                      {/* 記録なしの日を欠勤と決める。打刻を忘れた日は申請へで直す。締めた月は変えない（新-77、AC-A17） */}
-                      {canDecide &&
-                        stage !== CloseStage.closed &&
-                        tardiness.days.get(day.date)?.noRecord && (
-                          <button
-                            type="button"
-                            className="link-button"
-                            aria-label={`${day.date}を欠勤にする`}
-                            onClick={() => decideAbsence(day.date, true)}
-                          >
-                            欠勤にする
-                          </button>
-                        )}
-                      {canDecide &&
-                        stage !== CloseStage.closed &&
-                        absenceDecisions.some((d) => d.date === day.date) && (
-                          <button
-                            type="button"
-                            className="link-button"
-                            aria-label={`${day.date}の欠勤を取り消す`}
-                            onClick={() => decideAbsence(day.date, false)}
-                          >
-                            欠勤を取り消す
-                          </button>
-                        )}
-                    </span>
+                    {needsAttention && " "}
+                    {needsAttention && <span className="day-flag">要確認</span>}
+                    {!hasActionColumn && actions}
                   </td>
                   <td>{dayTypeLabelOf(day)}</td>
                   {isShift && <td>{shiftLabelOf(day.date)}</td>}
-                  <td>{timeOf(day.date, PunchKind.clockIn, "first")}</td>
-                  <td>{timeOf(day.date, PunchKind.clockOut, "last")}</td>
-                  <td>{minutesOrBlank(day.breakMinutes)}</td>
-                  <td>{minutesOrBlank(day.actualMinutes)}</td>
+                  <td className="num">
+                    {timeOf(day.date, PunchKind.clockIn, "first")}
+                  </td>
+                  <td className="num">
+                    {timeOf(day.date, PunchKind.clockOut, "last")}
+                  </td>
+                  <td className="num">{minutesOrBlank(day.breakMinutes)}</td>
+                  <td className="num">{minutesOrBlank(day.actualMinutes)}</td>
                   {shownDetail.includes("scheduledExcess") && (
-                    <td>{minutesOrBlank(day.scheduledExcessMinutes)}</td>
+                    <td className="num">
+                      {minutesOrBlank(day.scheduledExcessMinutes)}
+                    </td>
                   )}
-                  <td>{minutesOrBlank(day.legalOvertimeMinutes)}</td>
+                  <td className="num">
+                    {minutesOrBlank(day.legalOvertimeMinutes)}
+                  </td>
                   {shownDetail.includes("night") && (
-                    <td>{minutesOrBlank(day.nightMinutes)}</td>
+                    <td className="num">{minutesOrBlank(day.nightMinutes)}</td>
                   )}
                   {shownDetail.includes("legalHoliday") && (
-                    <td>{minutesOrBlank(day.legalHolidayMinutes)}</td>
+                    <td className="num">
+                      {minutesOrBlank(day.legalHolidayMinutes)}
+                    </td>
                   )}
                   {shownDetail.includes("scheduledHoliday") && (
-                    <td>{minutesOrBlank(day.scheduledHolidayMinutes)}</td>
+                    <td className="num">
+                      {minutesOrBlank(day.scheduledHolidayMinutes)}
+                    </td>
                   )}
                   <td>
-                    {[
-                      ...leaveLabelsOf(day.date),
-                      ...tardinessLabelsOf(
-                        tardiness.days.get(day.date) ?? noTardiness,
-                        style.kind,
-                      ),
-                      ...attention,
-                    ].join("、")}
+                    {marksOf(day.date).map((mark, index) => (
+                      <Fragment key={mark.label}>
+                        {index > 0 && <span className="sr-only">、</span>}
+                        <span
+                          className={
+                            mark.needsAttention
+                              ? "day-mark day-mark-attention"
+                              : "day-mark"
+                          }
+                        >
+                          {mark.label}
+                        </span>
+                      </Fragment>
+                    ))}
                   </td>
+                  {hasActionColumn && (
+                    <td className="action-column">{actions}</td>
+                  )}
                 </tr>
               );
             })}
@@ -764,42 +897,8 @@ export function TimesheetPanel({
           。給与向けのCSVは締めた時の値で出します。上の勤務表は今の計算です。
         </p>
       )}
-      <div className="buttons">
-        <button type="button" onClick={() => setPrinting(true)}>
-          印刷用に開く
-        </button>
-        {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
-          <button
-            type="button"
-            onClick={() => {
-              // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
-              // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
-              setCloseWarnings(
-                closeWarningsOf(
-                  state.dependencies,
-                  user.id,
-                  month,
-                  CloseAction.confirm,
-                ),
-              );
-            }}
-          >
-            この月の勤務表を確定する
-          </button>
-        )}
-      </div>
-      {closeWarnings !== undefined && (
-        <CloseWarningConfirm
-          warnings={closeWarnings}
-          notice={`${month}分の勤務表を確定し、上長に出します。確定した後に直す時は、上長に差し戻してもらいます。`}
-          proceedLabel={
-            closeWarnings.length > 0 ? "このまま確定する" : "確定する"
-          }
-          onProceed={() => confirmMonth(closeWarnings.length > 0)}
-          onCancel={() => setCloseWarnings(undefined)}
-        />
-      )}
-      <StatusMessage shown={status} />
+      {!closeAtTop && closeButtons}
+      {!closeAtTop && closeMessages}
       <CalculationBasisList
         state={state}
         employee={target}

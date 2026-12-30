@@ -908,18 +908,61 @@ describe("App", () => {
       const cells = row.querySelectorAll("td");
       const flag = cells[0]?.querySelector(".day-flag");
       expect(flag?.textContent).toBe("要確認");
-      const status = cells[cells.length - 1]?.textContent ?? "";
-      expect(status).toMatch(
-        /記録なし|打刻漏れ|休憩不足|長時間|申請なし|申請との違い/,
-      );
+      // 状態の列は、右の端の操作の列の左。手を打つ要る印だけが注意の色になる
+      const marks = [
+        ...(cells[cells.length - 2]?.querySelectorAll(".day-mark-attention") ??
+          []),
+      ].map((mark) => mark.textContent);
+      expect(marks.length).toBeGreaterThan(0);
+      for (const mark of marks) {
+        expect(mark).toMatch(
+          /記録なし|打刻漏れ|休憩不足|長時間|申請なし|^申請より/,
+        );
+      }
     }
-    // 印の無い行の日付の欄は、日付と曜日だけ
+    // 遅刻や早退だけの知らせは、注意の色にしない
+    for (const mark of document.querySelectorAll(".day-mark")) {
+      if (/^(遅刻|早退)/.test(mark.textContent)) {
+        expect(mark.className).toBe("day-mark");
+      }
+    }
+    // 印の無い行の日付の欄は、日付と曜日だけ。年は読み上げに残す
     const plain = document.querySelector(
       "table.dense tbody tr:not(.needs-attention) td",
     );
-    expect(plain?.textContent).toMatch(
-      /^\d{4}-\d{2}-\d{2}（[日月火水木金土]）$/,
+    expect(plain?.querySelector(".sr-only")?.textContent).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/,
     );
+    expect(plain?.querySelector("[aria-hidden]")?.textContent).toMatch(
+      /^\d{1,2}\/\d{1,2}（[日月火水木金土]）$/,
+    );
+    expect(plain?.querySelector(".day-flag")).toBeNull();
+  });
+
+  it("AC-K108 勤務表の上の合計に要確認の日数が出て、押すと最初の要確認の日の操作へ移る。要確認の日が無い月は0日と出て、押せない", async () => {
+    await renderWithDemoData("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+
+    const flagged = document.querySelectorAll("tr.needs-attention");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `要確認${flagged.length}日。最初の日へ動く`,
+      }),
+    );
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled.mock.contexts[0]).toBe(flagged[0]);
+    expect(document.activeElement).toBe(flagged[0]?.querySelector("button"));
+
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2027-03" },
+    });
+    const totals = screen.getByLabelText("2027-03の合計");
+    expect(
+      within(totals).getByText("要確認").nextElementSibling?.textContent,
+    ).toBe("0日");
+    expect(within(totals).queryByRole("button")).toBeNull();
   });
 
   it("AC-K48 打刻の画面で、今日と今月の働いた時間が見え、今月の分は勤務表の合計と同じ", async () => {
@@ -3663,16 +3706,29 @@ describe("申請と承認の画面", () => {
     expect(await screen.findByText(/月の上限の7割に届く人は/)).toBeTruthy();
   });
 
-  it("AC-K84 勤務表の日付の欄は、年と、申請へなどのボタンを分けて置き、スマートフォンで年を隠しボタンを2行目に送れる", async () => {
+  it("AC-K84 勤務表の申請へなどのボタンは、パソコンでは右の端の操作の列に、狭い幅では日付の欄に出る", async () => {
     await renderWithDemoData("E004");
+    const cellOfRequest = () => {
+      const [request] = screen.getAllByRole("button", { name: /の申請へ$/ });
+      return request?.closest("td")?.className;
+    };
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
-    const [request] = screen.getAllByRole("button", { name: /の申請へ$/ });
-    if (request === undefined) throw new Error("申請へのボタンが無い");
-    const cell = request.closest("td") as HTMLTableCellElement;
-    expect(cell.className).toBe("day-cell");
-    expect(cell.querySelector(".date-year")?.textContent).toMatch(/^\d{4}-$/);
-    expect(request.closest(".day-actions")).not.toBeNull();
-    expect(cell.querySelector(".day-flag")?.closest(".day-actions")).toBeNull();
+    expect(cellOfRequest()).toBe("action-column");
+    expect(screen.getByRole("columnheader", { name: "操作" })).toBeTruthy();
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 60rem)",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "申請" }));
+      fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+      expect(cellOfRequest()).toBe("day-cell");
+      expect(screen.queryByRole("columnheader", { name: "操作" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("AC-G24 締めと出力を開くと締めの表が出て、締め日と書き出しの設定は「取り込みと設定」にあり、今の締め日と書き出しの決まりが文で出る", async () => {
