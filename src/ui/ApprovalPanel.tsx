@@ -233,16 +233,14 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const hasDraft = ({ id }: (typeof closes)[number]) =>
     (closeTexts[`${id} ${CloseAction.sendBack}`] ?? "").trim() !== "";
   // 書いている間は、件数と上の文を変えない。変えると、書いている欄が動く。まとめての欄を開く時に外す
-  const quietCloses = closesWithoutWarning.filter(
-    (c) => !hasDraft(c) || (confirm?.kind === "close" && confirm.id === c.id),
-  );
+  const isLeftOut = (c: (typeof closes)[number]) =>
+    hasDraft(c) && !(confirm?.kind === "close" && confirm.id === c.id);
+  const quietCloses = closesWithoutWarning.filter((c) => !isLeftOut(c));
   const shownCloses =
     confirm?.kind === "quietCloses"
       ? quietCloses.filter(({ id }) => confirm.ids.includes(id))
       : [];
-  const leftOut =
-    closesWithoutWarning.length -
-    (shownCloses.length > 0 ? shownCloses : quietCloses).length;
+  const leftOut = closesWithoutWarning.filter(isLeftOut).length;
   const approveShownCloses = () => {
     const failed = shownCloses.flatMap(({ id, employeeId, month }) => {
       const message = state.run(() =>

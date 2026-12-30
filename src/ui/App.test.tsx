@@ -2656,6 +2656,38 @@ describe("申請と承認の画面", () => {
     expect(screen.queryByText(/差し戻しの途中/)).toBeNull();
   });
 
+  it("AC-G30 まとめての欄を開いた後に増えた月を、差し戻しの途中と数えない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    const add = (employeeId: string) =>
+      monthlyCloses.save({
+        ...source,
+        id: `${employeeId}-2026-11`,
+        employeeId,
+      });
+    add("E006");
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    // 別のタブで、もう1人が確定した
+    add("E007");
+    fireEvent(window, new StorageEvent("storage"));
+    expect(
+      await screen.findByText(/要確認の日が無い月が3件あります。/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/差し戻しの途中/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "2件の月の承認を確定する" }),
+    ).toBeTruthy();
+  });
+
   it("AC-G28 まとめて承認する途中で承認できない月があれば、その月と理由を出し、ほかの月は承認する", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);
