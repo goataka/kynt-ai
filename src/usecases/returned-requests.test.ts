@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { testEmployees } from "../demo/test-data";
-import { decideRequest, submitRequest } from "./requests";
+import { decideRequest, submitRequest, withdrawRequest } from "./requests";
 import { returnedRequestsToFix } from "./returned-requests";
 import { createTestDependencies } from "./test-dependencies";
 
@@ -86,6 +86,29 @@ describe("まだ直していない、差し戻された申請（AC-D37）", () =
     // 出し直した申請がまた差し戻されると、その1件を数える
     decide(at(dependencies, "2026-12-14T03:00:00Z"), again, "returned");
     expect(idsOf(later)).toEqual([again]);
+  });
+
+  it("出し直した申請を自分で取り消すと、また数える（#705 のレビュー）", () => {
+    const dependencies = setup();
+    const returned = submit(dependencies);
+    decide(dependencies, returned, "returned");
+    const later = at(dependencies, "2026-12-14T01:00:00Z");
+    const again = submit(later);
+    expect(idsOf(later)).toEqual([]);
+    withdrawRequest(later, again, "E009");
+    expect(idsOf(later)).toEqual([returned]);
+  });
+
+  it("2件差し戻された時に、1件を出し直し、取り消して、また出し直しても、残りの1件を数える（#705 のレビュー）", () => {
+    const dependencies = setup();
+    const requests = [submit(dependencies), submit(dependencies)];
+    const decided = at(dependencies, "2026-12-14T00:30:00Z");
+    requests.forEach((id) => decide(decided, id, "returned"));
+    const later = at(dependencies, "2026-12-14T01:00:00Z");
+    withdrawRequest(later, submit(later), "E009");
+    expect(idsOf(later)).toHaveLength(2);
+    submit(at(dependencies, "2026-12-14T02:00:00Z"));
+    expect(idsOf(later)).toHaveLength(1);
   });
 
   it("その日の月を確定すると外す", () => {

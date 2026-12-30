@@ -15,9 +15,10 @@ const noticeDays = 31;
  */
 function answeredIds(mine: readonly AttendanceRequest[]) {
   const answered = new Set<string>();
-  const byRequested = [...mine].sort(
-    (a, b) => Date.parse(a.requestedAt) - Date.parse(b.requestedAt),
-  );
+  // 出し直しを自分で取り消したら、出し直していないのと同じ
+  const byRequested = mine
+    .filter((r) => r.status !== RequestStatus.withdrawn)
+    .sort((a, b) => Date.parse(a.requestedAt) - Date.parse(b.requestedAt));
   const returned = mine
     .filter((r) => r.status === RequestStatus.returned && r.decidedAt)
     .sort((a, b) => Date.parse(a.decidedAt!) - Date.parse(b.decidedAt!));
