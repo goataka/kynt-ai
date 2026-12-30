@@ -218,11 +218,30 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
   const { dependencies } = state;
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
-  const rows = employees.flatMap((employee) => {
+  // 毎月見るのは今の基準日の分なので、それだけを先に出す。前の分は、残す期間のものをすべて見られる（AC-E45）
+  const [query, setQuery] = useState("");
+  const [showsPast, setShowsPast] = useState(false);
+  const word = query.trim();
+  const allRows = employees.flatMap((employee) => {
     const summary = leaveSummaryOf(dependencies, employee, today);
     const dayHours = familyLeaveDayHoursOn(dependencies, employee, today);
-    return leaveLedgerOf(summary.grants, summary.taken, today).map((row) => ({
+    const ledger = leaveLedgerOf(summary.grants, summary.taken, today);
+    // 管理簿は今日までの付与だけを載せるので、いちばん新しいものが今の基準日
+    const currentDate = ledger
+      .map((row) => row.grant.grantDate)
+      .sort()
+      .at(-1);
+    // 今の基準日の1行だけを出す時も、前の分の使える残りを見落とさないよう、残りの欄に添える
+    const pastRemaining = ledger
+      .filter((row) => row.grant.grantDate !== currentDate)
+      .reduce((sum, row) => sum + row.remainingDays, 0);
+    return ledger.map((row) => ({
       employee,
+      pastRemaining:
+        pastRemaining > 0
+          ? annualLeaveAmountText(pastRemaining, dayHours)
+          : undefined,
+      isPast: row.grant.grantDate !== currentDate,
       ...row,
       amounts: ledgerAmountTexts(row, dayHours),
       takenDates: row.taken.map(
@@ -233,9 +252,37 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
       ),
     }));
   });
+  const matched = allRows.filter(
+    ({ employee }) =>
+      employee.id.includes(word) || employee.name.includes(word),
+  );
+  const pastCount = matched.filter(({ isPast }) => isPast).length;
+  const rows = matched.filter(({ isPast }) => showsPast || !isPast);
+  const people = new Set(matched.map(({ employee }) => employee.id)).size;
 
   return (
     <>
+      <div className="list-filters">
+        <label>
+          管理簿の検索（番号か氏名）
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={showsPast}
+            onChange={(event) => setShowsPast(event.target.checked)}
+          />
+          {`前の基準日も出す（${pastCount}件）`}
+        </label>
+      </div>
+      <p className="hint" aria-live="polite">
+        {`${people}人`}
+      </p>
       <TableScroll label="年次有給休暇の管理簿">
         <table>
           <caption>年次有給休暇の管理簿</caption>
@@ -253,23 +300,30 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ employee, grant, takenDates, amounts }) => (
-              <tr key={`${employee.id}-${grant.grantDate}`}>
-                <td>{employee.id}</td>
-                <td>{employee.name}</td>
-                <td>{grant.grantDate}</td>
-                <td>{grantDaysLabel(grant)}</td>
-                <td>{takenDates.join("、")}</td>
-                <td>{amounts.takenDays}</td>
-                <td>{amounts.usedDays}</td>
-                <td>{amounts.expiredDays}</td>
-                <td>{amounts.remainingDays}</td>
-              </tr>
-            ))}
+            {rows.map(
+              ({ employee, grant, takenDates, amounts, pastRemaining }) => (
+                <tr key={`${employee.id}-${grant.grantDate}`}>
+                  <td>{employee.id}</td>
+                  <td>{employee.name}</td>
+                  <td>{grant.grantDate}</td>
+                  <td>{grantDaysLabel(grant)}</td>
+                  <td>{takenDates.join("、")}</td>
+                  <td>{amounts.takenDays}</td>
+                  <td>{amounts.usedDays}</td>
+                  <td>{amounts.expiredDays}</td>
+                  <td>
+                    {amounts.remainingDays}
+                    {!showsPast &&
+                      pastRemaining !== undefined &&
+                      `（ほかに、前の基準日の分が${pastRemaining}）`}
+                  </td>
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </TableScroll>
-      <LongHint summary={"取得日数は、基準日から1年の間に取った日数です。"}>
+      <LongHint summary={"取得日数は基準日から1年に取った日数です。"}>
         年次有給休暇は古い付与から先に使うので、取った日が次の基準日の後でも、前の付与から引くことがあります。付与日数は、この付与から使った日数と、時効で消えた日数と、残りを足した数です。
       </LongHint>
     </>
