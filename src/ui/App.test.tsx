@@ -63,6 +63,11 @@ async function switchUser(id: string) {
   await loginAs(id);
 }
 
+/** ボタンの説明として読み上げられる文（aria-describedby の先） */
+const descriptionOf = (button: HTMLElement) =>
+  document.getElementById(button.getAttribute("aria-describedby") ?? "")
+    ?.textContent;
+
 async function loadDemo() {
   fireEvent.click(
     screen.getByRole("button", { name: "試しのデータを読み込む" }),
@@ -1154,6 +1159,48 @@ describe("申請と承認の画面", () => {
     fireEvent.click(within(second).getByRole("button", { name: "承認する" }));
     fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
     expect(screen.getByText("承認しました。")).toBeTruthy();
+  });
+
+  it("AC-K106 自分の申請は、確かめてから取り消す。確かめの欄は1つだけ開き、取り消すのは確かめた1件だけ", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    for (const date of ["2026-12-10", "2026-12-11"]) {
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    }
+    const rowOf = (date: string) =>
+      within(screen.getByRole("list", { name: "自分の申請" }))
+        .getAllByRole("listitem")
+        .find((item) => item.textContent?.includes(date))!;
+    const press = (date: string, name: string) =>
+      fireEvent.click(within(rowOf(date)).getByRole("button", { name }));
+    const confirms = () =>
+      screen.queryAllByRole("button", { name: "取り消しを確定する" });
+
+    press("2026-12-10", "取り消す");
+    press("2026-12-11", "取り消す");
+    expect(confirms()).toHaveLength(1);
+    // キーボードの位置はボタンに移るので、どの申請かと、戻せないことを、読み上げの説明で伝える
+    expect(descriptionOf(confirms()[0]!)).toMatch(
+      /2026-12-11.*残業.*の申請を取り消します。取り消した申請は戻せません。/,
+    );
+    press("2026-12-11", "やめる");
+    expect(confirms()).toHaveLength(0);
+    expect(screen.queryByText("申請を取り消しました。")).toBeNull();
+
+    press("2026-12-10", "取り消す");
+    press("2026-12-10", "取り消しを確定する");
+    expect(screen.getByText("申請を取り消しました。")).toBeTruthy();
+    expect(rowOf("2026-12-10").textContent).not.toContain("承認待ち");
+    expect(rowOf("2026-12-11").textContent).toContain("承認待ち");
   });
 
   it("AC-D13 上長が承認待ちの申請を選んで、確かめてからまとめて承認する", async () => {
@@ -3640,6 +3687,26 @@ describe("申請と承認の画面", () => {
         { name: "リフレッシュ休暇を外す" },
       ),
     ).toBeTruthy();
+
+    // 休日と休暇の種類を合わせて、確かめの欄は1つだけ開き、確かめた1つだけを外す（AC-K106）
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    press("2026-12-28を外す");
+    press("リフレッシュ休暇を外す");
+    expect(
+      screen.getByRole("button", { name: "2026-12-28を外す" }),
+    ).toBeTruthy();
+    expect(
+      descriptionOf(screen.getByRole("button", { name: "外すのを確定する" })),
+    ).toBe("リフレッシュ休暇を休暇の種類から外します。");
+    press("外すのを確定する");
+    expect(screen.getByText("リフレッシュ休暇を外しました。")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "リフレッシュ休暇を外す" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "2026-12-28を外す" }),
+    ).toBeTruthy();
   });
 
   it("L-02 L-14 AC-B28 新しい勤務形態は、9時から18時、休憩60分で始まり、週の所定労働日数は空で、入れないと保存できない", async () => {
@@ -4683,6 +4750,14 @@ describe("キーボードと読み上げの位置", () => {
     remove.focus();
 
     fireEvent.click(remove);
+    // 確かめるまで外さない。押したボタンは消え、キーボードの位置は確かめのボタンへ移る（AC-K106）
+    expect(
+      screen.getByText(`${holiday}を会社の休日から外します。`),
+    ).toBeTruthy();
+    const confirm = screen.getByRole("button", { name: "外すのを確定する" });
+    expect(document.activeElement).toBe(confirm);
+    expect(descriptionOf(confirm)).toBe(`${holiday}を会社の休日から外します。`);
+    fireEvent.click(confirm);
 
     expect(
       screen.queryByRole("button", { name: `${holiday}を外す` }),

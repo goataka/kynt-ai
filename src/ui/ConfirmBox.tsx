@@ -1,16 +1,14 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { focusInView, proceedMark } from "./focus-in-view";
 
 type Props = Readonly<{
   /** 進めるボタンの文字。例：承認を確定する */
   confirmLabel: string;
-  /** 何の確かめかを表す文の id。同じ文字のボタンが並ぶ時に付ける */
-  describedBy?: string;
   /** 読んでから確かめる一覧がある時の、欄の名前。キーボードの位置を、ボタンでなく欄の初めに置く（AC-G28） */
   readFirst?: string;
   onConfirm: () => void;
   onCancel: () => void;
-  /** 進めると何が起きるかの文 */
+  /** だれの何が、進めるとどうなるかの文。キーボードの位置はボタンに移るので、読み上げでは、この文をボタンの説明として読む（AC-K106） */
   children: ReactNode;
 }>;
 
@@ -20,7 +18,6 @@ type Props = Readonly<{
  */
 export function ConfirmBox({
   confirmLabel,
-  describedBy,
   readFirst,
   onConfirm,
   onCancel,
@@ -28,6 +25,7 @@ export function ConfirmBox({
 }: Props) {
   const confirmRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const textId = useId();
   useEffect(
     () => focusInView(boxRef.current ?? confirmRef.current, confirmRef.current),
     [],
@@ -43,13 +41,14 @@ export function ConfirmBox({
         };
   return (
     <div {...reading}>
-      {children}
+      <div id={textId}>{children}</div>
       <div className="buttons">
         <button
           type="button"
           className="primary"
           ref={confirmRef}
-          aria-describedby={describedBy}
+          // 一覧を読んでから確かめる時は、欄の初めに移るので、一覧をもう一度読み上げない
+          aria-describedby={readFirst === undefined ? textId : undefined}
           onClick={onConfirm}
           {...proceedMark}
         >
