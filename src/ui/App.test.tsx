@@ -63,6 +63,11 @@ async function switchUser(id: string) {
   await loginAs(id);
 }
 
+/** ボタンの説明として読み上げられる文（aria-describedby の先） */
+const descriptionOf = (button: HTMLElement) =>
+  document.getElementById(button.getAttribute("aria-describedby") ?? "")
+    ?.textContent;
+
 async function loadDemo() {
   fireEvent.click(
     screen.getByRole("button", { name: "試しのデータを読み込む" }),
@@ -1156,6 +1161,83 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText("承認しました。")).toBeTruthy();
   });
 
+  it("AC-K106 自分の申請は、確かめてから取り消す。確かめの欄は1つだけ開き、取り消すのは確かめた1件だけ", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    for (const date of ["2026-12-10", "2026-12-11"]) {
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    }
+    const rowOf = (date: string) =>
+      within(screen.getByRole("list", { name: "自分の申請" }))
+        .getAllByRole("listitem")
+        .find((item) => item.textContent?.includes(date))!;
+    const press = (date: string, name: string) =>
+      fireEvent.click(within(rowOf(date)).getByRole("button", { name }));
+    const confirms = () =>
+      screen.queryAllByRole("button", { name: "取り消しを確定する" });
+
+    press("2026-12-10", "取り消す");
+    press("2026-12-11", "取り消す");
+    expect(confirms()).toHaveLength(1);
+    // キーボードの位置はボタンに移るので、どの申請かと、戻せないことを、読み上げの説明で伝える
+    expect(descriptionOf(confirms()[0]!)).toMatch(
+      /2026-12-11.*残業.*の申請を取り消します。取り消した申請は戻せません。/,
+    );
+    press("2026-12-11", "やめる");
+    expect(confirms()).toHaveLength(0);
+    expect(screen.queryByText("申請を取り消しました。")).toBeNull();
+
+    press("2026-12-10", "取り消す");
+    press("2026-12-10", "取り消しを確定する");
+    expect(screen.getByText("申請を取り消しました。")).toBeTruthy();
+    expect(rowOf("2026-12-10").textContent).not.toContain("承認待ち");
+    expect(rowOf("2026-12-11").textContent).toContain("承認待ち");
+  });
+
+  it("AC-D36 自分の申請は、出したばかりの申請をいちばん上に出し、前の申請をたたむ", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const itemsOf = (name: string) =>
+      within(screen.getByRole("list", { name }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    const olderCount = () =>
+      Number(/\d+/.exec(screen.getByText(/^前の申請（/).textContent)![0]);
+    expect(itemsOf("自分の申請")).toHaveLength(10);
+    const before = olderCount();
+    // 何件あるかを1行で出し、押すまで中身を見せない
+    expect(
+      screen
+        .getByText(/^前の申請（/)
+        .closest("details")!
+        .hasAttribute("open"),
+    ).toBe(false);
+
+    // 対象の日がいちばん古くても、出したばかりなら上に出る
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "締め" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    expect(itemsOf("自分の申請")[0]).toMatch(/^2026-12-01.*残業.*承認待ち/);
+    expect(itemsOf("自分の申請")).toHaveLength(10);
+    expect(olderCount()).toBe(before + 1);
+  });
+
   it("AC-D13 上長が承認待ちの申請を選んで、確かめてからまとめて承認する", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
@@ -1189,6 +1271,79 @@ describe("申請と承認の画面", () => {
     );
 
     expect(screen.getByText("2件の申請を承認しました。")).toBeTruthy();
+    expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
+  });
+
+  it("AC-D35 1件を判断すると、カードのあった所に、だれのどの申請をどうしたかが出る。次に判断するか、絞りを変えると消える", async () => {
+    await renderWithDemoData("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    for (const date of ["2026-12-09", "2026-12-10", "2026-12-11"]) {
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    }
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（3件）" }));
+    const list = screen.getByRole("list", { name: "承認待ちの申請" });
+    // 並びを、日付か、済んだことの文で書き出す
+    const places = () =>
+      [...list.children].map((place) =>
+        place.className === "decided-place"
+          ? place.textContent
+          : /2026-12-\d\d/.exec(place.textContent!)![0],
+      );
+    const [first, second, third] = places();
+    const decide = (index: number, press: string, confirm: string) => {
+      const card = within(list).getAllByRole("listitem")[index]!;
+      if (press === "差し戻す")
+        fireEvent.change(
+          within(card).getByLabelText("コメント（差し戻す時は必須）"),
+          { target: { value: "確かめてください" } },
+        );
+      fireEvent.click(within(card).getByRole("button", { name: press }));
+      fireEvent.click(within(card).getByRole("button", { name: confirm }));
+    };
+
+    decide(1, "承認する", "承認を確定する");
+    expect(places()).toEqual([
+      first,
+      expect.stringMatching(
+        new RegExp(`^加藤 恵：${second} 残業.*。承認しました。$`),
+      ),
+      third,
+    ]);
+    // 読み上げは、今までどおり上の知らせの欄で1回だけ。文の場所は、承認待ちの件数に数えない
+    expect(screen.getAllByRole("status")[0]!.textContent).toBe(
+      "承認しました。",
+    );
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+
+    // 絞りを変えると、並びが変わるので文を消す
+    const applicant = screen.getByLabelText("申請した人");
+    for (const value of ["E010", ""])
+      fireEvent.change(applicant, { target: { value } });
+    expect(places()).toEqual([first, third]);
+    // 隠していた上の文が出てきて、触っている欄をずらすことも無い（#690 のレビュー）
+    expect(screen.getAllByRole("status")[0]!.textContent).toBe("");
+
+    decide(1, "差し戻す", "差し戻しを確定する");
+    expect(places()).toEqual([
+      first,
+      expect.stringMatching(
+        new RegExp(`^加藤 恵：${third} 残業.*。差し戻しました。$`),
+      ),
+    ]);
+
+    // 最後の1件でも、文は残る
+    decide(0, "承認する", "承認を確定する");
+    expect(places()).toEqual([expect.stringContaining(`${first} 残業`)]);
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
   });
 
@@ -1618,12 +1773,12 @@ describe("申請と承認の画面", () => {
       "番号",
       "氏名",
       "基準日",
+      "残り",
       "付与日数",
       "取得日",
       "取得日数",
       "この付与から使った日数",
       "時効で消えた日数",
-      "残り",
     ]);
     const cellsOf = (name: RegExp) =>
       within(within(ledger).getByRole("row", { name }))
@@ -1633,12 +1788,12 @@ describe("申請と承認の画面", () => {
       "E007",
       "山本 さくら",
       "2026-10-01",
+      "9日",
       "10日",
       "2026-12-17（午前半休）、2026-12-18（午後半休）",
       "1日",
       "1日",
       "",
-      "9日",
     ]);
     // 初めは今の基準日の分だけを出し、前の分は押すと出る（AC-E45）
     expect(
@@ -1647,7 +1802,8 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByLabelText(/^前の基準日も出す（\d+件）$/));
     // 2024-10-01の付与は、期間の取得6日のほかに、次の基準日の後の取得にも使われた（D-058）
     const expired = cellsOf(/E002.*2024-10-01/);
-    expect(expired.slice(5)).toEqual(["6日", "14日", "6日", "0日"]);
+    expect(expired[3]).toBe("0日");
+    expect(expired.slice(6)).toEqual(["6日", "14日", "6日"]);
   });
 
   it("AC-E45 管理簿は、人ごとに今の基準日の1行を出し、番号か氏名で絞り込め、前の基準日の分も出せる", async () => {
@@ -1668,9 +1824,9 @@ describe("申請と承認の画面", () => {
     expect(ids()).toEqual(["E002"]);
     // 前の基準日の分に使える残りがあることが、1行だけの時も分かる
     const remaining = () =>
-      within(ledger).getAllByRole("row")[1]?.querySelector("td:last-child")
+      within(ledger).getAllByRole("row")[1]?.querySelectorAll("td")[3]
         ?.textContent;
-    expect(remaining()).toBe("20日（ほかに、前の基準日の分が20日）");
+    expect(remaining()).toBe("20日（ほかに前の分20日）");
     const past = screen.getByLabelText(/^前の基準日も出す（/);
     const count = Number(
       /（(\d+)件）/.exec(past.closest("label")?.textContent ?? "")?.[1],
@@ -1679,7 +1835,7 @@ describe("申請と承認の画面", () => {
     fireEvent.click(past);
     expect(ids()).toHaveLength(1 + count);
     // 前の分も出した時は、行ごとの残りだけにし、二重に数えない
-    expect(within(ledger).queryByText(/ほかに、前の基準日の分が/)).toBeNull();
+    expect(within(ledger).queryByText(/ほかに前の分/)).toBeNull();
   });
 
   it("従業員の休暇の画面には管理簿が出ない", async () => {
@@ -2320,14 +2476,30 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
     press("月の確定を差し戻す");
     // 押しただけでは戻らず、やめられる
-    expect(screen.getByRole("alert").textContent).toContain("未確定に戻します");
-    press("やめる");
+    // 誤りではないので、赤い囲み（alert）にせず、読み上げではボタンの説明として読む（AC-G29）
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "差し戻しを確定する",
+        description: /未確定に戻します/,
+      }),
+    ).toBeTruthy();
+    press("やめる");
+    expect(
+      screen.queryByRole("button", { name: "差し戻しを確定する" }),
+    ).toBeNull();
     expect(card()).toBeTruthy();
 
     press("月の確定を差し戻す");
     const comment = screen.getByLabelText("本人に伝えること（任意）");
     expect(document.activeElement).toBe(comment);
+    // 初めに移るのは書く欄なので、だれに見えるかを、書く前に読み上げる（AC-G29）
+    expect(
+      screen.getByRole("textbox", {
+        name: "本人に伝えること（任意）",
+        description: /未確定に戻します.*人事・労務など）にも出ます。/,
+      }),
+    ).toBe(comment);
     fireEvent.change(comment, {
       target: { value: "10日の退勤を直してください" },
     });
@@ -2436,6 +2608,198 @@ describe("申請と承認の画面", () => {
     expect(within(row).getByText("締め済み")).toBeTruthy();
   });
 
+  it("AC-G28 上長が、知らせの無い月を、合計を並べて確かめてからまとめて承認する。知らせのある月は入らない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    // 1件だけの時は、1件ずつの承認と同じ回数なので出さない
+    expect(screen.queryByRole("button", { name: /合計を見て/ })).toBeNull();
+    logoutNow();
+    // E006 は同じ月、E007 は期間の途中の月
+    for (const [employeeId, month] of [
+      ["E006", "2026-11"],
+      ["E007", "2026-12"],
+    ] as const)
+      monthlyCloses.save({
+        ...source,
+        id: `${employeeId}-${month}`,
+        employeeId,
+        month,
+      });
+
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    expect(screen.getByText(/知らせのある1件は、下で1件ずつ/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    const box = screen.getByRole("group", { name: "まとめて承認する月" });
+    // 押したボタンは消えるので、キーボードの位置は、読む一覧の欄に移る
+    expect(document.activeElement).toBe(box);
+    const cards = screen.getByRole("list", { name: "承認待ちの月の確定" });
+    const rows = within(box).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const [name, , totals] = row.textContent!.split("：");
+      // カードと同じ合計を並べる
+      const card = within(cards).getByText(
+        `${name}：2026-11分の勤務表を確定しました`,
+      );
+      expect(card.nextElementSibling!.textContent).toBe(totals);
+    }
+    fireEvent.click(
+      within(box).getByRole("button", { name: "2件の月の承認を確定する" }),
+    );
+
+    expect(screen.getByText("2件の月の確定を承認しました。")).toBeTruthy();
+    const stageOf = (id: string) =>
+      monthlyCloses.list().find((c) => c.employeeId === id)?.stage;
+    expect(["E005", "E006", "E007"].map(stageOf)).toEqual([
+      "approved",
+      "approved",
+      "confirmed",
+    ]);
+  });
+
+  it("AC-G30 差し戻しの途中の人の月は、まとめての承認に入れず、文も残す", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    for (const employeeId of ["E006", "E007"])
+      monthlyCloses.save({
+        ...source,
+        id: `${employeeId}-2026-11`,
+        employeeId,
+      });
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    const card = within(
+      within(
+        screen.getByRole("list", { name: "承認待ちの月の確定" }),
+      ).getByText(/^渡辺 拓也：/).parentElement!,
+    );
+    // 書いている間は、上の文と件数を変えない（書いている欄を動かさない）。まとめての欄を開く時に外す
+    const hint = () => screen.getByText(/要確認の日が無い月が/).textContent;
+    const before = hint();
+    fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
+    fireEvent.change(card.getByLabelText("本人に伝えること（任意）"), {
+      target: { value: "10日の退勤を直してください" },
+    });
+    expect(hint()).toBe(before);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い3件の合計を見てまとめて承認",
+      }),
+    );
+    expect(
+      screen.getByText(
+        /要確認の日が無い月が3件あります。.*差し戻しの途中の1件は入れていません。$/,
+      ),
+    ).toBeTruthy();
+    const box = screen.getByRole("group", { name: "まとめて承認する月" });
+    expect(box.textContent).not.toContain("渡辺 拓也");
+    fireEvent.click(
+      within(box).getByRole("button", { name: "2件の月の承認を確定する" }),
+    );
+    const stageOf = (id: string) =>
+      monthlyCloses.list().find((c) => c.employeeId === id)?.stage;
+    expect(["E005", "E006", "E007"].map(stageOf)).toEqual([
+      "approved",
+      "confirmed",
+      "approved",
+    ]);
+    // 書きかけた文は残っている
+    fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
+    expect(
+      card.getByLabelText<HTMLTextAreaElement>("本人に伝えること（任意）")
+        .value,
+    ).toBe("10日の退勤を直してください");
+
+    // 残りが1件なら、まとめての欄は出ない（AC-G28）
+    fireEvent.click(card.getByRole("button", { name: "やめる" }));
+    expect(screen.queryByText(/要確認の日が無い月が/)).toBeNull();
+    // 「やめる」で文が消えると、一覧に入る
+    monthlyCloses.save({ ...source, id: "E011-2026-11", employeeId: "E011" });
+    fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
+    fireEvent.click(card.getByRole("button", { name: "やめる" }));
+    expect(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/差し戻しの途中/)).toBeNull();
+  });
+
+  it("AC-G30 まとめての欄を開いた後に増えた月を、差し戻しの途中と数えない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    const add = (employeeId: string) =>
+      monthlyCloses.save({
+        ...source,
+        id: `${employeeId}-2026-11`,
+        employeeId,
+      });
+    add("E006");
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    // 別のタブで、もう1人が確定した
+    add("E007");
+    fireEvent(window, new StorageEvent("storage"));
+    expect(
+      await screen.findByText(/要確認の日が無い月が3件あります。/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/差し戻しの途中/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "2件の月の承認を確定する" }),
+    ).toBeTruthy();
+  });
+
+  it("AC-G28 まとめて承認する途中で承認できない月があれば、その月と理由を出し、ほかの月は承認する", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    monthlyCloses.save({ ...source, id: "E006-2026-11", employeeId: "E006" });
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    // 確かめの欄を開いた後に、保存だけが未確定に変わった（画面の読み直しが間に合わない時）
+    monthlyCloses.save({ ...source, stage: "open" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "2件の月の承認を確定する" }),
+    );
+
+    expect(
+      screen.getByText(
+        /^1件の月の確定を承認しました。承認できなかった月：伊藤 大輔さんの2026-11分（.*未確定.*）$/,
+      ),
+    ).toBeTruthy();
+    const stageOf = (id: string) =>
+      monthlyCloses.list().find((c) => c.employeeId === id)?.stage;
+    expect(["E005", "E006"].map(stageOf)).toEqual(["open", "approved"]);
+  });
+
   it("AC-G22 人事が、上長の承認した人のうち締める前の知らせの無い人を、確かめてからまとめて締める", async () => {
     // 試しのデータで、E005 は 2026-11 分を確定している。上長の E003 が承認する
     await renderWithDemoData("E003");
@@ -2540,6 +2904,27 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("button", { name: "この月の勤務表を確定する" }),
     ).toBeTruthy();
+  });
+
+  it("AC-G29 期間が終わり、要確認の日が無い月の本人の確定は、確かめを誤りと同じ赤い囲みにしない", async () => {
+    // 試しのデータの E006 の11月は、要確認の日が無い
+    await renderWithDemoData("E006");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.change(screen.getByLabelText("月"), {
+      target: { value: "2026-11" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    const proceed = screen.getByRole("button", {
+      name: "確定する",
+      description: /^2026-11分の勤務表を確定し、上長に出します。/,
+    });
+    // 押したボタンは消えるので、キーボードの位置は進めるボタンに移る（AC-K32）
+    expect(document.activeElement).toBe(proceed);
+    fireEvent.click(proceed);
+    expect(screen.getByText("締めの状態：本人が確定")).toBeTruthy();
   });
 
   const attentionGuide = () => {
@@ -3373,6 +3758,26 @@ describe("申請と承認の画面", () => {
         "button",
         { name: "リフレッシュ休暇を外す" },
       ),
+    ).toBeTruthy();
+
+    // 休日と休暇の種類を合わせて、確かめの欄は1つだけ開き、確かめた1つだけを外す（AC-K106）
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    press("2026-12-28を外す");
+    press("リフレッシュ休暇を外す");
+    expect(
+      screen.getByRole("button", { name: "2026-12-28を外す" }),
+    ).toBeTruthy();
+    expect(
+      descriptionOf(screen.getByRole("button", { name: "外すのを確定する" })),
+    ).toBe("リフレッシュ休暇を休暇の種類から外します。");
+    press("外すのを確定する");
+    expect(screen.getByText("リフレッシュ休暇を外しました。")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "リフレッシュ休暇を外す" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "2026-12-28を外す" }),
     ).toBeTruthy();
   });
 
@@ -4417,6 +4822,14 @@ describe("キーボードと読み上げの位置", () => {
     remove.focus();
 
     fireEvent.click(remove);
+    // 確かめるまで外さない。押したボタンは消え、キーボードの位置は確かめのボタンへ移る（AC-K106）
+    expect(
+      screen.getByText(`${holiday}を会社の休日から外します。`),
+    ).toBeTruthy();
+    const confirm = screen.getByRole("button", { name: "外すのを確定する" });
+    expect(document.activeElement).toBe(confirm);
+    expect(descriptionOf(confirm)).toBe(`${holiday}を会社の休日から外します。`);
+    fireEvent.click(confirm);
 
     expect(
       screen.queryByRole("button", { name: `${holiday}を外す` }),

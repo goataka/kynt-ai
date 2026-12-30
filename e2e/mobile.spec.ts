@@ -309,32 +309,61 @@ test(
   },
 );
 
-test(
-  "AC-K89 スマートフォンの下の帯で、承認のタブの件数の丸はタブの中に収まり、切れずに見える",
-  { tag: ["@UC-09", "@P-03"] },
-  async ({ page }) => {
-    await at(page, "2026-12-28T10:00");
-    await openWithTestData(page);
-    await login(page, "E003");
-    const tab = page
-      .getByRole("navigation", { name: "画面の切り替え" })
-      .getByRole("button", { name: /^承認（\d+件）$/ });
-    await expect(tab).toBeVisible();
-    const tabBox = await tab.boundingBox();
-    const badgeBox = await tab.locator(".tab-count").boundingBox();
-    expect(tabBox).not.toBeNull();
-    expect(badgeBox).not.toBeNull();
-    if (tabBox === null || badgeBox === null) return;
-    expect(badgeBox.width).toBeGreaterThan(0);
-    expect(badgeBox.x).toBeGreaterThanOrEqual(tabBox.x);
-    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(
-      tabBox.x + tabBox.width,
-    );
-    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(
-      page.viewportSize()?.width ?? 0,
-    );
-  },
-);
+for (const { width, height } of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+])
+  test(
+    `AC-K89 スマートフォンの下の帯で、承認のタブの件数の丸はタブの中に収まり、名前と一緒に切れずに見える：幅${width}`,
+    { tag: ["@UC-06", "@P-03"] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await at(page, "2026-12-28T10:00");
+      await openWithTestData(page);
+      await login(page, "E003");
+      const tab = page
+        .getByRole("navigation", { name: "画面の切り替え" })
+        .getByRole("button", { name: /^承認（\d+件）$/ });
+      await expect(tab).toBeVisible();
+      const look = await tab.evaluate((button) => {
+        const badge = button.querySelector<HTMLElement>(".tab-count")!;
+        // 月末は2桁になる
+        badge.dataset.count = "99";
+        const label = button.querySelector(".tab-label")!;
+        const outer = button.getBoundingClientRect();
+        const box = badge.getBoundingClientRect();
+        return {
+          isInside:
+            box.width > 0 &&
+            box.left >= outer.left &&
+            box.right <= outer.right &&
+            box.top >= outer.top,
+          // 丸が、押せない所に隠れたり、名前に切り取られたりしていない
+          isSeen: button.contains(
+            document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            ),
+          ),
+          isApart: box.bottom <= label.getBoundingClientRect().top + 1,
+          // 帯に出ているほかのタブの名前も切れない
+          cut: [
+            ...document.querySelectorAll<HTMLElement>(
+              "nav.tab-groups .tab-label",
+            ),
+          ]
+            .filter((name) => name.scrollWidth > name.clientWidth)
+            .map((name) => name.textContent),
+        };
+      });
+      expect(look).toEqual({
+        isInside: true,
+        isSeen: true,
+        isApart: true,
+        cut: [],
+      });
+    },
+  );
 
 test(
   "AC-K91 スマートフォンの幅で、状況の一覧の人の名前は44ピクセル以上の高さで並び、隣の人と押し違えない",
@@ -437,6 +466,71 @@ test(
     expect(crooked).toEqual([]);
   },
 );
+
+for (const [width, height] of [
+  [360, 740],
+  [1280, 700],
+] as const)
+  test(
+    `AC-D35 幅${width}で、どの申請を承認しても、済んだことがカードのあった所に見え、次に並ぶ人の氏名を隠さない`,
+    { tag: ["@UC-06", "@P-03"] },
+    async ({ page }) => {
+      await openWithTestData(page);
+      await page.setViewportSize({ width, height });
+      await login(page, "E004");
+      await openTab(page, "申請");
+      for (const day of ["14", "15", "16", "17", "18"]) {
+        await page.getByLabel("対象の日").first().fill(`2026-12-${day}`);
+        await page.getByLabel("時間", { exact: true }).fill("1");
+        await page.getByLabel("理由", { exact: true }).fill("締めの準備");
+        await page
+          .getByRole("button", { name: "申請する", exact: true })
+          .click();
+        await expect(page.getByRole("status")).toHaveText("申請しました。");
+      }
+      await switchUser(page, "E003");
+      await openTab(page, "承認");
+      const cards = page
+        .getByRole("list", { name: "承認待ちの申請" })
+        .getByRole("listitem");
+      const count = await cards.count();
+      expect(count).toBeGreaterThanOrEqual(5);
+      const done = page.locator(".decided-place");
+      // いちばん下、まん中、いちばん上の順に承認する
+      for (const index of [count - 1, 2, 0]) {
+        const card = cards.nth(index);
+        const day = /2026-12-\d\d/.exec((await card.textContent())!)![0];
+        await card.getByRole("button", { name: "承認する" }).click();
+        const confirm = card.getByRole("button", { name: "承認を確定する" });
+        const pressed = (await confirm.boundingBox())!;
+        await confirm.click();
+        await expect(done).toContainText(day);
+        await expect(done).toContainText("承認しました。");
+        await expect(done).toBeInViewport({ ratio: 1 });
+        // 上の知らせの欄は読み上げのためだけに残し、目に見える文は1か所にする
+        expect(
+          (await page.getByRole("status").first().locator("..").boundingBox())!
+            .width,
+        ).toBeLessThanOrEqual(1);
+        const place = (await done.boundingBox())!;
+        // 押した所から、画面の高さの半分より遠くへ飛ばない
+        expect(Math.abs(place.y - pressed.y)).toBeLessThan(height / 2);
+        // 次のカードは、文の下から始まる
+        if (index < (await cards.count())) {
+          const next = (await cards.nth(index).boundingBox())!;
+          expect(next.y).toBeGreaterThanOrEqual(place.y + place.height);
+        }
+        // 横にはみ出さない
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          ),
+        ).toBe(0);
+      }
+    },
+  );
 
 test(
   "AC-G26 スマートフォンの幅で、2件目の月の確定を差し戻しても済んだことが見え、伝えることは行を分けたまま横にはみ出さずに出る",

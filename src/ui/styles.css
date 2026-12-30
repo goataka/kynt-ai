@@ -147,7 +147,7 @@ legend {
 }
 
 /* 確かめの欄の中の理由は、名前を上、欄を下に置く */
-[role="alert"] label > textarea {
+.close-confirm label > textarea {
   display: block;
   box-sizing: border-box;
   width: min(100%, 24rem);
@@ -344,6 +344,22 @@ nav.tab-groups .tab-more {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* 幅320pxでは、名前の横に丸を並べると「承認…」と切れて件数が見えない。帯では、絵の右の上に重ねる（AC-K89） */
+  nav.tab-groups:not(.more-open) button {
+    position: relative;
+  }
+
+  nav.tab-groups:not(.more-open) .tab-count {
+    position: absolute;
+    top: var(--space-1);
+    left: calc(50% + var(--space-1));
+    box-sizing: border-box;
+    min-width: 1rem;
+    margin-left: 0;
+    font-size: 0.6875rem;
+    line-height: 1rem;
   }
 
   /* 下の帯に、画面の下の文が隠れないようにする */
@@ -1584,6 +1600,14 @@ details summary {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+/* 判断した申請のあった所に出す、済んだことの文。残りのカードより低くし、押す所が無いことを見分けられるようにする（AC-D35） */
+.request-cards > .decided-place {
+  padding: var(--space-2) var(--space-4);
+  background: none;
+  border-style: dashed;
+  overflow-wrap: anywhere;
 }
 
 /* カードの終わりのボタンの並びは、カードの余白だけを下に空ける */

@@ -19,6 +19,7 @@ import type { AppState } from "./useAppState";
 import { useFieldErrors } from "./field-error";
 import { ChangeNoteFields } from "./ChangeNoteFields";
 import type { ChangeNote } from "../domain/rule-change";
+import { ConfirmBox } from "./ConfirmBox";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { TwoStepApprovalForm } from "./TwoStepApprovalForm";
 import { WorkSitesForm } from "./WorkSitesForm";
@@ -33,6 +34,15 @@ type Props = Readonly<{
 
 type FormProps = Props &
   Readonly<{ onDone: (message: string | undefined) => void }>;
+
+/**
+ * 外す前の確かめ。休日と休暇の種類を合わせて、いつも1つだけ開く
+ * 続けて押すと、上へ詰まった次の行も外れるため（不具合 D-091、AC-K106）
+ */
+type RemovalProps = Readonly<{
+  removing: string | undefined;
+  onRemoving: (key: string | undefined) => void;
+}>;
 
 /** 休日と休暇の種類を見られる人。要件 H-03、E-05、画面 S-15 */
 export const canSeeCompany = (user: Employee) =>
@@ -56,45 +66,54 @@ export function CompanyPanel({ state, user, onError }: Props) {
   const [status, setStatus] = useStatusMessage();
   // 設定ファイルを読み込んだ後に、各欄を読み込んだ値で出し直す
   const [loaded, setLoaded] = useState(0);
+  const [removing, setRemoving] = useState<string>();
+  const removal = { removing, onRemoving: setRemoving };
+  /** 休日か休暇の種類を変えたら、開いていた確かめを畳む */
+  const onDone = (message: string | undefined) => {
+    setRemoving(undefined);
+    setStatus(message);
+  };
   return (
     <section aria-labelledby="company-heading">
       <h2 id="company-heading">会社のルール</h2>
       <Fragment key={loaded}>
         <CalendarForm
+          {...removal}
           state={state}
           user={user}
           onError={onError}
-          onDone={setStatus}
+          onDone={onDone}
         />
         <LeaveTypesForm
+          {...removal}
           state={state}
           user={user}
           onError={onError}
-          onDone={setStatus}
+          onDone={onDone}
         />
         <RestIntervalForm
           state={state}
           user={user}
           onError={onError}
-          onDone={setStatus}
+          onDone={onDone}
         />
         <TwoStepApprovalForm
           state={state}
           user={user}
           onError={onError}
-          onDone={setStatus}
+          onDone={onDone}
         />
         <WorkSitesForm
           state={state}
           user={user}
           onError={onError}
-          onDone={setStatus}
+          onDone={onDone}
         />
         <HourlyAnnualLeaveForm
           state={state}
           user={user}
           onError={onError}
-          onDone={setStatus}
+          onDone={onDone}
         />
       </Fragment>
       <RuleSettingsFile
@@ -102,7 +121,7 @@ export function CompanyPanel({ state, user, onError }: Props) {
         user={user}
         onError={onError}
         onDone={(message) => {
-          setStatus(message);
+          onDone(message);
           if (message !== undefined) setLoaded((count) => count + 1);
         }}
       />
@@ -177,7 +196,45 @@ function RuleSettingsFile({ state, user, onError, onDone }: FormProps) {
   );
 }
 
-function CalendarForm({ state, user, onError, onDone }: FormProps) {
+/** 一覧の行を外すボタン。押すと、何を外すかを確かめる欄に替わる */
+function RemoveButton({
+  label,
+  text,
+  isAsking,
+  onAsk,
+  onCancel,
+  onRemove,
+}: Readonly<{
+  label: string;
+  text: string;
+  isAsking: boolean;
+  onAsk: () => void;
+  onCancel: () => void;
+  onRemove: () => void;
+}>) {
+  return isAsking ? (
+    <ConfirmBox
+      confirmLabel="外すのを確定する"
+      onConfirm={onRemove}
+      onCancel={onCancel}
+    >
+      <p>{text}</p>
+    </ConfirmBox>
+  ) : (
+    <button type="button" onClick={onAsk}>
+      {label}
+    </button>
+  );
+}
+
+function CalendarForm({
+  state,
+  user,
+  onError,
+  onDone,
+  removing,
+  onRemoving,
+}: FormProps & RemovalProps) {
   const { calendar } = state.dependencies.repositories.settings.get();
   const [note, setNote] = useState<ChangeNote>({});
   const [newHoliday, setNewHoliday] = useState("");
@@ -292,7 +349,13 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
       </form>
       <label>
         見る年
-        <select value={year} onChange={(event) => setYear(event.target.value)}>
+        <select
+          value={year}
+          onChange={(event) => {
+            onRemoving(undefined);
+            setYear(event.target.value);
+          }}
+        >
           {years.map((y) => (
             <option key={y} value={y}>
               {y}年
@@ -304,9 +367,13 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
         {shown.map((date) => (
           <li key={date}>
             {date}{" "}
-            <button
-              type="button"
-              onClick={() =>
+            <RemoveButton
+              label={`${date}を外す`}
+              text={`${date}を会社の休日から外します。`}
+              isAsking={removing === date}
+              onAsk={() => onRemoving(date)}
+              onCancel={() => onRemoving(undefined)}
+              onRemove={() =>
                 save(
                   {
                     ...calendar,
@@ -315,9 +382,7 @@ function CalendarForm({ state, user, onError, onDone }: FormProps) {
                   `${date}を休日から外しました。`,
                 )
               }
-            >
-              {date}を外す
-            </button>
+            />
           </li>
         ))}
       </ul>
@@ -388,7 +453,14 @@ function RestIntervalForm({ state, user, onError, onDone }: FormProps) {
   );
 }
 
-function LeaveTypesForm({ state, user, onError, onDone }: FormProps) {
+function LeaveTypesForm({
+  state,
+  user,
+  onError,
+  onDone,
+  removing,
+  onRemoving,
+}: FormProps & RemovalProps) {
   const { leaveTypes } = state.dependencies.repositories.settings.get();
   const [note, setNote] = useState<ChangeNote>({});
   const [name, setName] = useState("");
@@ -414,17 +486,19 @@ function LeaveTypesForm({ state, user, onError, onDone }: FormProps) {
           <li key={type.id}>
             {type.name}（{type.paid ? "有給" : "無給"}）
             {type.id !== annualLeaveTypeId && (
-              <button
-                type="button"
-                onClick={() =>
+              <RemoveButton
+                label={`${type.name}を外す`}
+                text={`${type.name}を休暇の種類から外します。`}
+                isAsking={removing === type.id}
+                onAsk={() => onRemoving(type.id)}
+                onCancel={() => onRemoving(undefined)}
+                onRemove={() =>
                   save(
                     leaveTypes.filter(({ id }) => id !== type.id),
                     `${type.name}を外しました。`,
                   )
                 }
-              >
-                {type.name}を外す
-              </button>
+              />
             )}
           </li>
         ))}

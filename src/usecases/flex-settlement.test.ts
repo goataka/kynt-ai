@@ -66,9 +66,9 @@ function setup(employee: Partial<Employee> = {}) {
   };
   repositories.employees.save(target);
   let count = 0;
-  /** 平日に、9時から始めて休憩1時間で workHours 時間働く */
-  const work = (month: string, workHours: number) => {
-    for (const date of datesOf(month).filter(isWeekday)) {
+  /** 平日に、9時から始めて休憩1時間で workHours 時間働く。days を渡すと、初めの days 日だけ */
+  const work = (month: string, workHours: number, days?: number) => {
+    for (const date of datesOf(month).filter(isWeekday).slice(0, days)) {
       const end = String(9 + workHours + 1).padStart(2, "0");
       for (const [kind, time] of [
         [PunchKind.clockIn, "09:00"],
@@ -242,7 +242,20 @@ describe("L-08 AC-C38 フレックスの総枠までの残り（C-08）", () => 
     });
   });
 
-  it("L-08 AC-C38 総枠を超えた時は、残りを0にして超えた時間を出す", () => {
+  it("L-08 AC-C23 31日の月に150時間働いた人は、総枠177時間8分、残り27時間8分", () => {
+    const { dependencies, target, work } = setup({ workStyleId: "W03" });
+    work("2027-01", 10, 15);
+    expect(
+      monthlyTimesheetOf(dependencies, target, "2027-01").flexFrame,
+    ).toEqual({
+      frameMinutes: 177 * 60 + 8,
+      workedMinutes: 150 * 60,
+      remainingMinutes: 27 * 60 + 8,
+      excessMinutes: 0,
+    });
+  });
+
+  it("L-08 AC-C24 AC-C38 総枠を超えた時は、残りを0にして超えた時間を出す", () => {
     const { dependencies, target, work } = setup({ workStyleId: "W03" });
     work("2027-01", 11);
     const { flexFrame, result } = monthlyTimesheetOf(
@@ -270,7 +283,7 @@ describe("L-08 AC-C38 フレックスの総枠までの残り（C-08）", () => 
     });
   });
 
-  it("AC-C38 フレックスでない人には出さない", () => {
+  it("AC-C24 AC-C38 フレックスでない人には出さない", () => {
     const { dependencies, target } = setup({ workStyleId: "W01" });
     expect(
       monthlyTimesheetOf(dependencies, target, "2027-01").flexFrame,
