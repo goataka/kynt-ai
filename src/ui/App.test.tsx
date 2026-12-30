@@ -2342,7 +2342,7 @@ describe("申請と承認の画面", () => {
       await screen.findByText(
         /^田中 翔太さんの2026-12分の確定を差し戻しました/,
         // カードのあった所にも同じ文を出す。読み上げに伝える方を見る
-        { ignore: "[aria-hidden]" },
+        { ignore: "[aria-hidden] *" },
       ),
     ).toBeTruthy();
 
@@ -2366,7 +2366,7 @@ describe("申請と承認の画面", () => {
     expect(
       await screen.findByText(
         "田中 翔太さんの2026-12分の確定を承認しました。",
-        { ignore: "[aria-hidden]" },
+        { ignore: "[aria-hidden] *" },
       ),
     ).toBeTruthy();
   });
