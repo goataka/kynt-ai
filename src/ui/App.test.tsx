@@ -1203,6 +1203,41 @@ describe("申請と承認の画面", () => {
     expect(rowOf("2026-12-11").textContent).toContain("承認待ち");
   });
 
+  it("AC-D36 自分の申請は、出したばかりの申請をいちばん上に出し、前の申請をたたむ", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const itemsOf = (name: string) =>
+      within(screen.getByRole("list", { name }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    const olderCount = () =>
+      Number(/\d+/.exec(screen.getByText(/^前の申請（/).textContent)![0]);
+    expect(itemsOf("自分の申請")).toHaveLength(10);
+    const before = olderCount();
+    // 何件あるかを1行で出し、押すまで中身を見せない
+    expect(
+      screen
+        .getByText(/^前の申請（/)
+        .closest("details")!
+        .hasAttribute("open"),
+    ).toBe(false);
+
+    // 対象の日がいちばん古くても、出したばかりなら上に出る
+    fireEvent.change(screen.getByLabelText("対象の日"), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByLabelText("理由"), {
+      target: { value: "締め" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    expect(itemsOf("自分の申請")[0]).toMatch(/^2026-12-01.*残業.*承認待ち/);
+    expect(itemsOf("自分の申請")).toHaveLength(10);
+    expect(olderCount()).toBe(before + 1);
+  });
+
   it("AC-D13 上長が承認待ちの申請を選んで、確かめてからまとめて承認する", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
