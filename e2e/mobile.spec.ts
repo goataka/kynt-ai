@@ -356,9 +356,44 @@ test(
   },
 );
 
+/** 隣り合うボタン（帯のように並ぶ画面の切り替えは除く）のうち、くっついているものと、折り返した時に左がそろわないもの。折り返したものの名前も返す */
+async function crookedButtons(page: Page) {
+  return page.evaluate(() => {
+    for (const details of document.querySelectorAll("details")) {
+      details.open = true;
+    }
+    const crooked: string[] = [];
+    const wrapped: string[] = [];
+    for (const button of document.querySelectorAll(
+      "main button + button:not(nav button)",
+    )) {
+      const box = button.getBoundingClientRect();
+      const before = button.previousElementSibling?.getBoundingClientRect();
+      if (before === undefined || box.height === 0 || before.height === 0) {
+        continue;
+      }
+      const name = button.getAttribute("aria-label") ?? button.textContent;
+      const isWrapped = box.top >= before.bottom - 2;
+      if (isWrapped) wrapped.push(name ?? "");
+      const gap = isWrapped ? box.top - before.bottom : box.left - before.right;
+      const first = button.parentElement
+        ?.querySelector(":scope > button")
+        ?.getBoundingClientRect();
+      const shift = isWrapped ? box.left - (first?.left ?? 0) : 0;
+      // 折り返したボタンは行の頭のボタンと左をそろえ、押し間違えないよう8px以上空ける
+      if (Math.abs(shift) > 1 || gap < 7.5) {
+        crooked.push(
+          `「${name}」左のずれ${Math.round(shift)}px 間${Math.round(gap)}px`,
+        );
+      }
+    }
+    return { crooked, wrapped };
+  });
+}
+
 test(
-  "AC-K98 スマートフォンの幅で、並んだボタンが折り返しても、左がそろい、上下に間が空く（D-087）",
-  { tag: ["@UC-06", "@UC-05", "@P-03"] },
+  "AC-K98 スマートフォンの幅で、並んだボタンはくっつかず、折り返しても左がそろう（D-087）",
+  { tag: ["@UC-06", "@UC-10", "@P-03", "@P-04"] },
   async ({ page }) => {
     await openWithTestData(page);
     // 国内で使われる小さめの幅にし、ボタンの折り返しが起きやすくする
@@ -366,6 +401,11 @@ test(
     const nav = page.getByRole("navigation", { name: "画面の切り替え" });
     const wrapped: string[] = [];
     const crooked: string[] = [];
+    const measure = async (place: string) => {
+      const found = await crookedButtons(page);
+      wrapped.push(...found.wrapped);
+      crooked.push(...found.crooked.map((text) => `${place}${text}`));
+    };
     await login(page, "E003");
     for (const id of ["E003", "E002", "E001"]) {
       if (id !== "E003") await switchUser(page, id);
@@ -375,38 +415,24 @@ test(
       expect(tabs.length).toBeGreaterThan(3);
       for (const tab of tabs) {
         await openTab(page, tab);
-        // 隣り合うボタンのうち、2つ目が次の行に折り返したものを、左のずれと上下の間と合わせて集める
-        const pairs = await page.evaluate(() => {
-          for (const details of document.querySelectorAll("details")) {
-            details.open = true;
-          }
-          return [...document.querySelectorAll("main button + button")].flatMap(
-            (button) => {
-              const box = button.getBoundingClientRect();
-              const before =
-                button.previousElementSibling?.getBoundingClientRect();
-              if (before === undefined || box.height === 0) return [];
-              if (box.top < before.bottom - 2) return [];
-              return [
-                {
-                  name: button.textContent ?? "",
-                  shift: Math.round(box.left - before.left),
-                  gap: Math.round(box.top - before.bottom),
-                },
-              ];
-            },
-          );
-        });
-        for (const { name, shift, gap } of pairs) {
-          const text = `${id} ${tab}「${name}」左のずれ${shift}px 間${gap}px`;
-          wrapped.push(text);
-          // 折り返したボタンは行の頭から始まり、押し間違えないよう8px以上空ける
-          if (shift > 0 || gap < 8) crooked.push(text);
-        }
+        await measure(`${id} ${tab}`);
       }
     }
+    // 押した後に出る確かめの欄も測る。進めるボタンとやめるボタンが並ぶ
+    await openTab(page, "データ管理");
+    await page
+      .getByRole("button", { name: "試しのデータで置き換える" })
+      .click();
+    await expect(page.getByRole("button", { name: "やめる" })).toBeVisible();
+    await measure("データの置き換えの確かめ");
+    await openTab(page, "勤務表");
+    await page
+      .getByRole("button", { name: "この月の勤務表を確定する" })
+      .click();
+    await expect(page.getByRole("button", { name: "やめる" })).toBeVisible();
+    await measure("月の確定の確かめ");
     // 折り返しが1つも無いと確かめにならないので、もとの不具合の所が折り返していることも見る
-    expect(wrapped.join("\n")).toContain("月の確定を差し戻す");
+    expect(wrapped).toContain("月の確定を差し戻す");
     expect(crooked).toEqual([]);
   },
 );

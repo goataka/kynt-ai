@@ -154,6 +154,17 @@ nav,
   margin: 1rem 0;
 }
 
+/* 2つ以上のボタンは、必ずこの並びの部品に入れる（AC-K98、D-087）。表のセルや、ほかの並びの中では、上下の余白を足さない */
+td > .buttons,
+.buttons > .buttons {
+  margin: 0;
+}
+
+/* 表のセルは1行で読む決まり（AC-K56）に合わせ、折り返して行を高くしない */
+td > .buttons {
+  flex-wrap: nowrap;
+}
+
 /* タブは使う場面のまとまりごとに1行にし、行の頭にまとまりの名前を出す。AC-K41 */
 /*
  * 画面の切り替え。パソコンでは左の帯、スマートフォンでは下の帯にする（AC-K41、AC-K55）
@@ -455,13 +466,6 @@ button:disabled {
   border-style: dashed;
   border-color: var(--border);
   cursor: not-allowed;
-}
-
-/* 並んだボタンの間を空ける。並びの部品（.buttons、タブ）は gap で空ける */
-li > button + button,
-form > button + button,
-p > button + button {
-  margin-left: var(--space-2);
 }
 
 /* 一覧の行で、文の後ろに置いたボタンを文に付けない。申請の理由と「取り消す」が重なって見えた（D-062、AC-K69） */
@@ -1664,6 +1668,17 @@ details summary {
  * スマートフォンの勤務表では、日付の年を隠し、申請へなどのボタンを2行目に送る
  * 日付の列を狭くし、出勤と退勤の時刻を横に動かさずに見えるようにする（AC-K84）
  */
+/* 押し間違えないよう、横も、折り返した時の上下も8px空ける（AC-K98、D-087） */
+.day-actions {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: var(--space-1);
+}
+
+.day-actions .link-button {
+  margin-left: 0;
+}
+
 .day-actions:empty {
   display: none;
 }
@@ -1689,11 +1704,10 @@ details summary {
     min-width: 14em;
   }
 
-  /* 折り返した時は、押し間違えないよう上下を8px空ける（AC-K98、D-087） */
   .day-cell .day-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2) var(--space-1);
+    margin-left: 0;
   }
 
   /* 日ごとの表は左右の余白も詰め、iPhone の幅でも出勤と退勤の列が横に動かさずに入るようにする（AC-K84） */

@@ -355,18 +355,26 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             「まとめて承認に選ぶ」で選んだ申請を、一度に承認できます。1件でも承認できない申請があれば、どれも承認しません。差し戻しは理由が要るので、1件ずつ行います。
           </p>
           {bulkConfirming ? (
-            <p>
-              選んだ{chosen.length}
-              件を承認します。承認すると、それぞれの本人の勤務表に反映されます。
-              {reopenCount > 0 &&
-                `うち${reopenCount}件は、確定か承認をした月が未確定に戻ります。`}
-              <button type="button" className="primary" onClick={approveChosen}>
-                まとめての承認を確定
-              </button>
-              <button type="button" onClick={() => setBulkConfirming(false)}>
-                やめる
-              </button>
-            </p>
+            <div>
+              <p>
+                選んだ{chosen.length}
+                件を承認します。承認すると、それぞれの本人の勤務表に反映されます。
+                {reopenCount > 0 &&
+                  `うち${reopenCount}件は、確定か承認をした月が未確定に戻ります。`}
+              </p>
+              <div className="buttons">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={approveChosen}
+                >
+                  まとめての承認を確定
+                </button>
+                <button type="button" onClick={() => setBulkConfirming(false)}>
+                  やめる
+                </button>
+              </div>
+            </div>
           ) : (
             <button
               type="button"
@@ -421,25 +429,32 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               />
             </label>
             {confirming === r.id ? (
-              <p>
-                {nameOf(r.applicantId)}さんの{summaryOf(r)}
-                を承認します。承認すると本人の勤務表に反映されます。
-                {reopenTextOf(r)}
-                <button
-                  type="button"
-                  className="primary"
-                  ref={confirmRef}
-                  aria-describedby={`request-${r.id}`}
-                  onClick={() => decide(r.id, "approved")}
-                >
-                  承認を確定する
-                </button>
-                <button type="button" onClick={() => setConfirming(undefined)}>
-                  やめる
-                </button>
-              </p>
+              <div>
+                <p>
+                  {nameOf(r.applicantId)}さんの{summaryOf(r)}
+                  を承認します。承認すると本人の勤務表に反映されます。
+                  {reopenTextOf(r)}
+                </p>
+                <div className="buttons">
+                  <button
+                    type="button"
+                    className="primary"
+                    ref={confirmRef}
+                    aria-describedby={`request-${r.id}`}
+                    onClick={() => decide(r.id, "approved")}
+                  >
+                    承認を確定する
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(undefined)}
+                  >
+                    やめる
+                  </button>
+                </div>
+              </div>
             ) : (
-              <>
+              <div className="buttons">
                 {/* 申請ごとに並ぶので、主のボタンの見た目にしない（使いやすさの採点 X-16） */}
                 <button
                   type="button"
@@ -455,7 +470,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 >
                   差し戻す
                 </button>
-              </>
+              </div>
             )}
           </li>
         ))}

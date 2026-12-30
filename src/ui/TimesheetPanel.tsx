@@ -308,14 +308,14 @@ export function TimesheetPanel({
     return (
       <section aria-labelledby="timesheet-heading">
         <h2 id="timesheet-heading">勤務表（印刷用）</h2>
-        <p className="no-print">
+        <div className="buttons no-print">
           <button type="button" onClick={() => window.print()}>
             印刷する
           </button>
           <button type="button" onClick={() => setPrinting(false)}>
             勤務表に戻る
           </button>
-        </p>
+        </div>
         <PrintableTimesheet
           target={target}
           month={month}
