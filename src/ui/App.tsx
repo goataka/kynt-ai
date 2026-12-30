@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
@@ -133,9 +139,24 @@ export function App({
   // スマートフォンの下の帯で「その他」を開いているか
   const [moreOpen, setMoreOpen] = useState(false);
   // 開き直した一覧は、いつも上から見せる。前に下まで動かした所が残ると、上の画面が隠れて見える（D-096）
+  // 下にまだ画面がある間は、一覧の下の端を濃くし、縦に動くと分かるようにする（表の右の端の AC-K58 と同じ）
   const navRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (moreOpen && navRef.current) navRef.current.scrollTop = 0;
+  const [moreBelow, setMoreBelow] = useState(false);
+  useLayoutEffect(() => {
+    const list = navRef.current;
+    if (!moreOpen || !list) return;
+    list.scrollTop = 0;
+    // 端まで動かした時の小数の誤差は、動かし切ったとみなす
+    const measure = () =>
+      setMoreBelow(list.scrollHeight - list.clientHeight - list.scrollTop > 1);
+    measure();
+    list.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      list.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+      setMoreBelow(false);
+    };
   }, [moreOpen]);
   const [error, setError] = useState<string>();
   // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
@@ -523,6 +544,7 @@ export function App({
                */}
               <nav
                 ref={navRef}
+                data-more-below={moreBelow || undefined}
                 aria-label="画面の切り替え"
                 className={moreOpen ? "tab-groups more-open" : "tab-groups"}
               >

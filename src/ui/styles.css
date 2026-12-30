@@ -444,6 +444,7 @@ nav.tab-groups .tab-more,
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 
+  /* 折り返すと、高さに入らない画面が右の外に並ぶ。1列のまま、一覧の中を縦に動かす（D-096） */
   nav.tab-groups.more-open {
     flex-flow: column nowrap;
     gap: var(--space-3);
@@ -479,6 +480,20 @@ nav.tab-groups .tab-more,
     box-shadow: inset 3px 0 0 var(--accent);
   }
 
+  /* 下にまだ画面がある間は、一覧の下の端に帯を重ねて濃くする。行の切れ目で終わる高さでも、続きがあると分かる。下まで動かしたら消す（D-096） */
+  nav.tab-groups.more-open[data-more-below]::after {
+    position: sticky;
+    bottom: calc(-1 * (var(--space-2) + env(safe-area-inset-bottom)));
+    z-index: 1;
+    flex-shrink: 0;
+    order: 100;
+    height: 0.75rem;
+    margin: calc(-0.75rem - var(--space-3)) calc(-1 * var(--space-4)) 0;
+    content: "";
+    pointer-events: none;
+    background: linear-gradient(to top, var(--border-strong), transparent);
+  }
+
   /* いちばん下に、会社の名前、ログインしている人、ログアウト */
   .more-account {
     display: block;
@@ -497,14 +512,18 @@ nav.tab-groups .tab-more,
     border-color: var(--border-strong);
   }
 
-  /* 開いた一覧では、閉じるを一覧の途中に置かず、いちばん上の右に留める */
+  /* 開いた一覧では、閉じるを一覧の途中に置かず、いちばん上に留める */
   nav.tab-groups.more-open .tab-more {
     position: sticky;
-    top: 0;
+    top: calc(-1 * var(--space-4));
     z-index: 1;
     order: -1;
-    align-self: flex-end;
+    width: auto;
+    /* 動かした一覧の行が、上のすき間に見えないよう、端から端まで覆う */
+    margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
+    padding: var(--space-3) calc(var(--space-4) + var(--space-3)) 0;
     background: var(--bg);
+    border-radius: 0;
   }
 }
 

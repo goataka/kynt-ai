@@ -660,3 +660,68 @@ test(
     }
   },
 );
+
+test(
+  "AC-K55 スマートフォンで「その他」を開くと、画面が多い人でも、一覧は1列に並び、右の外にはみ出さず、下に続きがある間は印が出る（D-096）",
+  { tag: ["@P-04", "@P-08"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    let first = true;
+    // 低い画面は、ブラウザの帯が出ている時の高さ。740×360は、横向き
+    for (const [width, height] of [
+      [390, 844],
+      [390, 664],
+      [320, 640],
+      [740, 360],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const id of ["E001", "E002"]) {
+        if (first) await login(page, id);
+        else await switchUser(page, id);
+        first = false;
+        await nav.getByRole("button", { name: "その他" }).click();
+        const list = await nav.evaluate((element) => ({
+          over: element.scrollWidth - element.clientWidth,
+          outside: [...element.querySelectorAll("button")]
+            .filter(
+              (button) =>
+                button.getBoundingClientRect().right > window.innerWidth,
+            )
+            .map((button) => button.textContent),
+        }));
+        expect(list, `${width}×${height} ${id}`).toEqual({
+          over: 0,
+          outside: [],
+        });
+        // 行の切れ目で終わる高さ（390×844の E001 など）でも、続きがあると分かる
+        await expect(nav).toHaveAttribute("data-more-below", "true");
+        await nav.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        await expect(nav).not.toHaveAttribute("data-more-below");
+        // 上に留めた「閉じる」のすき間に、動かした行が見えない
+        const close = (await nav
+          .getByRole("button", { name: "閉じる" })
+          .boundingBox())!;
+        expect(close.y - (await nav.boundingBox())!.y).toBeLessThanOrEqual(1);
+        await expect(
+          nav.getByRole("button", { name: "ログアウト" }),
+        ).toBeInViewport({ ratio: 1 });
+        // いちばん下の画面まで、一覧の中を縦に動かして開ける
+        const last = nav.getByRole("button", { name: "勤務形態" });
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport({ ratio: 1 });
+        await last.click();
+        await expect(
+          page.getByRole("heading", { level: 2, name: /勤務形態/ }),
+        ).toBeVisible();
+        // 開き直すと、また上から見える
+        await nav.getByRole("button", { name: "その他" }).click();
+        await expect(nav.getByText("自分の勤務")).toBeInViewport({ ratio: 1 });
+        expect(await nav.evaluate((element) => element.scrollTop)).toBe(0);
+        await nav.getByRole("button", { name: "打刻" }).click();
+      }
+    }
+  },
+);
