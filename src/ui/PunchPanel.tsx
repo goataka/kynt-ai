@@ -201,7 +201,7 @@ export function PunchPanel({ state, user, onError }: Props) {
           </p>
         )}
         <p id="place-note" className="hint">
-          {workSites.length > 0 && "場所の名前は、勤務先の一覧から選べます。"}
+          {workSites.length > 0 && "場所は一覧から選べます。"}
           訪問先を入れると「訪問の開始」が出ます。
         </p>
         <StatusMessage shown={done} />
