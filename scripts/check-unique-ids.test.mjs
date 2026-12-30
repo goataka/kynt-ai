@@ -1,4 +1,5 @@
 import {
+  criteriaWithPersona,
   defectFileProblems,
   duplicateIds,
   targets,
@@ -62,5 +63,18 @@ describe("defectFileProblems", () => {
       "docs/records/defects/D-058.md：見出しの番号がファイルの名前と違う",
       "docs/records/defects/D-056.md：defects.md にも同じ番号がある",
     ]);
+  });
+});
+
+describe("criteriaWithPersona", () => {
+  it("最後の欄に利用者像の番号がある行だけを返す。条件や結果の文の中の番号は見ない", () => {
+    const rows = [
+      "| AC-E45 | 人事が見る | 1行だけが出る | E-04、UC-04 |",
+      "| AC-E46 | 人事が見る | 見える | E-04、P-04 |",
+      "| AC-G29 | 本人が確定する | 赤くない | G-01、P-01、UC-06 |",
+      "| AC-A01 | P-01 が見る | 出る | A-01 |",
+      "| AC-K01 | 開く | 出る（P-04 の操作） | K-01、AP-04 |",
+    ];
+    expect(criteriaWithPersona(rows.join("\n"))).toEqual(["AC-E46", "AC-G29"]);
   });
 });
