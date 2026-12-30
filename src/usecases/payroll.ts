@@ -218,6 +218,48 @@ export function payrollValueOf(
     : value;
 }
 
+/** 画面の表に初めに出す列。給与へ渡す前に見比べる数だけにし、ほかは「すべての列」で見る（AC-G32） */
+export const mainPayrollColumns: readonly (keyof PayrollRow)[] = [
+  "employeeId",
+  "name",
+  "workDays",
+  "actualMinutes",
+  "legalOvertimeMinutes",
+  "overSixtyHoursMinutes",
+  "nightMinutes",
+  "legalHolidayMinutes",
+  "scheduledHolidayMinutes",
+  "annualLeaveDays",
+  "absentDays",
+  "noRecordDays",
+];
+
+/**
+ * 画面の表の、1つの列の合計。給与へ渡す前に、給与ソフトの合計と突き合わせる（AC-G32）
+ * CSV の同じ列を足した数と必ず同じにする。時間の小数は、1人ずつ端数を丸めた後の値を足す。数でない列は undefined
+ */
+export function payrollTotalOf(
+  rows: readonly PayrollRow[],
+  key: keyof PayrollRow,
+  format: PayrollTimeFormat = PayrollTimeFormat.minutes,
+): string | number | undefined {
+  const values = rows.map((row) => row[key]);
+  if (key === "month" || values.some((value) => typeof value !== "number"))
+    return undefined;
+  // 0.5日や、時間の小数の誤差を出さないよう、100倍の整数で足す
+  const sum = (numbers: readonly (string | number)[]) =>
+    numbers.reduce<number>(
+      (n, value) => n + Math.round(Number(value) * 100),
+      0,
+    );
+  if (isTimeColumn(key) && format === PayrollTimeFormat.decimalHours)
+    return (
+      sum(rows.map((row) => payrollValueOf(row, key, format))) / 100
+    ).toFixed(2);
+  const total = sum(values as readonly number[]) / 100;
+  return isTimeColumn(key) ? formatPayrollMinutes(total, format) : total;
+}
+
 /** 給与向けの集計を見られる人。人事・労務、給与の担当、システム管理者。要件 G-03、K-32 */
 export const canExportPayroll = (user: Employee) =>
   user.roles.includes("hr") ||

@@ -12,6 +12,9 @@ import {
   payrollColumns,
   payrollMonthStateOf,
   payrollRowsOf,
+  payrollTotalOf,
+  type PayrollRow,
+  mainPayrollColumns,
   PayrollTimeFormat,
   payrollTimeFormatLabels,
   payrollValueOf,
@@ -31,6 +34,7 @@ import {
   previousMonthLeftOf,
 } from "../usecases/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
+import { useFieldErrors } from "./field-error";
 import { ConfirmBox } from "./ConfirmBox";
 import {
   saveClosedPayrollExportOnly,
@@ -39,7 +43,6 @@ import {
 } from "../usecases/settings";
 import { downloadCsv } from "./download";
 import type { AppState } from "./useAppState";
-import { useFieldErrors } from "./field-error";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { TableScroll } from "./TableScroll";
 import { ChangeNoteFields } from "./ChangeNoteFields";
@@ -77,7 +80,8 @@ type Confirm =
       kind: "one";
       employeeId: string;
       warnings: readonly string[];
-    }>;
+    }>
+  | Readonly<{ kind: "reopen"; employeeId: string }>;
 
 /** 画面の中の切り替え。毎月の締めの表を先に見せ、年に数回しか変えない設定を分ける（AC-G24） */
 const viewLabels = {
@@ -115,6 +119,10 @@ const timeUnitLabels: Readonly<Record<PayrollTimeFormat, string>> = {
   hoursMinutes: "時:分",
 };
 
+/** 数の列は右にそろえ、桁を縦に見比べられるようにする */
+const numberClass = (rows: readonly PayrollRow[], key: keyof PayrollRow) =>
+  rows.length > 0 && typeof rows[0]?.[key] === "number" ? "num" : undefined;
+
 export function ClosingPanel({ state, user, onError }: Props) {
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
   // はじめの登録の「締め日」から来た時は、締める人がまだいないので、設定から見せる（AC-K97）
@@ -150,25 +158,49 @@ export function ClosingPanel({ state, user, onError }: Props) {
     [CloseStage.open, CloseStage.confirmed, CloseStage.approved],
   );
   // 要確認の日を残したまま締める理由。別の人や別の月の締めには残さない
+  const [reopenReason, setReopenReason] = useState("");
+  const { record, fieldProps } = useFieldErrors();
+  const reasonErrorPropsOf = (employeeId: string) => (hint?: string) =>
+    fieldProps("reason", { scope: employeeId, ...(hint && { hint }) });
   const [closeReason, setCloseReason] = useState({ of: "", text: "" });
   const closeOne = (
     employeeId: string,
     warningsAccepted: boolean,
     reason: string,
   ) => {
-    const message = state.run(() =>
-      changeCloseStage(state.dependencies, user, {
-        action: CloseAction.close,
-        employeeId,
-        month,
-        reason,
-        warningsAccepted,
-      }),
+    const message = state.run(
+      () =>
+        changeCloseStage(state.dependencies, user, {
+          action: CloseAction.close,
+          employeeId,
+          month,
+          reason,
+          warningsAccepted,
+        }),
+      record(employeeId),
     );
     onError(message);
     if (message === undefined) {
       setCloseReason({ of: "", text: "" });
       done(`${employeeId}の${month}分を締めました。`);
+    }
+  };
+  const reopenOne = (employeeId: string) => {
+    const message = state.run(
+      () =>
+        changeCloseStage(state.dependencies, user, {
+          action: CloseAction.reopen,
+          employeeId,
+          month,
+          reason: reopenReason,
+          warningsAccepted: false,
+        }),
+      record(employeeId),
+    );
+    onError(message);
+    if (message === undefined) {
+      setReopenReason("");
+      done(`${employeeId}の${month}分の締めを解除しました。`);
     }
   };
   const askClose = (employeeId: string) => {
@@ -190,6 +222,8 @@ export function ClosingPanel({ state, user, onError }: Props) {
       closeStageOf(state.dependencies, employeeId, month),
     ]),
   );
+  const stageIn = ({ employeeId }: { employeeId: string }) =>
+    stageOf.get(employeeId) ?? CloseStage.open;
   const shownRows =
     stage === undefined
       ? rows
@@ -230,6 +264,11 @@ export function ClosingPanel({ state, user, onError }: Props) {
   const [timeFormat, setTimeFormat] = useState<PayrollTimeFormat>(
     PayrollTimeFormat.minutes,
   );
+  /** 26列を全部出すか。選んだことは、この画面を開いている間だけ覚える（AC-G32） */
+  const [allColumns, setAllColumns] = useState(false);
+  const columns = payrollColumns
+    .slice(2)
+    .filter(([, key]) => allColumns || mainPayrollColumns.includes(key));
   const exportCsv = (unconfirmedAccepted: boolean) => {
     fold();
     let recorded = true;
@@ -468,21 +507,35 @@ export function ClosingPanel({ state, user, onError }: Props) {
               {`上長が承認した${approvedIds.length}人のうち、知らせのある${approvedIds.length - quietIds.length}人は、表で1人ずつ確かめて締めます。${noRecordCount > 0 ? `うち記録なしの日が残る人が${noRecordCount}人います。記録なしの日は欠勤に数えないので、休んだ日は勤務表で欠勤と決め、打刻を忘れた日は打刻修正で直してから締めます。` : ""}`}
             </p>
           )}
-          <label>
-            時間の形
-            <select
-              value={timeFormat}
-              onChange={(event) =>
-                setTimeFormat(event.target.value as PayrollTimeFormat)
-              }
-            >
-              {Object.values(PayrollTimeFormat).map((format) => (
-                <option key={format} value={format}>
-                  {payrollTimeFormatLabels[format]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="table-tools">
+            <label>
+              時間の形
+              <select
+                value={timeFormat}
+                onChange={(event) =>
+                  setTimeFormat(event.target.value as PayrollTimeFormat)
+                }
+              >
+                {Object.values(PayrollTimeFormat).map((format) => (
+                  <option key={format} value={format}>
+                    {payrollTimeFormatLabels[format]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              列
+              <select
+                value={allColumns ? "all" : "main"}
+                onChange={(event) =>
+                  setAllColumns(event.target.value === "all")
+                }
+              >
+                <option value="main">主な列</option>
+                <option value="all">すべての列（CSVと同じ）</option>
+              </select>
+            </label>
+          </div>
           {timeFormat === PayrollTimeFormat.decimalHours && (
             <p role="note">
               時間の小数は小数第2位までで、端数は切り上げます。正確な値が要る時は、分の整数か時:分を選んでください。
@@ -491,7 +544,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
           <TableScroll
             label={`${month}分の給与向けの集計（時間は${timeUnitLabels[timeFormat]}）`}
           >
-            <table>
+            <table className="closing-table">
               <caption>
                 {month}分の給与向けの集計（時間は{timeUnitLabels[timeFormat]}）
               </caption>
@@ -503,12 +556,28 @@ export function ClosingPanel({ state, user, onError }: Props) {
                   {/* 締めの欄を名前の隣に置き、横にスクロールしなくても締められるようにする（PURE の P-11、AC-G22） */}
                   <th>締めの状態</th>
                   <th>締め</th>
-                  {payrollColumns.slice(2).map(([label]) => (
-                    <th key={label}>{label}</th>
+                  {columns.map(([label, key]) => (
+                    <th key={label} className={numberClass(shownRows, key)}>
+                      {label}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
+                {/* 給与へ渡す前の突き合わせに使うので、表のいちばん下ではなく、見出しのすぐ下に出す（AC-G32） */}
+                {shownRows.length > 0 && (
+                  <tr className="total-row">
+                    {/* 左に留まるのは1列目だけ。人数まで1列目に入れると、横に動かした時に合計の数を隠す */}
+                    <th scope="row">合計</th>
+                    <td>{shownRows.length}人</td>
+                    <td colSpan={2} />
+                    {columns.map(([label, key]) => (
+                      <td key={label} className={numberClass(shownRows, key)}>
+                        {payrollTotalOf(shownRows, key, timeFormat)}
+                      </td>
+                    ))}
+                  </tr>
+                )}
                 {shownRows.map((row) => (
                   <Fragment key={row.employeeId}>
                     <tr>
@@ -526,27 +595,71 @@ export function ClosingPanel({ state, user, onError }: Props) {
                           )}
                         </td>
                       ))}
-                      <CloseCells
-                        canChange={canManage}
-                        state={state}
-                        user={user}
-                        onError={onError}
-                        onDone={done}
-                        employeeId={row.employeeId}
-                        month={month}
-                        onAskClose={askClose}
-                      />
-                      {payrollColumns.slice(2).map(([label, key]) => (
-                        <td key={label}>
+                      <td>{closeStageLabels[stageIn(row)]}</td>
+                      <td>
+                        {!canManage ? null : stageIn(row) ===
+                          CloseStage.approved ? (
+                          <button
+                            type="button"
+                            aria-label={`${row.employeeId}を締める`}
+                            onClick={() => askClose(row.employeeId)}
+                          >
+                            締める
+                          </button>
+                        ) : stageIn(row) === CloseStage.closed ? (
+                          <button
+                            type="button"
+                            aria-label={`${row.employeeId}の締めを解除する`}
+                            onClick={() => {
+                              // 同じ人の欄が開いている時は、書いた理由を残す
+                              if (
+                                confirm?.kind !== "reopen" ||
+                                confirm.employeeId !== row.employeeId
+                              )
+                                setReopenReason("");
+                              setConfirm({
+                                kind: "reopen",
+                                employeeId: row.employeeId,
+                              });
+                            }}
+                          >
+                            解除する
+                          </button>
+                        ) : null}
+                      </td>
+                      {columns.map(([label, key]) => (
+                        <td key={label} className={numberClass(shownRows, key)}>
                           {payrollValueOf(row, key, timeFormat)}
                         </td>
                       ))}
                     </tr>
                     {/* 締める前の確かめは、セルの中ではなく、その人の下の行に表の幅で出す（PURE の P-11、AC-G22） */}
+                    {confirm?.kind === "reopen" &&
+                      confirm.employeeId === row.employeeId && (
+                        <tr className="close-warning-row">
+                          <td colSpan={columns.length + 4}>
+                            <CloseWarningConfirm
+                              notice={`${row.name}さんの${month}分の締めを解除します。未確定に戻り、締めた時に残した数は消えて、今の計算に戻ります。`}
+                              warnings={[]}
+                              proceedLabel="締めの解除を確定する"
+                              onProceed={() => reopenOne(row.employeeId)}
+                              onCancel={fold}
+                              reason={{
+                                label: `${row.employeeId}の解除の理由（必須）`,
+                                value: reopenReason,
+                                onChange: setReopenReason,
+                                errorPropsOf: reasonErrorPropsOf(
+                                  row.employeeId,
+                                ),
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      )}
                     {confirm?.kind === "one" &&
                       confirm.employeeId === row.employeeId && (
                         <tr className="close-warning-row">
-                          <td colSpan={payrollColumns.length + 2}>
+                          <td colSpan={columns.length + 4}>
                             {/* 知らせが無い時は、誤りと同じ赤い囲みにしない */}
                             {confirm.warnings.length === 0 ? (
                               <ConfirmBox
@@ -584,6 +697,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
                                   }) > 0
                                     ? {
                                         value: closeReason.text,
+                                        errorPropsOf: reasonErrorPropsOf(
+                                          row.employeeId,
+                                        ),
                                         onChange: (text) =>
                                           setCloseReason({
                                             ...closeReason,
@@ -633,7 +749,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
               <li>従業員が、勤務表のタブでその月を確定する</li>
               <li>上長が、承認のタブの「月の確定」で承認する</li>
               <li>
-                人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
+                人事・労務が、下の表で締めの状態が「上長が承認」の人の「締める」を押す
               </li>
               <li>
                 全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある
@@ -944,76 +1060,5 @@ function ClosingDayForm({ state, user, onError, onDone }: FormProps) {
         締め日を決める
       </button>
     </form>
-  );
-}
-
-function CloseCells({
-  state,
-  user,
-  onError,
-  onDone,
-  employeeId,
-  month,
-  canChange,
-  onAskClose,
-}: FormProps &
-  Readonly<{
-    employeeId: string;
-    month: string;
-    canChange: boolean;
-    onAskClose: (employeeId: string) => void;
-  }>) {
-  const [reason, setReason] = useState("");
-  const { record, fieldProps } = useFieldErrors();
-  const stage = closeStageOf(state.dependencies, employeeId, month);
-  const change = (action: CloseAction, warningsAccepted = false) => {
-    const message = state.run(
-      () =>
-        changeCloseStage(state.dependencies, user, {
-          action,
-          employeeId,
-          month,
-          reason,
-          warningsAccepted,
-        }),
-      record(),
-    );
-    onError(message);
-    if (message === undefined) setReason("");
-    onDone(
-      message === undefined
-        ? action === CloseAction.close
-          ? `${employeeId}の${month}分を締めました。`
-          : `${employeeId}の${month}分の締めを解除しました。`
-        : undefined,
-    );
-  };
-  return (
-    <>
-      <td>{closeStageLabels[stage]}</td>
-      <td>
-        {canChange && stage === CloseStage.approved && (
-          <button type="button" onClick={() => onAskClose(employeeId)}>
-            {employeeId}を締める
-          </button>
-        )}
-        {canChange && stage === CloseStage.closed && (
-          <>
-            <label>
-              {employeeId}の解除の理由（必須）
-              <input
-                value={reason}
-                aria-required="true"
-                onChange={(e) => setReason(e.target.value)}
-                {...fieldProps("reason")}
-              />
-            </label>
-            <button type="button" onClick={() => change(CloseAction.reopen)}>
-              {employeeId}の締めを解除する
-            </button>
-          </>
-        )}
-      </td>
-    </>
   );
 }
