@@ -468,6 +468,11 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* ボタンのある行が続く一覧は、行の間を空ける。上下の行のボタンがくっつくと、違う行のものを押しやすい（AC-K100） */
+li:has(> button) + li:has(> button) {
+  margin-top: var(--space-2);
+}
+
 /* 一覧の行で、文の後ろに置いたボタンを文に付けない。申請の理由と「取り消す」が重なって見えた（D-062、AC-K69） */
 li > span + button {
   margin-left: var(--space-2);
@@ -1083,6 +1088,11 @@ table.dense th:nth-child(-n + 2) {
 .hint {
   color: var(--muted);
   font-size: var(--text-sm);
+}
+
+/* 変更の理由と承認の欄（たたんだ1行）を、すぐ下の保存のボタンにくっつけない */
+.change-note {
+  margin: var(--space-3) 0;
 }
 
 /* 長い説明の「くわしく」。要約の一文の下に小さく置き、開いた時だけ読む。AC-K81 */

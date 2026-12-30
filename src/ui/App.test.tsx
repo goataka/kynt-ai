@@ -2680,12 +2680,20 @@ describe("申請と承認の画面", () => {
     ).toHaveLength(1);
   });
 
-  it("AC-I07 システム管理者が理由と承認を書いて休暇の種類を足すと、ルールの変更だけに絞った監査ログに理由と承認が出る", async () => {
+  it("AC-I07 AC-I09 システム管理者が理由と承認を書いて休暇の種類を足すと、ルールの変更だけに絞った監査ログに理由と承認が出る", async () => {
     await renderWithDemoData("E001");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    // 理由と承認の欄は、使う時だけ開く。書いたことは、閉じていても見出しで分かる（AC-I09）
+    const summary = () =>
+      screen.getByText(/^休暇の種類の変更の理由と承認（/, {
+        selector: "summary",
+      });
+    expect(summary().closest("details")?.open).toBe(false);
+    expect(summary().textContent).toContain("任意");
     fireEvent.change(screen.getByLabelText("休暇の種類の変更の理由"), {
       target: { value: "制度を足す" },
     });
+    expect(summary().textContent).toContain("記入あり");
     fireEvent.change(screen.getByLabelText("休暇の種類の変更の承認"), {
       target: { value: "社長の決裁" },
     });
