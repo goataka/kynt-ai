@@ -3292,7 +3292,7 @@ describe("申請と承認の画面", () => {
     expect(screen.getByRole("button", { name: "打刻" })).toBeTruthy();
   });
 
-  it("AC-K55 画面が6つ以上ある人には、下の帯に毎日使う4つと「その他」を置き、その他で残りを開ける", async () => {
+  it("AC-K55 下の帯には、だれでも毎日使う4つと「その他」を置き、その他で残りの画面を開き、ログアウトできる", async () => {
     await renderWithDemoData("E002");
     const nav = screen.getByRole("navigation", { name: "画面の切り替え" });
     const onBar = within(nav)
@@ -3316,9 +3316,27 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
     cleanup();
 
-    // 画面が5つまでの人には「その他」を出さない
+    // 画面が5つの従業員も、5つ目は「その他」。パスワードと、名前、会社の名前、ログアウトは、その中にある（AC-K86）
     await renderWithDemoData("E004");
-    expect(screen.queryByRole("button", { name: "その他" })).toBeNull();
+    const own = screen.getByRole("navigation", { name: "画面の切り替え" });
+    expect(
+      within(own).getByRole("button", { name: "パスワード" }).classList,
+    ).toContain("tab-secondary");
+    expect(
+      within(own).queryByRole("button", { name: "ログアウト" }),
+    ).toBeNull();
+    fireEvent.click(within(own).getByRole("button", { name: "その他" }));
+    expect(own.querySelector(".signed-in-name")?.textContent).toMatch(
+      /（従業員）$/,
+    );
+    expect(own.querySelector(".company-name")?.textContent).toBeTruthy();
+    fireEvent.click(within(own).getByRole("button", { name: "ログアウト" }));
+    expect(screen.getByRole("heading", { name: "ログイン" })).toBeTruthy();
+    // 入り直した時は、開いた一覧のままにしない
+    await loginAs("E004");
+    expect(
+      screen.getByRole("navigation", { name: "画面の切り替え" }).className,
+    ).not.toContain("more-open");
   });
 
   it("AC-K40 ログインの後は入口を出さず、紹介ページと、開いているタブの使い方へのリンクを出す", async () => {

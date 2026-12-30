@@ -20,7 +20,7 @@ describe("スマートフォンの下の帯", () => {
     expect([...bottomBarOrder].sort()).toEqual(Object.values(Tab).sort());
   });
 
-  it("AC-K55 開ける画面が5つまでなら全部を置き、6つ以上なら毎日使う4つを置く", () => {
+  it("AC-K55 だれでも、開ける画面のうち毎日使う4つを置く", () => {
     const employee = [
       Tab.punch,
       Tab.timesheet,
@@ -28,7 +28,7 @@ describe("スマートフォンの下の帯", () => {
       Tab.leave,
       Tab.password,
     ];
-    expect(bottomBarTabs(employee)).toEqual(employee);
+    expect(bottomBarTabs(employee)).toEqual(employee.slice(0, 4));
     const manager = [...employee, Tab.approval, Tab.status, Tab.shifts];
     expect(bottomBarTabs(manager)).toEqual([
       Tab.punch,

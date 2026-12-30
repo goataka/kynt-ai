@@ -212,28 +212,61 @@ test("AC-K37 スマートフォンで、版の切り替えは押す所の高さ�
   }
 });
 
-test("AC-K86 スマートフォンで、上の帯は、製品と会社の名前の横に版の切り替えを置き、名前とログアウトの行と合わせて2行になる", async ({
+test("AC-K86 スマートフォンで、上の帯は、製品の名前と版の切り替えだけの1行になる", async ({
   page,
 }) => {
   await openWithTestData(page);
   await login(page, "E004");
-  const title = await page.locator(".app-bar-title").boundingBox();
-  const switcher = await page
-    .locator("header.app-bar")
-    .getByRole("group", { name: "版の切り替え" })
-    .boundingBox();
-  const name = await page.locator(".signed-in-name").boundingBox();
-  expect(title).not.toBeNull();
-  expect(switcher).not.toBeNull();
-  expect(name).not.toBeNull();
-  if (title === null || switcher === null || name === null) return;
-  // 切り替えは名前の右で、名前と同じ行にある
-  expect(switcher.x).toBeGreaterThan(title.x);
-  expect(switcher.y).toBeLessThan(title.y + title.height);
-  // ログインしている人の行は、その下の1行
-  expect(name.y).toBeGreaterThanOrEqual(
-    Math.max(title.y + title.height, switcher.y + switcher.height) - 1,
-  );
+  const bar = page.locator("header.app-bar");
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const title = (await bar.getByRole("heading", { level: 1 }).boundingBox())!;
+    const switcher = (await bar
+      .getByRole("group", { name: "版の切り替え" })
+      .boundingBox())!;
+    // 名前の右に、重ならずに同じ行で並び、右の外に出ない
+    expect(switcher.x, `幅${width}`).toBeGreaterThanOrEqual(
+      title.x + title.width,
+    );
+    expect(switcher.x + switcher.width, `幅${width}`).toBeLessThanOrEqual(
+      width,
+    );
+    expect(switcher.y, `幅${width}`).toBeLessThan(title.y + title.height);
+    // 帯は3.25rem（52px）と下の線で、2行にならない
+    expect((await bar.boundingBox())!.height, `幅${width}`).toBeLessThan(60);
+  }
+  // 会社の名前、ログインしている人、ログアウトは「その他」の中
+  await expect(bar.locator(".signed-in")).toBeHidden();
+  const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+  await nav.getByRole("button", { name: "その他" }).click();
+  await expect(nav.getByText("田中 翔太（従業員）")).toBeVisible();
+  await expect(nav.getByText("サンプル商事株式会社")).toBeVisible();
+  await nav.getByRole("button", { name: "ログアウト" }).click();
+  await expect(
+    page.getByRole("heading", { name: "ログイン", exact: true }),
+  ).toBeVisible();
+});
+
+test("AC-K55 下の帯の名前は14px以上で、幅320pxでも切れない", async ({
+  page,
+}) => {
+  await openWithTestData(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const id of ["E003", "E004"]) {
+    if (id === "E003") await login(page, id);
+    else await switchUser(page, id);
+    const names = await page
+      .locator("nav.tab-groups .tab-label:visible")
+      .evaluateAll((labels) =>
+        labels.map((label) => ({
+          name: label.textContent,
+          small: parseFloat(getComputedStyle(label).fontSize) < 14,
+          cut: label.scrollWidth > label.clientWidth,
+        })),
+      );
+    expect(names).toHaveLength(5);
+    expect(names.filter(({ small, cut }) => small || cut)).toEqual([]);
+  }
 });
 
 test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で出る", async ({
@@ -242,7 +275,9 @@ test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で�
   await openWithTestData(page);
   // 試しのデータで役割がいちばん多い人（従業員、システム管理者、経営者）
   await login(page, "E001");
-  const logout = page.getByRole("button", { name: "ログアウト" });
+  await page.getByRole("button", { name: "その他" }).click();
+  const account = page.locator(".more-account");
+  const logout = account.getByRole("button", { name: "ログアウト" });
   const lines = await logout.evaluate((button) => {
     const range = document.createRange();
     range.selectNodeContents(button);
@@ -250,7 +285,8 @@ test("X-24 役割の多い人でも、ログアウトは名前の隣に1行で�
       .size;
   });
   expect(lines).toBe(1);
-  const name = await page.locator(".signed-in-name").boundingBox();
+  await logout.scrollIntoViewIfNeeded();
+  const name = await account.locator(".signed-in-name").boundingBox();
   const box = await logout.boundingBox();
   expect(name).not.toBeNull();
   expect(box).not.toBeNull();

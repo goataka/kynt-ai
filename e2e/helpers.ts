@@ -46,9 +46,13 @@ export async function login(page: Page, id: string, password = testPassword) {
   await expect(idField).toHaveValue(id);
   await expect(passwordField).toHaveValue(password);
   await page.getByRole("button", { name: "ログイン" }).click();
-  const loggedIn = page.getByRole("button", { name: "ログアウト" });
+  // スマートフォンではログアウトが「その他」の中にあるので、画面の切り替えの帯が出たことでも確かめる（AC-K86）
+  const loggedIn = page
+    .getByRole("navigation", { name: "画面の切り替え" })
+    .or(page.getByRole("button", { name: "ログアウト" }))
+    .first();
   const failed = page.getByRole("alert");
-  await expect(loggedIn.or(failed)).toBeVisible();
+  await expect(loggedIn.or(failed).first()).toBeVisible();
   // 失敗した時は、画面に出た理由をそのまま示す
   expect(await failed.allTextContents()).toEqual([]);
   await expect(loggedIn).toBeVisible();
@@ -59,8 +63,16 @@ export async function switchUser(
   id: string,
   password = testPassword,
 ) {
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await logout(page);
   await login(page, id, password);
+}
+
+/** ログアウトする。スマートフォンでは「その他」を開いてから押す（AC-K86） */
+export async function logout(page: Page) {
+  const button = page.getByRole("button", { name: "ログアウト" });
+  const others = page.getByRole("button", { name: "その他" });
+  if (await others.isVisible()) await others.click();
+  await button.click();
 }
 
 /**
