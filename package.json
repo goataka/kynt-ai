@@ -23,7 +23,7 @@
     "lint:phone-criteria": "node scripts/check-phone-criteria.mjs",
     "lint:feature-priority": "node scripts/check-feature-priority.mjs",
     "lint:format": "prettier --check .",
-    "lint:markdown": "markdownlint \"**/*.md\" --ignore node_modules --ignore dist",
+    "lint:markdown": "node node_modules/kynt-ai-team/scripts/lint-markdown.mjs",
     "lint:actionlint": "node scripts/actionlint.mjs",
     "lint:secrets": "secretlint \"**/*\"",
     "lint:personal-info": "node node_modules/kynt-ai-team/scripts/check-personal-info.mjs",
@@ -51,7 +51,7 @@
       "secretlint",
       "node node_modules/kynt-ai-team/scripts/check-personal-info.mjs"
     ],
-    "*.md": "markdownlint --fix",
+    "*.md": "node node_modules/kynt-ai-team/scripts/lint-markdown.mjs --fix",
     ".github/workflows/*.yml": "node scripts/actionlint.mjs"
   },
   "dependencies": {
@@ -69,10 +69,10 @@
     "@vitejs/plugin-react": "^6.4.0",
     "husky": "^9.1.7",
     "jsdom": "^31.2.0",
-    "kynt-ai-team": "github:goataka/kynt-ai-team#980d668efac375e0f430860f4a448a5bff5cab0f",
+    "kynt-ai-team": "github:goataka/kynt-ai-team#5e92e9ca529968d20ec71764af0efb3dc2956abe",
     "lint-staged": "^17.7.1",
     "markdown-it": "15.2.0",
-    "markdownlint-cli": "^0.50.1",
+    "markdownlint": "^0.42.2",
     "prettier": "^3.10.3",
     "secretlint": "^15.1.0",
     "typescript": "^7.1.2",

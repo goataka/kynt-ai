@@ -5,7 +5,7 @@ minimumReleaseAge: 10080
 # AI の作業場所では、kynt-ai-team の scripts/parts-install.mjs で、判定を済ませた部品だけを入れる
 verifyDepsBeforeRun: error
 
-# 脆弱性への対処。markdownlint-cli の依存の micromark-extension-math が katex 0.16 を求めるが、
+# 脆弱性への対処。markdownlint の依存の micromark-extension-math が katex 0.16 を求めるが、
 # GHSA-238p-pmpm-9mq7 の修正は 0.18.2 から。markdownlint は数式を表示しないため、版を上げても動きは変わらない
 overrides:
   katex: ^0.18.2
