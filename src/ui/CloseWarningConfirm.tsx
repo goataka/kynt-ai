@@ -49,12 +49,14 @@ export function CloseWarningConfirm({
           />
         </label>
       )}
-      <button type="button" ref={proceedRef} onClick={onProceed}>
-        {proceedLabel}
-      </button>
-      <button type="button" onClick={onCancel}>
-        やめる
-      </button>
+      <div className="buttons">
+        <button type="button" ref={proceedRef} onClick={onProceed}>
+          {proceedLabel}
+        </button>
+        <button type="button" onClick={onCancel}>
+          やめる
+        </button>
+      </div>
     </div>
   );
 }
