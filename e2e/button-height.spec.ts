@@ -134,3 +134,33 @@ test(
     expect(shifted).toEqual([]);
   },
 );
+
+test(
+  "AC-K105 スマートフォンの幅で、給与向けのCSVの列の見出しの文字が、欄の中で切れない（新-91）",
+  { tag: ["@UC-07", "@P-09"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await login(page, "E030");
+    await openTab(page, "締めと出力");
+    await page.getByText("締め日と書き出しの設定").click();
+    await page.getByText("給与向けのCSVの列の並びと見出し").click();
+    const labels = page.getByLabel(/^列「.*」の見出し$/);
+    await expect(labels.first()).toBeVisible();
+    const found = await labels.evaluateAll((fields) =>
+      (fields as HTMLInputElement[]).map((field) => ({
+        value: field.value,
+        cut: field.scrollWidth > field.clientWidth,
+      })),
+    );
+    expect(found.length).toBeGreaterThan(10);
+    expect(found.every(({ value }) => value !== "")).toBe(true);
+    expect(found.filter(({ cut }) => cut)).toEqual([]);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+  },
+);

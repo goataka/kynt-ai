@@ -675,7 +675,7 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
             使っている給与ソフトの取り込みの形に合わせて、入れる列、並び、見出しの名前を決めます。書き出すたびに表計算で並べ替える手間が無くなります。中身の数は変わりません。
           </p>
           <TableScroll label="給与向けのCSVの列">
-            <table>
+            <table className="csv-columns">
               <thead>
                 <tr>
                   <th scope="col">入れる</th>
