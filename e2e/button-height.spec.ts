@@ -101,7 +101,7 @@ test(
         const found = await page.evaluate(() => {
           for (const details of document.querySelectorAll("main details"))
             (details as HTMLDetailsElement).open = true;
-          return [...document.querySelectorAll("main form label")].flatMap(
+          return [...document.querySelectorAll("main label")].flatMap(
             (label) => {
               const field = label.querySelector(
                 "input:not([type=checkbox], [type=radio]), select, textarea",
@@ -111,7 +111,9 @@ test(
               const name = words.getBoundingClientRect();
               const box = field?.getBoundingClientRect();
               // 名前の下にある欄だけを見る。横に並ぶ欄は、名前との間を空ける
+              // 打刻の「場所の名前」は、大きい時計と一緒に、名前も欄もまん中にそろえているので除く
               return box === undefined ||
+                label.closest(".punch-location") !== null ||
                 box.width === 0 ||
                 box.top < name.bottom - 2
                 ? []
