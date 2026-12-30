@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   at,
   buttonNames,
+  eachView,
   confirmMonthProceed,
   expectTimesheetFirstView,
   login,
@@ -524,7 +525,7 @@ test(
       expect(tabs.length).toBeGreaterThan(3);
       for (const tab of tabs) {
         await openTab(page, tab);
-        await measure(`${id} ${tab}`);
+        await eachView(page, tab, (view) => measure(`${id} ${view}`));
       }
     }
     // 押した後に出る確かめの欄も測る。進めるボタンとやめるボタンが並ぶ

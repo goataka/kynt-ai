@@ -190,6 +190,14 @@ for (const count of screenCounts) {
         }),
       ).toBeVisible(limit);
     });
+    await measure("割増の分を開く", async () => {
+      const views = page.locator(".sub-tabs");
+      await views.getByRole("button", { name: "割増の分" }).click();
+      await expect(
+        page.getByRole("heading", { name: /割増/ }).first(),
+      ).toBeVisible(limit);
+      await views.getByRole("button", { name: "締めの状況" }).click();
+    });
     await measure("給与向けのCSVを書き出す", async () => {
       const download = page.waitForEvent("download", limit);
       await page

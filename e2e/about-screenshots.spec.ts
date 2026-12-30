@@ -72,7 +72,7 @@ test.describe("紹介ページの画面の画像", () => {
     await prepare(page, "E002");
     await openTab(page, "締めと出力");
     await expect(
-      page.getByRole("heading", { name: "月の締めと給与向けの出力" }),
+      page.getByRole("heading", { name: "締めと出力" }),
     ).toBeVisible();
     await shoot(page, "closing");
   });
