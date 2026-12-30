@@ -308,7 +308,13 @@ function main() {
         japanTime(new Date().toISOString()),
       ),
     );
-    run("npx", ["prettier", "--write", targets.decision, targets.record]);
+    run("npx", [
+      "--no",
+      "prettier",
+      "--write",
+      targets.decision,
+      targets.record,
+    ]);
     const rest = Object.entries(results).filter(
       ([no, [result]]) =>
         result !== "クリア" && ![11, 12, 14].includes(Number(no)),
@@ -615,7 +621,7 @@ function main() {
     ),
   );
   const files = [targets.record, targets.decision, compliance, security];
-  run("npx", ["prettier", "--write", ...files]);
+  run("npx", ["--no", "prettier", "--write", ...files]);
   for (const file of files) {
     const rest = readFileSync(file, "utf8").split(todo).length - 1;
     console.log(`${file}：書く所 ${rest}か所`);

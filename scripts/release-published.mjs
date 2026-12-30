@@ -454,6 +454,7 @@ function main() {
     );
   }
   run("npx", [
+    "--no",
     "prettier",
     "--write",
     "public/about/releases/index.html",
