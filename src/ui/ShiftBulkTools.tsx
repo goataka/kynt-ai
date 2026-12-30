@@ -145,50 +145,56 @@ export function ShiftFillTools({
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          onClick={() => {
-            const planned = plan((_, index) =>
-              index < cycle
-                ? undefined
-                : (current[dates[index % cycle] ?? ""] ?? ""),
-            );
-            if (planned.overwritten === 0) report(planned);
-          }}
-        >
-          最初の{cycle}日を、残りの日に繰り返す
-        </button>
-        {canContinue && (
+        <div className="buttons">
           <button
             type="button"
             onClick={() => {
-              const planned = plan((_, index) => tail[index % cycle] ?? "");
+              const planned = plan((_, index) =>
+                index < cycle
+                  ? undefined
+                  : (current[dates[index % cycle] ?? ""] ?? ""),
+              );
               if (planned.overwritten === 0) report(planned);
             }}
           >
-            前の月の終わりの{cycle}日の続きで、この月を繰り返す
+            最初の{cycle}日を、残りの日に繰り返す
           </button>
-        )}
+          {canContinue && (
+            <button
+              type="button"
+              onClick={() => {
+                const planned = plan((_, index) => tail[index % cycle] ?? "");
+                if (planned.overwritten === 0) report(planned);
+              }}
+            >
+              前の月の終わりの{cycle}日の続きで、この月を繰り返す
+            </button>
+          )}
+        </div>
       </fieldset>
       {fill && (
-        <p role="alert">
-          {`${fill.changed}日が変わり、そのうち${fill.overwritten}日は入っている割り当てを変えます。`}
-          {fill.skipped > 0 &&
-            `在籍していないか休業などの${fill.skipped}日は入れません。`}
-          <button
-            type="button"
-            onClick={() => {
-              onApply(fill.next);
-              report(fill);
-              setFill(undefined);
-            }}
-          >
-            変えて入れる
-          </button>
-          <button type="button" onClick={() => setFill(undefined)}>
-            やめる
-          </button>
-        </p>
+        <div role="alert">
+          <p>
+            {`${fill.changed}日が変わり、そのうち${fill.overwritten}日は入っている割り当てを変えます。`}
+            {fill.skipped > 0 &&
+              `在籍していないか休業などの${fill.skipped}日は入れません。`}
+          </p>
+          <div className="buttons">
+            <button
+              type="button"
+              onClick={() => {
+                onApply(fill.next);
+                report(fill);
+                setFill(undefined);
+              }}
+            >
+              変えて入れる
+            </button>
+            <button type="button" onClick={() => setFill(undefined)}>
+              やめる
+            </button>
+          </div>
+        </div>
       )}
       {result && (
         <p className="hint" role="note" aria-label="まとめて入れた結果">

@@ -231,8 +231,16 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
       .map((row) => row.grant.grantDate)
       .sort()
       .at(-1);
+    // 今の基準日の1行だけを出す時も、前の分の使える残りを見落とさないよう、残りの欄に添える
+    const pastRemaining = ledger
+      .filter((row) => row.grant.grantDate !== currentDate)
+      .reduce((sum, row) => sum + row.remainingDays, 0);
     return ledger.map((row) => ({
       employee,
+      pastRemaining:
+        pastRemaining > 0
+          ? annualLeaveAmountText(pastRemaining, dayHours)
+          : undefined,
       isPast: row.grant.grantDate !== currentDate,
       ...row,
       amounts: ledgerAmountTexts(row, dayHours),
@@ -256,7 +264,7 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
     <>
       <div className="list-filters">
         <label>
-          管理簿を番号か氏名で絞り込む
+          管理簿の検索（番号か氏名）
           <input
             type="search"
             value={query}
@@ -269,11 +277,11 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
             checked={showsPast}
             onChange={(event) => setShowsPast(event.target.checked)}
           />
-          {`前の基準日の分も出す（${pastCount}件）`}
+          {`前の基準日も出す（${pastCount}件）`}
         </label>
       </div>
       <p className="hint" aria-live="polite">
-        {`${people}人、${showsPast ? "残す期間のすべての基準日の分" : "今の基準日の分だけ"}を出しています。`}
+        {`${people}人`}
       </p>
       <TableScroll label="年次有給休暇の管理簿">
         <table>
@@ -292,19 +300,26 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ employee, grant, takenDates, amounts }) => (
-              <tr key={`${employee.id}-${grant.grantDate}`}>
-                <td>{employee.id}</td>
-                <td>{employee.name}</td>
-                <td>{grant.grantDate}</td>
-                <td>{grantDaysLabel(grant)}</td>
-                <td>{takenDates.join("、")}</td>
-                <td>{amounts.takenDays}</td>
-                <td>{amounts.usedDays}</td>
-                <td>{amounts.expiredDays}</td>
-                <td>{amounts.remainingDays}</td>
-              </tr>
-            ))}
+            {rows.map(
+              ({ employee, grant, takenDates, amounts, pastRemaining }) => (
+                <tr key={`${employee.id}-${grant.grantDate}`}>
+                  <td>{employee.id}</td>
+                  <td>{employee.name}</td>
+                  <td>{grant.grantDate}</td>
+                  <td>{grantDaysLabel(grant)}</td>
+                  <td>{takenDates.join("、")}</td>
+                  <td>{amounts.takenDays}</td>
+                  <td>{amounts.usedDays}</td>
+                  <td>{amounts.expiredDays}</td>
+                  <td>
+                    {amounts.remainingDays}
+                    {!showsPast &&
+                      pastRemaining !== undefined &&
+                      `（ほかに、前の基準日の分が${pastRemaining}）`}
+                  </td>
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </TableScroll>

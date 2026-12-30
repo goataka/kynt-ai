@@ -72,11 +72,15 @@ export function HealthInterviewRequestSection({ state, user, onError }: Props) {
           : "申し出た医師の面接指導の受付の状況です。"}
         申し出たことと日付は、画面と知らせでは人事・労務だけに出て、上長と経営者には出ません。ただし、操作の記録として監査ログとデータの書き出しに残り、システム管理者と監査役も見られます。面接の結果はここには残しません。
       </p>
-      {months.map((month) => (
-        <button key={month} type="button" onClick={() => request(month)}>
-          {month}分の面接指導を申し出る
-        </button>
-      ))}
+      {months.length > 0 && (
+        <div className="buttons">
+          {months.map((month) => (
+            <button key={month} type="button" onClick={() => request(month)}>
+              {month}分の面接指導を申し出る
+            </button>
+          ))}
+        </div>
+      )}
       {status && <p role="status">{status}</p>}
       {mine.length > 0 && (
         <ul aria-label="自分の面接指導の申出">

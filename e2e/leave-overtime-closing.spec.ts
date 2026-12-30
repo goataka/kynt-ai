@@ -215,13 +215,13 @@ test(
       await at(page, "2027-09-30T09:00");
       await switchUser(page, "E002");
       await openTab(page, /^休暇$/);
-      await page.getByLabel(/^前の基準日の分も出す/).check();
+      await page.getByLabel(/^前の基準日も出す/).check();
       await expect(ledgerRow()).toHaveCount(1);
 
       await at(page, "2027-10-01T09:00");
       await switchUser(page, "E002");
       await openTab(page, /^休暇$/);
-      await page.getByLabel(/^前の基準日の分も出す/).check();
+      await page.getByLabel(/^前の基準日も出す/).check();
       await expect(
         tableRow(
           page.getByRole("table", { name: "年次有給休暇の管理簿" }),
