@@ -54,6 +54,7 @@ import { TimesheetPanel } from "./TimesheetPanel";
 import { OpenTimesheetContext, type PressedName } from "./PersonTimesheet";
 import { featureReferenceUrl, manualSectionOfTab } from "./manual-links";
 import { Tab, bottomBarTabs, tabGroups, tabLabels } from "./tabs";
+import { useDoublePressGuard } from "./useDoublePressGuard";
 import { useAppState } from "./useAppState";
 import { canSeeWorkStyles, WorkStylesPanel } from "./WorkStylesPanel";
 
@@ -125,6 +126,7 @@ export function App({
   storageUsage = () => undefined,
 }: AppProps) {
   const state = useAppState(store);
+  useDoublePressGuard();
   const [session] = useState(() => givenSession ?? createMemorySession());
   // 端末に残したログインは、最初の描画の前に確かめる。後から上長などになった人の画面を、一瞬でも描かないように（AC-K78）
   const [opening] = useState(() => openingOf(state.dependencies, session));

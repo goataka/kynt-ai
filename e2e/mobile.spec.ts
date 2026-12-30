@@ -428,6 +428,55 @@ test(
 );
 
 test(
+  "AC-K104 承認のボタンを同じ所で続けて2回押しても、動いてきた別の人の月の確定は承認されない",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    // 残業の申請を3件と、別の人の12月の確定を出す。E005 の11月の確定は、試しのデータで待っている
+    // 申請した人の月を確定しておくと、申請の承認で未確定に戻る（AC-G20）ので、別の人にする
+    await login(page, "E004");
+    await openTab(page, "申請");
+    for (const day of ["2026-12-16", "2026-12-17", "2026-12-18"]) {
+      await page.getByLabel("対象の日").first().fill(day);
+      await page.getByLabel("時間", { exact: true }).fill("1");
+      await page.getByLabel("理由", { exact: true }).fill("締めの準備");
+      await page.getByRole("button", { name: "申請する", exact: true }).click();
+      await expect(page.getByRole("status")).toHaveText("申請しました。");
+    }
+    await switchUser(page, "E007");
+    await openTab(page, "勤務表");
+    await page
+      .getByRole("button", { name: "この月の勤務表を確定する" })
+      .click();
+    await page.getByRole("button", { name: confirmMonthProceed }).click();
+
+    await switchUser(page, "E003");
+    await openTab(page, "承認");
+    const requests = page
+      .getByRole("list", { name: "承認待ちの申請" })
+      .getByRole("listitem");
+    const closes = page
+      .getByRole("list", { name: "承認待ちの月の確定" })
+      .getByRole("listitem");
+    await expect(closes).toHaveCount(2);
+    // いちばん下の申請。消えると、押した所に月の確定のボタンが来る
+    const last = requests.last();
+    await last.getByRole("button", { name: "承認する" }).click();
+    await last.getByRole("button", { name: "承認を確定する" }).dblclick();
+    await expect(requests).toHaveCount(2);
+    await expect(closes).toHaveCount(2);
+    // 月の確定どうし。1人目が消えると、次の人のカードが来る
+    await closes
+      .first()
+      .getByRole("button", { name: "月の確定を承認する" })
+      .dblclick();
+    await expect(closes).toHaveCount(1);
+    await expect(closes.first()).toContainText("山本 さくら");
+  },
+);
+
+test(
   "AC-K98 スマートフォンの幅で、並んだボタンはくっつかず、折り返しても左がそろう（D-087）",
   { tag: ["@UC-06", "@UC-10", "@P-03", "@P-04"] },
   async ({ page }) => {
