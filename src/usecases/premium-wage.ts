@@ -81,7 +81,10 @@ export function recordHourlyWage(
 export type PremiumWageRow = Readonly<{
   employeeId: string;
   name: string;
+  /** その月の金額に使う賃金。締めた月は、締めた時の賃金 */
   hourlyWage: number | undefined;
+  /** 今、賃金が登録されているか。締めた月では、その月の金額に使う賃金の有無と違うことがある（AC-C43） */
+  registeredNow: boolean;
   /** 1時間あたりの賃金が無い人は undefined */
   amounts: PremiumAmounts | undefined;
 }>;
@@ -102,14 +105,18 @@ export function premiumWageRowsOf(
         close.month === month &&
         close.stage === CloseStage.closed,
     );
+    const current = employees.find(
+      ({ id }) => id === row.employeeId,
+    )?.hourlyWage;
     const hourlyWage =
       closed?.hourlyWage === undefined
-        ? employees.find(({ id }) => id === row.employeeId)?.hourlyWage
+        ? current
         : (closed.hourlyWage ?? undefined);
     return {
       employeeId: row.employeeId,
       name: row.name,
       hourlyWage,
+      registeredNow: current !== undefined,
       amounts:
         hourlyWage === undefined
           ? undefined
