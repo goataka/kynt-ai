@@ -146,7 +146,6 @@ export function ShiftFillTools({
           </select>
         </label>
         <div className="buttons">
-          {" "}
           <button
             type="button"
             onClick={() => {
@@ -171,7 +170,7 @@ export function ShiftFillTools({
               前の月の終わりの{cycle}日の続きで、この月を繰り返す
             </button>
           )}
-        </div>{" "}
+        </div>
       </fieldset>
       {fill && (
         <div role="alert">
