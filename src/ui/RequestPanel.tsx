@@ -51,6 +51,7 @@ import {
 import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { useFieldErrors } from "./field-error";
+import { ConfirmBox } from "./ConfirmBox";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { reasonText, requestSummary } from "./request-summary";
 
@@ -254,8 +255,19 @@ export function RequestPanel({
       })
     : undefined;
 
+  // 続けて押すと、上へ詰まった次の申請も取り消されるので、確かめてから行う。欄は1つだけ開く（D-091、AC-K106）
+  const [withdrawing, setWithdrawing] = useState<string>();
+  const withdraw = (requestId: string) => {
+    setWithdrawing(undefined);
+    const error = state.run(() =>
+      withdrawRequest(dependencies, requestId, user.id),
+    );
+    onError(error);
+    setStatus(error === undefined ? "申請を取り消しました。" : undefined);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    setWithdrawing(undefined);
     // 時刻を作るのも確かめの中で行う。無い日付だと時刻を作る所で例外になり、知らせが出ないため。D-052、AC-D30
     const error = state.run(
       () =>
@@ -712,20 +724,22 @@ export function RequestPanel({
                 {` ${nameOfEmployee(r.proxyId)}さんが代わりに申請`}
               </span>
             )}
-            {r.status === "pending" && (
-              <button
-                type="button"
-                onClick={() =>
-                  onError(
-                    state.run(() =>
-                      withdrawRequest(dependencies, r.id, user.id),
-                    ),
-                  )
-                }
-              >
-                取り消す
-              </button>
-            )}
+            {r.status === "pending" &&
+              (withdrawing === r.id ? (
+                <ConfirmBox
+                  confirmLabel="取り消しを確定する"
+                  onConfirm={() => withdraw(r.id)}
+                  onCancel={() => setWithdrawing(undefined)}
+                >
+                  <p>
+                    この申請を取り消します。取り消した申請は戻せません。要る時は、申請し直します。
+                  </p>
+                </ConfirmBox>
+              ) : (
+                <button type="button" onClick={() => setWithdrawing(r.id)}>
+                  取り消す
+                </button>
+              ))}
           </li>
         ))}
       </ul>

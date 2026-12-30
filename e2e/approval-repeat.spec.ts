@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { login, openTab, openWithTestData, switchUser } from "./helpers";
+import { pressRepeatedly, sizes, wide, type Scene } from "./press-repeatedly";
 
 /*
  * 守る条件（不具合 D-091、AC-K104、AC-G27）
@@ -12,27 +13,6 @@ import { login, openTab, openWithTestData, switchUser } from "./helpers";
  *
  * 画面の大きさ、押す所、間を増やして確かめる時は、REPEAT_WIDE=1 を付けて動かす
  */
-const wide = process.env.REPEAT_WIDE === "1";
-const sizes: readonly (readonly [number, number])[] = wide
-  ? [
-      [320, 640],
-      [360, 740],
-      [390, 660],
-      [430, 700],
-      [768, 900],
-      [1024, 700],
-      [1280, 700],
-    ]
-  : [
-      [320, 640],
-      [1280, 700],
-    ];
-const blocks = wide
-  ? (["start", "center", "end"] as const)
-  : (["center", "end"] as const);
-/** 続けて押す間。読まずに押す人の速さで、画面が動き終わるのを待つための時間ではない */
-const intervals = wide ? [150, 400] : [250];
-
 const requestCards = (page: Page) =>
   page.getByRole("list", { name: "承認待ちの申請" }).getByRole("listitem");
 const closeCards = (page: Page) =>
@@ -107,9 +87,6 @@ async function prepareApproval(
   await switchUser(page, "E003");
 }
 const threeDays = ["2026-12-16", "2026-12-17", "2026-12-18"];
-
-/** 続けて押すボタンと、それで変わってよい分 */
-type Scene = Readonly<{ button: Locator; changed: readonly string[] }>;
 
 /** 1件目の申請と、2人目と3人目の月の確定の確かめを、続けて開く */
 async function openConfirms(page: Page) {
@@ -392,59 +369,6 @@ const closingScenes: Readonly<Record<string, (page: Page) => Promise<Scene>>> =
     }),
   };
 
-/** 大きさ、押す所、間を変えて、同じ所を続けて押し、変わった分を確かめる */
-async function pressRepeatedly(
-  page: Page,
-  openPanel: () => Promise<void>,
-  openScene: (page: Page) => Promise<Scene>,
-  screens = sizes,
-) {
-  const saved = await page.evaluate(() => JSON.stringify(localStorage));
-  const app = page.url();
-  const failures: string[] = [];
-  for (const [width, height] of screens)
-    for (const block of blocks)
-      for (const interval of intervals)
-        // ボタンのまん中と、下の端
-        for (const part of [0.5, 0.97]) {
-          await page.setViewportSize({ width, height });
-          await page.evaluate((text) => {
-            localStorage.clear();
-            for (const [key, value] of Object.entries(JSON.parse(text)))
-              localStorage.setItem(key, String(value));
-          }, saved);
-          // 続けて押した所に下のリンクが来て、説明書のページへ移ることがある
-          if (new URL(page.url()).pathname !== new URL(app).pathname)
-            await page.goto(app);
-          await page.reload();
-          await openPanel();
-          const before = await stagesOf(page);
-          const { button, changed } = await openScene(page);
-          await button.evaluate(
-            (element, at) =>
-              element.scrollIntoView({ block: at, inline: "center" }),
-            block,
-          );
-          const box = (await button.boundingBox())!;
-          for (let count = 0; count < 4; count += 1) {
-            await page.mouse.click(
-              box.x + box.width / 2,
-              box.y + box.height * part,
-            );
-            await page.waitForTimeout(interval);
-          }
-          const after = await stagesOf(page);
-          const actual = Object.keys(after).filter(
-            (key) => before[key] !== after[key],
-          );
-          if (actual.sort().join() !== [...changed].sort().join())
-            failures.push(
-              `${width}×${height} ${block} ${interval}ミリ秒 ${part}：${actual.join("、") || "変わらない"}`,
-            );
-        }
-  expect(failures).toEqual([]);
-}
-
 test.describe("同じ所を続けて押す", () => {
   test.describe.configure({ timeout: wide ? 900_000 : 60_000 });
   for (const [name, { days = threeDays, open }] of Object.entries(
@@ -457,6 +381,7 @@ test.describe("同じ所を続けて押す", () => {
         await prepareApproval(page, days);
         await pressRepeatedly(
           page,
+          stagesOf,
           async () => {
             await openTab(page, "承認");
             await expect(requestCards(page)).toHaveCount(days.length);
@@ -476,7 +401,7 @@ test.describe("同じ所を続けて押す", () => {
         await copyCloses(page, "approved");
         await page.reload();
         await login(page, "E002");
-        await pressRepeatedly(page, () => openClosing(page), open);
+        await pressRepeatedly(page, stagesOf, () => openClosing(page), open);
       },
     );
 });
@@ -530,6 +455,7 @@ test.describe("画面を送れない時に、確かめを開くボタンを続�
         for (const first of firsts)
           await pressRepeatedly(
             page,
+            stagesOf,
             async () => {
               await openTab(page, "承認");
               await expect(closeCards(page)).toHaveCount(2);
@@ -555,6 +481,7 @@ test.describe("画面を送れない時に、確かめを開くボタンを続�
       await login(page, "E002");
       await pressRepeatedly(
         page,
+        stagesOf,
         async () => {
           await openClosing(page);
           await expect(
