@@ -147,7 +147,7 @@ legend {
 }
 
 /* 確かめの欄の中の理由は、名前を上、欄を下に置く */
-[role="alert"] label > textarea {
+.close-confirm label > textarea {
   display: block;
   box-sizing: border-box;
   width: min(100%, 24rem);
