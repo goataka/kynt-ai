@@ -43,7 +43,8 @@ test(
   { tag: ["@UC-05", "@P-02", "@P-03", "@P-04"] },
   async ({ page }) => {
     await openWithTestData(page);
-    await page.setViewportSize({ width: 1280, height: 800 });
+    const widths = [1280, 1024, 768] as const;
+    await page.setViewportSize({ width: widths[0], height: 800 });
     const nav = page.getByRole("navigation", { name: "画面の切り替え" });
     const stretched: string[] = [];
     let measured = 0;
@@ -55,8 +56,15 @@ test(
       );
       for (const tab of tabs) {
         await openTab(page, tab);
-        const found = await stretchedButtons(page);
-        stretched.push(...found.map((text) => `${id} ${tab}${text}`));
+        // 欄の折り返し方で、ボタンが高い欄と同じ行に来るかが変わるので、幅を変えて測る
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: 800 });
+          const found = await stretchedButtons(page);
+          stretched.push(
+            ...found.map((text) => `幅${width} ${id} ${tab}${text}`),
+          );
+        }
+        await page.setViewportSize({ width: widths[0], height: 800 });
         // もとの不具合のあった所を、開いて測っていることを確かめる
         if (tab === "シフト") {
           await expect(
