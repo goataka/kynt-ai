@@ -368,6 +368,18 @@ const closingScenes: Readonly<Record<string, (page: Page) => Promise<Scene>>> =
         changed: [],
       };
     },
+    理由を書いて締めを解除する: async (page) => {
+      await page.getByRole("button", { name: "E004の締めを解除する" }).click();
+      await page.getByLabel(/^E004の解除の理由/).fill("打刻の直し");
+      return {
+        button: page.getByRole("button", { name: "締めの解除を確定する" }),
+        changed: ["E004 2026-11"],
+      };
+    },
+    締めの解除の確かめを開くボタン: async (page) => ({
+      button: page.getByRole("button", { name: "E004の締めを解除する" }),
+      changed: [],
+    }),
     締めの確かめを開くボタン: async (page) => ({
       button: page.getByRole("button", { name: "E006を締める" }),
       changed: [],

@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef } from "react";
+import type { useFieldErrors } from "./field-error";
 import { focusInView, proceedMark } from "./focus-in-view";
+
+type ErrorProps = ReturnType<ReturnType<typeof useFieldErrors>["fieldProps"]>;
 
 type Props = Readonly<{
   /** 知らせの上に出す、進めると何が起きるかの説明。不具合 D-035 */
@@ -18,6 +21,8 @@ type Props = Readonly<{
         label?: string;
         value: string;
         onChange: (value: string) => void;
+        /** 書かずに進めた時に、欄へ誤りの印と文を付ける（AC-K11） */
+        errorPropsOf: (hint: string | undefined) => ErrorProps;
       }>
     | undefined;
 }>;
@@ -61,7 +66,7 @@ export function CloseWarningConfirm({
           {reason.label ?? "直さないまま進める理由（必須）"}
           <textarea
             ref={reasonRef}
-            aria-describedby={describedBy}
+            {...reason.errorPropsOf(describedBy)}
             value={reason.value}
             onChange={(e) => reason.onChange(e.target.value)}
           />

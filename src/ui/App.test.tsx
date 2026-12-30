@@ -2390,7 +2390,7 @@ describe("申請と承認の画面", () => {
       expect.stringMatching(/^締め済み\d+人締めが済んだ$/),
     ]);
     expect(screen.getByText("月の締めの流れ")).toBeTruthy();
-    expect(screen.getByText(/「（従業員番号）を締める」を押す/)).toBeTruthy();
+    expect(screen.getByText(/の人の「締める」を押す/)).toBeTruthy();
     const notes = screen
       .getByText("給与向けのCSVの列の意味")
       .closest("details");
@@ -2470,9 +2470,9 @@ describe("申請と承認の画面", () => {
       });
       const e004 = within(table).getByRole("row", { name: /E004/ });
       const cells = within(e004).getAllByRole("cell");
-      // 締めの状態と締めの2列は、氏名の隣にある（AC-G22）
-      expect(cells[6]?.textContent).toMatch(/^\d+:\d{2}$/);
-      expect(cells[5]?.textContent).toMatch(/^\d+$/);
+      // 締めの状態と締めの2列は、氏名の隣にある（AC-G22）。その次が出勤日数、実労働（AC-G32）
+      expect(cells[5]?.textContent).toMatch(/^\d+:\d{2}$/);
+      expect(cells[4]?.textContent).toMatch(/^\d+$/);
 
       fireEvent.change(format, { target: { value: "decimalHours" } });
       expect(screen.getByText(/端数は切り上げます/)).toBeTruthy();
@@ -3708,7 +3708,8 @@ describe("申請と承認の画面", () => {
       );
     const table = () =>
       within(screen.getByRole("table", { name: /分の給与向けの集計/ }));
-    const people = () => table().getAllByRole("row").length - 1;
+    // 見出しの行と、人がいる時の合計の行（AC-G32）を除く
+    const people = () => Math.max(table().getAllByRole("row").length - 2, 0);
     const all = people();
     expect(stage(/^すべて/).textContent).toContain(`${all}人`);
     expect(stage(/^すべて/).getAttribute("aria-pressed")).toBe("true");
@@ -3724,6 +3725,140 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText("当てはまる人はいません。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "すべてを見る" }));
     expect(people()).toBe(all);
+  });
+
+  it("AC-K11 AC-G32 理由を書かずに締めの解除を確定すると、理由の欄に誤りの印と文が付く。同じ人のボタンをもう一度押しても、書いた理由は消えない", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    const open = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "E004の締めを解除する" }),
+      );
+    open();
+    const reason =
+      screen.getByLabelText<HTMLTextAreaElement>("E004の解除の理由（必須）");
+    expect(reason.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "締めの解除を確定する" }),
+    );
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    const described = (reason.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join("");
+    // 何が起きるかの文と、誤りの文の両方を読む
+    expect(described).toContain("未確定に戻り");
+    expect(described).toContain("締めを解除する理由を書いてください。");
+
+    fireEvent.change(reason, { target: { value: "数字の直し" } });
+    open();
+    expect(
+      screen.getByLabelText<HTMLTextAreaElement>("E004の解除の理由（必須）")
+        .value,
+    ).toBe("数字の直し");
+  });
+
+  it("AC-G32 締めの表は、主な列と合計の行を出し、段階で絞ると合計も変わる。「すべての列」でCSVと同じ列が出る", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    const table = () =>
+      within(screen.getByRole("table", { name: /分の給与向けの集計/ }));
+    const headers = () =>
+      table()
+        .getAllByRole("columnheader")
+        .map(({ textContent }) => textContent);
+    const total = (name: RegExp) =>
+      within(table().getByRole("rowheader", { name }).closest("tr")!)
+        .getAllByRole("cell")
+        .map(({ textContent }) => textContent);
+    expect(headers()).toEqual([
+      "従業員番号",
+      "氏名",
+      "締めの状態",
+      "締め",
+      "出勤日数",
+      "実労働",
+      "法定外",
+      "うち60時間超",
+      "深夜",
+      "法定休日",
+      "所定休日",
+      "有休取得日数",
+      "欠勤日数",
+      "記録なし日数",
+    ]);
+    const all = total(/^合計$/);
+    expect(all[0]).toMatch(/^\d+人$/);
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "締めの段階で絞る" })).getByRole(
+        "button",
+        { name: /^締め済み/ },
+      ),
+    );
+    // 1人だけにすると、合計はその人の数と同じになる
+    const one = within(table().getByRole("row", { name: /E004/ }))
+      .getAllByRole("cell")
+      .slice(4)
+      .map(({ textContent }) => textContent);
+    expect(total(/^合計$/)[0]).toBe("1人");
+    expect(total(/^合計$/).slice(2)).toEqual(one);
+    expect(all.slice(2)).toHaveLength(one.length);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "列" }), {
+      target: { value: "all" },
+    });
+    expect(headers().filter((name) => !/^締め/.test(name ?? ""))).toEqual(
+      payrollColumns.map(([label]) => label),
+    );
+  });
+
+  it("AC-G32 締めの解除は、その人の行の下で、だれのどの月かを確かめ、理由を書いてから行う", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    const reopen = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "E004の締めを解除する" }),
+      );
+    const proceed = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "締めの解除を確定する" }),
+      );
+    reopen();
+    expect(
+      screen.getByText(/田中 翔太さんの2026-11分の締めを解除します/),
+    ).toBeTruthy();
+    // 理由が無いと、解除できない
+    proceed();
+    expect(screen.getByRole("alert").textContent).toContain("理由");
+    expect(
+      screen.getByRole("button", { name: "E004の締めを解除する" }),
+    ).toBeTruthy();
+    // やめると、書いた理由は残さない
+    fireEvent.change(screen.getByLabelText("E004の解除の理由（必須）"), {
+      target: { value: "打刻の直し" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+    reopen();
+    const reason =
+      screen.getByLabelText<HTMLTextAreaElement>("E004の解除の理由（必須）");
+    expect(reason.value).toBe("");
+    fireEvent.change(reason, { target: { value: "打刻の直し" } });
+    proceed();
+    expect(
+      screen.getByText("E004の2026-11分の締めを解除しました。"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "E004の締めを解除する" }),
+    ).toBeNull();
   });
 
   it("AC-K62 人事は会社のルールのタブで会社のルールの設定ファイルを読み込め、休息の時間の欄が読み込んだ値になる", async () => {

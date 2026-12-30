@@ -8,11 +8,14 @@ import {
   exportPayrollCsv,
   formatPayrollMinutes,
   payrollColumns,
+  type PayrollRow,
   PayrollRuleError,
   PayrollTimeFormat,
   payrollCsvFileOf,
   payrollMonthStateOf,
   payrollRowsOf,
+  payrollTotalOf,
+  payrollValueOf,
   toPayrollCsv,
   closedPayrollChangesOf,
 } from "./payroll";
@@ -777,5 +780,53 @@ describe("異動の所属 要件 H-06", () => {
 
     expect(departmentIn("2026-11")).toBe("店舗");
     expect(departmentIn("2026-12")).toBe("開発");
+  });
+});
+
+describe("AC-G32 給与向けの集計の合計", () => {
+  it.each(Object.values(PayrollTimeFormat))(
+    "どの列も、CSVの同じ列を1人ずつ足した数と同じになる（%s）",
+    async (format) => {
+      const dependencies = await setup();
+      const rows = payrollRowsOf(
+        dependencies,
+        find(dependencies, "E002"),
+        "2026-12",
+      );
+      const minutesOf = (value: string | number) => {
+        const [hours, minutes] = String(value).split(":");
+        return minutes === undefined
+          ? Number(value)
+          : Number(hours) * 60 + Number(minutes);
+      };
+      let compared = 0;
+      for (const [label, key] of payrollColumns) {
+        const total = payrollTotalOf(rows, key, format);
+        if (typeof rows[0]?.[key] !== "number") {
+          expect(total, label).toBeUndefined();
+          continue;
+        }
+        const added = rows.reduce(
+          (n, row) => n + minutesOf(payrollValueOf(row, key, format)),
+          0,
+        );
+        expect(minutesOf(total!), label).toBeCloseTo(added, 5);
+        if (added > 0) compared += 1;
+      }
+      expect(compared).toBeGreaterThan(5);
+    },
+  );
+
+  it("0.5日ずつの有休と、端数を切り上げた時間の小数も、誤差なく足す", () => {
+    const row = { annualLeaveDays: 0.1, actualMinutes: 1 } as PayrollRow;
+    const rows = [row, row, row];
+    expect(payrollTotalOf(rows, "annualLeaveDays")).toBe(0.3);
+    // 1分は0.02時間に切り上がるので、3人で0.06。合計の3分を直に直した0.05ではない
+    expect(
+      payrollTotalOf(rows, "actualMinutes", PayrollTimeFormat.decimalHours),
+    ).toBe("0.06");
+    expect(
+      payrollTotalOf(rows, "actualMinutes", PayrollTimeFormat.hoursMinutes),
+    ).toBe("0:03");
   });
 });
