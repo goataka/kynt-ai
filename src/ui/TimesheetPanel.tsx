@@ -2,7 +2,7 @@ import { leaveTextOn } from "../usecases/leave-text";
 import { absenceKindLabels, absenceOn } from "../domain/absence";
 import { closedPayrollChangesOf } from "../usecases/payroll";
 import { finalizedUntilOf } from "../usecases/work-dates";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   instantText,
   timeOnWorkDate,
@@ -436,7 +436,15 @@ export function TimesheetPanel({
         </div>
         <div>
           <dt>締め</dt>
-          <dd>{closeStageLabels[stage]}</dd>
+          <dd className="tile-words">
+            {/* 狭い画面で2行になる時は、「本人が」と「確定」の間で分ける */}
+            {closeStageLabels[stage].split(/(?<=が)/).map((words, index) => (
+              <Fragment key={words}>
+                {index > 0 && <wbr />}
+                {words}
+              </Fragment>
+            ))}
+          </dd>
         </div>
       </dl>
       <TableScroll label={`${target.name}さんの${month}の勤務表`}>
