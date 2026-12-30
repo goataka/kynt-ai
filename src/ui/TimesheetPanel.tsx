@@ -308,14 +308,14 @@ export function TimesheetPanel({
     return (
       <section aria-labelledby="timesheet-heading">
         <h2 id="timesheet-heading">勤務表（印刷用）</h2>
-        <p className="no-print">
+        <div className="buttons no-print">
           <button type="button" onClick={() => window.print()}>
             印刷する
           </button>
           <button type="button" onClick={() => setPrinting(false)}>
             勤務表に戻る
           </button>
-        </p>
+        </div>
         <PrintableTimesheet
           target={target}
           month={month}
@@ -743,28 +743,30 @@ export function TimesheetPanel({
           。給与向けのCSVは締めた時の値で出します。上の勤務表は今の計算です。
         </p>
       )}
-      <button type="button" onClick={() => setPrinting(true)}>
-        印刷用に開く
-      </button>
-      {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
-        <button
-          type="button"
-          onClick={() => {
-            // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
-            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
-            setCloseWarnings(
-              closeWarningsOf(
-                state.dependencies,
-                user.id,
-                month,
-                CloseAction.confirm,
-              ),
-            );
-          }}
-        >
-          この月の勤務表を確定する
+      <div className="buttons">
+        <button type="button" onClick={() => setPrinting(true)}>
+          印刷用に開く
         </button>
-      )}
+        {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
+          <button
+            type="button"
+            onClick={() => {
+              // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
+              // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
+              setCloseWarnings(
+                closeWarningsOf(
+                  state.dependencies,
+                  user.id,
+                  month,
+                  CloseAction.confirm,
+                ),
+              );
+            }}
+          >
+            この月の勤務表を確定する
+          </button>
+        )}
+      </div>
       {closeWarnings !== undefined && (
         <CloseWarningConfirm
           warnings={closeWarnings}

@@ -25,12 +25,14 @@ export function CancelButton({ dirty, onCancel }: Props) {
   return (
     <>
       <p role="alert">変えた所があります。捨てて閉じますか。</p>
-      <button type="button" onClick={onCancel}>
-        入力を捨てて閉じる
-      </button>
-      <button type="button" onClick={() => setAsking(false)}>
-        編集を続ける
-      </button>
+      <div className="buttons">
+        <button type="button" onClick={onCancel}>
+          入力を捨てて閉じる
+        </button>
+        <button type="button" onClick={() => setAsking(false)}>
+          編集を続ける
+        </button>
+      </div>
     </>
   );
 }

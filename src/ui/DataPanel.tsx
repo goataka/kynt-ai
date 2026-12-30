@@ -210,12 +210,14 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
               </label>
             </fieldset>
           )}
-          <button type="button" ref={proceedRef} onClick={proceed}>
-            {proceedLabel[pending.kind]}
-          </button>
-          <button type="button" onClick={() => setPending(undefined)}>
-            やめる
-          </button>
+          <div className="buttons">
+            <button type="button" ref={proceedRef} onClick={proceed}>
+              {proceedLabel[pending.kind]}
+            </button>
+            <button type="button" onClick={() => setPending(undefined)}>
+              やめる
+            </button>
+          </div>
         </div>
       )}
       <StatusMessage shown={status} />
