@@ -664,6 +664,11 @@ test(
         await expect(
           page.getByRole("heading", { level: 2, name: /勤務形態/ }),
         ).toBeVisible();
+        // 開き直すと、また上から見える
+        await nav.getByRole("button", { name: "その他" }).click();
+        await expect(nav.getByText("自分の勤務")).toBeInViewport({ ratio: 1 });
+        expect(await nav.evaluate((element) => element.scrollTop)).toBe(0);
+        await nav.getByRole("button", { name: "打刻" }).click();
       }
     }
   },

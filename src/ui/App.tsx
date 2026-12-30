@@ -132,6 +132,11 @@ export function App({
   const [tab, setTab] = useState<Tab>(Tab.punch);
   // スマートフォンの下の帯で「その他」を開いているか
   const [moreOpen, setMoreOpen] = useState(false);
+  // 開き直した一覧は、いつも上から見せる。前に下まで動かした所が残ると、上の画面が隠れて見える（D-096）
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (moreOpen && navRef.current) navRef.current.scrollTop = 0;
+  }, [moreOpen]);
   const [error, setError] = useState<string>();
   // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
   const [startShown, showStart] = useStatusMessage();
@@ -507,6 +512,7 @@ export function App({
                * スマートフォンでは毎日使う4つだけを帯に置き、残りは「その他」で開く一覧から選ぶ。AC-K41 AC-K55
                */}
               <nav
+                ref={navRef}
                 aria-label="画面の切り替え"
                 className={moreOpen ? "tab-groups more-open" : "tab-groups"}
               >
