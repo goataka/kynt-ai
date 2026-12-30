@@ -356,36 +356,27 @@ export function TimesheetPanel({
         申請へ
       </button>
     );
-    const decisions = (canDecideAbsent || canUndoAbsent) && (
-      <>
-        {canDecideAbsent && (
-          <button
-            type="button"
-            className="link-button"
-            aria-label={`${date}を欠勤にする`}
-            onClick={(event) => {
-              // 押すと同じ所が「欠勤を取り消す」に替わる。続けて押した分で取り消さない（D-091）
-              ignoreRepeatedPress(event);
-              decideAbsence(date, true);
-            }}
-          >
-            欠勤にする
-          </button>
-        )}
-        {canUndoAbsent && (
-          <button
-            type="button"
-            className="link-button"
-            aria-label={`${date}の欠勤を取り消す`}
-            onClick={(event) => {
-              ignoreRepeatedPress(event);
-              decideAbsence(date, false);
-            }}
-          >
-            欠勤を取り消す
-          </button>
-        )}
-      </>
+    // 欠勤と決めた日は「記録なし」でなくなるので、出るのはどちらか1つ
+    // 押すと同じ所がもう一方に替わる。続けて押した分で元に戻さない（D-091）
+    const decision = canUndoAbsent
+      ? { label: "欠勤を取り消す", name: `${date}の欠勤を取り消す` }
+      : canDecideAbsent
+        ? { label: "欠勤にする", name: `${date}を欠勤にする` }
+        : undefined;
+    const decisions = decision && (
+      <button
+        // 文だけを替えると、Enter を続けて押した分がもう一方を押す。別のボタンとして作り直す
+        key={decision.label}
+        type="button"
+        className="link-button"
+        aria-label={decision.name}
+        onClick={(event) => {
+          ignoreRepeatedPress(event);
+          decideAbsence(date, !canUndoAbsent);
+        }}
+      >
+        {decision.label}
+      </button>
     );
     if (!requestAction && !decisions) return undefined;
     return { request: requestAction, decisions };

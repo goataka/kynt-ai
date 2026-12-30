@@ -126,5 +126,12 @@ test(
         [1280, 800],
       ],
     );
+    // キーボードの Enter を続けて押した時
+    const absent = page.getByRole("button", { name: "2026-12-11を欠勤にする" });
+    await absent.focus();
+    for (let n = 0; n < 2; n += 1) await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "2026-12-11の欠勤を取り消す" }),
+    ).toBeVisible();
   },
 );
