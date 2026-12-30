@@ -2495,6 +2495,36 @@ describe("申請と承認の画面", () => {
     ]);
   });
 
+  it("AC-G28 まとめて承認する途中で承認できない月があれば、その月と理由を出し、ほかの月は承認する", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    monthlyCloses.save({ ...source, id: "E006-2026-11", employeeId: "E006" });
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    // 確かめの欄を開いた後に、保存だけが未確定に変わった（画面の読み直しが間に合わない時）
+    monthlyCloses.save({ ...source, stage: "open" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "2件の月の承認を確定する" }),
+    );
+
+    expect(
+      screen.getByText(
+        /^1件の月の確定を承認しました。承認できなかった月：伊藤 大輔さんの2026-11分（.*未確定.*）$/,
+      ),
+    ).toBeTruthy();
+    const stageOf = (id: string) =>
+      monthlyCloses.list().find((c) => c.employeeId === id)?.stage;
+    expect(["E005", "E006"].map(stageOf)).toEqual(["open", "approved"]);
+  });
+
   it("AC-G22 人事が、上長の承認した人のうち締める前の知らせの無い人を、確かめてからまとめて締める", async () => {
     // 試しのデータで、E005 は 2026-11 分を確定している。上長の E003 が承認する
     await renderWithDemoData("E003");

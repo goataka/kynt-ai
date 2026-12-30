@@ -760,7 +760,7 @@ test.describe("月の確定をまとめて承認する確かめ", () => {
 
   for (const [width, height] of [
     [320, 640],
-    [1280, 700],
+    [1280, 400],
   ] as const)
     test(
       `AC-G28 幅${width}で、一覧の初めから合計を見せ、並べた月だけを承認する`,
@@ -805,4 +805,72 @@ test.describe("月の確定をまとめて承認する確かめ", () => {
         expect(after["E005 2026-12"]).toBe("confirmed");
       },
     );
+
+  // 開くボタンが画面の下の端にあると、欄が画面の外に開き、何が起きたか分からなかった（#684 のレビュー）
+  const counts = {
+    "2件": ["E006"],
+    "4件": undefined,
+    画面に収まらない数: null,
+  };
+  for (const [width, height] of [
+    [320, 640],
+    [390, 660],
+    [768, 900],
+    [1280, 700],
+  ] as const)
+    for (const [count, others] of Object.entries(counts))
+      test(
+        `AC-G28 幅${width}、${count}で、画面の下の端のボタンから開いても、一覧の初めが見え、押した所に確かめるボタンは来ない`,
+        { tag: ["@UC-06", "@P-03"] },
+        async ({ page }) => {
+          await page.setViewportSize({ width, height });
+          if (others === null) await prepareMany(page);
+          else {
+            // 上に申請のカードを並べ、ボタンを画面の下の端まで動かせるようにする
+            await prepareApproval(page, threeDays, others);
+            await openTab(page, "承認");
+          }
+          const opener = openQuietCloses(page);
+          // 見える範囲の下の端（スマートフォンの幅では、画面の切り替えの帯の上）に合わせる
+          await opener.evaluate((button) => {
+            const root = document.documentElement;
+            const covered =
+              Number.parseFloat(getComputedStyle(root).scrollPaddingBottom) ||
+              0;
+            window.scrollBy({
+              top:
+                button.getBoundingClientRect().bottom -
+                (root.clientHeight - covered),
+              behavior: "instant",
+            });
+          });
+          const place = (await opener.boundingBox())!;
+          const point = {
+            x: place.x + place.width / 2,
+            y: place.y + place.height / 2,
+          };
+          expect(point.y).toBeGreaterThan(height * 0.6);
+          await page.mouse.click(point.x, point.y);
+          const box = quietClosesBox(page);
+          await expect(box).toBeFocused();
+          await expect(box.getByRole("listitem").first()).toBeInViewport({
+            ratio: 1,
+          });
+          // 帯の下に隠れていないこと
+          const isShown = await box
+            .getByRole("listitem")
+            .first()
+            .evaluate((row) => {
+              const { left, top, bottom } = row.getBoundingClientRect();
+              return [top + 2, bottom - 2].every((y) =>
+                row.contains(document.elementFromPoint(left + 2, y)),
+              );
+            });
+          expect(isShown).toBe(true);
+          const before = await stagesOf(page);
+          for (let press = 0; press < 3; press += 1)
+            await page.mouse.click(point.x, point.y);
+          expect(await stagesOf(page)).toEqual(before);
+        },
+      );
 });

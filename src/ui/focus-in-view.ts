@@ -52,7 +52,7 @@ export function shiftAway(
 
 /**
  * 開いた確かめの欄に、キーボードの位置を移す。確かめのボタンが画面の外なら送り、押した所からは外す
- * 読んでから確かめる一覧のある欄は、キーボードの位置を欄そのものに置き、ボタンでなく一覧の初めを見せる（AC-G28）
+ * 読んでから確かめる一覧のある欄は、キーボードの位置を欄そのものに置き、ボタンでなく一覧の初めを見せる。押したボタンが画面の下の端にあった時も、一覧が画面の外に隠れたままにしない（AC-G28）
  * ページが画面に収まるなど、送る先が足りない時は、ページの下に余白ができるまで高さを足してから送る
  * 返す関数は、欄を畳む時に呼ぶ。足した高さを外す
  */
@@ -66,12 +66,15 @@ export function focusInView(
   // スマートフォンの幅では、下の端に画面の切り替えの帯がある
   const covered =
     Number.parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0;
-  const { top, bottom } = proceed.getBoundingClientRect();
-  if (target?.contains(proceed) && target !== proceed) {
-    if (target.getBoundingClientRect().top < 0)
-      target.scrollIntoView?.({ block: "start" });
-  } else if (top < 0 || bottom > root.clientHeight - covered)
-    proceed.scrollIntoView?.({ block: "center" });
+  // 読んでから確かめる欄か。欄の全部が見えていなければ、欄の初めを画面の上に出す
+  const reading =
+    target && target !== proceed && target.contains(proceed)
+      ? target
+      : undefined;
+  const shown = reading ?? proceed;
+  const { top, bottom } = shown.getBoundingClientRect();
+  if (top < 0 || bottom > root.clientHeight - covered)
+    shown.scrollIntoView?.({ block: reading ? "start" : "center" });
   if (!pressed) return undefined;
   const boxes = [...document.querySelectorAll("[data-proceed]")].map((button) =>
     button.getBoundingClientRect(),
@@ -79,6 +82,8 @@ export function focusInView(
   const min = -window.scrollY;
   const max = root.scrollHeight - root.clientHeight - window.scrollY;
   const shift =
+    // 読む欄は、上へ送り足すと一覧の初めが隠れるので、先に下へずらす
+    (reading ? shiftAway(pressed, boxes, { min, max: 0 }) : undefined) ??
     shiftAway(pressed, boxes, { min, max }) ??
     // 下へは、高さを足せばいくらでも送れるので、必ず外せる
     shiftAway(pressed, boxes, { min, max: Number.POSITIVE_INFINITY }) ??
