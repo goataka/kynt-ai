@@ -291,12 +291,13 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
               <th>番号</th>
               <th>氏名</th>
               <th>基準日</th>
+              {/* いちばん先に見る残りは、狭い画面で隠れる右の端でなく、基準日の次に置く。付与日数は「付与なし」の理由で長くなるので、その前にする（AC-E46） */}
+              <th>残り</th>
               <th>付与日数</th>
               <th>取得日</th>
               <th>取得日数</th>
               <th>この付与から使った日数</th>
               <th>時効で消えた日数</th>
-              <th>残り</th>
             </tr>
           </thead>
           <tbody>
@@ -306,17 +307,17 @@ function LeaveLedger({ state }: Readonly<{ state: AppState }>) {
                   <td>{employee.id}</td>
                   <td>{employee.name}</td>
                   <td>{grant.grantDate}</td>
+                  <td>
+                    {amounts.remainingDays}
+                    {!showsPast &&
+                      pastRemaining !== undefined &&
+                      `（ほかに前の分${pastRemaining}）`}
+                  </td>
                   <td>{grantDaysLabel(grant)}</td>
                   <td>{takenDates.join("、")}</td>
                   <td>{amounts.takenDays}</td>
                   <td>{amounts.usedDays}</td>
                   <td>{amounts.expiredDays}</td>
-                  <td>
-                    {amounts.remainingDays}
-                    {!showsPast &&
-                      pastRemaining !== undefined &&
-                      `（ほかに、前の基準日の分が${pastRemaining}）`}
-                  </td>
                 </tr>
               ),
             )}

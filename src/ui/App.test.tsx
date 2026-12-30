@@ -1618,12 +1618,12 @@ describe("申請と承認の画面", () => {
       "番号",
       "氏名",
       "基準日",
+      "残り",
       "付与日数",
       "取得日",
       "取得日数",
       "この付与から使った日数",
       "時効で消えた日数",
-      "残り",
     ]);
     const cellsOf = (name: RegExp) =>
       within(within(ledger).getByRole("row", { name }))
@@ -1633,12 +1633,12 @@ describe("申請と承認の画面", () => {
       "E007",
       "山本 さくら",
       "2026-10-01",
+      "9日",
       "10日",
       "2026-12-17（午前半休）、2026-12-18（午後半休）",
       "1日",
       "1日",
       "",
-      "9日",
     ]);
     // 初めは今の基準日の分だけを出し、前の分は押すと出る（AC-E45）
     expect(
@@ -1647,7 +1647,8 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByLabelText(/^前の基準日も出す（\d+件）$/));
     // 2024-10-01の付与は、期間の取得6日のほかに、次の基準日の後の取得にも使われた（D-058）
     const expired = cellsOf(/E002.*2024-10-01/);
-    expect(expired.slice(5)).toEqual(["6日", "14日", "6日", "0日"]);
+    expect(expired[3]).toBe("0日");
+    expect(expired.slice(6)).toEqual(["6日", "14日", "6日"]);
   });
 
   it("AC-E45 管理簿は、人ごとに今の基準日の1行を出し、番号か氏名で絞り込め、前の基準日の分も出せる", async () => {
@@ -1668,9 +1669,9 @@ describe("申請と承認の画面", () => {
     expect(ids()).toEqual(["E002"]);
     // 前の基準日の分に使える残りがあることが、1行だけの時も分かる
     const remaining = () =>
-      within(ledger).getAllByRole("row")[1]?.querySelector("td:last-child")
+      within(ledger).getAllByRole("row")[1]?.querySelectorAll("td")[3]
         ?.textContent;
-    expect(remaining()).toBe("20日（ほかに、前の基準日の分が20日）");
+    expect(remaining()).toBe("20日（ほかに前の分20日）");
     const past = screen.getByLabelText(/^前の基準日も出す（/);
     const count = Number(
       /（(\d+)件）/.exec(past.closest("label")?.textContent ?? "")?.[1],
@@ -1679,7 +1680,7 @@ describe("申請と承認の画面", () => {
     fireEvent.click(past);
     expect(ids()).toHaveLength(1 + count);
     // 前の分も出した時は、行ごとの残りだけにし、二重に数えない
-    expect(within(ledger).queryByText(/ほかに、前の基準日の分が/)).toBeNull();
+    expect(within(ledger).queryByText(/ほかに前の分/)).toBeNull();
   });
 
   it("従業員の休暇の画面には管理簿が出ない", async () => {
