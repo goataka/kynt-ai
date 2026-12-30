@@ -506,6 +506,69 @@ test(
 );
 
 test(
+  "AC-K104 ほかのカードの欄を開いたままでも、申請が1件だけでも、判断した時に残りのカードは動かない",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    // 月の確定を4件にする。E005 の11月は、試しのデータで待っている
+    await login(page, "E004");
+    for (const id of ["E004", "E006", "E007"]) {
+      if (id !== "E004") await switchUser(page, id);
+      await openTab(page, "勤務表");
+      await page
+        .getByRole("button", { name: "この月の勤務表を確定する" })
+        .click();
+      await page.getByRole("button", { name: confirmMonthProceed }).click();
+    }
+    // 申請は1件だけ。月を確定していない人が出す
+    await switchUser(page, "E005");
+    await openTab(page, "申請");
+    await page.getByLabel("理由", { exact: true }).fill("締めの準備");
+    await page.getByRole("button", { name: "申請する", exact: true }).click();
+    await switchUser(page, "E003");
+    await openTab(page, "承認");
+    const requests = page
+      .getByRole("list", { name: "承認待ちの申請" })
+      .getByRole("listitem");
+    const closes = page
+      .getByRole("list", { name: "承認待ちの月の確定" })
+      .getByRole("listitem");
+    await expect(requests).toHaveCount(1);
+    await expect(closes).toHaveCount(4);
+    const place = (card: Locator) =>
+      card.evaluate((el) =>
+        Math.round(el.getBoundingClientRect().top + window.scrollY),
+      );
+    const first = closes.first();
+    const before = await place(first);
+    await requests.first().getByRole("button", { name: "承認する" }).click();
+    const opened = await place(first);
+    await requests
+      .first()
+      .getByRole("button", { name: "承認を確定する" })
+      .click();
+    await expect(requests).toHaveCount(0);
+    // 済んだカードは、押した時の高さのまま。初めから無かった絞りの欄は出ない
+    expect(await place(first)).toBe(opened);
+    expect(opened).toBeGreaterThanOrEqual(before);
+    await expect(page.getByLabel("申請の種類")).toHaveCount(0);
+
+    // 1件目の差し戻しの欄を開いて書いたまま、最後から2件目を差し戻す
+    await first.getByRole("button", { name: "月の確定を差し戻す" }).click();
+    const comment = first.getByLabel("本人に伝えること（任意）");
+    await comment.fill("10日を直してください");
+    const second = closes.nth(2);
+    await second.getByRole("button", { name: "月の確定を差し戻す" }).click();
+    const last = closes.last();
+    const lastPlace = await place(last);
+    await second.getByRole("button", { name: "差し戻しを確定する" }).click();
+    await expect(closes).toHaveCount(3);
+    expect(await place(last)).toBe(lastPlace);
+    await expect(comment).toHaveValue("10日を直してください");
+  },
+);
+
+test(
   "AC-K98 スマートフォンの幅で、並んだボタンはくっつかず、折り返しても左がそろう（D-087）",
   { tag: ["@UC-06", "@UC-10", "@P-03", "@P-04"] },
   async ({ page }) => {
