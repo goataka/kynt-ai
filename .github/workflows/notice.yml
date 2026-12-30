@@ -5,6 +5,7 @@ name: Slack への知らせ
 # - 公開の判定：「公開の基準」の後。レビューの役の判定の記録がある時だけ
 # - 公開の完了と、公開の後の確かめ：公開の後の E2E が通った後に1回
 # - 日次レポート：朝の「Status digest」の後
+# - 部品の判定：「部品の報告」の後。main に増えた部品があった時だけ
 # 承認や設定の依頼、質問、問題の報告は送らない（メインのチャットで伝える）
 # Webhook の URL は、main だけが使える環境 slack-notice に置く（docs/system-setup.md の12）。PRの実行と、PRで書き換えたこのファイルからは読めない
 # URL が無い間は、送らずに成功で終わる。有るのに送れない時は、失敗する
@@ -26,7 +27,7 @@ on:
         description: 番号が無い時：今やる理由
         type: string
   workflow_run:
-    workflows: [公開の基準, E2E, Status digest]
+    workflows: [公開の基準, E2E, Status digest, 部品の報告]
     types: [completed]
 
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('着手：{0}', inputs.number || inputs.title) || format('知らせ（{0}の後）', github.event.workflow_run.name) }}
@@ -43,7 +44,8 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      contains(fromJSON('["workflow_run", "workflow_dispatch", "schedule"]'), github.event.workflow_run.event)))
+      (contains(fromJSON('["workflow_run", "workflow_dispatch", "schedule"]'), github.event.workflow_run.event) ||
+      github.event.workflow_run.path == '.github/workflows/parts-report.yml')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -73,6 +75,15 @@ jobs:
           path: source
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
+      - if: github.event.workflow_run.path == '.github/workflows/parts-report.yml'
+        # 増えた部品が無かった実行には、成果物が無い
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: parts-report
+          path: source
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
       - id: text
         name: 文を作る
         # 外の文字列は環境変数で渡し、式の埋め込みをしない
@@ -90,6 +101,8 @@ jobs:
             .github/workflows/release-criteria.yml)
               if [ -f source/release-criteria.md ]; then node scripts/notice.mjs verdict source/release-criteria.md > notice/text.md; fi ;;
             .github/workflows/e2e.yml) node scripts/notice.mjs published > notice/text.md ;;
+            .github/workflows/parts-report.yml)
+              if [ -f source/notice.md ]; then cp source/notice.md notice/text.md; fi ;;
             .github/workflows/status-digest.yml)
               gh api "repos/$GITHUB_REPOSITORY/contents/daily-report.md?ref=reports" -H "Accept: application/vnd.github.raw+json" > daily.md
               node scripts/notice.mjs daily daily.md > notice/text.md ;;

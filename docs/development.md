@@ -33,7 +33,7 @@
 
 - **整形**：prettier。Markdown は対象外とし、markdownlint で確かめる
 - **Markdown**：markdownlint。日本語は1文を1行に書くため、行の長さの規則は使わない
-- **ワークフロー**：node-actionlint。保守の続いている派生版 @tktco/node-actionlint を使う
+- **ワークフロー**：公式の actionlint。[scripts/actionlint.mjs](../scripts/actionlint.mjs) が、台帳の版を1度だけ取り、中身の値が同じ時だけ動かす
 - **秘密情報**：secretlint
 - **個人情報**：[check-personal-info](https://github.com/goataka/kynt-ai-team/blob/main/scripts/check-personal-info.mjs) が、例示のための名前以外のメールアドレスと電話番号を見つける。見つけた文字列そのものはログに出さない。根拠は[情報セキュリティ規定](security/README.md)
 - **コミット前**：husky と lint-staged で、変更したファイルだけを見る。整形（Prettier）と Markdown の機械で直せる書式は、その場で直してコミットに入れる。直せない Markdown の指摘とワークフローの誤りは止め、秘密情報と個人情報も確かめる。クローンや worktree では、先に `pnpm install` しないとこの確かめが動かない
@@ -83,6 +83,7 @@
 
 ## 依存の更新
 
+- **使ってよい部品か**：[判断基準](https://github.com/goataka/kynt-ai-team/blob/main/docs/parts-criteria.md)で判定する。足す時の手順もそこにある
 - **待機日数**：公開から7日経過した版だけを使う。pnpm は [pnpm-workspace.yaml](../pnpm-workspace.yaml)、Dependabot は [dependabot.yml](../.github/dependabot.yml) で設定する
 - **kynt-ai-team**：待機日数と Dependabot の対象にしない。自分たちのリポジトリで、レビューを通ったコミットをこちらで選んで固定する（[開発の進め方](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md#実行の記録と機械の確かめ)）
 - **GitHub Actions**：ロックファイルでコミットに固定し、ワークフローには版のタグ（`actions/checkout@v7.0.1`）を書く。`gh actions-lock` がタグとコミットを結び付けて記録する

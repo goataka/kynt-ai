@@ -55,12 +55,29 @@ jobs:
           echo "actions-lock-fix-end"
           echo "::error::.github/workflows/actions.lock がワークフローと合わない。ログの直したワークフローとロックファイルを入れる"
           exit 1
-      - run: pnpm install --frozen-lockfile
       # PRごとの手順の確かめは、package.json に固定した kynt-ai-team の版で動く。固定したコミットが kynt-ai-team の main にあり、
       # 入ったものがそのコミットと同じ中身であることを確かめる（レビューを通っていない版で確かめないため）
       - uses: ./.github/actions/team-scripts
         with:
           into: ${{ runner.temp }}/kynt-ai-team
+      # 使ってよい部品の判断基準（kynt-ai-team の docs/parts-criteria.md）。入れる前に判定し、満たさない部品は CI でも入れない
+      # 基準か判定のしかたの変わった版に固定を替えた時は、すべての部品を判定し直す
+      - name: 使ってよい部品かを、増えた分だけ判定する
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          team="$RUNNER_TEMP/kynt-ai-team"
+          git fetch -q --no-tags --depth=1 origin "$BASE_SHA"
+          pinned() { jq -er '.devDependencies["kynt-ai-team"] | split("#")[1]'; }
+          before=$(git show "$BASE_SHA:package.json" | pinned)
+          after=$(pinned < package.json)
+          base=(--base "$BASE_SHA")
+          if ! git -C "$team" diff --quiet "$before" "$after" -- scripts/parts.mjs docs/parts-criteria.md; then base=(); fi
+          node "$team/scripts/parts.mjs" check "${base[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: pnpm install --frozen-lockfile
       - name: 固定した kynt-ai-team の版が入っていることを確かめる
         run: diff -r "$RUNNER_TEMP/kynt-ai-team/scripts" node_modules/kynt-ai-team/scripts
       # サプライチェーン：依存に、深刻度が高い既知の脆弱性が無いことを確かめる。全部の深刻度は毎月のセキュリティの確認で見る

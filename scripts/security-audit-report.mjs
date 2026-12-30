@@ -39,7 +39,7 @@ export function buildReport(env, now) {
     [
       "SEC-04",
       toResult(env.SEC04),
-      "pnpm audit。Dependabot の知らせは自動では見られない",
+      "pnpm audit と、使ってよい部品の判断基準（kynt-ai と kynt-ai-team のすべての部品）。Dependabot の知らせは自動では見られない",
     ],
     ["SEC-05", toResult(env.SEC05), "check-security.mjs workflows"],
     [

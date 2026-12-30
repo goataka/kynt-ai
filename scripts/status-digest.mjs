@@ -146,6 +146,7 @@ const watchedRuns = [
   ["deploy.yml", "release"],
   ["leaks.yml", "main"],
   ["monitor.yml", "main"],
+  ["parts-report.yml", "main"],
 ];
 
 function gh(path) {
