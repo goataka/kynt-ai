@@ -6,6 +6,8 @@ type Props = Readonly<{
   confirmLabel: string;
   /** 何の確かめかを表す文の id。同じ文字のボタンが並ぶ時に付ける */
   describedBy?: string;
+  /** 読んでから確かめる一覧がある時の、欄の名前。キーボードの位置を、ボタンでなく欄の初めに置く（AC-G28） */
+  readFirst?: string;
   onConfirm: () => void;
   onCancel: () => void;
   /** 進めると何が起きるかの文 */
@@ -19,14 +21,28 @@ type Props = Readonly<{
 export function ConfirmBox({
   confirmLabel,
   describedBy,
+  readFirst,
   onConfirm,
   onCancel,
   children,
 }: Props) {
   const confirmRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => focusInView(confirmRef.current, confirmRef.current), []);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(
+    () => focusInView(boxRef.current ?? confirmRef.current, confirmRef.current),
+    [],
+  );
+  const reading =
+    readFirst === undefined
+      ? {}
+      : {
+          ref: boxRef,
+          role: "group",
+          "aria-label": readFirst,
+          tabIndex: -1,
+        };
   return (
-    <div>
+    <div {...reading}>
       {children}
       <div className="buttons">
         <button
