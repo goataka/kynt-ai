@@ -465,9 +465,16 @@ test(
     await card.getByLabel("本人に伝えること（任意）").fill(lines.join("\n"));
     await card.getByRole("button", { name: "差し戻しを確定する" }).click();
     await expect(cards).toHaveCount(1);
-    await expect(
-      page.getByText(/^田中 翔太さんの2026-12分の確定を差し戻しました/),
-    ).toBeInViewport({ ratio: 1 });
+    const done = page.getByText(
+      /^田中 翔太さんの2026-12分の確定を差し戻しました/,
+    );
+    await expect(done).toBeInViewport({ ratio: 1 });
+    // 残ったカードの氏名が、文に隠れずに、文の下に見える。別の人の承認のボタンと取り違えないようにする
+    const name = cards.first().getByText(/^伊藤 大輔：/);
+    await expect(name).toBeInViewport({ ratio: 1 });
+    const doneBox = (await done.boundingBox())!;
+    const nameBox = (await name.boundingBox())!;
+    expect(nameBox.y).toBeGreaterThanOrEqual(doneBox.y + doneBox.height);
 
     await switchUser(page, "E004");
     await openTab(page, "勤務表");

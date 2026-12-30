@@ -202,7 +202,8 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
     await page.keyboard.press("Enter");
     // 確かめの段では「承認を確定する」に移るので、もう一度 Enter で確定する
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("status")).toHaveText("承認しました。");
+    // 済んだことを知らせる欄は、申請の分と月の確定の分の2つがある
+    await expect(page.getByRole("status").first()).toHaveText("承認しました。");
     await logoutByKeyboard(page);
   });
 

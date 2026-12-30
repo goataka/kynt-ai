@@ -165,6 +165,13 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   // 差し戻しの前に確かめ、本人に伝えることを書ける欄を出す月の確定。新-89、AC-G26
   const [sendingBack, setSendingBack] = useState<string>();
   const [sendBackComment, setSendBackComment] = useState("");
+  // 月の確定で済んだことの文は、残りのカードのすぐ上に出す。画面の外なら、そこまで動かす。AC-G26
+  const [closeStatus, setCloseStatus] = useStatusMessage();
+  const closeHeadRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (closeStatus)
+      closeHeadRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [closeStatus]);
   const decideClose = (
     employeeId: string,
     month: string,
@@ -189,7 +196,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       setSendBackComment("");
     }
     // カードが一覧から消えるので、何が起きたかを文で残す
-    setStatus(
+    setCloseStatus(
       error === undefined
         ? action === CloseAction.sendBack
           ? `${nameOf(employeeId)}さんの${month}分の確定を差し戻しました。本人が直して、もう一度確定します。`
@@ -321,7 +328,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   return (
     <section aria-labelledby="approval-heading">
       <h2 id="approval-heading">承認</h2>
-      <StatusMessage shown={status} sticky />
+      <StatusMessage shown={status} />
       {pending.length === 0 && <p>承認待ちの申請はありません。</p>}
       {pending.length > 1 && (
         <div className="approval-filters">
@@ -489,7 +496,10 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           </li>
         ))}
       </ul>
-      <h3>月の確定</h3>
+      <div ref={closeHeadRef}>
+        <h3>月の確定</h3>
+        <StatusMessage shown={closeStatus} />
+      </div>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
       <ul aria-label="承認待ちの月の確定" className="request-cards">
         {closes.map((c) => (
