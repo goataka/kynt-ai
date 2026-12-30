@@ -97,6 +97,10 @@ describe("Slack への知らせの文", () => {
       "[<!here>](https://github.com/goataka/kynt-ai)",
       "**<!channel>** `<@U123>` [](https://bad.example/x)",
       "[x](https://github.com/goataka/kynt-ai|<!channel>)",
+      "[x](https://github.com/goataka/../evil/x)",
+      "[x](https://github.com/goataka/%2e%2e/evil/x)",
+      "[x](https://github.com/goataka/a/%2E./../evil/x)",
+      "[x](https://goataka.github.io\\@bad.example/x) [x](https://)",
     ];
     for (const attack of attacks) {
       const messages = messagesOf(`## ${attack}\n\n- ${attack}\n| ${attack} |`);
@@ -104,12 +108,22 @@ describe("Slack への知らせの文", () => {
         // user、usergroup、broadcast などの部品は、呼び出しになる
         expect(["text", "link"]).toContain(element.type);
         expect(element.text).not.toBe("");
-        if (element.type === "link")
-          expect(element.url).toBe("https://github.com/goataka/kynt-ai");
+        // 開く時に読み替えても同じ所へ行き、許した所の中にある
+        if (element.type === "link") {
+          expect(new URL(element.url).href).toBe(element.url);
+          expect(element.url).toMatch(
+            /^https:\/\/(github\.com\/goataka|goataka\.github\.io)\//,
+          );
+        }
       }
       expect(messages[0].text).not.toMatch(/[<>]/);
     }
-    expect(inline("[安全](https://bad.example/x)")).toEqual([text("安全")]);
+    for (const url of [
+      "https://bad.example/x",
+      "https://github.com/goataka/../evil/x",
+      "https://github.com/goataka/%2e%2e/evil/x",
+    ])
+      expect(inline(`[安全](${url})`)).toEqual([text("安全")]);
   });
 
   it("見出しは太字、表は見出しを除いた箇条書き、PRの番号はリンクにする", () => {
@@ -188,17 +202,45 @@ describe("Slack への知らせの文", () => {
     expect(messagesOf(sections.join("\n"), 9000).length).toBe(3);
   });
 
-  it("長すぎる1行は切って「…」を付け、リンクの行き先は壊さない", () => {
-    const [message] = messagesOf(
-      `- ${"あ".repeat(95)} #12 ${"い".repeat(50)}`,
-      99,
+  it("短い行の続く長い一覧でも、1通の大きさを Slack の上限に収め、1行も落とさない", () => {
+    const works = Array.from({ length: 600 }, (_, i) => `- 完了：作業${i}`);
+    const roles = ["開発", "品質", "計画"].map((role, i) =>
+      [`## ${role}`, ...works.slice(i * 200, i * 200 + 200)].join("\n"),
     );
-    expect(message.text).toHaveLength("• ".length + 98);
-    expect(message.text.endsWith("…")).toBe(true);
+    const messages = messagesOf(roles.join("\n\n"));
+    // 15,561字で通り、17,694字で断られた報告がある
+    for (const { blocks } of messages)
+      expect(JSON.stringify(blocks).length).toBeLessThanOrEqual(12_000);
+    const lines = messages.flatMap((m) => m.text.split("\n")).filter(Boolean);
+    expect(lines.filter((line) => line.startsWith("•"))).toEqual(
+      works.map((work) => work.replace("- ", "• ")),
+    );
+  });
+
+  it("長すぎる1行は、収まる所で切って「…」を付け、リンクの行き先は壊さない", () => {
+    const [message, ...rest] = messagesOf(
+      `- ${"あ".repeat(92)} #12 ${"い".repeat(50)}`,
+      100,
+    );
+    expect(rest).toEqual([]);
+    expect(message.text).toBe(`• ${"あ".repeat(92)} #12 …`);
     expect(elementsOf([message])[1]).toMatchObject({
       type: "link",
       url: "https://github.com/goataka/kynt-ai/pull/12",
     });
+    const long = messagesOf(`- **理由**：${"う".repeat(5000)}`)[0].text;
+    expect(long).toHaveLength(3500);
+    expect(messagesOf("😀".repeat(80), 100)[0].text).toBe(
+      `${"😀".repeat(49)}…`,
+    );
+  });
+
+  it("リンクばかりの長い1行も、1通の大きさに収める", () => {
+    const line = Array.from({ length: 500 }, (_, i) => `#${i}`).join(" ");
+    const [{ blocks, text: shown }] = messagesOf(line);
+    expect(JSON.stringify(blocks).length).toBeLessThanOrEqual(12_000);
+    expect(shown.startsWith("#0 #1 #2")).toBe(true);
+    expect(shown.endsWith("…")).toBe(true);
   });
 
   it("中身の無い行だけの文からは、何も送らない", () => {

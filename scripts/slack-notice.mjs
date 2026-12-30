@@ -25,6 +25,15 @@ const linkElement = (url, text, style) => ({
   ...(style ? { style } : {}),
 });
 
+/**
+ * 許した所へのリンクなら、開く時と同じに読み替えた URL。ほかは undefined
+ * 読み替える前の文字で見ると、`/goataka/../別の名前/` が通る
+ */
+function allowedUrl(url) {
+  const href = URL.parse(url)?.href ?? "";
+  return allowedLink.test(href) ? href : undefined;
+}
+
 const plainLabel = (label) => label.replaceAll(/\*\*|`/g, "");
 
 /**
@@ -51,8 +60,10 @@ export function inline(text, alwaysBold = false) {
       elements.push(
         linkElement(`${repositoryUrl}/pull/${number}`, `#${number}`, style),
       );
-    else if (allowedLink.test(url))
-      elements.push(linkElement(url, plainLabel(label) || url, style));
+    else if (allowedUrl(url))
+      elements.push(
+        linkElement(allowedUrl(url), plainLabel(label) || url, style),
+      );
     else addText(plainLabel(label));
   }
   addText(text.slice(last));
@@ -100,22 +111,6 @@ export function linesOf(markdown) {
   });
   // 中身の無い部品は、Slack が断る
   return parsed.filter((line) => line.kind === "blank" || line.elements.length);
-}
-
-const lengthOf = (line) =>
-  line.elements.reduce((sum, element) => sum + element.text.length, 0) + 1;
-
-/** 1行が長すぎる時は、後ろを切って「…」を付ける */
-function cut(line, limit) {
-  if (lengthOf(line) <= limit) return line;
-  let rest = limit - "…".length - 1;
-  const elements = [];
-  for (const element of line.elements) {
-    if (rest <= 0) break;
-    elements.push({ ...element, text: element.text.slice(0, rest) });
-    rest -= element.text.length;
-  }
-  return { ...line, elements: [...elements, textElement("…")] };
 }
 
 /** 見出しと、空行で区切ったまとまりに分ける。見出しのすぐ後の空行は、まとまりを分けない */
@@ -168,40 +163,81 @@ const fallbackOf = (sections) =>
     sections.map((section) => section.map(plainOf).join("\n")).join("\n\n"),
   );
 
-// Slack の1通のブロックは50個まで
+const messageOf = (sections) => ({
+  text: fallbackOf(sections),
+  blocks: sections.map(blockOf),
+});
+
+/**
+ * Slack の1通の上限。ブロックは50個まで。ブロック全体の大きさにも上限があり、超えると断られる（msg_blocks_too_long）
+ * 大きさの上限は公式の説明に無い。JSON が15,561字で通り、17,694字で断られた報告があるので、余りを見て決めた（slackapi/bolt-js の #2509）
+ */
 const maxBlocks = 50;
+const maxBlocksJson = 12_000;
+
+function fits(sections, limit) {
+  const { text, blocks } = messageOf(sections);
+  return (
+    text.length <= limit &&
+    blocks.length <= maxBlocks &&
+    JSON.stringify(blocks).length <= maxBlocksJson
+  );
+}
+
+/** 条件に合う、いちばん長い前の部分。絵文字の途中では切らない */
+function longestStart(text, isShort) {
+  let [short, long] = [0, text.length];
+  while (short < long) {
+    const middle = Math.ceil((short + long) / 2);
+    if (isShort(text.slice(0, middle))) short = middle;
+    else long = middle - 1;
+  }
+  return text.slice(0, short).replace(/[\uD800-\uDBFF]$/, "");
+}
+
+/** 1行だけで1通に収まらない時は、収まる所で切って「…」を付ける */
+function cut(line, limit) {
+  if (fits([[line]], limit)) return line;
+  const kept = [];
+  const endedWith = (element) => ({
+    ...line,
+    elements: [...kept, element, textElement("…")],
+  });
+  for (const element of line.elements) {
+    if (fits([[endedWith(element)]], limit)) {
+      kept.push(element);
+      continue;
+    }
+    const text = longestStart(element.text, (start) =>
+      fits([[endedWith({ ...element, text: start })]], limit),
+    );
+    if (text) kept.push({ ...element, text });
+    break;
+  }
+  return { ...line, elements: [...kept, textElement("…")] };
+}
+
+/** 1通に収まらないまとまりを、行の切れ目で分ける */
+function splitSection(section, limit) {
+  const parts = [];
+  for (const line of section.map((line) => cut(line, limit))) {
+    const last = parts.at(-1);
+    if (last && fits([[...last, line]], limit)) last.push(line);
+    else parts.push([line]);
+  }
+  return parts;
+}
 
 /** 1通が長すぎないように、まとまりの切れ目で分ける。1つで長すぎるまとまりだけは、行の切れ目で分ける */
 export function messagesOf(markdown, limit = 3500) {
   const messages = [];
-  let current = [];
-  let length = 0;
-  const close = () => {
-    if (current.length > 0) messages.push(current);
-    current = [];
-    length = 0;
-  };
-  for (const section of sectionsOf(linesOf(markdown))) {
-    const lines = section.map((line) => cut(line, limit));
-    const total = lines.reduce((sum, line) => sum + lengthOf(line), 0);
-    if (length + total > limit || current.length === maxBlocks) close();
-    let part = [];
-    for (const line of lines) {
-      if (length + lengthOf(line) > limit) {
-        if (part.length > 0) current.push(part);
-        close();
-        part = [];
-      }
-      part.push(line);
-      length += lengthOf(line);
+  for (const section of sectionsOf(linesOf(markdown)))
+    for (const part of splitSection(section, limit)) {
+      const last = messages.at(-1);
+      if (last && fits([...last, part], limit)) last.push(part);
+      else messages.push([part]);
     }
-    current.push(part);
-  }
-  close();
-  return messages.map((sections) => ({
-    text: fallbackOf(sections),
-    blocks: sections.map(blockOf),
-  }));
+  return messages.map(messageOf);
 }
 
 /** Slack が断ったわけ（invalid_blocks など）。URL などが混ざらないよう、英字だけの短い言葉の時だけ出す */
