@@ -23,6 +23,15 @@ document.addEventListener(
   { capture: true },
 );
 
+/**
+ * 押したボタンが消えた後に、キーボードと読み上げの位置だけを移す（AC-K32）
+ * 指やマウスで押した時は、画面を動かさない。動くと、次に押すボタンが同じ所から外れ、画面の外へ出ることもある（D-097、AC-K44）
+ * キーボードで押した時は、移した先が見えるように送る
+ */
+export function focusAfterPress(target: HTMLElement | null) {
+  target?.focus({ preventScroll: pressed !== undefined });
+}
+
 /** 押した所に確かめのボタンが無くなる、いちばん小さい送りの量。初めから無ければ 0。range の中で外せなければ undefined */
 export function shiftAway(
   point: Point,

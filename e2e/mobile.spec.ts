@@ -152,6 +152,8 @@ test(
     await expect(page.getByText("勤務中（08:55から）")).toBeVisible();
     const clockOut = page.getByRole("button", { name: "退勤" });
     await expect(clockOut).toBeInViewport();
+    // 押した後も、画面は動かず、次のボタンが同じ所に出る（D-097）
+    expect(await clockOut.boundingBox()).toEqual(box);
     // 同じ所が退勤に変わるため、押した直後は押せず、二度押しで退勤が残らない。少し待つと押せる
     await expect(clockOut).toBeDisabled();
     await expect(clockOut).toBeEnabled();

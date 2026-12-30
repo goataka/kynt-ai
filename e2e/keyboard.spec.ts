@@ -135,9 +135,10 @@ async function punchByKeyboard(page: Page, kind: string, key: string) {
     page.getByRole("list", { name: "今日の打刻" }).getByText(kind),
   ).toBeVisible();
   // 押したボタンは押せなくなるので、位置は今日の打刻の見出しへ移り、続きを Tab で進める
-  await expect(
-    page.getByRole("heading", { name: "今日の打刻", exact: true }),
-  ).toBeFocused();
+  const todays = page.getByRole("heading", { name: "今日の打刻", exact: true });
+  await expect(todays).toBeFocused();
+  // キーボードで押した時は、移った先が見える所まで画面を送る（D-097）
+  await expect(todays).toBeInViewport();
 }
 
 test("キーボードだけで、ログインから打刻、打刻修正の申請と承認、月の締め、ログアウトまでできる（AC-K13 K-10 AC-K09 AC-K31 AC-K32）", async ({

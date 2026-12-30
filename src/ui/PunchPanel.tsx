@@ -12,6 +12,7 @@ import { effectivePunchesOf } from "../usecases/attendance";
 import { currentMonthOf } from "../usecases/monthly-close";
 import { initialPunchLocationOf, recordPunch } from "../usecases/punch";
 import { monthlyTimesheetOf } from "../usecases/timesheet";
+import { focusAfterPress } from "./focus-in-view";
 import { formatMinutes } from "./format";
 import { dayLabel, punchStatusOf } from "./punch-status";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
@@ -102,7 +103,7 @@ export function PunchPanel({ state, user, onError }: Props) {
       );
       // 次の訪問先を入れ直してもらう。前の訪問先が次の訪問や退勤に付かないようにする（AC-A08）
       if (kind === PunchKind.visitStart) setPlace("");
-      todaysHeading.current?.focus();
+      focusAfterPress(todaysHeading.current);
     }
   };
 
