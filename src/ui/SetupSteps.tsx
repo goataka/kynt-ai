@@ -17,6 +17,18 @@ const setupSteps: readonly Readonly<{ tab: Tab; label: string }>[] = [
 /** 自社で始めた時に、最初に開く画面 */
 export const firstSetupTab: Tab = Tab.workStyles;
 
+/** 自社で始めたばかりで、ほかの人がまだ入れない時。導入する担当が、設定から始める */
+export function isSettingUp(state: AppState, user: Employee) {
+  const { employees, credentials } = state.dependencies.repositories;
+  return (
+    user.roles.includes("admin") &&
+    !isDemoData(state.dependencies) &&
+    !employees
+      .list()
+      .some(({ id }) => id !== user.id && credentials.find(id) !== undefined)
+  );
+}
+
 type Props = Readonly<{
   state: AppState;
   user: Employee;
@@ -29,14 +41,7 @@ type Props = Readonly<{
  * 利用者：導入する担当（P-10）。入った後、何から登録するかが分からなかった。ほかの人が入れるようになったら出さない
  */
 export function SetupSteps({ state, user, shownTab, onOpen }: Props) {
-  const { employees, credentials } = state.dependencies.repositories;
-  const settingUp =
-    user.roles.includes("admin") &&
-    !isDemoData(state.dependencies) &&
-    !employees
-      .list()
-      .some(({ id }) => id !== user.id && credentials.find(id) !== undefined);
-  if (!settingUp) return null;
+  if (!isSettingUp(state, user)) return null;
   return (
     <section className="setup-steps" aria-label="はじめの登録">
       <p>

@@ -1098,6 +1098,151 @@ thead th {
   margin: 0;
 }
 
+/* 画面の中の切り替え。左の帯と見分けがつくよう、下の線だけで今の所を示す */
+.sub-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: end;
+  justify-content: space-between;
+  margin: var(--space-2) 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.sub-tabs {
+  display: flex;
+  gap: var(--space-4);
+}
+
+/* 画面の中の切り替えの右に置く、その画面の主なボタン */
+.sub-tabs-row .head-actions {
+  margin: 0 0 var(--space-2);
+}
+
+.sub-tabs button {
+  min-height: 2.75rem;
+  padding: 0 var(--space-1);
+  color: var(--muted);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.sub-tabs button[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration: none;
+  background: transparent;
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+/* 締めの段階の絞り。段階ごとの人数と、だれを待つかを1行で見せ、押すと表を絞る */
+.stage-filter {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.stage-filter button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  align-items: baseline;
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  background: var(--bg);
+}
+
+.stage-filter button[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration: none;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.stage-count {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-unit {
+  font-size: var(--text-sm);
+}
+
+.stage-wait {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+
+/* ボタンが切り替えの下に折り返す幅では、線を切り替えのすぐ下に引く */
+@media (max-width: 80rem) {
+  .sub-tabs-row {
+    border-bottom: 0;
+  }
+
+  .sub-tabs {
+    flex: 1 1 100%;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+/* 上の決まりより後に置く。前に置くと、同じ強さの決まりに負けて効かない（D-090 と同じ） */
+@media (max-width: 600px) {
+  .sub-tabs {
+    gap: var(--space-2);
+  }
+
+  .sub-tabs button {
+    padding: 0 2px;
+  }
+
+  .sub-tabs-row .head-actions {
+    flex: 1 1 100%;
+  }
+
+  .head-actions button {
+    flex: 1 1 auto;
+  }
+}
+
+/* 幅の狭いパソコンでは、名前、人数、待つ相手を縦に重ね、枠の中で折り返さないようにする */
+@media (max-width: 72rem) {
+  .stage-filter button {
+    grid-template-columns: auto;
+    padding: var(--space-2);
+  }
+}
+
+@media (max-width: 59.99rem) {
+  /* 段階は横に動かす。待つ相手の文は、数字の下に入りきらないので出さない */
+  .stage-filter {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .stage-filter button {
+    flex: 1 0 auto;
+    grid-template-columns: auto;
+    min-width: 5.25rem;
+    white-space: nowrap;
+  }
+
+  /* 横に動かす枠の外は切れるので、キーボードの位置の線は内側に引く */
+  .stage-filter button:focus-visible {
+    outline-offset: -4px;
+  }
+
+  .stage-wait {
+    display: none;
+  }
+}
+
 /* 今月を開いている時に、先月が残っていることを知らせる行。文とボタンを1行に並べ、狭い幅では折り返す（AC-K93） */
 .previous-month {
   display: flex;

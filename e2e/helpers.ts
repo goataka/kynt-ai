@@ -104,6 +104,26 @@ export async function openTab(page: Page, name: string | RegExp) {
   await button.click();
 }
 
+/**
+ * 開いている画面を、画面の中の切り替え（締めと出力の「取り込みと設定」など）も順に開いて見る
+ * 全部の画面を見る確かめで、切り替えの先を見落とさないために使う。visit には「締めと出力／取り込みと設定」のような名前を渡す
+ */
+export async function eachView(
+  page: Page,
+  tab: string,
+  visit: (name: string) => Promise<void>,
+) {
+  await visit(tab);
+  const others = page.locator('.sub-tabs button[aria-pressed="false"]');
+  const names = await others.allTextContents();
+  // 部品の名前が変わって、先を見ないまま通るのを防ぐ。締めと出力には、いつも切り替えがある
+  if (tab === "締めと出力") expect(names.length).toBeGreaterThan(0);
+  for (const name of names) {
+    await page.locator(".sub-tabs").getByRole("button", { name }).click();
+    await visit(`${tab}／${name}`);
+  }
+}
+
 /** 画面の時計を日本時間の日時に合わせる（例 "2026-12-01T09:00"）。時計はこれで合わせ、page.clock を直に使わない */
 export async function at(page: Page, dateTime: string) {
   clockSet.add(page);

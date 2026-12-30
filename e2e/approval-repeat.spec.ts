@@ -315,6 +315,17 @@ const closingScenes: Readonly<Record<string, (page: Page) => Promise<Scene>>> =
       button: await confirmClose(page, "E011"),
       changed: ["E011 2026-11"],
     }),
+    // 締めた人は絞った表から消え、下の人が上へ詰まる（AC-G31）
+    上長が承認した人だけに絞って締める: async (page) => {
+      await page
+        .getByRole("group", { name: "締めの段階で絞る" })
+        .getByRole("button", { name: /^上長が承認/ })
+        .click();
+      return {
+        button: await confirmClose(page, "E005"),
+        changed: ["E005 2026-11"],
+      };
+    },
     まとめての締めの確かめを開いた後に1人を締める: async (page) => {
       await page
         .getByRole("button", { name: "知らせの無い4人をまとめて締める" })

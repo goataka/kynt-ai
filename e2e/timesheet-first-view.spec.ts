@@ -46,9 +46,9 @@ test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れ
       await login(page, id);
       await openTab(page, tab);
       if (open) {
-        // 締めと出力の列の設定は、たたんだ設定の中にある（AC-G24）
+        // 締めと出力の列の設定は、「取り込みと設定」の中にある（AC-G24）
         if (tab === "締めと出力")
-          await page.getByText(/^締め日と書き出しの設定/).click();
+          await page.getByRole("button", { name: "取り込みと設定" }).click();
         await page.getByText(open, { exact: true }).click();
       }
       const cells = page.locator(".table-scroll td");

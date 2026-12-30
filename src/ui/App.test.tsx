@@ -330,9 +330,9 @@ describe("App", () => {
         .getAttribute("aria-current"),
     ).toBe("step");
     fireEvent.click(steps.getByRole("button", { name: "締め日" }));
-    expect(document.activeElement?.textContent).toBe(
-      "月の締めと給与向けの出力",
-    );
+    expect(document.activeElement?.textContent).toBe("締めと出力");
+    // 締める人がまだいないので、締め日を決める欄から見せる
+    expect(screen.getByRole("combobox", { name: /^締め日/ })).toBeTruthy();
 
     // 監査ログに、登録とログインの両方が残る
     fireEvent.click(screen.getByRole("button", { name: "監査ログ" }));
@@ -443,7 +443,7 @@ describe("App", () => {
         }),
       ).toBeTruthy();
       expect(
-        screen
+        within(screen.getByRole("navigation", { name: "画面の切り替え" }))
           .getAllByRole("button", { pressed: true })
           .map((b) => b.textContent),
       ).toEqual([expect.stringMatching(new RegExp(`^${tab}`))]);
@@ -1307,6 +1307,44 @@ describe("申請と承認の画面", () => {
     expect(itemsOf("自分の申請")[0]).toMatch(/^2026-12-01.*残業.*承認待ち/);
     expect(itemsOf("自分の申請")).toHaveLength(10);
     expect(olderCount()).toBe(before + 1);
+  });
+
+  it("AC-D37 申請が差し戻されると、本人の申請のタブに件数が出て、出し直すと消える", async () => {
+    await renderWithDemoData();
+    const nav = () =>
+      within(screen.getByRole("navigation", { name: "画面の切り替え" }));
+    const submit = () => {
+      fireEvent.click(nav().getByRole("button", { name: /^申請/ }));
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: "2026-12-10" },
+      });
+      fireEvent.change(screen.getByLabelText("時間"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    };
+    submit();
+    expect(nav().getByRole("button", { name: "申請" })).toBeTruthy();
+
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
+    fireEvent.change(screen.getByLabelText(/^コメント/), {
+      target: { value: "時間を直してください" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "差し戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "差し戻しを確定する" }));
+    // 差し戻した上長のタブには出さない
+    expect(nav().getByRole("button", { name: "申請" })).toBeTruthy();
+
+    await switchUser("E010");
+    expect(
+      nav().getByRole("button", { name: "申請（差し戻し1件）" }).textContent,
+    ).toBe("申請");
+    submit();
+    expect(nav().getByRole("button", { name: "申請" })).toBeTruthy();
   });
 
   it("AC-D13 上長が承認待ちの申請を選んで、確かめてからまとめて承認する", async () => {
@@ -2226,7 +2264,17 @@ describe("申請と承認の画面", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "従業員" })).toBeNull();
+    // 設定は、CSVの列の並びと見出しだけを変えられる
+    fireEvent.click(screen.getByRole("button", { name: "取り込みと設定" }));
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "全員を締めた月だけ給与向けのCSVを書き出す",
+      }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "締め日を決める" })).toBeNull();
+    expect(screen.getByText("給与向けのCSVの列の並びと見出し")).toBeTruthy();
     // 割増の分は見られるが、1時間あたりの賃金は入れられない
+    fireEvent.click(screen.getByRole("button", { name: "割増の分" }));
     expect(
       screen.getByRole("table", { name: "2026-12分の割増賃金の割増の分" }),
     ).toBeTruthy();
@@ -2259,6 +2307,7 @@ describe("申請と承認の画面", () => {
   it("AC-G14 全員を締めた月だけ書き出す決まりにすると、締めていない人がいる月は確かめを出さずに理由を出す", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.click(screen.getByRole("button", { name: "取り込みと設定" }));
 
     fireEvent.click(
       screen.getByRole("checkbox", {
@@ -2287,6 +2336,7 @@ describe("申請と承認の画面", () => {
   it("AC-G16 人事は締めと出力の画面で、給与向けのCSVの列を外し、見出しを変え、並びを変えて決められる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.click(screen.getByRole("button", { name: "取り込みと設定" }));
 
     // jsdom は summary を押しても details を開かないので、開いた時と同じく open と toggle を起こす
     const details = screen
@@ -2326,9 +2376,20 @@ describe("申請と承認の画面", () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
 
-    expect(
-      screen.getByRole("heading", { name: "月の締めの流れ" }),
-    ).toBeTruthy();
+    // 段階ごとの人数と、だれを待つかが、流れの順に出る
+    const stages = within(
+      screen.getByRole("group", { name: "締めの段階で絞る" }),
+    )
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(stages).toEqual([
+      expect.stringMatching(/^すべて\d+人/),
+      expect.stringMatching(/^未確定\d+人本人の確定を待つ$/),
+      expect.stringMatching(/^本人が確定\d+人上長の承認を待つ$/),
+      expect.stringMatching(/^上長が承認\d+人人事が締める$/),
+      expect.stringMatching(/^締め済み\d+人締めが済んだ$/),
+    ]);
+    expect(screen.getByText("月の締めの流れ")).toBeTruthy();
     expect(screen.getByText(/「（従業員番号）を締める」を押す/)).toBeTruthy();
     const notes = screen
       .getByText("給与向けのCSVの列の意味")
@@ -2454,6 +2515,7 @@ describe("申請と承認の画面", () => {
   it("AC-K96 使い始める前の月は割増賃金の節をたたみ、案内と人ごとの締めの表はそのまま出す。使い始めた月はたたまない", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.click(screen.getByRole("button", { name: "割増の分" }));
     const premiumFold = () =>
       screen
         .getByRole("heading", { name: /割増賃金/, hidden: true })
@@ -2468,6 +2530,7 @@ describe("申請と承認の画面", () => {
       "割増賃金の分を開く（打刻の記録が無いため0）",
     );
     // 案内と人ごとの表は、たたまずに出す。前の月も締められる
+    fireEvent.click(screen.getByRole("button", { name: "締めの状況" }));
     for (const shown of [
       screen.getByText(/2026-11分は、このシステムを使い始めた日/),
       screen.getByRole("table", { name: /^2026-11分の給与向けの集計/ }),
@@ -2650,17 +2713,12 @@ describe("申請と承認の画面", () => {
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
     // 知らせのある人は、まとめて締められず、表で1人ずつ確かめる（AC-G22）
-    const bulk = screen.getByRole("group", { name: "まとめて締める" });
-    expect(bulk.textContent).toContain(
-      "知らせのある1人は、表で1人ずつ確かめて締めます",
-    );
     expect(
-      (
-        within(bulk).getByRole("button", {
-          name: "知らせの無い0人をまとめて締める",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+      screen.getByText(/知らせのある1人は、表で1人ずつ確かめて締めます/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /人をまとめて締める$/ }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "E004を締める" }));
     // 締める前の確かめは、セルの中ではなく、その人の下の行に出る（AC-G22）
     expect(
@@ -2893,18 +2951,19 @@ describe("申請と承認の画面", () => {
     fireEvent.change(screen.getByLabelText("対象月"), {
       target: { value: "2026-11" },
     });
-    const bulk = screen.getByRole("group", { name: "まとめて締める" });
-    expect(bulk.textContent).toContain("上長が承認した人が1人います");
     fireEvent.click(
-      within(bulk).getByRole("button", {
-        name: "知らせの無い1人をまとめて締める",
-      }),
+      screen.getByRole("button", { name: "知らせの無い1人をまとめて締める" }),
     );
+    const bulk = screen.getByRole("group", { name: "まとめて締める" });
     expect(bulk.textContent).toContain("E005の2026-11分を締めます");
     fireEvent.click(
       within(bulk).getByRole("button", { name: "まとめての締めを確定" }),
     );
     expect(screen.getByText("1人の2026-11分を締めました。")).toBeTruthy();
+    // まとめて締める人がいない時は、ボタンを出さない
+    expect(
+      screen.queryByRole("button", { name: /人をまとめて締める$/ }),
+    ).toBeNull();
   });
 
   it("L-20 AC-G01 上長がいない E001 が確定すると、人事の E002 の承認のタブに件数が出て、承認できる", async () => {
@@ -3573,6 +3632,7 @@ describe("申請と承認の画面", () => {
   it("L-32 AC-A09 AC-A10 人事は締めと出力のタブでパソコンの記録を読み込め、差のある日に勤務表で印が付く", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.click(screen.getByRole("button", { name: "取り込みと設定" }));
     const file = new File(
       ["番号,日付,ログオン,ログオフ\r\nE002,2026-12-01,07:30,\r\n"],
       "pc.csv",
@@ -3615,18 +3675,55 @@ describe("申請と承認の画面", () => {
     expect(cell.querySelector(".day-flag")?.closest(".day-actions")).toBeNull();
   });
 
-  it("AC-G24 締めと出力の締め日と書き出しの設定はたたんで出し、見出しに今の締め日と書き出しの決まりを出す", async () => {
+  it("AC-G24 締めと出力を開くと締めの表が出て、締め日と書き出しの設定は「取り込みと設定」にあり、今の締め日と書き出しの決まりが文で出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
-    const day = screen.getByRole("combobox", { name: /^締め日/ });
-    const details = day.closest("details") as HTMLDetailsElement;
-    expect(details.open).toBe(false);
     expect(
-      within(details).getByText(
-        "締め日と書き出しの設定（締め日：月末、給与向けのCSV：締めていない月も未確定で書き出せる）",
+      screen.getByRole("table", { name: /分の給与向けの集計/ }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /^締め日/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "取り込みと設定" }));
+    expect(
+      screen.getByText(
+        "今の設定：締め日は月末、給与向けのCSVは締めていない月も未確定で書き出せる",
       ),
     ).toBeTruthy();
-    expect(screen.getByLabelText("対象月").closest("details")).toBeNull();
+    const day = screen.getByRole("combobox", { name: /^締め日/ });
+    expect(day.closest("details")).toBeNull();
+    // 対象月は、どの切り替えの先でも選べる
+    expect(screen.getByLabelText("対象月")).toBeTruthy();
+  });
+
+  it("AC-G31 締めの段階を押すと、その段階の人だけが表に出て、いない時は「すべてを見る」で戻れる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    const stage = (name: RegExp) =>
+      within(screen.getByRole("group", { name: "締めの段階で絞る" })).getByRole(
+        "button",
+        { name },
+      );
+    const table = () =>
+      within(screen.getByRole("table", { name: /分の給与向けの集計/ }));
+    const people = () => table().getAllByRole("row").length - 1;
+    const all = people();
+    expect(stage(/^すべて/).textContent).toContain(`${all}人`);
+    expect(stage(/^すべて/).getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(stage(/^締め済み/));
+    expect(people()).toBe(1);
+    expect(table().getByRole("row", { name: /E004/ })).toBeTruthy();
+    // 絞っても、段階ごとの人数は会社の全員で数える
+    expect(stage(/^すべて/).textContent).toContain(`${all}人`);
+
+    fireEvent.click(stage(/^上長が承認/));
+    expect(people()).toBe(0);
+    expect(screen.getByText("当てはまる人はいません。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "すべてを見る" }));
+    expect(people()).toBe(all);
   });
 
   it("AC-K62 人事は会社のルールのタブで会社のルールの設定ファイルを読み込め、休息の時間の欄が読み込んだ値になる", async () => {
@@ -5958,6 +6055,7 @@ describe("割増賃金の割増の分の画面", () => {
     vi.setSystemTime(new Date("2026-12-31T03:00:00Z"));
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.click(screen.getByRole("button", { name: "割増の分" }));
     fireEvent.change(screen.getByLabelText("賃金を入れる従業員"), {
       target: { value: "E009" },
     });
@@ -5984,6 +6082,7 @@ describe("割増賃金の割増の分の画面", () => {
     vi.setSystemTime(new Date("2026-12-31T03:00:00Z"));
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.click(screen.getByRole("button", { name: "割増の分" }));
     const table = () =>
       screen.queryByRole("table", { name: "2026-12分の割増賃金の割増の分" });
     const options = within(
@@ -6049,6 +6148,7 @@ describe("割増賃金の割増の分の画面", () => {
     });
     await loginAs("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.click(screen.getByRole("button", { name: "割増の分" }));
     const option = () =>
       within(screen.getByLabelText("賃金を入れる従業員")).getByRole("option", {
         name: /^E004 /,
@@ -6633,6 +6733,6 @@ describe("先月の残りの知らせ", () => {
     expect(screen.getByLabelText<HTMLInputElement>("対象月").value).toBe(
       "2026-12",
     );
-    expect(document.activeElement).toBe(heading("月の締めと給与向けの出力"));
+    expect(document.activeElement).toBe(heading("締めと出力"));
   });
 });

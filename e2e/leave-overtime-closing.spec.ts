@@ -454,8 +454,8 @@ test(
     await openWithTestData(page);
     await login(page, "E002");
     await openTab(page, "締めと出力");
-    // 締め日の設定はたたんであるので開く（AC-G24）
-    await page.getByText(/^締め日と書き出しの設定/).click();
+    // 締め日の設定は、画面の中の「取り込みと設定」にある（AC-G24）
+    await page.getByRole("button", { name: "取り込みと設定" }).click();
 
     await test.step("E004 の11月を締めてあるので、締め日を20日に変えられず、理由が出る（AC-G05 L-21）", async () => {
       await page.getByRole("combobox", { name: /^締め日/ }).selectOption("20");
@@ -466,6 +466,7 @@ test(
     });
 
     await test.step("人事が理由を書いて11月の締めを解除すると、締め日を20日にできる（AC-G03 AC-G05）", async () => {
+      await page.getByRole("button", { name: "締めの状況" }).click();
       await page.getByLabel("対象月").fill("2026-11");
       await page
         .getByLabel("E004の解除の理由")
@@ -475,6 +476,7 @@ test(
         page.getByRole("button", { name: "E004の締めを解除する" }),
       ).toHaveCount(0);
 
+      await page.getByRole("button", { name: "取り込みと設定" }).click();
       await page.getByRole("combobox", { name: /^締め日/ }).selectOption("20");
       await page.getByRole("button", { name: "締め日を決める" }).click();
       await expect(page.getByRole("alert")).toHaveCount(0);
