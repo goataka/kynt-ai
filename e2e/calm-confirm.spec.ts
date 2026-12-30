@@ -16,7 +16,7 @@ test.describe("知らせの無い確かめを、誤りと同じ赤い枠にし�
   for (const width of [390, 1280])
     test(
       `AC-G29 幅${width}pxで、本人の確定は赤くなく、知らせのある時は赤い`,
-      { tag: ["@UC-06", "@P-01", "@P-03"] },
+      { tag: ["@UC-06", "@P-06", "@P-03"] },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 800 });
         await at(page, "2026-12-18T10:00");

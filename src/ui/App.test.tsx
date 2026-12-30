@@ -2338,6 +2338,13 @@ describe("申請と承認の画面", () => {
     press("月の確定を差し戻す");
     const comment = screen.getByLabelText("本人に伝えること（任意）");
     expect(document.activeElement).toBe(comment);
+    // 初めに移るのは書く欄なので、だれに見えるかを、書く前に読み上げる（AC-G29）
+    expect(
+      screen.getByRole("textbox", {
+        name: "本人に伝えること（任意）",
+        description: /未確定に戻します.*人事・労務など）にも出ます。/,
+      }),
+    ).toBe(comment);
     fireEvent.change(comment, {
       target: { value: "10日の退勤を直してください" },
     });
