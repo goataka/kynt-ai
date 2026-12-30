@@ -21,7 +21,7 @@
 
 ## コマンド
 
-- **依存の取得**：`pnpm install`
+- **依存の取得**：人の手元では `pnpm install`。AI の作業場所では、判定を済ませた部品だけを入れる [parts-install.mjs](https://github.com/goataka/kynt-ai-team/blob/main/docs/parts-criteria.md#部品を足す手順) を使う。部品が足りないまま `pnpm run` をすると、入れずに止まる（D-088）
 - **開発用の起動**：`pnpm dev`
 - **テスト**：`pnpm test`
 - **型の確認**：`pnpm typecheck`

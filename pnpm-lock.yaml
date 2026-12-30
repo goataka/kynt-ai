@@ -226,8 +226,8 @@ importers:
         specifier: ^31.2.0
         version: 31.3.0
       kynt-ai-team:
-        specifier: github:goataka/kynt-ai-team#7c22683ad1d831b222b346efae5ac1e42edb6a8f
-        version: https://codeload.github.com/goataka/kynt-ai-team/tar.gz/7c22683ad1d831b222b346efae5ac1e42edb6a8f
+        specifier: github:goataka/kynt-ai-team#980d668efac375e0f430860f4a448a5bff5cab0f
+        version: https://codeload.github.com/goataka/kynt-ai-team/tar.gz/980d668efac375e0f430860f4a448a5bff5cab0f
       lint-staged:
         specifier: ^17.7.0
         version: 17.7.0
@@ -872,8 +872,8 @@ packages:
     resolution: {integrity: sha512-/B6p9eY9DX7aHBfpkHdpirDTZ5QH9xTwL9y837PWuzuv41O5jFdqNQwVQEQsimY0/iVNkwBY4+4hMfhQ7d4Dbw==}
     hasBin: true
 
-  kynt-ai-team@https://codeload.github.com/goataka/kynt-ai-team/tar.gz/7c22683ad1d831b222b346efae5ac1e42edb6a8f:
-    resolution: {gitHosted: true, integrity: sha512-DJxEcqHym7wib9GmUNnw5gIETjSB7/1YuuDHlGzSv+kj7omW57Xsw5X9K7CenKZGefQXPXyt5DeejGGUAQUKLQ==, tarball: https://codeload.github.com/goataka/kynt-ai-team/tar.gz/7c22683ad1d831b222b346efae5ac1e42edb6a8f}
+  kynt-ai-team@https://codeload.github.com/goataka/kynt-ai-team/tar.gz/980d668efac375e0f430860f4a448a5bff5cab0f:
+    resolution: {gitHosted: true, integrity: sha512-qQWbagZLFD5xzvOumn5ngHmd330edNcumPs8czLWAchFMvGyQsFfc+3QoskHgDzeBz0C386pC9xFTSgxkfgWHA==, tarball: https://codeload.github.com/goataka/kynt-ai-team/tar.gz/980d668efac375e0f430860f4a448a5bff5cab0f}
     version: 0.1.0
     engines: {node: '>=26'}
 
@@ -1845,7 +1845,7 @@ snapshots:
     dependencies:
       commander: 15.1.0
 
-  kynt-ai-team@https://codeload.github.com/goataka/kynt-ai-team/tar.gz/7c22683ad1d831b222b346efae5ac1e42edb6a8f: {}
+  kynt-ai-team@https://codeload.github.com/goataka/kynt-ai-team/tar.gz/980d668efac375e0f430860f4a448a5bff5cab0f: {}
 
   lightningcss-android-arm64@1.33.0:
     optional: true
