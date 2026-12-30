@@ -131,6 +131,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # 基準を満たさない部品は、ここでも入れない（CI の check と同じ判定。数秒で終わる）
+      - name: 使ってよい部品かを、増えた分だけ判定する
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/parts-check
+        with:
+          base-sha: ${{ github.event.pull_request.base.sha }}
+          token: ${{ github.token }}
       - run: pnpm install --frozen-lockfile
       # Ubuntu の配り元（azure）が、台によって毎秒数十キロバイトまで遅くなることがある（D-079）。途中から遅くなることもあり、先に速さを量っても避けられなかった（#621）
       # 入れる手順を管理者の権限で時間を切って動かし、終わらなければ、もう1つの配り元に替えて続きから取る。裏に apt を残さず、鍵もふさがない
