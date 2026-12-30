@@ -170,7 +170,7 @@ const messageOf = (sections) => ({
 
 /**
  * Slack の1通の上限。ブロックは50個まで。ブロック全体の大きさにも上限があり、超えると断られる（msg_blocks_too_long）
- * 大きさの上限は公式の説明に無い。JSON が15,561字で通り、17,694字で断られた報告があるので、余りを見て決めた（slackapi/bolt-js の #2509）
+ * 大きさの上限は公式の説明に無い。JSON が15,561字で通り、17,694字で断られた報告があるので、余りを見て決めた（slackapi/bolt-js の #2867）
  */
 const maxBlocks = 50;
 const maxBlocksJson = 12_000;

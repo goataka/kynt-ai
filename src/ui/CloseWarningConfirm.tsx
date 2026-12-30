@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { focusInView, proceedMark } from "./focus-in-view";
 
 type Props = Readonly<{
@@ -42,9 +42,13 @@ export function CloseWarningConfirm({
       focusInView(reasonRef.current ?? proceedRef.current, proceedRef.current),
     [],
   );
+  // 知らせが無い時は、誤りと同じ赤い囲みにしない。読み上げでは、初めに移る所（書く欄か、進めるボタン）の説明として文を読む（AC-G29）
+  const noticeId = useId();
+  const isCalm = warnings.length === 0;
+  const describedBy = isCalm && notice !== undefined ? noticeId : undefined;
   return (
-    <div role="alert">
-      {notice !== undefined && <p>{notice}</p>}
+    <div className="close-confirm" role={isCalm ? undefined : "alert"}>
+      {notice !== undefined && <p id={noticeId}>{notice}</p>}
       {warnings.length > 0 && (
         <ul>
           {warnings.map((warning) => (
@@ -57,6 +61,7 @@ export function CloseWarningConfirm({
           {reason.label ?? "直さないまま進める理由（必須）"}
           <textarea
             ref={reasonRef}
+            aria-describedby={describedBy}
             value={reason.value}
             onChange={(e) => reason.onChange(e.target.value)}
           />
@@ -65,6 +70,8 @@ export function CloseWarningConfirm({
       <div className="buttons">
         <button
           type="button"
+          className={isCalm ? "primary" : undefined}
+          aria-describedby={describedBy}
           ref={proceedRef}
           onClick={onProceed}
           {...proceedMark}
