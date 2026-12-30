@@ -1,0 +1,104 @@
+name: 部品の報告
+
+# 使ってよい部品の判断基準（kynt-ai-team の docs/parts-criteria.md）で、main に増えた部品を判定し、結果を残して知らせる
+# - 見る所：このリポジトリと kynt-ai-team の main の、部品の一覧（ロックファイル）と台帳
+# - いつ：このリポジトリは、一覧か台帳が変わった push の後すぐ。kynt-ai-team は、3時間ごとに見る
+#   （kynt-ai-team の push からこのワークフローを動かすには、別のトークンが要るため）
+# - 残す所：reports ブランチの parts/。前に報告したコミットは parts/state.json に置き、同じ部品を2回報告しない
+# - 知らせ：このワークフローの後に notice.yml が Slack の #report に送る
+# 基準を満たさない部品は、PRの CI で止まる。ここは、main に入ったものの報告と、監査のための記録
+# 出どころ：オーナーの指示（2026-12-30 09:30）「後日監査します。新規追加時にレポートは上がるように自動化して。」
+
+on:
+  push:
+    branches: [main]
+    paths: [pnpm-lock.yaml, "docs/parts/**"]
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parts-report
+  cancel-in-progress: false
+
+jobs:
+  judge:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      found: ${{ steps.report.outputs.found }}
+    steps:
+      # 前に報告したコミットとの差を見るので、履歴を全部取る
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: goataka/kynt-ai-team
+          path: team
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/team-scripts
+      - id: report
+        name: 増えた部品を判定する
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # reports ブランチを読めない時は、報告済みのものをもう一度全部出さないよう、ここで止まる
+          git fetch -q --depth=1 origin reports
+          state="$RUNNER_TEMP/state.json"
+          if git cat-file -e FETCH_HEAD:parts/state.json 2> /dev/null; then git show FETCH_HEAD:parts/state.json > "$state"; fi
+          node scripts/parts-report.mjs "$state" out | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f out/notice.md ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.report.outputs.found
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: parts-report
+          path: out
+          retention-days: 30
+
+  publish:
+    needs: judge
+    if: needs.judge.outputs.found
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # reports ブランチに置くだけ。main と release はルールセットで守られ、このトークンでは書き換えられない
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: parts-report
+          path: ${{ runner.temp }}/new
+      - name: reports ブランチに置く
+        # トークンは URL に入れず、ヘッダーで渡す。状況の要約と同じ時に書いて push が断られたら、取り直して置き直す
+        run: |
+          set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          dir="$RUNNER_TEMP/reports"
+          git init -q "$dir"
+          cd "$dir"
+          git remote add origin "https://github.com/${GH_REPO}.git"
+          for _ in 1 2 3; do
+            git -c http.extraheader="$auth" fetch -q --depth=1 origin reports
+            git checkout -q -B reports FETCH_HEAD
+            mkdir -p parts
+            cp "$RUNNER_TEMP"/new/parts/* parts/
+            git add -A
+            git -c user.name="github-actions[bot]" -c user.email="41898283+github-actions[bot]@users.noreply.github.com" commit -q -m "chore: 部品の判定の記録を足す"
+            if git -c http.extraheader="$auth" push -q origin reports; then exit 0; fi
+            sleep 5
+          done
+          exit 1

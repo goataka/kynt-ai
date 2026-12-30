@@ -1,7 +1,7 @@
 // オーナーへの知らせの文を、記録とPRから決まった処理で作る（.github/workflows/notice.yml）
 // 使い方：node scripts/notice.mjs start | daily | verdict <公開の基準の結果のファイル> | published
 //   出す先は標準出力。送らない時は何も出さずに成功で終わる。Slack へは scripts/slack-notice.mjs が送る
-// 送るのは、着手、公開の判定、公開の完了と公開の後の確かめ、日次レポート。承認や設定の依頼、質問、問題の報告は送らない（マネージャーがメインのチャットで伝える）
+// 送るのは、着手、公開の判定、公開の完了と公開の後の確かめ、日次レポートと、部品の判定（文は scripts/parts-report.mjs が作る）。承認や設定の依頼、質問、問題の報告は送らない（マネージャーがメインのチャットで伝える）
 // 出どころ：オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」と、それを受けたマネージャーの依頼
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

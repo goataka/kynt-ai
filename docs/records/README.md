@@ -23,6 +23,7 @@
 - **リリースの振り返りの記録**：[retrospectives](retrospectives/README.md)
   - 単位：リリースの版ごとに1ファイル
   - 内容：観点リストの見直し、観点ごとの確かめ、次の版に生かすタスク。進め方は[リリースの振り返り](https://github.com/goataka/kynt-ai-team/blob/main/docs/release-retrospective.md)
+- **部品の判定**：使ってよい部品かの台帳は [docs/parts/ledger.json](../parts/ledger.json)、main に増えた時の判定の記録は [reports ブランチの parts](https://github.com/goataka/kynt-ai/tree/reports/parts)（自動）
 - **役割ごとの日次レポート**：[daily-reports](daily-reports/README.md)
   - 単位：日本時間の1日に1ファイル。活動の無い日は作らない
   - 内容：その日に動いた役割ごとの節に、作業、トークンかその目安、完了・未完了、PR。マネージャーがまとめてオーナーに報告する
