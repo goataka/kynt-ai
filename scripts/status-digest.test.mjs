@@ -18,19 +18,56 @@ const plan = [
 ].join("\n");
 
 describe("failedNotices", () => {
-  it("落ちた知らせを、後の1通が届いていても、名前とリンクで並べる", () => {
-    const run = (display_title, conclusion) => ({
-      display_title,
-      conclusion,
-      html_url: `https://example.com/${display_title}`,
-    });
+  const run = (display_title, time, conclusion) => ({
+    display_title,
+    conclusion,
+    created_at: `2026-12-30T${time}:00Z`,
+    html_url: "https://example.com/run",
+  });
+  /** 成功した実行のうち、送る知らせが無かったものは、届いた時刻が無い */
+  const sentAt = (r) => (r.empty ? undefined : r.created_at);
+
+  it("落ちた着手の後に、題名を変えて送り直して届いた着手を添える", () => {
     expect(
-      failedNotices([
-        run("着手：新-82", "success"),
-        run("着手：新-81", "failure"),
-        run("知らせ（E2E の後）", "skipped"),
-      ]),
-    ).toEqual(["Slack への「着手：新-81」（https://example.com/着手：新-81）"]);
+      failedNotices(
+        [
+          run("着手：別の作業", "05:00", "success"),
+          run("着手：割増賃金の表（新-88）", "01:56", "success"),
+          run("知らせ（E2Eの後）", "01:55", "success"),
+          run("着手：新-88", "01:54", "failure"),
+          run("着手：前の作業", "01:00", "success"),
+        ],
+        sentAt,
+      ),
+    ).toEqual([
+      "Slack への「着手：新-88」（https://example.com/run）。この後の 2026-12-30 10:56 に「着手：割増賃金の表（新-88）」が届いた",
+    ]);
+  });
+
+  it("着手のほかは、同じ名前で、届いたことの残る実行だけを、届いたと数える", () => {
+    const failed = run("知らせ（E2Eの後）", "01:00", "failure");
+    const none = [
+      run("着手：新-1", "02:00", "success"),
+      run("知らせ（公開の基準の後）", "02:00", "success"),
+      { ...run("知らせ（E2Eの後）", "03:00", "success"), empty: true },
+      run("知らせ（E2Eの後）", "00:30", "success"),
+      run("知らせ（E2Eの後）", "03:30", "skipped"),
+    ];
+    expect(failedNotices([failed, ...none], sentAt)).toEqual([
+      "Slack への「知らせ（E2Eの後）」（https://example.com/run）。この後、同じ種類の知らせは届いていない",
+    ]);
+    const sent = run("知らせ（E2Eの後）", "04:00", "success");
+    expect(failedNotices([failed, ...none, sent], sentAt)[0]).toContain(
+      "この後の 2026-12-30 13:00 に「知らせ（E2Eの後）」が届いた",
+    );
+  });
+
+  it("時間切れと取り消しも、送れなかった知らせに数え、成功と飛ばした実行は数えない", () => {
+    const names = ["failure", "timed_out", "cancelled", "startup_failure"];
+    const runs = [...names, "success", "skipped", null].map((c) =>
+      run(`知らせ（${c}）`, "01:00", c),
+    );
+    expect(failedNotices(runs, sentAt)).toHaveLength(names.length);
   });
 });
 

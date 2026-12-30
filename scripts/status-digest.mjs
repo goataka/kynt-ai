@@ -3,10 +3,12 @@
 // 出すもの：計画の着手漏れ、開いているPR、今日点検する役割、監視の Issue、スプリントの目標と振り返り、受け入れ基準のテストの数。火曜は、直近7日のやり直しの多い所も
 // 根拠：作業記録 2026-12-15（オーナーの指示「チェックなどもGHAに移譲できる部分はそちらをうまく利用してください。」）
 import { execFileSync } from "node:child_process";
+import { sentAtOf } from "kynt-ai-team/scripts/check-pr-record.mjs";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { previousJapanDay, rowsByRole, usageText } from "./daily-report.mjs";
+import { japanTime } from "./release-published.mjs";
 import { reworkSection } from "./rework-ranking.mjs";
 import {
   missingSprintRecords,
@@ -63,11 +65,38 @@ export function planRows(markdown, today) {
   return { today: todayRows, overdue };
 }
 
-/** 送れなかった Slack への知らせ。どの知らせかが分かるよう、実行の名前を出す */
-export const failedNotices = (runs) =>
-  runs
-    .filter((run) => run.conclusion === "failure")
-    .map((run) => `Slack への「${run.display_title}」（${run.html_url}）`);
+/** 送れなかったと数える結果。時間切れと取り消しでも、知らせは届いていないことがある */
+const undelivered = ["failure", "timed_out", "cancelled", "startup_failure"];
+
+const isStart = (run) => run.display_title.startsWith("着手：");
+
+/**
+ * 送れなかった Slack への知らせ。どの知らせかが分かるよう、実行の名前を出し、その後に届いた同じ種類の知らせを添える
+ * 直した後も隠さない。着手は、番号を題名に変えて送り直すことがあるので、次に届いた着手の名前を出す
+ * sentAt(実行) は、Slack に届いた時刻。成功で終わっても、送る知らせが無かった実行は undefined
+ */
+export function failedNotices(runs, sentAt) {
+  const isSameKind = (a, b) =>
+    isStart(a) ? isStart(b) : a.display_title === b.display_title;
+  const oldestFirst = [...runs].sort((a, b) =>
+    a.created_at.localeCompare(b.created_at),
+  );
+  return runs
+    .filter((run) => undelivered.includes(run.conclusion))
+    .map((run) => {
+      const next = oldestFirst.find(
+        (later) =>
+          later.created_at > run.created_at &&
+          later.conclusion === "success" &&
+          isSameKind(run, later) &&
+          sentAt(later),
+      );
+      const after = next
+        ? `この後の ${japanTime(sentAt(next))} に「${next.display_title}」が届いた`
+        : "この後、同じ種類の知らせは届いていない";
+      return `Slack への「${run.display_title}」（${run.html_url}）。${after}`;
+    });
+}
 
 /** 役割の表から、今日点検する役割を選ぶ */
 export function rolesDueToday(markdown, today, { includeDaily = true } = {}) {
@@ -169,6 +198,33 @@ function attempt(errors, what, fallback, run) {
   }
 }
 
+/** 1日分の、Slack への知らせの実行。飛ばした実行が多いので、要る結果ごとに読む */
+function noticeRuns(repo) {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const created = encodeURIComponent(`>=${since.slice(0, 19)}Z`);
+  const pageOf = (status, page) =>
+    gh(
+      `repos/${repo}/actions/workflows/notice.yml/runs?branch=main&status=${status}&created=${created}&per_page=100&page=${page}`,
+    ).workflow_runs;
+  const allOf = (status, page = 1) => {
+    const runs = pageOf(status, page);
+    return runs.length < 100 ? runs : [...runs, ...allOf(status, page + 1)];
+  };
+  return [...undelivered, "success"].flatMap((status) => allOf(status));
+}
+
+/** 実行ごとに、Slack に届いた時刻を1回だけ読む */
+function sentTimeReader(repo) {
+  const times = new Map();
+  return (run) => {
+    if (!times.has(run.id)) {
+      const { jobs } = gh(`repos/${repo}/actions/runs/${run.id}/jobs`);
+      times.set(run.id, sentAtOf(jobs));
+    }
+    return times.get(run.id);
+  };
+}
+
 function main() {
   const repo = process.env.GH_REPO;
   const today = japanDate();
@@ -255,11 +311,7 @@ function main() {
   // 知らせは、後の1通が届くと前の失敗が隠れるので、最後の1回だけでなく、前の要約からの1日分を見る
   failedRuns.push(
     ...attempt(errors, "Slack への知らせの実行を読めない", [], () =>
-      failedNotices(
-        gh(
-          `repos/${repo}/actions/workflows/notice.yml/runs?branch=main&status=failure&created=${encodeURIComponent(`>=${new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 19)}Z`)}&per_page=30`,
-        ).workflow_runs,
-      ),
+      failedNotices(noticeRuns(repo), sentTimeReader(repo)),
     ),
   );
 
