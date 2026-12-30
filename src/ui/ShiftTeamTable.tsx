@@ -45,11 +45,12 @@ export function ShiftTeamTable({
   month,
   onOpen,
 }: Props) {
-  const { dependencies, revision } = state;
+  const { dependencies, revision, externalChanges } = state;
+  const today = toBusinessDate(dependencies.now());
   const groups = useMemo(
     () => groupsOf(user, employees),
-    // 従業員の一覧は開くたびに作り直すので、保存の回数で見分ける
-    [user, month, revision],
+    // 従業員の一覧は開くたびに作り直すので、保存の回数と、ほかのタブで変わった回数で見分ける（AC-K21）
+    [user, month, revision, externalChanges],
   );
   const [chosen, setChosen] = useState<string>();
   const group =
@@ -58,24 +59,24 @@ export function ShiftTeamTable({
       : ([...groups.keys()][0] ?? allPeople);
   const members = groups.get(group) ?? [];
   const [limit, setLimit] = useState(pageSize);
-  const { rows, counts } = useMemo(
+  // 注意は、休息の不足や18歳未満など見落とすと困るものなので、表に出していない人の分も調べる
+  const { allRows, counts } = useMemo(
     () => ({
-      rows: shiftTeamRowsOf(dependencies, members.slice(0, limit), month),
+      allRows: shiftTeamRowsOf(dependencies, members, month),
       counts: shiftHeadcountsOf(dependencies, members, month),
     }),
-    [groups, group, limit, month, revision],
+    [groups, group, month, today],
   );
+  const rows = allRows.slice(0, limit);
   const dates = rows[0]?.days.map(({ date }) => date) ?? [];
   const patterns = usedPatternsOf(rows.flatMap(({ days }) => days));
   const shortNames = shortPatternNamesOf(patterns.map(({ name }) => name));
-  const warnings = rows.flatMap(({ employee, days }) =>
+  const warnings = allRows.flatMap(({ employee, days }) =>
     days
       .filter(({ warnings }) => warnings.length > 0)
       .map((day) => ({ employee, day })),
   );
   const hasOnCall = rows.some(({ days }) => days.some(({ onCall }) => onCall));
-  const today = toBusinessDate(dependencies.now());
-
   // 横に動かす幅では、今日の列が見える所から始める
   const todayRef = useRef<HTMLTableCellElement>(null);
   useLayoutEffect(() => {

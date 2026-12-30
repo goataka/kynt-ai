@@ -24,6 +24,8 @@ export type AppState = Readonly<{
   dependencies: Dependencies;
   /** 保存したデータが変わるたびに増える。画面の読み直しに使う */
   revision: number;
+  /** ほかのタブでデータが変わるか、日付が変わるたびに増える。覚えておいた計算の結果を、作り直すかを決めるのに使う */
+  externalChanges: number;
   /**
    * 書き込みの処理を実行し、画面を読み直す。失敗した時は理由の文を返す
    * 処理の中の書き込みは1つにまとめ、失敗したら書く前に戻す（容量を超えた時も）。要件 I-01、K-09、受け入れ基準 AC-K03
@@ -83,7 +85,7 @@ export function useAppState(store: CollectionStore): AppState {
   const [revision, setRevision] = useState(0);
   // ほかのタブで保存したデータが変わったら、この画面も読み直す。要件 K-15、受け入れ基準 AC-K21
   // revision は増やさない。revision で作り直す入力の欄があり、ほかのタブの変更で、入れている途中の値を消さないため
-  const [, setExternalChanges] = useState(0);
+  const [externalChanges, setExternalChanges] = useState(0);
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (isAppStorageKey(event.key)) setExternalChanges((count) => count + 1);
@@ -150,5 +152,5 @@ export function useAppState(store: CollectionStore): AppState {
     },
     [store],
   );
-  return { store, dependencies, revision, run, runAsync };
+  return { store, dependencies, revision, externalChanges, run, runAsync };
 }

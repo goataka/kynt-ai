@@ -78,6 +78,11 @@ export function PunchPanel({ state, user, onError }: Props) {
     monthResult.days.find((day) => day.date === today)?.actualMinutes ?? 0;
 
   const todaysHeading = useRef<HTMLHeadingElement>(null);
+  // 済んだ文と今日の打刻が描かれてから移す。先に移すと、増えた文で見出しが下がり、狭い幅では下の帯に隠れる。AC-K32
+  const [punchCount, setPunchCount] = useState(0);
+  useEffect(() => {
+    if (punchCount > 0) focusAfterPress(todaysHeading.current);
+  }, [punchCount]);
 
   const punch = (kind: PunchKind, away = false) => {
     if (justPunchedRef.current) return;
@@ -103,7 +108,7 @@ export function PunchPanel({ state, user, onError }: Props) {
       );
       // 次の訪問先を入れ直してもらう。前の訪問先が次の訪問や退勤に付かないようにする（AC-A08）
       if (kind === PunchKind.visitStart) setPlace("");
-      focusAfterPress(todaysHeading.current);
+      setPunchCount((count) => count + 1);
     }
   };
 

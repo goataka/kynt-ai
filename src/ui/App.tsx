@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useLayoutEffect,
   useRef,
   useState,
@@ -35,7 +36,8 @@ import { FirstPasswordPanel } from "./FirstPasswordPanel";
 import { testPassword } from "../demo/test-data";
 import { isDemoData } from "../usecases/data-management";
 import { LoginPanel, loginIdFieldId } from "./LoginPanel";
-import { Notices } from "./Notices";
+import { bandItemsOf, noticeItemsFor } from "./notice-items";
+import { NoticeBand, NoticeButton, NoticePanel } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
 import { SiteSwitch } from "./SiteSwitch";
@@ -137,6 +139,9 @@ export function App({
   const [opening] = useState(() => openingOf(state.dependencies, session));
   const [userId, setUserId] = useState(opening.userId);
   const [tab, setTab] = useState<Tab>(Tab.punch);
+  // ログインした後に最初に出る画面。法令の知らせの帯をここに出す。AC-K107
+  const [homeTab, setHomeTab] = useState<Tab>(Tab.punch);
+  const [noticesOpen, setNoticesOpen] = useState(false);
   // スマートフォンの下の帯で「その他」を開いているか
   const [moreOpen, setMoreOpen] = useState(false);
   // 開き直した一覧は、いつも上から見せる。前に下まで動かした所が残ると、上の画面が隠れて見える（D-096）
@@ -289,6 +294,7 @@ export function App({
     session.set(employeeId, remembered);
     setUserId(employeeId);
     setTab(startTab);
+    setHomeTab(startTab);
   };
   const signOut = (employee: Employee, idleMinutes?: number) => {
     let recorded = true;
@@ -308,6 +314,7 @@ export function App({
     session.clear();
     clearCorrection();
     setMoreOpen(false);
+    setNoticesOpen(false);
     setUserId(undefined);
     setLoginFocus((count) => count + 1);
   };
@@ -452,6 +459,35 @@ export function App({
     setTabChosen((n) => n + 1);
   };
   const barTabs = bottomBarTabs(tabs);
+  // 知らせは、見える人の全員の勤怠から計算するので重い。データか時刻（分）が変わった時だけ計算し、画面の切り替えを待たせない
+  const minute = Math.floor(state.dependencies.now().getTime() / 60_000);
+  const noticeItems = useMemo(
+    () =>
+      user === undefined || mustChange
+        ? []
+        : noticeItemsFor(state, user, storageUsage()),
+    // user と state は描くたびに作り直すので、中身が変わる元の値で見分ける
+    [
+      state.dependencies,
+      state.revision,
+      state.externalChanges,
+      user?.id,
+      mustChange,
+      minute,
+    ],
+  );
+  const noticeActions = user && {
+    tabs,
+    onOpenTab: openTab,
+    onCorrect: (date: string) => {
+      setCorrection((c) => ({ date, n: (c?.n ?? 0) + 1 }));
+      setTab(Tab.request);
+      setMoreOpen(false);
+      setTabChosen((n) => n + 1);
+    },
+    timesheet: openTimesheet,
+  };
+  const openNotices = () => setNoticesOpen(true);
   // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
   const shownGroups = tabGroups
     .map((group) => ({
@@ -487,12 +523,29 @@ export function App({
        */}
       <header className="app-bar">
         <div className="app-bar-title">
-          <h1>kynt-ai 勤怠管理</h1>
+          {/* いちばん狭い幅では、後ろの語を目には出さず、お知らせのボタンの場所をあける。AC-K86 */}
+          <h1>
+            kynt-ai<span className="app-name-rest"> 勤怠管理</span>
+          </h1>
           {companyName && <p className="company-name">{companyName}</p>}
         </div>
         <SiteSwitch />
+        {user && !mustChange && (
+          <NoticeButton
+            count={noticeItems.length}
+            open={noticesOpen}
+            onOpen={openNotices}
+          />
+        )}
         {user && signedInLine(user)}
       </header>
+      {noticesOpen && noticeActions && (
+        <NoticePanel
+          items={noticeItems}
+          onClose={() => setNoticesOpen(false)}
+          actions={noticeActions}
+        />
+      )}
       {error && (
         <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
           {error}
@@ -537,16 +590,14 @@ export function App({
           ) : (
             // パソコンでは、左に画面の切り替え、右に知らせと画面を並べる
             <div className="workspace">
-              <Notices
-                state={state}
-                user={user}
-                storageUsage={storageUsage}
-                onCorrect={(date) => {
-                  setCorrection((c) => ({ date, n: (c?.n ?? 0) + 1 }));
-                  setTab(Tab.request);
-                  setTabChosen((n) => n + 1);
-                }}
-              />
+              {noticeActions && (
+                <NoticeBand
+                  items={bandItemsOf(noticeItems, shownTab, homeTab)}
+                  total={noticeItems.length}
+                  onOpenPanel={openNotices}
+                  actions={noticeActions}
+                />
+              )}
               {/*
                * パソコンでは左の帯、スマートフォンでは下の帯になる。どちらも同じ1つの nav で、見た目だけを変える
                * スマートフォンでは毎日使う4つだけを帯に置き、残りとログアウトは「その他」で開く一覧から選ぶ。AC-K41 AC-K55
