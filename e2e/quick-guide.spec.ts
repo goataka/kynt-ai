@@ -109,7 +109,10 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
           .getByRole("button", { name: "承認する" })
           .click();
         await page.getByRole("button", { name: "承認を確定する" }).click();
-        await expect(pending).not.toContainText("打刻修正");
+        // 済んだことの文はカードのあった所に残るので、承認を待つ申請だけで見る（AC-D35）
+        await expect(
+          pending.getByRole("listitem").filter({ hasText: "打刻修正" }),
+        ).toHaveCount(0);
 
         const closes = page.getByRole("list", { name: "承認待ちの月の確定" });
         const november = closes
