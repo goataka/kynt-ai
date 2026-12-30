@@ -1143,7 +1143,17 @@ thead th {
   .head-actions button {
     flex: 1 1 auto;
   }
+}
 
+/* 幅の狭いパソコンでは、名前、人数、待つ相手を縦に重ね、枠の中で折り返さないようにする */
+@media (max-width: 72rem) {
+  .stage-filter button {
+    grid-template-columns: auto;
+    padding: var(--space-2);
+  }
+}
+
+@media (max-width: 59.99rem) {
   /* 段階は横に動かす。待つ相手の文は、数字の下に入りきらないので出さない */
   .stage-filter {
     display: flex;
