@@ -21,6 +21,15 @@
   --warn-text: #7a5400;
   --danger: #b3261e;
   --danger-bg: #fdecea;
+  /* シフトの勤務パターンの時間帯。早い時間、日中、昼から、深夜 */
+  --shift-early: #0b5a52;
+  --shift-early-bg: #e2f2ef;
+  --shift-day: #5b3a86;
+  --shift-day-bg: #f0e8f8;
+  --shift-late: #1d4f91;
+  --shift-late-bg: #e3eefb;
+  --shift-night: #ffffff;
+  --shift-night-bg: #3c4673;
   /* お知らせの欄を開いている間、後ろの画面を暗くする幕。明るい配色も暗い配色も同じ */
   --scrim: rgb(0 0 0 / 40%);
   /* 差し色。飾りの線だけに使い、状態や知らせの意味は持たせない */
@@ -72,6 +81,14 @@
     --warn-text: #ffcc66;
     --danger: #ff8a80;
     --danger-bg: #3b1714;
+    --shift-early: #8fe0d4;
+    --shift-early-bg: #173a36;
+    --shift-day: #d9c4f3;
+    --shift-day-bg: #35264a;
+    --shift-late: #a9cdf7;
+    --shift-late-bg: #1b3350;
+    --shift-night: #171c38;
+    --shift-night-bg: #c3cbf2;
     --brand: var(--brand-color);
   }
 }
@@ -988,6 +1005,186 @@ thead th {
 
 .table-scroll thead tr > :first-child {
   background: var(--bg-alt);
+}
+
+/* 全員のシフトの表。縦に人、横に日。1か月を1画面に収めるため、列を狭くし、左右の余白を詰める（AC-B44） */
+.shift-team-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.shift-team-tools label {
+  white-space: nowrap;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+.shift-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.shift-key li {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.shift-chip {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 1.8125rem;
+  padding: var(--space-1) 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+  border-radius: var(--radius);
+}
+
+.shift-key .shift-chip {
+  padding: 0 var(--space-1);
+}
+
+/* セルいっぱいに広げ、となりとは細いすき間だけで分ける */
+.shift-team-table .shift-chip {
+  display: block;
+  line-height: 1.75rem;
+}
+
+.shift-key .shift-chip:empty {
+  min-height: 1.75rem;
+}
+
+.shift-chip[data-band] {
+  font-weight: bold;
+}
+
+.shift-chip[data-band="early"] {
+  color: var(--shift-early);
+  background: var(--shift-early-bg);
+}
+
+.shift-chip[data-band="day"] {
+  color: var(--shift-day);
+  background: var(--shift-day-bg);
+}
+
+.shift-chip[data-band="late"] {
+  color: var(--shift-late);
+  background: var(--shift-late-bg);
+}
+
+.shift-chip[data-band="night"] {
+  color: var(--shift-night);
+  background: var(--shift-night-bg);
+}
+
+/* 待機は下の太い線、注意は右上の「!」の丸。色だけに頼らない */
+.shift-chip[data-on-call] {
+  border-bottom: 3px solid var(--accent);
+}
+
+.shift-chip[data-warning]::after {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.125rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--bg);
+  font-weight: bold;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  background: var(--danger);
+  border-radius: 50%;
+  content: "!";
+}
+
+.shift-team-table {
+  width: 100%;
+}
+
+.shift-team-table th,
+.shift-team-table td {
+  /* 読み上げだけの文の置き場。無いと、枠の外まで広がり、スマートフォンでページごと横に広がる */
+  position: relative;
+  padding: var(--space-1) 1px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.shift-team-table thead th {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.shift-team-table thead th[data-sunday] {
+  color: var(--danger);
+}
+
+.shift-team-table thead th[aria-current="date"] {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+/* 氏名の列は、印の丸より前に出す。横に動かした時に、下をくぐらせる */
+.shift-team-table tr > :first-child {
+  z-index: 1;
+  box-sizing: border-box;
+  width: 9rem;
+  max-width: 9rem;
+  padding-right: var(--space-2);
+  padding-left: var(--space-2);
+  text-align: left;
+}
+
+.shift-team-table td[data-off] {
+  background: var(--bg-alt);
+}
+
+.shift-team-sub {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: normal;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+}
+
+.shift-warnings ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shift-warnings li {
+  padding: var(--space-1) 0;
+}
+
+.shift-warnings .person-link {
+  margin-right: var(--space-3);
+}
+
+/* 狭い幅では、氏名の列を細くして、日の列を多く見せる。勤務形態は、1人ずつ割り当てる所に出る */
+@media (max-width: 37.5rem) {
+  .shift-team-table tr > :first-child {
+    width: 6.5rem;
+    max-width: 6.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .shift-team-style {
+    display: none;
+  }
 }
 
 .totals {
