@@ -164,6 +164,11 @@ export function staleCandidateProblems({ record, decision, security }, sha) {
   return [
     ["実行の記録の「リリース候補」", lineOf(record, "- **リリース候補**")],
     ["判断書の「公開する版」", lineOf(decision, "- **公開する版**")],
+    // 画面の写真も、候補を進めると古くなる（#680 のレビュー）
+    [
+      "実行の記録の RP-07（進めた候補の画面を見直し、その SHA を書く）",
+      lineOf(record, "| RP-07 |"),
+    ],
     [
       `セキュリティの確認の ${triedOnScreen}（進めた候補で試し直し、その SHA を書く）`,
       lineOf(security, `| ${triedOnScreen} |`),
@@ -503,7 +508,7 @@ function main() {
     ],
     "RP-07": [
       "品質、利用者目線、UI/UX デザイン",
-      `${results[7]?.join("：") ?? todo}。人の目で確かめたこと：${todo}`,
+      `${results[7]?.join("：") ?? todo}。候補の ${sha} の画面を見て確かめたこと：${todo}`,
       "公開の基準の7",
     ],
     "RP-08": [

@@ -133,12 +133,12 @@ describe("リリースの記録の下書き", () => {
 
   it("候補を進めた後に、前の候補のまま残っている所を見つける", () => {
     const texts = (sha) => ({
-      record: `- **リリース候補**：\`rc/1.0.0\`、先頭のSHA \`${sha}00\``,
+      record: `- **リリース候補**：\`rc/1.0.0\`、先頭のSHA \`${sha}00\`\n| RP-07 | 受け入れの確認 | 済み | クリア。候補の ${sha} の画面を見て確かめたこと：崩れが無い |`,
       decision: `- **公開する版**：\`${sha}\``,
       security: `| SEC-12 | 満たす | 候補の ${sha} を組み立てた画面で試した | |`,
     });
     expect(staleCandidateProblems(texts("new1234"), "new1234")).toEqual([]);
-    expect(staleCandidateProblems(texts("old1234"), "new1234")).toHaveLength(3);
+    expect(staleCandidateProblems(texts("old1234"), "new1234")).toHaveLength(4);
     // 前の候補で試したと書いた文は、試し直すまで止める
     expect(
       staleCandidateProblems(
@@ -146,6 +146,19 @@ describe("リリースの記録の下書き", () => {
         "new1234",
       ),
     ).toEqual([expect.stringContaining("SEC-12")]);
+    // 前の候補の画面を見たと書いた文も同じ
+    expect(
+      staleCandidateProblems(
+        {
+          ...texts("new1234"),
+          record: texts("new1234").record.replace(
+            "候補の new1234",
+            "候補の old1234",
+          ),
+        },
+        "new1234",
+      ),
+    ).toEqual([expect.stringContaining("RP-07")]);
   });
 
   it("ひな形に無い欄と、残った「（書く）」で止まる", () => {

@@ -25,6 +25,11 @@ export function parseSummary(text) {
     throw new Error(`要約に足りない節があります：${missing.join("、")}`);
   if (summary.知らせ.split("\n").some((line) => !line.startsWith("- ")))
     throw new Error("要約の「知らせ」は、1行ずつ「- 」で始めます");
+  // 前の版へのリンクは道具が付ける。要約にもあると、同じリンクが2つ並ぶ
+  if (summary.中身.startsWith("["))
+    throw new Error(
+      "要約の「中身」は、前の版へのリンクを書かず、「上長の承認の直しを足しました」のように始めます",
+    );
   for (const name of ["中身", "版の説明", "楽になること"])
     if (summary[name].includes("\n"))
       throw new Error(`要約の「${name}」は、1つの段落で書きます`);
