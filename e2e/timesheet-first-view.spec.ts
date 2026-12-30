@@ -19,6 +19,59 @@ test(
   },
 );
 
+test(
+  "AC-K108 AC-K84 PC の幅で、要確認の日数を押すと最初の日の行に移り、次の Tab で「申請へ」に進む。操作の列は、表が枠より広くても右の端に見える",
+  { tag: ["@UC-10", "@P-04"] },
+  async ({ page }) => {
+    // 状態の列までは入りきらない幅で見る
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await at(page, "2026-12-18T08:55");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    const table = page.getByRole("table", { name: /さんの2026-12の勤務表/ });
+    const scroll = page.locator(".table-scroll").filter({ has: table });
+    expect(
+      await scroll.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeGreaterThan(0);
+
+    await page
+      .getByRole("button", { name: /^要確認\d+日。最初の日へ動く$/ })
+      .click();
+    const request = table.getByRole("button", { name: /の申請へ$/ }).first();
+    await expect(
+      table.getByRole("row", { name: /要確認/ }).first(),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(request).toBeFocused();
+    await expect(request).toBeInViewport({ ratio: 1 });
+    // 左の日付の列とは重ならない
+    const date = (await request
+      .locator("xpath=ancestor::tr/td[1]")
+      .boundingBox())!;
+    expect((await request.boundingBox())!.x).toBeGreaterThan(
+      date.x + date.width,
+    );
+  },
+);
+
+test(
+  "AC-K46 期間が終わった月を PC の幅で開くと、月の確定のボタンが表より上にある",
+  { tag: ["@UC-10", "@P-04"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T08:55");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    await page.getByLabel("月", { exact: true }).fill("2026-11");
+    const table = page.getByRole("table", { name: /さんの2026-11の勤務表/ });
+    const top = (await table.boundingBox())!.y;
+    const print = page.getByRole("button", { name: "印刷用に開く" });
+    await expect(print).toHaveCount(1);
+    expect((await print.boundingBox())!.y).toBeLessThan(top);
+  },
+);
+
 test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れない", () => {
   // 左の帯で本文が狭くなり、表が縦に折れた不具合（D-020）を繰り返さないため、表のある画面をまとめて見る
   test.use({ viewport: { width: 1100, height: 900 } });

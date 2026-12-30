@@ -76,6 +76,7 @@
 - `src/ui/ErrorBoundary.tsx`
 - `src/ui/StatusMessage.tsx`
 - `src/ui/TableScroll.tsx`
+- `src/ui/useMediaQuery.ts`
 - `src/ui/LongHint.tsx`
 - `src/ui/MonthPicker.tsx`
 - `src/ui/OutOfScope.tsx`

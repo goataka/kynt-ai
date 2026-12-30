@@ -968,6 +968,8 @@ thead th {
 }
 
 .table-scroll {
+  /* 表の中の読み上げだけの文の置き場。無いと、横に隠れた列の文の分だけ、スマートフォンでページごと横に広がる */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1493,14 +1495,36 @@ td.num {
   grid-auto-flow: column;
   /* 中身の幅より狭くしない。狭くすると、長い時間や言葉が枠と画面からはみ出す（D-090） */
   grid-auto-columns: minmax(min-content, 1fr);
-  gap: var(--space-2);
   margin: var(--space-2) 0;
+  /* 合計は1枚の枠に入れ、間は線だけで分ける。枠を並べるより、目で追う縁が少ない */
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
 }
 
 .summary-tiles div {
   padding: var(--space-2) var(--space-3);
-  background: var(--bg-alt);
-  border-radius: var(--radius);
+}
+
+.summary-tiles div + div {
+  border-left: 1px solid var(--border);
+}
+
+/* 要確認の日の数。押すと最初の日へ動くので、下線で押せると分かるようにする（AC-K108） */
+.tile-attention button {
+  /* 押す所は44px以上にし、合計の行の高さは変えない */
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: calc(var(--space-2) * -1) 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--warn-text);
+  font-size: inherit;
+  font-weight: bold;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .summary-tiles dt {
@@ -1568,10 +1592,34 @@ table.dense tr.holiday-row > td {
   background: var(--bg-alt);
 }
 
-/* 日付の横の曜日は、日付より控えめに出す */
-.weekday {
+/* 日曜の日付は、シフトの表と同じ色にする */
+.day-sunday {
+  color: var(--danger);
+}
+
+/* 状態の欄の印。休暇や遅刻などの知らせは灰色、手を打つ要る印は注意の色と縁で分ける（AC-K57） */
+.day-mark {
+  display: inline-block;
+  margin-right: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--bg-alt);
   color: var(--muted);
   font-size: var(--text-sm);
+}
+
+.day-mark-attention {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+/* 時刻と時間は右にそろえ、桁を縦に比べられるようにする */
+.timesheet-table :is(th, td).num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、行に色を付け、日付の横に印を出す（AC-K57） */
@@ -2478,9 +2526,36 @@ details summary {
   display: none;
 }
 
+/* 期間が終わった月の、印刷と確定。上の帯の右に寄せて置く（AC-K46） */
+.month-bar > .buttons {
+  margin: 0 0 0 auto;
+}
+
+/*
+ * 勤務表の操作の列。列が枠より多い時も、横に動かさずに押せるよう右の端に留める（AC-K84）
+ * 下をくぐる列が透けないよう、操作の無い行にも面の色を付ける
+ */
+.timesheet-table .action-column {
+  position: sticky;
+  right: 0;
+  border-left: 1px solid var(--border);
+}
+
+.timesheet-table td.action-column {
+  background: var(--bg);
+}
+
+.action-column .day-actions {
+  margin-left: 0;
+}
+
 @media (max-width: 37.5rem) {
-  .day-cell .date-year,
   .shift-table .date-year {
+    display: none;
+  }
+
+  /* 枠を5つ並べると長い時間がはみ出すので、出勤日数は下の「この月の合計」に任せる（AC-K102） */
+  .summary-tiles .tile-work-days {
     display: none;
   }
 
