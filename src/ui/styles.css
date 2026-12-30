@@ -1586,6 +1586,14 @@ details summary {
   border-radius: var(--radius-lg);
 }
 
+/* 判断した申請のあった所に出す、済んだことの文。残りのカードより低くし、押す所が無いことを見分けられるようにする（AC-D35） */
+.request-cards > .decided-place {
+  padding: var(--space-2) var(--space-4);
+  background: none;
+  border-style: dashed;
+  overflow-wrap: anywhere;
+}
+
 /* カードの終わりのボタンの並びは、カードの余白だけを下に空ける */
 .request-cards > li > .buttons:last-child {
   margin-bottom: 0;

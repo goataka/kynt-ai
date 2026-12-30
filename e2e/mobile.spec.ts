@@ -438,6 +438,71 @@ test(
   },
 );
 
+for (const [width, height] of [
+  [360, 740],
+  [1280, 700],
+] as const)
+  test(
+    `AC-D35 幅${width}で、どの申請を承認しても、済んだことがカードのあった所に見え、次に並ぶ人の氏名を隠さない`,
+    { tag: ["@UC-06", "@P-03"] },
+    async ({ page }) => {
+      await openWithTestData(page);
+      await page.setViewportSize({ width, height });
+      await login(page, "E004");
+      await openTab(page, "申請");
+      for (const day of ["14", "15", "16", "17", "18"]) {
+        await page.getByLabel("対象の日").first().fill(`2026-12-${day}`);
+        await page.getByLabel("時間", { exact: true }).fill("1");
+        await page.getByLabel("理由", { exact: true }).fill("締めの準備");
+        await page
+          .getByRole("button", { name: "申請する", exact: true })
+          .click();
+        await expect(page.getByRole("status")).toHaveText("申請しました。");
+      }
+      await switchUser(page, "E003");
+      await openTab(page, "承認");
+      const cards = page
+        .getByRole("list", { name: "承認待ちの申請" })
+        .getByRole("listitem");
+      const count = await cards.count();
+      expect(count).toBeGreaterThanOrEqual(5);
+      const done = page.locator(".decided-place");
+      // いちばん下、まん中、いちばん上の順に承認する
+      for (const index of [count - 1, 2, 0]) {
+        const card = cards.nth(index);
+        const day = /2026-12-\d\d/.exec((await card.textContent())!)![0];
+        await card.getByRole("button", { name: "承認する" }).click();
+        const confirm = card.getByRole("button", { name: "承認を確定する" });
+        const pressed = (await confirm.boundingBox())!;
+        await confirm.click();
+        await expect(done).toContainText(day);
+        await expect(done).toContainText("承認しました。");
+        await expect(done).toBeInViewport({ ratio: 1 });
+        // 上の知らせの欄は読み上げのためだけに残し、目に見える文は1か所にする
+        expect(
+          (await page.getByRole("status").first().locator("..").boundingBox())!
+            .width,
+        ).toBeLessThanOrEqual(1);
+        const place = (await done.boundingBox())!;
+        // 押した所から、画面の高さの半分より遠くへ飛ばない
+        expect(Math.abs(place.y - pressed.y)).toBeLessThan(height / 2);
+        // 次のカードは、文の下から始まる
+        if (index < (await cards.count())) {
+          const next = (await cards.nth(index).boundingBox())!;
+          expect(next.y).toBeGreaterThanOrEqual(place.y + place.height);
+        }
+        // 横にはみ出さない
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          ),
+        ).toBe(0);
+      }
+    },
+  );
+
 test(
   "AC-G26 スマートフォンの幅で、2件目の月の確定を差し戻しても済んだことが見え、伝えることは行を分けたまま横にはみ出さずに出る",
   { tag: ["@UC-06", "@UC-10", "@P-03", "@P-04"] },
