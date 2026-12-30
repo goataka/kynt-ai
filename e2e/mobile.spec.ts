@@ -91,6 +91,38 @@ test("紹介ページに載せる、スマートフォンでの打刻の画像�
   }
 });
 
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+] as const)
+  test(
+    `AC-K32 狭い幅で、キーボードで打刻すると、今日の打刻の見出しが下の帯に隠れず見える：${width}×${height}`,
+    { tag: ["@UC-08", "@P-04", "@P-05"] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await at(page, "2026-12-18T08:55");
+      await openWithTestData(page);
+      await login(page, "E009");
+      await page
+        .getByRole("button", { name: "出勤", exact: true })
+        .press("Enter");
+      const heading = page.getByRole("heading", { name: "今日の打刻" });
+      await expect(heading).toBeFocused();
+      await expect
+        .poll(async () => {
+          const box = await heading.boundingBox();
+          const tabs = await page.locator(".tab-groups").boundingBox();
+          return (
+            box !== null &&
+            tabs !== null &&
+            box.y >= 0 &&
+            box.y + box.height <= tabs.y
+          );
+        })
+        .toBe(true);
+    },
+  );
+
 test(
   "AC-K44 スマートフォンで開いてすぐ、今の状態と時刻と、親指の届く大きな打刻のボタンが見え、表は1行ずつ読める",
   { tag: ["@UC-08", "@UC-11", "@P-04", "@P-05"] },
