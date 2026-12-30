@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { focusInView, proceedMark } from "./focus-in-view";
 
 type Props = Readonly<{
   /** 知らせの上に出す、進めると何が起きるかの説明。不具合 D-035 */
@@ -36,7 +37,11 @@ export function CloseWarningConfirm({
   // 押したボタンは消えるので、キーボードの位置を進めるボタンに移す。理由の欄がある時は、先に書く欄に移す。AC-K32
   const proceedRef = useRef<HTMLButtonElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => (reasonRef.current ?? proceedRef.current)?.focus(), []);
+  useEffect(
+    () =>
+      focusInView(reasonRef.current ?? proceedRef.current, proceedRef.current),
+    [],
+  );
   return (
     <div role="alert">
       {notice !== undefined && <p>{notice}</p>}
@@ -58,7 +63,12 @@ export function CloseWarningConfirm({
         </label>
       )}
       <div className="buttons">
-        <button type="button" ref={proceedRef} onClick={onProceed}>
+        <button
+          type="button"
+          ref={proceedRef}
+          onClick={onProceed}
+          {...proceedMark}
+        >
           {proceedLabel}
         </button>
         <button type="button" onClick={onCancel}>

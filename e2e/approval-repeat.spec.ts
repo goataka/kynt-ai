@@ -1,0 +1,461 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { login, openTab, openWithTestData, switchUser } from "./helpers";
+
+/*
+ * 守る条件（不具合 D-091、AC-K104、AC-G27）
+ * 1. 承認の画面と、締めと出力の画面で、同じ所を何度続けて押しても、判断されるのは、初めに確かめた分だけ
+ * 2. 画面の幅と高さ、押す所、押す間、残りの件数、ほかの確かめの欄が開いているかによらない
+ * 3. 確かめを開くボタンを続けて押しても、確かめを読まずに判断されることは無い
+ * 4. キーボードで Enter を続けて押しても、絞りを変えても同じ
+ *
+ * 画面の大きさ、押す所、間を増やして確かめる時は、REPEAT_WIDE=1 を付けて動かす
+ */
+const wide = process.env.REPEAT_WIDE === "1";
+const sizes: readonly (readonly [number, number])[] = wide
+  ? [
+      [360, 740],
+      [390, 660],
+      [430, 700],
+      [768, 900],
+      [1024, 700],
+      [1280, 700],
+    ]
+  : [
+      [360, 740],
+      [1280, 700],
+    ];
+const blocks = wide
+  ? (["start", "center", "end"] as const)
+  : (["center", "end"] as const);
+/** 続けて押す間。読まずに押す人の速さで、画面が動き終わるのを待つための時間ではない */
+const intervals = wide ? [150, 400] : [250];
+
+const requestCards = (page: Page) =>
+  page.getByRole("list", { name: "承認待ちの申請" }).getByRole("listitem");
+const closeCards = (page: Page) =>
+  page.getByRole("list", { name: "承認待ちの月の確定" }).getByRole("listitem");
+
+/** 保存した申請と月の締めの、今の段階。「E011 2026-12-18」や「E005 2026-11」を鍵にする */
+const stagesOf = (page: Page) =>
+  page.evaluate(() => {
+    const read = (name: string) =>
+      Object.keys(localStorage)
+        .filter((key) => key.endsWith(name))
+        .flatMap((key) => JSON.parse(localStorage.getItem(key)!));
+    return Object.fromEntries([
+      ...read("requests").map((r) => [
+        `${r.applicantId} ${r.targetDate}`,
+        r.status,
+      ]),
+      ...read("monthlyCloses").map((c) => [
+        `${c.employeeId} ${c.month}`,
+        c.stage,
+      ]),
+    ]) as Record<string, string>;
+  });
+
+/** 要確認の日の無い E005 の11月の確定を、ほかの3人にも写し、4人とも同じ段階にする */
+const copyCloses = (page: Page, stage: "confirmed" | "approved") =>
+  page.evaluate((to) => {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.endsWith("monthlyCloses")) continue;
+      const closes = JSON.parse(localStorage.getItem(key)!);
+      const source = closes.find(
+        (close: { stage: string }) => close.stage === "confirmed",
+      );
+      source.stage = to;
+      for (const employeeId of ["E006", "E007", "E011"])
+        closes.push({
+          ...source,
+          employeeId,
+          id: source.id.replace(source.employeeId, employeeId),
+        });
+      localStorage.setItem(key, JSON.stringify(closes));
+    }
+  }, stage);
+
+/** 申請と、月の確定4件が、上長（E003）の承認を待つ形にする */
+async function prepareApproval(page: Page, days: readonly string[]) {
+  await openWithTestData(page);
+  await copyCloses(page, "confirmed");
+  await page.reload();
+  await login(page, "E004");
+  await openTab(page, "申請");
+  for (const day of days) {
+    await page.getByLabel("対象の日").first().fill(day);
+    await page.getByLabel("時間", { exact: true }).fill("1");
+    await page.getByLabel("理由", { exact: true }).fill("締めの準備");
+    await page.getByRole("button", { name: "申請する", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("申請しました。");
+  }
+  await switchUser(page, "E003");
+}
+const threeDays = ["2026-12-16", "2026-12-17", "2026-12-18"];
+
+/** 続けて押すボタンと、それで変わってよい分 */
+type Scene = Readonly<{ button: Locator; changed: readonly string[] }>;
+
+/** 1件目の申請と、2人目と3人目の月の確定の確かめを開く */
+async function openConfirms(page: Page) {
+  await requestCards(page)
+    .first()
+    .getByRole("button", { name: "承認する" })
+    .click();
+  for (const index of [1, 2])
+    await closeCards(page)
+      .nth(index)
+      .getByRole("button", { name: "月の確定を承認する" })
+      .click();
+}
+async function confirmLastRequest(page: Page): Promise<Locator> {
+  const card = requestCards(page).last();
+  await card.getByRole("button", { name: "承認する" }).click();
+  return card.getByRole("button", { name: "承認を確定する" });
+}
+
+const approvalScenes: Readonly<
+  Record<
+    string,
+    Readonly<{
+      days?: readonly string[];
+      open: (page: Page) => Promise<Scene>;
+    }>
+  >
+> = {
+  いちばん下の申請を承認する: {
+    open: async (page) => ({
+      button: await confirmLastRequest(page),
+      changed: ["E004 2026-12-18"],
+    }),
+  },
+  // どのカードにもコメントを書いておく。書いてあるだけで、続けて差し戻されないことを見る
+  いちばん上の申請を差し戻す: {
+    open: async (page) => {
+      for (const card of await requestCards(page).all())
+        await card.getByLabel("コメント（差し戻す時は必須）").fill("確かめた");
+      const card = requestCards(page).first();
+      await card.getByRole("button", { name: "差し戻す" }).click();
+      return {
+        button: card.getByRole("button", { name: "差し戻しを確定する" }),
+        changed: ["E004 2026-12-16"],
+      };
+    },
+  },
+  // 残りが1件になると、絞りの欄とまとめて承認の欄が消えて、下が大きく動く
+  申請が2件の時に承認する: {
+    days: ["2026-12-16", "2026-12-18"],
+    open: async (page) => ({
+      button: await confirmLastRequest(page),
+      changed: ["E004 2026-12-18"],
+    }),
+  },
+  申請が1件だけの時に承認する: {
+    days: ["2026-12-18"],
+    open: async (page) => ({
+      button: await confirmLastRequest(page),
+      changed: ["E004 2026-12-18"],
+    }),
+  },
+  月の確定を承認する: {
+    open: async (page) => {
+      const card = closeCards(page).first();
+      await card.getByRole("button", { name: "月の確定を承認する" }).click();
+      return {
+        button: card.getByRole("button", { name: "月の承認を確定する" }),
+        changed: ["E005 2026-11"],
+      };
+    },
+  },
+  ほかの確かめを開いたまま申請を承認する: {
+    open: async (page) => {
+      await openConfirms(page);
+      return {
+        button: await confirmLastRequest(page),
+        changed: ["E004 2026-12-18"],
+      };
+    },
+  },
+  ほかの確かめを開いたまま月の確定を差し戻す: {
+    open: async (page) => {
+      await openConfirms(page);
+      const card = closeCards(page).first();
+      await card.getByRole("button", { name: "月の確定を差し戻す" }).click();
+      return {
+        button: card.getByRole("button", { name: "差し戻しを確定する" }),
+        changed: ["E005 2026-11"],
+      };
+    },
+  },
+  "2件をまとめて承認する": {
+    open: async (page) => {
+      await openConfirms(page);
+      for (const index of [0, 1])
+        await requestCards(page)
+          .nth(index)
+          .getByLabel("まとめて承認に選ぶ")
+          .check();
+      await page
+        .getByRole("button", { name: "選んだ2件をまとめて承認" })
+        .click();
+      return {
+        button: page.getByRole("button", { name: "まとめての承認を確定" }),
+        changed: ["E004 2026-12-16", "E004 2026-12-17"],
+      };
+    },
+  },
+  申請の確かめを開くボタン: {
+    open: async (page) => ({
+      button: requestCards(page)
+        .nth(1)
+        .getByRole("button", { name: "承認する" }),
+      changed: [],
+    }),
+  },
+  月の確定の確かめを開くボタン: {
+    open: async (page) => ({
+      button: closeCards(page)
+        .nth(1)
+        .getByRole("button", { name: "月の確定を承認する" }),
+      changed: [],
+    }),
+  },
+  まとめて承認の確かめを開くボタン: {
+    open: async (page) => {
+      await page.getByLabel(/^表示中の\d件をすべて選ぶ$/).check();
+      return {
+        button: page.getByRole("button", { name: "選んだ3件をまとめて承認" }),
+        changed: [],
+      };
+    },
+  },
+};
+
+async function openClosing(page: Page) {
+  await openTab(page, "締めと出力");
+  await page.getByLabel("対象月").fill("2026-11");
+}
+async function confirmClose(page: Page, employeeId: string) {
+  await page.getByRole("button", { name: `${employeeId}を締める` }).click();
+  return page.getByRole("button", { name: "月の締めを確定する" });
+}
+const closingScenes: Readonly<Record<string, (page: Page) => Promise<Scene>>> =
+  {
+    "2番目の人を締める": async (page) => ({
+      button: await confirmClose(page, "E006"),
+      changed: ["E006 2026-11"],
+    }),
+    いちばん下の人を締める: async (page) => ({
+      button: await confirmClose(page, "E011"),
+      changed: ["E011 2026-11"],
+    }),
+    まとめての締めの確かめを開いたまま1人を締める: async (page) => {
+      await page
+        .getByRole("button", { name: "知らせの無い4人をまとめて締める" })
+        .click();
+      return {
+        button: await confirmClose(page, "E007"),
+        changed: ["E007 2026-11"],
+      };
+    },
+    "1人の確かめを開いたまままとめて締める": async (page) => {
+      await confirmClose(page, "E006");
+      await page
+        .getByRole("button", { name: "知らせの無い4人をまとめて締める" })
+        .click();
+      return {
+        button: page.getByRole("button", { name: "まとめての締めを確定" }),
+        changed: ["E005", "E006", "E007", "E011"].map((id) => `${id} 2026-11`),
+      };
+    },
+    締めの確かめを開くボタン: async (page) => ({
+      button: page.getByRole("button", { name: "E006を締める" }),
+      changed: [],
+    }),
+    まとめて締める確かめを開くボタン: async (page) => ({
+      button: page.getByRole("button", {
+        name: "知らせの無い4人をまとめて締める",
+      }),
+      changed: [],
+    }),
+  };
+
+/** 大きさ、押す所、間を変えて、同じ所を続けて押し、変わった分を確かめる */
+async function pressRepeatedly(
+  page: Page,
+  openPanel: () => Promise<void>,
+  openScene: (page: Page) => Promise<Scene>,
+) {
+  const saved = await page.evaluate(() => JSON.stringify(localStorage));
+  const failures: string[] = [];
+  for (const [width, height] of sizes)
+    for (const block of blocks)
+      for (const interval of intervals)
+        // ボタンのまん中と、下の端の近く
+        for (const part of [0.5, 0.9]) {
+          await page.setViewportSize({ width, height });
+          await page.evaluate((text) => {
+            localStorage.clear();
+            for (const [key, value] of Object.entries(JSON.parse(text)))
+              localStorage.setItem(key, String(value));
+          }, saved);
+          await page.reload();
+          await openPanel();
+          const before = await stagesOf(page);
+          const { button, changed } = await openScene(page);
+          await button.evaluate(
+            (element, at) =>
+              element.scrollIntoView({ block: at, inline: "center" }),
+            block,
+          );
+          const box = (await button.boundingBox())!;
+          for (let count = 0; count < 4; count += 1) {
+            await page.mouse.click(
+              box.x + box.width / 2,
+              box.y + box.height * part,
+            );
+            await page.waitForTimeout(interval);
+          }
+          const after = await stagesOf(page);
+          const actual = Object.keys(after).filter(
+            (key) => before[key] !== after[key],
+          );
+          if (actual.sort().join() !== [...changed].sort().join())
+            failures.push(
+              `${width}×${height} ${block} ${interval}ミリ秒 ${part}：${actual.join("、") || "変わらない"}`,
+            );
+        }
+  expect(failures).toEqual([]);
+}
+
+test.describe("同じ所を続けて押す", () => {
+  test.describe.configure({ timeout: wide ? 900_000 : 60_000 });
+  for (const [name, { days = threeDays, open }] of Object.entries(
+    approvalScenes,
+  ))
+    test(
+      `AC-K104 承認で続けて押しても、確かめた分だけが判断される：${name}`,
+      { tag: ["@UC-06", "@P-03"] },
+      async ({ page }) => {
+        await prepareApproval(page, days);
+        await pressRepeatedly(
+          page,
+          async () => {
+            await openTab(page, "承認");
+            await expect(requestCards(page)).toHaveCount(days.length);
+            await expect(closeCards(page)).toHaveCount(4);
+          },
+          open,
+        );
+      },
+    );
+
+  for (const [name, open] of Object.entries(closingScenes))
+    test(
+      `AC-G27 締めで続けて押しても、確かめた分だけが締まる：${name}`,
+      { tag: ["@UC-03", "@P-02"] },
+      async ({ page }) => {
+        await openWithTestData(page);
+        await copyCloses(page, "approved");
+        await page.reload();
+        await login(page, "E002");
+        await pressRepeatedly(page, () => openClosing(page), open);
+      },
+    );
+});
+
+test(
+  "AC-K104 キーボードで Enter を続けて押しても、判断されるのは確かめた1件だけ",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await prepareApproval(page, threeDays);
+    await openTab(page, "承認");
+    const before = await stagesOf(page);
+    await closeCards(page)
+      .first()
+      .getByRole("button", { name: "月の確定を承認する" })
+      .press("Enter");
+    await expect(
+      page.getByRole("button", { name: "月の承認を確定する" }),
+    ).toBeFocused();
+    for (let count = 0; count < 5; count += 1)
+      await page.keyboard.press("Enter");
+    expect(await stagesOf(page)).toEqual({
+      ...before,
+      "E005 2026-11": "approved",
+    });
+  },
+);
+
+test(
+  "AC-K104 確かめを開いたまま、キーボードで絞りを変えて戻しても、確かめは畳まれ、位置は絞りの欄に残る",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await prepareApproval(page, threeDays);
+    // もう1人の申請を足し、絞りで出たり消えたりする形にする
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.endsWith("requests")) continue;
+        const requests = JSON.parse(localStorage.getItem(key)!);
+        const source = requests.find(
+          (r: { status: string; applicantId: string }) =>
+            r.status === "pending" && r.applicantId === "E004",
+        );
+        requests.push({ ...source, id: "other-person", applicantId: "E005" });
+        localStorage.setItem(key, JSON.stringify(requests));
+      }
+    });
+    await page.reload();
+    await openTab(page, "承認");
+    await expect(requestCards(page)).toHaveCount(4);
+    const before = await stagesOf(page);
+    await confirmLastRequest(page);
+    await openConfirms(page);
+    const filter = page.getByLabel("申請した人");
+    await filter.focus();
+    for (const count of [3, 1, 4]) {
+      await filter.selectOption({
+        label: { 3: "田中 翔太", 1: "伊藤 大輔", 4: "すべて" }[count]!,
+      });
+      await expect(requestCards(page)).toHaveCount(count);
+      await expect(filter).toBeFocused();
+      await expect(
+        page.getByRole("button", { name: /を確定する$/ }),
+      ).toHaveCount(0);
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Escape");
+    }
+    expect(await stagesOf(page)).toEqual(before);
+  },
+);
+
+test(
+  "AC-K104 1件を判断すると、開いているほかの確かめはすべて畳まれ、書きかけの文は開き直すと残っている",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await prepareApproval(page, threeDays);
+    await openTab(page, "承認");
+    await openConfirms(page);
+    const written = closeCards(page).filter({ hasText: "吉田 美咲" });
+    await written.getByRole("button", { name: "月の確定を差し戻す" }).click();
+    await written
+      .getByLabel("本人に伝えること（任意）")
+      .fill("10日を直してください");
+    const proceeds = page.getByRole("button", { name: /を確定する$/ });
+    await closeCards(page)
+      .first()
+      .getByRole("button", { name: "月の確定を承認する" })
+      .click();
+    // 開いた時は、ほかの欄を閉じない。閉じると、押した所の下が動く
+    await expect(proceeds).toHaveCount(5);
+    await closeCards(page)
+      .first()
+      .getByRole("button", { name: "月の承認を確定する" })
+      .click();
+    await expect(closeCards(page)).toHaveCount(3);
+    await expect(proceeds).toHaveCount(0);
+    await written.getByRole("button", { name: "月の確定を差し戻す" }).click();
+    await expect(written.getByLabel("本人に伝えること（任意）")).toHaveValue(
+      "10日を直してください",
+    );
+  },
+);

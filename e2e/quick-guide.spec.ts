@@ -120,10 +120,13 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await november
           .getByRole("button", { name: "月の確定を承認する" })
           .click();
-        // 11月は期間が終わり、要確認の日も無いので、知らせを出さずに承認される（AC-G12）
+        // 11月は期間が終わり、要確認の日も無いので、知らせを出さずに、確かめるだけで承認される（AC-G12、AC-K104）
         await expect(
           page.getByRole("button", { name: "このまま承認する" }),
         ).toHaveCount(0);
+        await november
+          .getByRole("button", { name: "月の承認を確定する" })
+          .click();
         await expect(closes).not.toContainText("2026-11");
 
         await openTab(page, "状況");

@@ -25,6 +25,7 @@ import {
   type Decision,
 } from "../usecases/requests";
 import type { AppState } from "./useAppState";
+import { ConfirmBox } from "./ConfirmBox";
 import { useFieldErrors } from "./field-error";
 import { formatMinutes } from "./format";
 import { PersonTimesheet } from "./PersonTimesheet";
@@ -51,6 +52,13 @@ export function pendingApprovals(state: AppState, user: Employee) {
       (r) => r.status === "pending" && canDecide(r, user.id, everyone, today),
     );
 }
+
+type ClosePanel = Readonly<{
+  action: typeof CloseAction.approve | typeof CloseAction.sendBack;
+  warnings: readonly string[];
+  text: string;
+  open: boolean;
+}>;
 
 export function ApprovalPanel({ state, user, onError }: Props) {
   const [comments, setComments] = useState<Readonly<Record<string, string>>>(
@@ -149,22 +157,44 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     .toSorted((a, b) => (b.decidedAt ?? "").localeCompare(a.decidedAt ?? ""));
   const shownHistory = history.slice(0, historyShown);
   // 承認は確かめてから行う。押し間違いで承認しないため
-  const [confirming, setConfirming] = useState<string>();
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (confirming !== undefined) confirmRef.current?.focus();
-  }, [confirming]);
+  const [confirming, setConfirming] = useState<
+    Readonly<Record<string, Decision | undefined>>
+  >({});
+  const setConfirm = (requestId: string, decision: Decision | undefined) =>
+    setConfirming((open) => ({ ...open, [requestId]: decision }));
   const closes = closesAwaitingApproval(state.dependencies, user);
-  // 要確認の日が残る月や期間の途中の月は、承認の前に知らせる。AC-G12
-  const [closeWarning, setCloseWarning] = useState<{
-    id: string;
-    warnings: readonly string[];
-  }>();
-  // 要確認の日を残したまま承認する時の理由。新-46、AC-G19
-  const [passReason, setPassReason] = useState("");
-  // 差し戻しの前に確かめ、本人に伝えることを書ける欄を出す月の確定。新-89、AC-G26
-  const [sendingBack, setSendingBack] = useState<string>();
-  const [sendBackComment, setSendBackComment] = useState("");
+  // 月の確定のカードの中の欄。1枚に1つで、差し戻しの確かめ（新-89、AC-G26）か、承認の確かめ（AC-G12、AC-K104）
+  // text は、差し戻す時に本人に伝えることか、要確認の日を残したまま承認する理由（新-46、AC-G19）。欄を畳んでも、同じ欄を開き直せば残っている
+  const [closePanels, setClosePanels] = useState<
+    Readonly<Record<string, ClosePanel | undefined>>
+  >({});
+  const setClosePanel = (id: string, panel: ClosePanel | undefined) =>
+    setClosePanels((panels) => ({ ...panels, [id]: panel }));
+  const openClosePanel = (
+    id: string,
+    action: ClosePanel["action"],
+    warnings: readonly string[] = [],
+  ) => {
+    const text = closePanels[id]?.action === action ? closePanels[id].text : "";
+    setClosePanel(id, { action, warnings, text, open: true });
+  };
+  /**
+   * 1件を判断したら、開いている確かめの欄をすべて畳む。書きかけの文は残す
+   * 判断したカードが消えて下が動くと、押した所に、ほかの人の「確定する」が来ることがある。開いた欄が無ければ、続けて押しても、確かめを飛ばして判断することは無い（D-091、AC-K104）
+   * 欄を開く時は、ほかの欄を閉じない。閉じると下が動き、押した所に、開いたばかりの「確定する」が来ることがある
+   */
+  const foldAll = () => {
+    setConfirming({});
+    setBulkConfirming(false);
+    setClosePanels((panels) =>
+      Object.fromEntries(
+        Object.entries(panels).map(([id, panel]) => [
+          id,
+          panel && { ...panel, open: false },
+        ]),
+      ),
+    );
+  };
   // 月の確定で済んだことの文は、残りのカードのすぐ上に出す。画面の外なら、そこまで動かす。AC-G26
   const [closeStatus, setCloseStatus] = useStatusMessage();
   const closeHeadRef = useRef<HTMLDivElement>(null);
@@ -173,8 +203,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       closeHeadRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [closeStatus]);
   const decideClose = (
-    employeeId: string,
-    month: string,
+    { id, employeeId, month }: (typeof closes)[number],
     action: typeof CloseAction.approve | typeof CloseAction.sendBack,
     warningsAccepted = false,
     reason = "",
@@ -190,10 +219,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
     onError(error);
     if (error === undefined) {
-      setCloseWarning(undefined);
-      setPassReason("");
-      setSendingBack(undefined);
-      setSendBackComment("");
+      foldAll();
+      setClosePanel(id, undefined);
     }
     // カードが一覧から消えるので、何が起きたかを文で残す
     setCloseStatus(
@@ -204,20 +231,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         : undefined,
     );
   };
-  const approveClose = (id: string, employeeId: string, month: string) => {
-    const warnings = closeWarningsOf(
-      state.dependencies,
-      employeeId,
-      month,
-      CloseAction.approve,
-    );
-    setSendingBack(undefined);
-    if (warnings.length > 0) setCloseWarning({ id, warnings });
-    else decideClose(employeeId, month, CloseAction.approve);
-  };
-
   const decide = (requestId: string, decision: Decision) => {
-    setConfirming(undefined);
+    foldAll();
     // 1段目の承認で2段目に回ったかを、書き込みの中で受け取る。要件 D-07
     const outcome: { result: DecideResult } = {
       result: DecideResult.decided,
@@ -272,7 +287,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   ).length;
   // 絞りを変えた時は、出さなくなった申請を選びから外す（#508 のレビュー）
   const changeFilter = (kind: string, applicant: string) => {
-    setBulkConfirming(false);
+    // 開いたままにすると、絞りを戻した時に、確かめのボタンへキーボードの位置が飛ぶ（AC-K104）
+    foldAll();
     setKindFilter(kind);
     setApplicantFilter(applicant);
     setSelected((list) =>
@@ -307,7 +323,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
   };
   const approveChosen = () => {
-    setBulkConfirming(false);
+    foldAll();
     let result = { count: 0, firstApproved: 0 };
     const error = state.run(() => {
       result = approveRequests(state.dependencies, user.id, chosen);
@@ -376,26 +392,18 @@ export function ApprovalPanel({ state, user, onError }: Props) {
             「まとめて承認に選ぶ」で選んだ申請を、一度に承認できます。1件でも承認できない申請があれば、どれも承認しません。差し戻しは理由が要るので、1件ずつ行います。
           </p>
           {bulkConfirming ? (
-            <div>
+            <ConfirmBox
+              confirmLabel="まとめての承認を確定"
+              onConfirm={approveChosen}
+              onCancel={() => setBulkConfirming(false)}
+            >
               <p>
                 選んだ{chosen.length}
                 件を承認します。承認すると、それぞれの本人の勤務表に反映されます。
                 {reopenCount > 0 &&
                   `うち${reopenCount}件は、確定か承認をした月が未確定に戻ります。`}
               </p>
-              <div className="buttons">
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={approveChosen}
-                >
-                  まとめての承認を確定
-                </button>
-                <button type="button" onClick={() => setBulkConfirming(false)}>
-                  やめる
-                </button>
-              </div>
-            </div>
+            </ConfirmBox>
           ) : (
             <button
               type="button"
@@ -449,45 +457,52 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                 {...fieldProps("comment", { scope: r.id })}
               />
             </label>
-            {confirming === r.id ? (
-              <div>
+            {confirming[r.id] === "approved" && (
+              <ConfirmBox
+                describedBy={`request-${r.id}`}
+                confirmLabel="承認を確定する"
+                onConfirm={() => decide(r.id, "approved")}
+                onCancel={() => setConfirm(r.id, undefined)}
+              >
                 <p>
                   {nameOf(r.applicantId)}さんの{summaryOf(r)}
                   を承認します。承認すると本人の勤務表に反映されます。
                   {reopenTextOf(r)}
                 </p>
-                <div className="buttons">
-                  <button
-                    type="button"
-                    className="primary"
-                    ref={confirmRef}
-                    aria-describedby={`request-${r.id}`}
-                    onClick={() => decide(r.id, "approved")}
-                  >
-                    承認を確定する
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirming(undefined)}
-                  >
-                    やめる
-                  </button>
-                </div>
-              </div>
-            ) : (
+              </ConfirmBox>
+            )}
+            {confirming[r.id] === "returned" && (
+              <ConfirmBox
+                describedBy={`request-${r.id}`}
+                confirmLabel="差し戻しを確定する"
+                onConfirm={() => decide(r.id, "returned")}
+                onCancel={() => setConfirm(r.id, undefined)}
+              >
+                <p>
+                  {nameOf(r.applicantId)}さんの{summaryOf(r)}
+                  を差し戻します。コメントは本人に見えます。
+                </p>
+              </ConfirmBox>
+            )}
+            {confirming[r.id] === undefined && (
               <div className="buttons">
                 {/* 申請ごとに並ぶので、主のボタンの見た目にしない（使いやすさの採点 X-16） */}
                 <button
                   type="button"
                   aria-describedby={`request-${r.id}`}
-                  onClick={() => setConfirming(r.id)}
+                  onClick={() => setConfirm(r.id, "approved")}
                 >
                   承認する
                 </button>
                 <button
                   type="button"
                   aria-describedby={`request-${r.id}`}
-                  onClick={() => decide(r.id, "returned")}
+                  // コメントが無い時は、確かめの前に、書く欄を知らせる
+                  onClick={() =>
+                    (comments[r.id] ?? "").trim() === ""
+                      ? decide(r.id, "returned")
+                      : setConfirm(r.id, "returned")
+                  }
                 >
                   差し戻す
                 </button>
@@ -502,97 +517,101 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       </div>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
       <ul aria-label="承認待ちの月の確定" className="request-cards">
-        {closes.map((c) => (
-          <li key={c.id}>
-            <p>
-              {nameOf(c.employeeId)}：{c.month}分の勤務表を確定しました
-            </p>
-            <p>{closeTotalsText(c.employeeId, c.month)}</p>
-            <p className="hint">
-              {attentionSummaryText(c.employeeId, c.month)}{" "}
-              <PersonTimesheet
-                employeeId={c.employeeId}
-                month={c.month}
-                label={`${nameOf(c.employeeId)}の${c.month}の勤務表を見る`}
-              >
-                勤務表を見る
-              </PersonTimesheet>
-            </p>
-            {/* 並びの部品に入れ、折り返しても左がそろい、間が空くようにする（AC-K98、D-087） */}
-            <div className="buttons">
-              <button
-                type="button"
-                onClick={() => approveClose(c.id, c.employeeId, c.month)}
-              >
-                月の確定を承認する
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  // 欄を出した後もこのボタンは残る。もう一度押しても、書いた文を消さない
-                  if (sendingBack === c.id) return;
-                  setCloseWarning(undefined);
-                  setPassReason("");
-                  setSendBackComment("");
-                  setSendingBack(c.id);
-                }}
-              >
-                月の確定を差し戻す
-              </button>
-            </div>
-            {sendingBack === c.id && (
-              <CloseWarningConfirm
-                notice={`${nameOf(c.employeeId)}さんの${c.month}分を未確定に戻します。本人が直して、もう一度確定します。伝えることは、この人の勤務表を見られる人（人事・労務など）にも出ます。`}
-                warnings={[]}
-                proceedLabel="差し戻しを確定する"
-                onProceed={() =>
-                  decideClose(
-                    c.employeeId,
-                    c.month,
-                    CloseAction.sendBack,
-                    false,
-                    sendBackComment,
-                  )
-                }
-                onCancel={() => setSendingBack(undefined)}
-                reason={{
-                  label: "本人に伝えること（任意）",
-                  value: sendBackComment,
-                  onChange: setSendBackComment,
-                }}
-              />
-            )}
-            {closeWarning?.id === c.id && (
-              <CloseWarningConfirm
-                warnings={closeWarning.warnings}
-                proceedLabel="このまま承認する"
-                onProceed={() =>
-                  decideClose(
-                    c.employeeId,
-                    c.month,
-                    CloseAction.approve,
-                    true,
-                    passReason,
-                  )
-                }
-                onCancel={() => {
-                  // 閉じた時は理由も消し、別の人の月の承認に残さない
-                  setCloseWarning(undefined);
-                  setPassReason("");
-                }}
-                reason={
-                  attentionDaysToPass(state.dependencies, {
-                    action: CloseAction.approve,
-                    employeeId: c.employeeId,
-                    month: c.month,
-                  }) > 0
-                    ? { value: passReason, onChange: setPassReason }
-                    : undefined
-                }
-              />
-            )}
-          </li>
-        ))}
+        {closes.map((c) => {
+          const panel = closePanels[c.id];
+          return (
+            <li key={c.id}>
+              <p>
+                {nameOf(c.employeeId)}：{c.month}分の勤務表を確定しました
+              </p>
+              <p>{closeTotalsText(c.employeeId, c.month)}</p>
+              <p className="hint">
+                {attentionSummaryText(c.employeeId, c.month)}{" "}
+                <PersonTimesheet
+                  employeeId={c.employeeId}
+                  month={c.month}
+                  label={`${nameOf(c.employeeId)}の${c.month}の勤務表を見る`}
+                >
+                  勤務表を見る
+                </PersonTimesheet>
+              </p>
+              {/* 並びの部品に入れ、折り返しても左がそろい、間が空くようにする（AC-K98、D-087） */}
+              <div className="buttons">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openClosePanel(
+                      c.id,
+                      CloseAction.approve,
+                      closeWarningsOf(
+                        state.dependencies,
+                        c.employeeId,
+                        c.month,
+                        CloseAction.approve,
+                      ),
+                    )
+                  }
+                >
+                  月の確定を承認する
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openClosePanel(c.id, CloseAction.sendBack)}
+                >
+                  月の確定を差し戻す
+                </button>
+              </div>
+              {panel?.open && panel.action === CloseAction.sendBack && (
+                <CloseWarningConfirm
+                  notice={`${nameOf(c.employeeId)}さんの${c.month}分を未確定に戻します。本人が直して、もう一度確定します。伝えることは、この人の勤務表を見られる人（人事・労務など）にも出ます。`}
+                  warnings={[]}
+                  proceedLabel="差し戻しを確定する"
+                  onProceed={() =>
+                    decideClose(c, CloseAction.sendBack, false, panel.text)
+                  }
+                  onCancel={() => setClosePanel(c.id, undefined)}
+                  reason={{
+                    label: "本人に伝えること（任意）",
+                    value: panel.text,
+                    onChange: (text) => setClosePanel(c.id, { ...panel, text }),
+                  }}
+                />
+              )}
+              {panel?.open && panel.action === CloseAction.approve && (
+                <CloseWarningConfirm
+                  notice={
+                    panel.warnings.length === 0
+                      ? `${nameOf(c.employeeId)}さんの${c.month}分を承認します。`
+                      : undefined
+                  }
+                  warnings={panel.warnings}
+                  proceedLabel={
+                    panel.warnings.length === 0
+                      ? "月の承認を確定する"
+                      : "このまま承認する"
+                  }
+                  onProceed={() =>
+                    decideClose(c, CloseAction.approve, true, panel.text)
+                  }
+                  onCancel={() => setClosePanel(c.id, undefined)}
+                  reason={
+                    attentionDaysToPass(state.dependencies, {
+                      action: CloseAction.approve,
+                      employeeId: c.employeeId,
+                      month: c.month,
+                    }) > 0
+                      ? {
+                          value: panel.text,
+                          onChange: (text) =>
+                            setClosePanel(c.id, { ...panel, text }),
+                        }
+                      : undefined
+                  }
+                />
+              )}
+            </li>
+          );
+        })}
       </ul>
       {/* 判断した申請は振り返る時だけ見るので畳み、承認待ちを先に見せる */}
       <details className="history">

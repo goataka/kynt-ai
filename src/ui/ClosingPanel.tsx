@@ -31,6 +31,7 @@ import {
   previousMonthLeftOf,
 } from "../usecases/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
+import { ConfirmBox } from "./ConfirmBox";
 import {
   saveClosedPayrollExportOnly,
   saveClosingDay,
@@ -124,6 +125,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
     onError(message);
     if (message === undefined) {
       setCloseWarning(undefined);
+      setBulkClosing(false);
       setCloseReason("");
       setStatus(`${employeeId}の${month}分を締めました。`);
     }
@@ -136,8 +138,8 @@ export function ClosingPanel({ state, user, onError }: Props) {
       month,
       CloseAction.close,
     );
-    if (warnings.length > 0) setCloseWarning({ employeeId, warnings });
-    else closeOne(employeeId, false, "");
+    // 知らせの無い人も、1回押しただけでは締めない。締めた後に表が動き、続けて押すと別の人の「締める」に当たる（D-091、AC-G27）
+    setCloseWarning({ employeeId, warnings });
   };
   // 上長が承認した人のうち、締める前の知らせの無い人。まとめて締められる（PURE の P-11、AC-G22）
   const approvedIds = rows
@@ -158,6 +160,8 @@ export function ClosingPanel({ state, user, onError }: Props) {
   ).length;
   const [bulkClosing, setBulkClosing] = useState(false);
   const closeQuiet = () => {
+    // 1人ずつの確かめを開いたままにしない。表が動き、押した所に来ることがある（AC-G27）
+    setCloseWarning(undefined);
     setBulkClosing(false);
     const failed: string[] = [];
     quietIds.forEach((id) => {
@@ -372,19 +376,15 @@ export function ClosingPanel({ state, user, onError }: Props) {
             {`上長が承認した人が${approvedIds.length}人います。締める前の知らせの無い人は${quietIds.length}人で、まとめて締められます。${approvedIds.length - quietIds.length > 0 ? `知らせのある${approvedIds.length - quietIds.length}人は、表で1人ずつ確かめて締めます。` : ""}${noRecordCount > 0 ? `うち記録なしの日が残る人が${noRecordCount}人います。記録なしの日は欠勤に数えないので、休んだ日は勤務表で欠勤と決め、打刻を忘れた日は打刻修正で直してから締めます。` : ""}`}
           </p>
           {bulkClosing ? (
-            <div>
+            <ConfirmBox
+              confirmLabel="まとめての締めを確定"
+              onConfirm={closeQuiet}
+              onCancel={() => setBulkClosing(false)}
+            >
               <p>
                 {`${quietIds.join("、")}の${month}分を締めます。締めた月は、解除するまで変えられません。`}
               </p>
-              <div className="buttons">
-                <button type="button" className="primary" onClick={closeQuiet}>
-                  まとめての締めを確定
-                </button>
-                <button type="button" onClick={() => setBulkClosing(false)}>
-                  やめる
-                </button>
-              </div>
-            </div>
+            </ConfirmBox>
           ) : (
             <button
               type="button"
@@ -453,8 +453,17 @@ export function ClosingPanel({ state, user, onError }: Props) {
                   <tr className="close-warning-row">
                     <td colSpan={payrollColumns.length + 2}>
                       <CloseWarningConfirm
+                        notice={
+                          closeWarning.warnings.length === 0
+                            ? `${row.name}さんの${month}分を締めます。`
+                            : undefined
+                        }
                         warnings={closeWarning.warnings}
-                        proceedLabel="このまま締める"
+                        proceedLabel={
+                          closeWarning.warnings.length === 0
+                            ? "月の締めを確定する"
+                            : "このまま締める"
+                        }
                         onProceed={() =>
                           closeOne(row.employeeId, true, closeReason)
                         }
