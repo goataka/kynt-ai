@@ -355,12 +355,14 @@ export function ClosingPanel({ state, user, onError }: Props) {
             {monthState.openEmployeeIds.join("、")}
             ）。その人の数は未確定で、締めるまでに変わることがあります。給与の計算に使う時は、全員を締めてから書き出し直してください。
           </p>
-          <button type="button" onClick={() => exportCsv(true)}>
-            未確定のまま書き出す
-          </button>
-          <button type="button" onClick={() => setConfirmingMonth(undefined)}>
-            書き出さない
-          </button>
+          <div className="buttons">
+            <button type="button" onClick={() => exportCsv(true)}>
+              未確定のまま書き出す
+            </button>
+            <button type="button" onClick={() => setConfirmingMonth(undefined)}>
+              書き出さない
+            </button>
+          </div>
         </div>
       )}
       <StatusMessage shown={status} />
@@ -370,15 +372,19 @@ export function ClosingPanel({ state, user, onError }: Props) {
             {`上長が承認した人が${approvedIds.length}人います。締める前の知らせの無い人は${quietIds.length}人で、まとめて締められます。${approvedIds.length - quietIds.length > 0 ? `知らせのある${approvedIds.length - quietIds.length}人は、表で1人ずつ確かめて締めます。` : ""}${noRecordCount > 0 ? `うち記録なしの日が残る人が${noRecordCount}人います。記録なしの日は欠勤に数えないので、休んだ日は勤務表で欠勤と決め、打刻を忘れた日は打刻修正で直してから締めます。` : ""}`}
           </p>
           {bulkClosing ? (
-            <p>
-              {`${quietIds.join("、")}の${month}分を締めます。締めた月は、解除するまで変えられません。`}
-              <button type="button" className="primary" onClick={closeQuiet}>
-                まとめての締めを確定
-              </button>
-              <button type="button" onClick={() => setBulkClosing(false)}>
-                やめる
-              </button>
-            </p>
+            <div>
+              <p>
+                {`${quietIds.join("、")}の${month}分を締めます。締めた月は、解除するまで変えられません。`}
+              </p>
+              <div className="buttons">
+                <button type="button" className="primary" onClick={closeQuiet}>
+                  まとめての締めを確定
+                </button>
+                <button type="button" onClick={() => setBulkClosing(false)}>
+                  やめる
+                </button>
+              </div>
+            </div>
           ) : (
             <button
               type="button"
@@ -703,24 +709,26 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
                       />
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="secondary"
-                        aria-label={`列「${nameOf(row.key)}」を上へ`}
-                        disabled={index === 0}
-                        onClick={() => move(index, -1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary"
-                        aria-label={`列「${nameOf(row.key)}」を下へ`}
-                        disabled={index === rows.length - 1}
-                        onClick={() => move(index, 1)}
-                      >
-                        ↓
-                      </button>
+                      <div className="buttons">
+                        <button
+                          type="button"
+                          className="secondary"
+                          aria-label={`列「${nameOf(row.key)}」を上へ`}
+                          disabled={index === 0}
+                          onClick={() => move(index, -1)}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          aria-label={`列「${nameOf(row.key)}」を下へ`}
+                          disabled={index === rows.length - 1}
+                          onClick={() => move(index, 1)}
+                        >
+                          ↓
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -732,16 +740,18 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
             note={note}
             onChange={setNote}
           />
-          <button type="submit" className="secondary">
-            列の並びと見出しを決める
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => save(undefined)}
-          >
-            初めの形に戻す
-          </button>
+          <div className="buttons">
+            <button type="submit" className="secondary">
+              列の並びと見出しを決める
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => save(undefined)}
+            >
+              初めの形に戻す
+            </button>
+          </div>
         </form>
       )}
     </details>
