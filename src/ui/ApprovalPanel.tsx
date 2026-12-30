@@ -519,6 +519,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       <ul aria-label="承認待ちの月の確定" className="request-cards">
         {closes.map((c) => {
           const panel = closePanels[c.id];
+          const asking = panel?.open && panel.action === CloseAction.approve;
           return (
             <li key={c.id}>
               <p>
@@ -577,19 +578,22 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                   }}
                 />
               )}
-              {panel?.open && panel.action === CloseAction.approve && (
+              {/* 知らせが無い時は、誤りと同じ赤い囲みにしない。確かめるまでの間に知らせが出る日が増えたら、書き込みの側で止まる */}
+              {asking && panel.warnings.length === 0 && (
+                <ConfirmBox
+                  confirmLabel="月の承認を確定する"
+                  onConfirm={() => decideClose(c, CloseAction.approve)}
+                  onCancel={() => setClosePanel(c.id, undefined)}
+                >
+                  <p>
+                    {nameOf(c.employeeId)}さんの{c.month}分を承認します。
+                  </p>
+                </ConfirmBox>
+              )}
+              {asking && panel.warnings.length > 0 && (
                 <CloseWarningConfirm
-                  notice={
-                    panel.warnings.length === 0
-                      ? `${nameOf(c.employeeId)}さんの${c.month}分を承認します。`
-                      : undefined
-                  }
                   warnings={panel.warnings}
-                  proceedLabel={
-                    panel.warnings.length === 0
-                      ? "月の承認を確定する"
-                      : "このまま承認する"
-                  }
+                  proceedLabel="このまま承認する"
                   onProceed={() =>
                     decideClose(c, CloseAction.approve, true, panel.text)
                   }

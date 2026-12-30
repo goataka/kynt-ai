@@ -64,12 +64,9 @@ const copyCloses = (page: Page, stage: "confirmed" | "approved") =>
         (close: { stage: string }) => close.stage === "confirmed",
       );
       source.stage = to;
-      for (const employeeId of ["E006", "E007", "E011"])
-        closes.push({
-          ...source,
-          employeeId,
-          id: source.id.replace(source.employeeId, employeeId),
-        });
+      const text = JSON.stringify(source);
+      for (const id of ["E006", "E007", "E011"])
+        closes.push(JSON.parse(text.replaceAll("E005", id)));
       localStorage.setItem(key, JSON.stringify(closes));
     }
   }, stage);

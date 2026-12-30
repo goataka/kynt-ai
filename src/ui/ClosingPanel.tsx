@@ -452,36 +452,40 @@ export function ClosingPanel({ state, user, onError }: Props) {
                 {closeWarning?.employeeId === row.employeeId && (
                   <tr className="close-warning-row">
                     <td colSpan={payrollColumns.length + 2}>
-                      <CloseWarningConfirm
-                        notice={
-                          closeWarning.warnings.length === 0
-                            ? `${row.name}さんの${month}分を締めます。`
-                            : undefined
-                        }
-                        warnings={closeWarning.warnings}
-                        proceedLabel={
-                          closeWarning.warnings.length === 0
-                            ? "月の締めを確定する"
-                            : "このまま締める"
-                        }
-                        onProceed={() =>
-                          closeOne(row.employeeId, true, closeReason)
-                        }
-                        onCancel={() => {
-                          // 閉じた時は理由も消し、別の人の締めに残さない
-                          setCloseWarning(undefined);
-                          setCloseReason("");
-                        }}
-                        reason={
-                          attentionDaysToPass(state.dependencies, {
-                            action: CloseAction.close,
-                            employeeId: row.employeeId,
-                            month,
-                          }) > 0
-                            ? { value: closeReason, onChange: setCloseReason }
-                            : undefined
-                        }
-                      />
+                      {/* 知らせが無い時は、誤りと同じ赤い囲みにしない */}
+                      {closeWarning.warnings.length === 0 ? (
+                        <ConfirmBox
+                          confirmLabel="月の締めを確定する"
+                          onConfirm={() => closeOne(row.employeeId, false, "")}
+                          onCancel={() => setCloseWarning(undefined)}
+                        >
+                          <p>
+                            {row.name}さんの{month}分を締めます。
+                          </p>
+                        </ConfirmBox>
+                      ) : (
+                        <CloseWarningConfirm
+                          warnings={closeWarning.warnings}
+                          proceedLabel="このまま締める"
+                          onProceed={() =>
+                            closeOne(row.employeeId, true, closeReason)
+                          }
+                          onCancel={() => {
+                            // 閉じた時は理由も消し、別の人の締めに残さない
+                            setCloseWarning(undefined);
+                            setCloseReason("");
+                          }}
+                          reason={
+                            attentionDaysToPass(state.dependencies, {
+                              action: CloseAction.close,
+                              employeeId: row.employeeId,
+                              month,
+                            }) > 0
+                              ? { value: closeReason, onChange: setCloseReason }
+                              : undefined
+                          }
+                        />
+                      )}
                     </td>
                   </tr>
                 )}
