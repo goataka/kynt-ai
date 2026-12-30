@@ -67,7 +67,9 @@ type Confirm =
       id: string;
       action: CloseDecision;
       warnings: readonly string[];
-    }>;
+    }>
+  // 開いた時に並べた月だけを承認する。開いた後に増えた月は、見ていないので入れない（AC-G28）
+  | Readonly<{ kind: "quietCloses"; ids: readonly string[] }>;
 
 export function ApprovalPanel({ state, user, onError }: Props) {
   const [comments, setComments] = useState<Readonly<Record<string, string>>>(
@@ -212,6 +214,43 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           ? `${nameOf(employeeId)}さんの${month}分の確定を差し戻しました。本人が直して、もう一度確定します。`
           : `${nameOf(employeeId)}さんの${month}分の確定を承認しました。`
         : undefined,
+    );
+  };
+  // 知らせの無い月は、合計を並べて確かめ、まとめて承認できる（新-94、AC-G28）
+  const quietCloses = closes.filter(
+    ({ employeeId, month }) =>
+      closeWarningsOf(
+        state.dependencies,
+        employeeId,
+        month,
+        CloseAction.approve,
+      ).length === 0,
+  );
+  const shownCloses =
+    confirm?.kind === "quietCloses"
+      ? quietCloses.filter(({ id }) => confirm.ids.includes(id))
+      : [];
+  const approveShownCloses = () => {
+    const failed = shownCloses.flatMap(({ id, employeeId, month }) => {
+      const message = state.run(() =>
+        changeCloseStage(state.dependencies, user, {
+          action: CloseAction.approve,
+          employeeId,
+          month,
+          warningsAccepted: false,
+          reason: "",
+        }),
+      );
+      if (message !== undefined)
+        return [`${nameOf(employeeId)}さんの${month}分（${message}）`];
+      setCloseText(id, CloseAction.approve, "");
+      setCloseText(id, CloseAction.sendBack, "");
+      return [];
+    });
+    onError(undefined);
+    fold();
+    setCloseStatus(
+      `${shownCloses.length - failed.length}件の月の確定を承認しました。${failed.length > 0 ? `承認できなかった月：${failed.join("、")}` : ""}`,
     );
   };
   const decide = (requestId: string, decision: Decision) => {
@@ -514,6 +553,45 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         <StatusMessage shown={closeStatus} />
       </div>
       {closes.length === 0 && <p>承認待ちの月の確定はありません。</p>}
+      {(quietCloses.length > 1 || shownCloses.length > 0) && (
+        <div className="bulk-approval">
+          <p className="hint">
+            {`期間が終わり、要確認の日が無い月が${quietCloses.length}件あります。合計を並べて確かめ、まとめて承認できます。`}
+            {closes.length > quietCloses.length &&
+              `知らせのある${closes.length - quietCloses.length}件は、下で1件ずつ確かめます。`}
+          </p>
+          {shownCloses.length > 0 ? (
+            <ConfirmBox
+              readFirst="まとめて承認する月"
+              confirmLabel={`${shownCloses.length}件の月の承認を確定する`}
+              onConfirm={approveShownCloses}
+              onCancel={fold}
+            >
+              <p>次の月を承認します。どれも要確認の日はありません。</p>
+              <ul>
+                {shownCloses.map(({ id, employeeId, month }) => (
+                  <li key={id}>
+                    {nameOf(employeeId)}：{month}分：
+                    {closeTotalsText(employeeId, month)}
+                  </li>
+                ))}
+              </ul>
+            </ConfirmBox>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                setConfirm({
+                  kind: "quietCloses",
+                  ids: quietCloses.map(({ id }) => id),
+                })
+              }
+            >
+              知らせの無い{quietCloses.length}件の合計を見てまとめて承認
+            </button>
+          )}
+        </div>
+      )}
       <ul aria-label="承認待ちの月の確定" className="request-cards">
         {closes.map((c) => {
           const panel =
