@@ -217,7 +217,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     );
   };
   // 知らせの無い月は、合計を並べて確かめ、まとめて承認できる（新-94、AC-G28）
-  const quietCloses = closes.filter(
+  const closesWithoutWarning = closes.filter(
     ({ employeeId, month }) =>
       closeWarningsOf(
         state.dependencies,
@@ -226,6 +226,10 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         CloseAction.approve,
       ).length === 0,
   );
+  // 差し戻しの文を書きかけた月は、差し戻すつもりだったと見て入れない（新-97、AC-G30）
+  const isSendingBack = ({ id }: (typeof closes)[number]) =>
+    (closeTexts[`${id} ${CloseAction.sendBack}`] ?? "").trim() !== "";
+  const quietCloses = closesWithoutWarning.filter((c) => !isSendingBack(c));
   const shownCloses =
     confirm?.kind === "quietCloses"
       ? quietCloses.filter(({ id }) => confirm.ids.includes(id))
@@ -556,9 +560,11 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       {(quietCloses.length > 1 || shownCloses.length > 0) && (
         <div className="bulk-approval">
           <p className="hint">
-            {`期間が終わり、要確認の日が無い月が${quietCloses.length}件あります。合計を並べて確かめ、まとめて承認できます。`}
-            {closes.length > quietCloses.length &&
-              `知らせのある${closes.length - quietCloses.length}件は、下で1件ずつ確かめます。`}
+            {`期間が終わり、要確認の日が無い月が${closesWithoutWarning.length}件あります。合計を並べて確かめ、まとめて承認できます。`}
+            {closesWithoutWarning.length > quietCloses.length &&
+              `差し戻しの文を書きかけた${closesWithoutWarning.length - quietCloses.length}件は入れていません。`}
+            {closes.length > closesWithoutWarning.length &&
+              `知らせのある${closes.length - closesWithoutWarning.length}件は、下で1件ずつ確かめます。`}
           </p>
           {shownCloses.length > 0 ? (
             <ConfirmBox
