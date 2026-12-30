@@ -2512,6 +2512,72 @@ describe("申請と承認の画面", () => {
     ]);
   });
 
+  it("AC-G30 差し戻しの文を書きかけた人の月は、まとめての承認に入れず、文も残す", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const { monthlyCloses } = createCollectionRepositories(store);
+    const source = monthlyCloses.list().find((c) => c.employeeId === "E005")!;
+    for (const employeeId of ["E006", "E007"])
+      monthlyCloses.save({
+        ...source,
+        id: `${employeeId}-2026-11`,
+        employeeId,
+      });
+    await loginAs("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    const card = within(
+      within(
+        screen.getByRole("list", { name: "承認待ちの月の確定" }),
+      ).getByText(/^渡辺 拓也：/).parentElement!,
+    );
+    const write = (text: string) => {
+      fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
+      fireEvent.change(card.getByLabelText("本人に伝えること（任意）"), {
+        target: { value: text },
+      });
+    };
+    write("10日の退勤を直してください");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    );
+    expect(
+      screen.getByText(
+        /要確認の日が無い月が3件あります。.*差し戻しの文を書きかけた1件は入れていません。$/,
+      ),
+    ).toBeTruthy();
+    const box = screen.getByRole("group", { name: "まとめて承認する月" });
+    expect(box.textContent).not.toContain("渡辺 拓也");
+    fireEvent.click(
+      within(box).getByRole("button", { name: "2件の月の承認を確定する" }),
+    );
+    const stageOf = (id: string) =>
+      monthlyCloses.list().find((c) => c.employeeId === id)?.stage;
+    expect(["E005", "E006", "E007"].map(stageOf)).toEqual([
+      "approved",
+      "confirmed",
+      "approved",
+    ]);
+    // 書きかけた文は残っている
+    fireEvent.click(card.getByRole("button", { name: "月の確定を差し戻す" }));
+    expect(
+      card.getByLabelText<HTMLTextAreaElement>("本人に伝えること（任意）")
+        .value,
+    ).toBe("10日の退勤を直してください");
+
+    // 「やめる」で文が消えると、一覧に入る。残りが1件なら、まとめての欄は出ない（AC-G28）
+    monthlyCloses.save({ ...source, id: "E011-2026-11", employeeId: "E011" });
+    fireEvent.click(card.getByRole("button", { name: "やめる" }));
+    expect(
+      screen.getByRole("button", {
+        name: "知らせの無い2件の合計を見てまとめて承認",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/書きかけた/)).toBeNull();
+  });
+
   it("AC-G28 まとめて承認する途中で承認できない月があれば、その月と理由を出し、ほかの月は承認する", async () => {
     const store = createMemoryStore();
     render(<App store={store} />);
