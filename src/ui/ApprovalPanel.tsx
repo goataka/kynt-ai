@@ -162,6 +162,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   }>();
   // 要確認の日を残したまま承認する時の理由。新-46、AC-G19
   const [passReason, setPassReason] = useState("");
+  // 差し戻しの前に確かめ、本人に伝えることを書ける欄を出す月の確定。新-89、AC-G26
+  const [sendingBack, setSendingBack] = useState<string>();
+  const [sendBackComment, setSendBackComment] = useState("");
   const decideClose = (
     employeeId: string,
     month: string,
@@ -182,7 +185,17 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     if (error === undefined) {
       setCloseWarning(undefined);
       setPassReason("");
+      setSendingBack(undefined);
+      setSendBackComment("");
     }
+    // カードが一覧から消えるので、何が起きたかを文で残す
+    setStatus(
+      error === undefined
+        ? action === CloseAction.sendBack
+          ? `${nameOf(employeeId)}さんの${month}分の確定を差し戻しました。本人が直して、もう一度確定します。`
+          : `${nameOf(employeeId)}さんの${month}分の確定を承認しました。`
+        : undefined,
+    );
   };
   const approveClose = (id: string, employeeId: string, month: string) => {
     const warnings = closeWarningsOf(
@@ -191,6 +204,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       month,
       CloseAction.approve,
     );
+    setSendingBack(undefined);
     if (warnings.length > 0) setCloseWarning({ id, warnings });
     else decideClose(employeeId, month, CloseAction.approve);
   };
@@ -504,13 +518,38 @@ export function ApprovalPanel({ state, user, onError }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  decideClose(c.employeeId, c.month, CloseAction.sendBack)
-                }
+                onClick={() => {
+                  setCloseWarning(undefined);
+                  setPassReason("");
+                  setSendBackComment("");
+                  setSendingBack(c.id);
+                }}
               >
                 月の確定を差し戻す
               </button>
             </div>
+            {sendingBack === c.id && (
+              <CloseWarningConfirm
+                notice={`${nameOf(c.employeeId)}さんの${c.month}分を未確定に戻します。本人が直して、もう一度確定します。`}
+                warnings={[]}
+                proceedLabel="差し戻しを確定する"
+                onProceed={() =>
+                  decideClose(
+                    c.employeeId,
+                    c.month,
+                    CloseAction.sendBack,
+                    false,
+                    sendBackComment,
+                  )
+                }
+                onCancel={() => setSendingBack(undefined)}
+                reason={{
+                  label: "本人に伝えること（任意）",
+                  value: sendBackComment,
+                  onChange: setSendBackComment,
+                }}
+              />
+            )}
             {closeWarning?.id === c.id && (
               <CloseWarningConfirm
                 warnings={closeWarning.warnings}

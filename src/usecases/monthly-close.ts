@@ -80,6 +80,22 @@ export function previousMonthLeftOf(
   };
 }
 
+/** 上長が差し戻して未確定に戻った月か。差し戻した人、日時、本人に伝えることを返す。新-89、AC-G26 */
+export function sentBackOf(
+  dependencies: Dependencies,
+  employeeId: EmployeeId,
+  month: string,
+) {
+  const close = dependencies.repositories.monthlyCloses.find(employeeId, month);
+  return close?.stage === CloseStage.open && close.sendBackComment !== undefined
+    ? {
+        by: close.updatedBy,
+        at: close.updatedAt,
+        comment: close.sendBackComment,
+      }
+    : undefined;
+}
+
 /** その日が、その人の締めた月に入るか。要件 G-02 */
 export function isClosedOn(
   dependencies: Dependencies,
@@ -250,7 +266,7 @@ export type CloseInput = Readonly<{
   action: CloseAction;
   employeeId: EmployeeId;
   month: string;
-  /** 締めの解除では必須 */
+  /** 締めの解除では必須。差し戻しでは、本人に伝えること（任意） */
   reason?: string | undefined;
   /** closeWarningsOf の知らせを見て、そのまま進めるか。知らせがある時は true が要る。AC-G12 */
   warningsAccepted?: boolean | undefined;
@@ -488,6 +504,7 @@ export function changeCloseStage(
     updatedAt: dependencies.now().toISOString(),
     updatedBy: actor.id,
     ...(to !== CloseStage.open && absenceRule !== undefined && { absenceRule }),
+    ...(input.action === CloseAction.sendBack && { sendBackComment: reason }),
     // 締めた月の割増の分が、後の賃金の変更で変わらないよう、締めた時の賃金を残す（D-059）
     ...(to === CloseStage.closed && {
       hourlyWage: target.hourlyWage ?? null,

@@ -44,6 +44,7 @@ import {
   changeCloseStage,
   closeWarningsOf,
   closeStageOf,
+  sentBackOf,
   currentMonthOf,
   previousMonthLeftOf,
 } from "../usecases/monthly-close";
@@ -266,6 +267,7 @@ export function TimesheetPanel({
     [user],
     [CloseStage.open],
   );
+  const sentBack = sentBackOf(state.dependencies, target.id, month);
   const closedChanges =
     stage === CloseStage.closed
       ? closedPayrollChangesOf(state.dependencies, target, month)
@@ -404,10 +406,21 @@ export function TimesheetPanel({
         previous.employeeIds.length > 0 && (
           <PreviousMonthNote
             month={previous.month}
-            text="の勤務表は、まだ確定していません。"
+            text={
+              sentBackOf(state.dependencies, user.id, previous.month)
+                ? "の勤務表は、差し戻されています。"
+                : "の勤務表は、まだ確定していません。"
+            }
             onOpen={setMonth}
           />
         )}
+      {/* 差し戻された月は、誰がいつ、なぜ戻したかを出す。本人が直す所を探さずに済むようにする（新-89、AC-G26） */}
+      {sentBack && (
+        <p className="previous-month" role="note" aria-label="差し戻し">
+          {`${nameOf(sentBack.by)}さんが${instantText(sentBack.at)}に差し戻しました。`}
+          {sentBack.comment !== "" && `伝えること：${sentBack.comment}`}
+        </p>
+      )}
       <dl className="summary-tiles" aria-label={`${month}の合計`}>
         <div>
           <dt>実労働</dt>
