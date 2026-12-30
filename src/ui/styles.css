@@ -1266,6 +1266,13 @@ td.num {
   font-variant-numeric: tabular-nums;
 }
 
+/* 締めの表は、締め済みの人がいる月も、主な列を幅1440pxで横に動かさずに見られるよう、左右の余白を詰める（AC-G32） */
+.closing-table > thead > tr > th,
+.closing-table > tbody > tr > :is(th, td) {
+  padding-right: 0.375rem;
+  padding-left: 0.375rem;
+}
+
 /* 見出しのすぐ下の、合計の行 */
 .total-row > td,
 .table-scroll .total-row > th:first-child {

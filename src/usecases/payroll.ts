@@ -230,6 +230,7 @@ export const mainPayrollColumns: readonly (keyof PayrollRow)[] = [
   "legalHolidayMinutes",
   "scheduledHolidayMinutes",
   "annualLeaveDays",
+  "absentDays",
   "noRecordDays",
 ];
 

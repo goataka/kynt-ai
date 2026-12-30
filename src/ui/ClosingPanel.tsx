@@ -34,6 +34,7 @@ import {
   previousMonthLeftOf,
 } from "../usecases/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
+import { useFieldErrors } from "./field-error";
 import { ConfirmBox } from "./ConfirmBox";
 import {
   saveClosedPayrollExportOnly,
@@ -158,20 +159,25 @@ export function ClosingPanel({ state, user, onError }: Props) {
   );
   // 要確認の日を残したまま締める理由。別の人や別の月の締めには残さない
   const [reopenReason, setReopenReason] = useState("");
+  const { record, fieldProps } = useFieldErrors();
+  const reasonErrorPropsOf = (employeeId: string) => (hint?: string) =>
+    fieldProps("reason", { scope: employeeId, ...(hint && { hint }) });
   const [closeReason, setCloseReason] = useState({ of: "", text: "" });
   const closeOne = (
     employeeId: string,
     warningsAccepted: boolean,
     reason: string,
   ) => {
-    const message = state.run(() =>
-      changeCloseStage(state.dependencies, user, {
-        action: CloseAction.close,
-        employeeId,
-        month,
-        reason,
-        warningsAccepted,
-      }),
+    const message = state.run(
+      () =>
+        changeCloseStage(state.dependencies, user, {
+          action: CloseAction.close,
+          employeeId,
+          month,
+          reason,
+          warningsAccepted,
+        }),
+      record(employeeId),
     );
     onError(message);
     if (message === undefined) {
@@ -180,14 +186,16 @@ export function ClosingPanel({ state, user, onError }: Props) {
     }
   };
   const reopenOne = (employeeId: string) => {
-    const message = state.run(() =>
-      changeCloseStage(state.dependencies, user, {
-        action: CloseAction.reopen,
-        employeeId,
-        month,
-        reason: reopenReason,
-        warningsAccepted: false,
-      }),
+    const message = state.run(
+      () =>
+        changeCloseStage(state.dependencies, user, {
+          action: CloseAction.reopen,
+          employeeId,
+          month,
+          reason: reopenReason,
+          warningsAccepted: false,
+        }),
+      record(employeeId),
     );
     onError(message);
     if (message === undefined) {
@@ -536,7 +544,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
           <TableScroll
             label={`${month}分の給与向けの集計（時間は${timeUnitLabels[timeFormat]}）`}
           >
-            <table>
+            <table className="closing-table">
               <caption>
                 {month}分の給与向けの集計（時間は{timeUnitLabels[timeFormat]}）
               </caption>
@@ -559,10 +567,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
                 {/* 給与へ渡す前の突き合わせに使うので、表のいちばん下ではなく、見出しのすぐ下に出す（AC-G32） */}
                 {shownRows.length > 0 && (
                   <tr className="total-row">
-                    <th scope="row" colSpan={2}>
-                      {stage !== undefined && `${closeStageLabels[stage]}の`}
-                      {shownRows.length}人の合計
-                    </th>
+                    {/* 左に留まるのは1列目だけ。人数まで1列目に入れると、横に動かした時に合計の数を隠す */}
+                    <th scope="row">合計</th>
+                    <td>{shownRows.length}人</td>
                     <td colSpan={2} />
                     {columns.map(([label, key]) => (
                       <td key={label} className={numberClass(shownRows, key)}>
@@ -594,22 +601,29 @@ export function ClosingPanel({ state, user, onError }: Props) {
                           CloseStage.approved ? (
                           <button
                             type="button"
+                            aria-label={`${row.employeeId}を締める`}
                             onClick={() => askClose(row.employeeId)}
                           >
-                            {row.employeeId}を締める
+                            締める
                           </button>
                         ) : stageIn(row) === CloseStage.closed ? (
                           <button
                             type="button"
+                            aria-label={`${row.employeeId}の締めを解除する`}
                             onClick={() => {
-                              setReopenReason("");
+                              // 同じ人の欄が開いている時は、書いた理由を残す
+                              if (
+                                confirm?.kind !== "reopen" ||
+                                confirm.employeeId !== row.employeeId
+                              )
+                                setReopenReason("");
                               setConfirm({
                                 kind: "reopen",
                                 employeeId: row.employeeId,
                               });
                             }}
                           >
-                            {row.employeeId}の締めを解除する
+                            解除する
                           </button>
                         ) : null}
                       </td>
@@ -634,6 +648,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
                                 label: `${row.employeeId}の解除の理由（必須）`,
                                 value: reopenReason,
                                 onChange: setReopenReason,
+                                errorPropsOf: reasonErrorPropsOf(
+                                  row.employeeId,
+                                ),
                               }}
                             />
                           </td>
@@ -680,6 +697,9 @@ export function ClosingPanel({ state, user, onError }: Props) {
                                   }) > 0
                                     ? {
                                         value: closeReason.text,
+                                        errorPropsOf: reasonErrorPropsOf(
+                                          row.employeeId,
+                                        ),
                                         onChange: (text) =>
                                           setCloseReason({
                                             ...closeReason,
@@ -729,7 +749,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
               <li>従業員が、勤務表のタブでその月を確定する</li>
               <li>上長が、承認のタブの「月の確定」で承認する</li>
               <li>
-                人事・労務が、下の表で締めの状態が「上長が承認」の人の「（従業員番号）を締める」を押す
+                人事・労務が、下の表で締めの状態が「上長が承認」の人の「締める」を押す
               </li>
               <li>
                 全員を締めたら、給与ソフトが取り込める時間の形を選び、「給与向けのCSVを書き出す」を押して、給与ソフトに取り込む。列の意味は表の下にある

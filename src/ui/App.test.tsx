@@ -2390,7 +2390,7 @@ describe("申請と承認の画面", () => {
       expect.stringMatching(/^締め済み\d+人締めが済んだ$/),
     ]);
     expect(screen.getByText("月の締めの流れ")).toBeTruthy();
-    expect(screen.getByText(/「（従業員番号）を締める」を押す/)).toBeTruthy();
+    expect(screen.getByText(/の人の「締める」を押す/)).toBeTruthy();
     const notes = screen
       .getByText("給与向けのCSVの列の意味")
       .closest("details");
@@ -3727,6 +3727,40 @@ describe("申請と承認の画面", () => {
     expect(people()).toBe(all);
   });
 
+  it("AC-K11 AC-G32 理由を書かずに締めの解除を確定すると、理由の欄に誤りの印と文が付く。同じ人のボタンをもう一度押しても、書いた理由は消えない", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    fireEvent.change(screen.getByLabelText("対象月"), {
+      target: { value: "2026-11" },
+    });
+    const open = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "E004の締めを解除する" }),
+      );
+    open();
+    const reason =
+      screen.getByLabelText<HTMLTextAreaElement>("E004の解除の理由（必須）");
+    expect(reason.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "締めの解除を確定する" }),
+    );
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    const described = (reason.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join("");
+    // 何が起きるかの文と、誤りの文の両方を読む
+    expect(described).toContain("未確定に戻り");
+    expect(described).toContain("締めを解除する理由を書いてください。");
+
+    fireEvent.change(reason, { target: { value: "数字の直し" } });
+    open();
+    expect(
+      screen.getByLabelText<HTMLTextAreaElement>("E004の解除の理由（必須）")
+        .value,
+    ).toBe("数字の直し");
+  });
+
   it("AC-G32 締めの表は、主な列と合計の行を出し、段階で絞ると合計も変わる。「すべての列」でCSVと同じ列が出る", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
@@ -3756,9 +3790,11 @@ describe("申請と承認の画面", () => {
       "法定休日",
       "所定休日",
       "有休取得日数",
+      "欠勤日数",
       "記録なし日数",
     ]);
-    const all = total(/^\d+人の合計$/);
+    const all = total(/^合計$/);
+    expect(all[0]).toMatch(/^\d+人$/);
     fireEvent.click(
       within(screen.getByRole("group", { name: "締めの段階で絞る" })).getByRole(
         "button",
@@ -3770,8 +3806,9 @@ describe("申請と承認の画面", () => {
       .getAllByRole("cell")
       .slice(4)
       .map(({ textContent }) => textContent);
-    expect(total(/^締め済みの1人の合計$/).slice(1)).toEqual(one);
-    expect(all.slice(1)).toHaveLength(one.length);
+    expect(total(/^合計$/)[0]).toBe("1人");
+    expect(total(/^合計$/).slice(2)).toEqual(one);
+    expect(all.slice(2)).toHaveLength(one.length);
 
     fireEvent.change(screen.getByRole("combobox", { name: "列" }), {
       target: { value: "all" },

@@ -195,14 +195,16 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     warningsAccepted = false,
     reason = "",
   ) => {
-    const error = state.run(() =>
-      changeCloseStage(state.dependencies, user, {
-        action,
-        employeeId,
-        month,
-        warningsAccepted,
-        reason,
-      }),
+    const error = state.run(
+      () =>
+        changeCloseStage(state.dependencies, user, {
+          action,
+          employeeId,
+          month,
+          warningsAccepted,
+          reason,
+        }),
+      record(id),
     );
     onError(error);
     if (error === undefined) {
@@ -657,6 +659,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           const textFor = (action: CloseDecision) => ({
             value: closeTexts[`${c.id} ${action}`] ?? "",
             onChange: (text: string) => setCloseText(c.id, action, text),
+            errorPropsOf: (hint: string | undefined) =>
+              fieldProps("reason", { scope: c.id, ...(hint && { hint }) }),
           });
           const cancel = (action: CloseDecision) => () => {
             fold();

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, openWithTestData } from "./helpers";
+import { at, login, openTab, openWithTestData } from "./helpers";
 import type { Page } from "@playwright/test";
 
 /**
@@ -254,3 +254,55 @@ test("アプリの上の帯は、人事・労務でログインした時に、32
   }
   expect(problems).toEqual([]);
 });
+
+test(
+  "AC-G32 締め済みの人がいる月も、幅1440pxなら締めの表の主な列が横に動かさずに見える。狭い幅で右へ動かしても、合計の数が左の名前に隠れない",
+  { tag: ["@UC-03", "@P-02"] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "締めと出力");
+    await page.getByLabel("対象月", { exact: true }).fill("2026-11");
+    await expect(
+      page.getByRole("button", { name: "E004の締めを解除する" }),
+    ).toBeVisible();
+    const table = page.getByRole("table", { name: /分の給与向けの集計/ });
+    const frame = page.locator(".table-scroll").filter({ has: table });
+    expect(
+      await frame.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThanOrEqual(0);
+
+    // 左に留まる幅は、合計の行も人の行も同じ。どこまで動かしても、合計の数だけが隠れることは無い
+    await page.setViewportSize({ width: 393, height: 659 });
+    const widths = await table
+      .locator("tbody tr > :first-child:not([colspan])")
+      .evaluateAll((cells) => [
+        ...new Set(
+          cells.map((c) => Math.round(c.getBoundingClientRect().width)),
+        ),
+      ]);
+    expect(widths).toHaveLength(1);
+    await table
+      .locator(".total-row")
+      .evaluate((row) => row.scrollIntoView({ block: "center" }));
+    for (const left of [100, 200, 300, 400]) {
+      await frame.evaluate((e, to) => (e.scrollLeft = to), left);
+      const covered = await table.evaluate((element, stuck) => {
+        const box = element.parentElement!.getBoundingClientRect();
+        return [...element.querySelectorAll(".total-row > .num")]
+          .filter((cell) => {
+            const { left, right, top, bottom } = cell.getBoundingClientRect();
+            const middle = (left + right) / 2;
+            if (middle < box.left + stuck + 2 || middle > box.right)
+              return false;
+            const front = document.elementFromPoint(middle, (top + bottom) / 2);
+            return front !== cell;
+          })
+          .map((cell) => cell.textContent);
+      }, widths[0]!);
+      expect(covered, `右へ${left}px`).toEqual([]);
+    }
+  },
+);
