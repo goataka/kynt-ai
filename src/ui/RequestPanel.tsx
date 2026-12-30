@@ -247,7 +247,7 @@ export function RequestPanel({
         .list()
         .filter((r) => r.applicantId === applicant.id)
     : mine;
-  const { shown, older } = ownRequestsOf(mine);
+  const { shown, older } = ownRequestsOf(mine, dependencies.now());
   const sources = compensatorySourcesOf(applicantRequests);
   const pastSwapDayNote = isSwap
     ? pastSwapDayNoteOf(dependencies, {
