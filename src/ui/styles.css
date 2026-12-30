@@ -846,16 +846,6 @@ thead th {
     min-width: 2.75rem;
     justify-content: center;
   }
-
-  /* 4つの枠を1行に並べたまま、数字の途中で行を分けない（「89:00」が「89:0」と「0」に分かれていた） */
-  .summary-tiles div {
-    padding: var(--space-2);
-  }
-
-  .summary-tiles dd {
-    font-size: var(--text-lg);
-    white-space: nowrap;
-  }
 }
 
 .month-bar > p {
@@ -878,7 +868,8 @@ thead th {
   display: grid;
   /* 枠の数（勤務表は4つ、打刻は3つ）によらず、1行に同じ幅で並べ、スマートフォンでも行を増やさない */
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* 中身の幅より狭くしない。狭くすると、長い時間や言葉が枠と画面からはみ出す（D-090） */
+  grid-auto-columns: minmax(min-content, 1fr);
   gap: var(--space-2);
   margin: var(--space-2) 0;
 }
@@ -914,6 +905,39 @@ table.dense td {
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: normal;
+}
+
+/*
+ * スマートフォンの枠。基本の決まりより後に置く。前に置くと、同じ強さの決まりに負けて効かない（D-090）
+ * 4つの枠を1行に並べたまま、数字の途中で行を分けない（「89:00」が「89:0」と「0」に分かれていた）
+ */
+@media (max-width: 600px) {
+  .summary-tiles div {
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .summary-tiles dd {
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+
+  /* 締めの段階は数字でなく言葉なので、小さめにし、長い時は言葉の切れ目で2行にする */
+  .summary-tiles dd.tile-words {
+    font-size: var(--text-md);
+    white-space: normal;
+    word-break: keep-all;
+  }
+
+  .summary-tiles dd.tile-pending {
+    font-size: var(--text-sm);
+  }
+}
+
+/* 小さめのスマートフォンでは、月の終わりの「160:00」が隣の枠に重ならない大きさにする */
+@media (max-width: 24rem) {
+  .summary-tiles dd {
+    font-size: var(--text-md);
+  }
 }
 
 /* 休日の行は淡い面にし、週の区切りを目で追えるようにする。手を打つ要る日の色が後の決まりで勝つ */
@@ -1233,15 +1257,6 @@ details summary {
   /* 集計期間と勤務形態と表の見方は、入る所から並べ、行を増やさない */
   .month-bar > p {
     display: contents;
-  }
-
-  /* 合計は値の行の高さを詰める */
-  .summary-tiles div {
-    padding: var(--space-1) var(--space-2);
-  }
-
-  .summary-tiles dd {
-    line-height: 1.3;
   }
 
   .month-bar label > input,

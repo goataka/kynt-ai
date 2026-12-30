@@ -491,3 +491,42 @@ test(
     expect(overflow).toBe(0);
   },
 );
+
+test(
+  "AC-K102 スマートフォンの幅で月を確定しても、合計の枠の文字が枠からはみ出さず、画面が横に動かない（D-090）",
+  { tag: ["@UC-10", "@P-04"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    await page
+      .getByRole("button", { name: "この月の勤務表を確定する" })
+      .click();
+    await page.getByRole("button", { name: confirmMonthProceed }).click();
+    const totals = page.getByLabel("2026-12の合計");
+    await expect(totals).toContainText("本人が確定");
+    for (const width of [360, 390, 412]) {
+      await page.setViewportSize({ width, height: 740 });
+      const spills = await totals.evaluate((list) => {
+        // 月の終わりの長い時間でも収まるかを見る。試しのデータの今月は、まだ途中で短い
+        list.querySelector("dd")!.textContent = "188:30";
+        const root = document.documentElement;
+        return [
+          ...[...list.querySelectorAll("dd")].map((dd) => {
+            const text = document.createRange();
+            text.selectNodeContents(dd);
+            return {
+              name: dd.textContent,
+              over:
+                text.getBoundingClientRect().right -
+                dd.parentElement!.getBoundingClientRect().right,
+            };
+          }),
+          { name: "画面", over: root.scrollWidth - root.clientWidth },
+        ].filter(({ over }) => over > 0);
+      });
+      expect(spills, `幅${width}`).toEqual([]);
+    }
+  },
+);
