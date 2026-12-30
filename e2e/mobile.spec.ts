@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   at,
   buttonNames,
@@ -420,7 +420,6 @@ test(
     const done = list.getByText(/^田中 翔太：2026-12-17 .*承認しました。$/);
     await expect(done).toBeInViewport({ ratio: 1 });
     const next = cards.nth(1).getByText(/^田中 翔太：/);
-    await expect(next).toBeInViewport({ ratio: 1 });
     const doneBox = (await done.boundingBox())!;
     const nextBox = (await next.boundingBox())!;
     expect(nextBox.y).toBeGreaterThanOrEqual(doneBox.y + doneBox.height);
@@ -428,7 +427,7 @@ test(
 );
 
 test(
-  "AC-K104 承認のボタンを同じ所で続けて2回押しても、動いてきた別の人の月の確定は承認されない",
+  "AC-K104 承認のボタンを同じ所で続けて何度押しても、別の人の分は承認されず、ほかのカードは動かない",
   { tag: ["@UC-06", "@P-03"] },
   async ({ page }) => {
     await openWithTestData(page);
@@ -460,17 +459,47 @@ test(
       .getByRole("list", { name: "承認待ちの月の確定" })
       .getByRole("listitem");
     await expect(closes).toHaveCount(2);
-    // いちばん下の申請。消えると、押した所に月の確定のボタンが来る
-    const last = requests.last();
-    await last.getByRole("button", { name: "承認する" }).click();
-    await last.getByRole("button", { name: "承認を確定する" }).dblclick();
-    await expect(requests).toHaveCount(2);
-    await expect(closes).toHaveCount(2);
-    // 月の確定どうし。1人目が消えると、次の人のカードが来る
-    await closes
-      .first()
-      .getByRole("button", { name: "月の確定を承認する" })
-      .dblclick();
+    // 0.7秒おきに押す。続けて押した時の守りは0.5秒で切れるので、場所を詰めない作りだけで防げることを見る
+    const pressAgain = async (button: Locator, waitMs: number) => {
+      // 押した所が画面の端だと、送りで動くので、先に真ん中へ寄せる
+      await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      const box = (await button.boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      // 済んだ文を見せるための送りとは分けて、ページの中の場所で比べる
+      const place = () =>
+        closes
+          .last()
+          .evaluate((el) =>
+            Math.round(el.getBoundingClientRect().top + window.scrollY),
+          );
+      const before = await place();
+      for (let count = 0; count < 4; count += 1) {
+        await page.mouse.click(x, y);
+        await page.waitForTimeout(waitMs);
+      }
+      // 残っている、いちばん下の人のカードは、押す前と同じ所にある
+      expect(await place()).toBe(before);
+    };
+    // 申請を下から順に。前は、消えた所に月の確定のボタンが来た。残りが1件になっても、絞りの欄は消えない
+    for (const [left, waitMs] of [
+      [2, 700],
+      [1, 250],
+      [0, 700],
+    ] as const) {
+      const last = requests.last();
+      await last.getByRole("button", { name: "承認する" }).click();
+      await pressAgain(
+        last.getByRole("button", { name: "承認を確定する" }),
+        waitMs,
+      );
+      await expect(requests).toHaveCount(left);
+      await expect(closes).toHaveCount(2);
+    }
+    // 月の確定どうし。1人目を承認しても、次の人のカードは動かない
+    await pressAgain(
+      closes.first().getByRole("button", { name: "月の確定を承認する" }),
+      700,
+    );
     await expect(closes).toHaveCount(1);
     await expect(closes.first()).toContainText("山本 さくら");
   },
@@ -537,9 +566,8 @@ test(
 
     await switchUser(page, "E003");
     await openTab(page, "承認");
-    const cards = page
-      .getByRole("list", { name: "承認待ちの月の確定" })
-      .getByRole("listitem");
+    const list = page.getByRole("list", { name: "承認待ちの月の確定" });
+    const cards = list.getByRole("listitem");
     // 先に待っている月の確定があり、差し戻すのは2件目になる
     await expect(cards).toHaveCount(2);
     const card = cards.nth(1);
@@ -549,16 +577,15 @@ test(
     await card.getByLabel("本人に伝えること（任意）").fill(lines.join("\n"));
     await card.getByRole("button", { name: "差し戻しを確定する" }).click();
     await expect(cards).toHaveCount(1);
-    const done = page.getByText(
+    const done = list.getByText(
       /^田中 翔太さんの2026-12分の確定を差し戻しました/,
     );
     await expect(done).toBeInViewport({ ratio: 1 });
-    // 残ったカードの氏名が、文に隠れずに、文の下に見える。別の人の承認のボタンと取り違えないようにする
-    const name = cards.first().getByText(/^伊藤 大輔：/);
-    await expect(name).toBeInViewport({ ratio: 1 });
+    // 済んだ文は、そのカードのあった所に出る。残ったカードは動かず、重ならない。別の人の承認のボタンと取り違えないようにする
+    await expect(cards.first()).toContainText("伊藤 大輔");
     const doneBox = (await done.boundingBox())!;
-    const nameBox = (await name.boundingBox())!;
-    expect(nameBox.y).toBeGreaterThanOrEqual(doneBox.y + doneBox.height);
+    const restBox = (await cards.first().boundingBox())!;
+    expect(doneBox.y).toBeGreaterThanOrEqual(restBox.y + restBox.height);
 
     await switchUser(page, "E004");
     await openTab(page, "勤務表");

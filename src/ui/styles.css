@@ -1586,12 +1586,17 @@ details summary {
   border-radius: var(--radius-lg);
 }
 
-/* 済んだことの文は、消えたカードのあった所に、枠を付けずに出す（AC-D34） */
-.request-cards > .done-note {
-  padding: var(--space-2) var(--space-4);
+/* 済んだカードは、場所を詰めずに、済んだことの文だけにする（AC-D34、AC-K104） */
+.request-cards > .finished {
+  box-sizing: border-box;
+  display: grid;
+  align-items: center;
   color: var(--accent);
-  background: none;
-  border-color: transparent;
+  background: var(--bg-alt);
+}
+
+.request-cards > .finished p {
+  margin: 0;
 }
 
 /* カードの終わりのボタンの並びは、カードの余白だけを下に空ける */

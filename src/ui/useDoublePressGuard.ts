@@ -6,7 +6,7 @@ export const doublePressMs = 500;
 const samePlacePx = 10;
 
 /**
- * 続けて2回押した時に、2回目が、動いてきた別のボタンに当たるのを防ぐ
+ * 続けて押した時に、2回目から後が、動いてきた別のボタンに当たるのを防ぐ
  * 承認して消えたカードの所へ次の人のカードが来ると、2回目がその人の承認になってしまう（#669 のレビュー、AC-K104）
  * 画面が動いて別のボタンが来うるのは承認だけではないので、画面ごとではなく、ここで1か所にまとめて防ぐ
  * キーボードと読み上げの操作は、位置を持たず、押した物が動かないので見ない
@@ -30,6 +30,8 @@ export function useDoublePressGuard() {
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        // 続けて押している間は、止め続ける。3回目や4回目が、1回目から時間がたったことで通らないように
+        last = { ...last, at };
         return;
       }
       last = { button, x, y, at };

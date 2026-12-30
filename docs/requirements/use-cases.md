@@ -78,6 +78,7 @@
 - `src/ui/TableScroll.tsx`
 - `src/ui/LongHint.tsx`
 - `src/ui/useDoublePressGuard.ts`
+- `src/ui/useKeptPlaces.ts`
 - `src/ui/MonthPicker.tsx`
 - `src/ui/OutOfScope.tsx`
 - `src/ui/download.ts`
