@@ -28,6 +28,9 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
   const selectedId = rows.some((r) => r.employeeId === employeeId)
     ? employeeId
     : (rows[0]?.employeeId ?? "");
+  // 賃金を入れていない人は表に並べず、人数と名前だけを添える。要件 C-06、受け入れ基準 AC-C43
+  const registered = rows.filter((r) => r.hourlyWage !== undefined);
+  const unregistered = rows.filter((r) => r.hourlyWage === undefined);
   const [wage, setWage] = useState("");
   const [status, setStatus] = useState<string | undefined>(undefined);
 
@@ -69,7 +72,7 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
               >
                 {rows.map((r) => (
                   <option key={r.employeeId} value={r.employeeId}>
-                    {r.employeeId} {r.name}
+                    {`${r.employeeId} ${r.name}${r.hourlyWage === undefined ? "（未登録）" : ""}`}
                   </option>
                 ))}
               </select>
@@ -88,37 +91,51 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
         </form>
       )}
       {status && <p role="status">{status}</p>}
-      <TableScroll label={`${month}分の割増賃金の割増の分`}>
-        <table>
-          <caption>{month}分の割増賃金の割増の分</caption>
-          <thead>
-            <tr>
-              <th>番号</th>
-              <th>氏名</th>
-              <th>1時間あたりの賃金</th>
-              <th>時間外（{premiumPercents.overtime}%）</th>
-              <th>60時間超（{premiumPercents.overSixtyHours}%）</th>
-              <th>法定休日（{premiumPercents.legalHoliday}%）</th>
-              <th>深夜（{premiumPercents.night}%）</th>
-              <th>合計</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ employeeId, name, hourlyWage, amounts }) => (
-              <tr key={employeeId}>
-                <td>{employeeId}</td>
-                <td>{name}</td>
-                <td>{hourlyWage === undefined ? "未登録" : yen(hourlyWage)}</td>
-                <td>{yen(amounts?.overtime)}</td>
-                <td>{yen(amounts?.overSixtyHours)}</td>
-                <td>{yen(amounts?.legalHoliday)}</td>
-                <td>{yen(amounts?.night)}</td>
-                <td>{yen(amounts?.total)}</td>
+      {registered.length === 0 ? (
+        <p>1時間あたりの賃金を入れた人は、まだいません。</p>
+      ) : (
+        <TableScroll label={`${month}分の割増賃金の割増の分`}>
+          <table>
+            <caption>{month}分の割増賃金の割増の分</caption>
+            <thead>
+              <tr>
+                <th>番号</th>
+                <th>氏名</th>
+                <th>1時間あたりの賃金</th>
+                <th>時間外（{premiumPercents.overtime}%）</th>
+                <th>60時間超（{premiumPercents.overSixtyHours}%）</th>
+                <th>法定休日（{premiumPercents.legalHoliday}%）</th>
+                <th>深夜（{premiumPercents.night}%）</th>
+                <th>合計</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableScroll>
+            </thead>
+            <tbody>
+              {registered.map(({ employeeId, name, hourlyWage, amounts }) => (
+                <tr key={employeeId}>
+                  <td>{employeeId}</td>
+                  <td>{name}</td>
+                  <td>{yen(hourlyWage)}</td>
+                  <td>{yen(amounts?.overtime)}</td>
+                  <td>{yen(amounts?.overSixtyHours)}</td>
+                  <td>{yen(amounts?.legalHoliday)}</td>
+                  <td>{yen(amounts?.night)}</td>
+                  <td>{yen(amounts?.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
+      {unregistered.length > 0 && (
+        <details className="form-disclosure">
+          <summary>
+            {`1時間あたりの賃金が未登録の人（${unregistered.length}人）`}
+          </summary>
+          <p>
+            {unregistered.map((r) => `${r.employeeId} ${r.name}`).join("、")}
+          </p>
+        </details>
+      )}
     </section>
   );
 }

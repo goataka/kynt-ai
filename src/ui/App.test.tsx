@@ -5366,6 +5366,58 @@ describe("割増賃金の割増の分の画面", () => {
       .closest("tr")!;
     expect(within(row).getByText("23,900円")).toBeTruthy();
   });
+
+  it("AC-C43 割増の分の表には賃金を入れた人だけを出し、未登録の人は人数と名前を別に出す", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T03:00:00Z"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    const table = () =>
+      screen.queryByRole("table", { name: "2026-12分の割増賃金の割増の分" });
+    const options = within(
+      screen.getByLabelText("賃金を入れる従業員"),
+    ).getAllByRole("option");
+    const people = options.length;
+    const missing = options.filter((o) =>
+      o.textContent?.endsWith("（未登録）"),
+    ).length;
+    expect(missing).toBeGreaterThan(0);
+    expect(missing).toBeLessThan(people);
+    // 見出しの1行と、賃金を入れた人の行だけ
+    expect(within(table()!).getAllByRole("row")).toHaveLength(
+      1 + people - missing,
+    );
+    expect(within(table()!).queryByText("E009")).toBeNull();
+    const list = screen
+      .getByText(`1時間あたりの賃金が未登録の人（${missing}人）`)
+      .closest("details")!;
+    expect(list.textContent).toContain("E009");
+
+    const record = async (id: string, value: string) => {
+      fireEvent.change(screen.getByLabelText("賃金を入れる従業員"), {
+        target: { value: id },
+      });
+      fireEvent.change(screen.getByLabelText("1時間あたりの賃金（円）"), {
+        target: { value },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "1時間あたりの賃金を登録する" }),
+      );
+      await screen.findByText(new RegExp(`^${id}の1時間あたりの賃金を`));
+    };
+    // 入れると表に出て、未登録から外れる
+    await record("E009", "2000");
+    expect(within(table()!).getByText("E009")).toBeTruthy();
+    expect(list.textContent).not.toContain("E009");
+    // 全員の賃金を消すと、表の代わりに、入れた人がいないことを出す
+    for (const row of within(table()!).getAllByRole("row").slice(1)) {
+      await record(row.querySelector("td")!.textContent!, "");
+    }
+    expect(table()).toBeNull();
+    expect(
+      screen.getByText("1時間あたりの賃金を入れた人は、まだいません。"),
+    ).toBeTruthy();
+  });
 });
 
 describe("この端末でログインしたままにする（PURE の P-1）", () => {
