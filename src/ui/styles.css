@@ -151,7 +151,7 @@ legend {
   display: block;
   box-sizing: border-box;
   width: min(100%, 24rem);
-  margin-top: var(--space-1);
+  margin: var(--space-1) 0 0;
 }
 
 nav,
@@ -655,7 +655,8 @@ form label > textarea {
   display: block;
   box-sizing: border-box;
   width: min(100%, 24rem);
-  margin-top: var(--space-1);
+  /* 欄が名前の下に来るので、名前との間の左の余白を消し、左の端をそろえる（新-90、AC-K102） */
+  margin: var(--space-1) 0 0;
 }
 
 /* 時間と分のように、続けて入れる短い欄は横に並べる */
