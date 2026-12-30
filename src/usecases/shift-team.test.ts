@@ -3,6 +3,7 @@ import type { Employee } from "../domain/employee";
 import { saveShiftMonth } from "./shifts";
 import {
   changedDayCountOf,
+  changedPartOf,
   saveShiftEdits,
   shiftBandOf,
   shiftHeadcountsOf,
@@ -129,6 +130,31 @@ describe("全員のシフトの表", () => {
     expect(
       dependencies.repositories.shiftAssignments.listByEmployee("E009"),
     ).toEqual([]);
+  });
+
+  it("AC-B45 保存してある値と違う日だけを控えに残す。元に戻した日は残さない", () => {
+    const dependencies = setup();
+    const employee = byId("E009");
+    const [early] = shiftTeamRowOf(dependencies, employee, "2026-12").patterns;
+    saveShiftMonth(dependencies, byId("E002"), {
+      employeeId: "E009",
+      month: "2026-12",
+      patternIds: { "2026-12-16": early!.id },
+      onCall: { "2026-12-17": true },
+    });
+    expect(
+      changedPartOf(dependencies, employee, "2026-12", {
+        patternIds: {
+          "2026-12-15": "",
+          "2026-12-16": early!.id,
+          "2026-12-18": early!.id,
+        },
+        onCall: { "2026-12-15": false, "2026-12-17": false },
+      }),
+    ).toEqual({
+      patternIds: { "2026-12-18": early!.id },
+      onCall: { "2026-12-17": false },
+    });
   });
 
   it("AC-B45 全員分をまとめて保存し、決まりに合わない人は、その人の分だけ保存せずに理由を返す", () => {

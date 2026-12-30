@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import type { Employee } from "../domain/employee";
 import type { ShiftPattern } from "../domain/work-style";
 import { shiftBandOf, type ShiftTeamDay } from "../usecases/shift-team";
+import { ignoreRepeatedPress } from "./press-guard";
 
 type Props = Readonly<{
   employee: Employee;
@@ -16,6 +17,8 @@ type Props = Readonly<{
   onPick: (patternId: string) => void;
   onOnCall: (onCall: boolean) => void;
   onClose: () => void;
+  /** キーボードの位置が欄の外へ出た時。位置は動かさずに閉じる */
+  onLeave: () => void;
 }>;
 
 /** 表の枠に切られないよう、いちばん上の層に出せるか。出せない古いブラウザでは、置き場だけで重ねる */
@@ -26,7 +29,7 @@ const gap = 8;
 
 /**
  * 全員の表のセルを押した時に開く、勤務パターンを選ぶ欄。AC-B45
- * 選ぶと閉じる。選ぶだけでは保存しない。欄の外を押すか Esc でも閉じる
+ * 選ぶと閉じる。選ぶだけでは保存しない。欄の外を押すか Esc でも閉じる。画面や表を送った時と、キーボードの位置が外へ出た時も閉じる
  * スマートフォンでは、画面の下から出す
  */
 export function ShiftCellPicker({
@@ -39,6 +42,7 @@ export function ShiftCellPicker({
   onPick,
   onOnCall,
   onClose,
+  onLeave,
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -72,17 +76,35 @@ export function ShiftCellPicker({
     )?.focus({ preventScroll: true });
   }, [anchor]);
   // 欄の外を押した時と、画面を送った時に閉じる。欄はセルに付いて動かないため
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const closeRef = useRef({ onClose, onLeave });
+  closeRef.current = { onClose, onLeave };
   useEffect(() => {
+    const isInside = ({ target }: Event) =>
+      target instanceof Node && box.current?.contains(target) === true;
     const onPress = (event: Event) => {
-      if (event.target instanceof Node && box.current?.contains(event.target))
-        return;
-      closeRef.current();
+      if (!isInside(event)) closeRef.current.onClose();
+    };
+    const onFocus = (event: Event) => {
+      if (!isInside(event)) closeRef.current.onLeave();
+    };
+    // 欄を開く時に画面を送った分の知らせは、後から届く。セルが動いた時だけ閉じる
+    const start = anchor.getBoundingClientRect();
+    const onScroll = () => {
+      const { left, top } = anchor.getBoundingClientRect();
+      if (Math.abs(left - start.left) > 1 || Math.abs(top - start.top) > 1)
+        closeRef.current.onClose();
     };
     document.addEventListener("pointerdown", onPress);
-    return () => document.removeEventListener("pointerdown", onPress);
-  }, []);
+    document.addEventListener("focusin", onFocus);
+    window.addEventListener("scroll", onScroll, { capture: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      document.removeEventListener("pointerdown", onPress);
+      document.removeEventListener("focusin", onFocus);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [anchor]);
   const current = day.pattern?.id ?? "";
   return (
     <div
@@ -91,6 +113,11 @@ export function ShiftCellPicker({
       role="dialog"
       aria-labelledby={titleId}
       className="shift-picker"
+      // 選ぶか閉じると、同じ所に、ほかの人のセル、保存のボタン、下の帯が現れる。続けて押した分では押さない（D-091）
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("button"))
+          ignoreRepeatedPress(event);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;

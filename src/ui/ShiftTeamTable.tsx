@@ -152,7 +152,9 @@ export function ShiftTeamTable({
   const openedDay = openedRow?.days.find(({ date }) => date === opened?.date);
   const close = (next: Element | null | undefined) => {
     setOpened(undefined);
-    if (next instanceof HTMLElement) next.focus();
+    // 画面を送って閉じた時に、押したセルの所まで戻さない
+    if (next instanceof HTMLElement)
+      next.focus({ preventScroll: next === opened?.anchor });
   };
   // 行を描き直さないよう、行に渡す関数は変えずに、中身だけを新しくする
   const press = useRef<CellPress>(() => {});
@@ -284,6 +286,7 @@ export function ShiftTeamTable({
             onEdit(opened.employeeId, opened.date, { onCall })
           }
           onClose={() => close(opened.anchor)}
+          onLeave={() => setOpened(undefined)}
         />
       )}
       {members.length > limit && (

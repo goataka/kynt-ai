@@ -110,6 +110,35 @@ function editedDaysOf(
   });
 }
 
+/**
+ * 保存してある値と違う日だけを残す。元の値に戻した日を控えに残すと、後からほかの人が保存した値を、戻した値で消してしまう。AC-B45
+ */
+export function changedPartOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+  edit: ShiftEdit,
+): ShiftEdit {
+  const saved = new Map(
+    shiftMonthOf(dependencies, employee, month).days.map((day) => [
+      day.date,
+      day,
+    ]),
+  );
+  return {
+    patternIds: Object.fromEntries(
+      Object.entries(edit.patternIds).filter(
+        ([date, patternId]) => saved.get(date)?.patternId !== patternId,
+      ),
+    ),
+    onCall: Object.fromEntries(
+      Object.entries(edit.onCall).filter(
+        ([date, onCall]) => saved.get(date)?.onCall !== onCall,
+      ),
+    ),
+  };
+}
+
 /** 保存していない変更のある日の数 */
 export const changedDayCountOf = (
   dependencies: Dependencies,

@@ -35,6 +35,7 @@ import { ConfirmBox } from "./ConfirmBox";
 import { ShiftTeamTable } from "./ShiftTeamTable";
 import {
   changedDayCountOf,
+  changedPartOf,
   noEdit,
   saveShiftEdits,
   type ShiftEdit,
@@ -42,6 +43,7 @@ import {
 } from "../usecases/shift-team";
 import { shiftPlanWarningsOf } from "../usecases/shift-bulk";
 import { TableScroll } from "./TableScroll";
+import { ignoreRepeatedPress } from "./press-guard";
 
 type Props = Readonly<{
   state: AppState;
@@ -71,7 +73,13 @@ export function ShiftPanel({ state, user, onError, drafts, onDrafts }: Props) {
   const targets = shiftEmployeesFor(state.dependencies, user, month);
   const [targetId, setTargetId] = useState<string>();
   const target = targets.find(({ id }) => id === targetId) ?? targets[0];
-  const [status, setStatus] = useStatusMessage();
+  const [status, showStatus] = useStatusMessage();
+  // 保存した知らせは、押した所の近くに出す。上に出すと、表を下まで送った時に見えない
+  const [savedStatus, setSavedStatus] = useStatusMessage();
+  const setStatus = (text: string | undefined) => {
+    showStatus(text);
+    setSavedStatus(undefined);
+  };
   // 全員の表で押した人と日。1人ずつ割り当てる所の、その日の欄へ動く
   const [opened, setOpened] = useState<{ date?: string | undefined }>();
   const single = useRef<HTMLDivElement>(null);
@@ -87,8 +95,16 @@ export function ShiftPanel({ state, user, onError, drafts, onDrafts }: Props) {
   }, [opened]);
 
   const edits = drafts[month] ?? {};
-  const setEdit = (employeeId: string, edit: ShiftEdit) =>
-    onDrafts({ ...drafts, [month]: { ...edits, [employeeId]: edit } });
+  const setEdit = (employee: Employee, edit: ShiftEdit) => {
+    const { [employee.id]: _, ...others } = edits;
+    const part = changedPartOf(state.dependencies, employee, month, edit);
+    const isChanged =
+      Object.keys(part.patternIds).length + Object.keys(part.onCall).length > 0;
+    onDrafts({
+      ...drafts,
+      [month]: isChanged ? { ...others, [employee.id]: part } : others,
+    });
+  };
   const changed = targets
     .map((employee) => ({
       employee,
@@ -101,7 +117,22 @@ export function ShiftPanel({ state, user, onError, drafts, onDrafts }: Props) {
     }))
     .filter(({ days }) => days > 0);
   const otherMonths = Object.entries(drafts)
-    .filter(([key, value]) => key !== month && Object.keys(value).length > 0)
+    .filter(
+      ([key, value]) =>
+        key !== month &&
+        // ほかのタブで同じ値が保存された時は、変更が無くなっている
+        state.dependencies.repositories.employees
+          .list()
+          .some(
+            (employee) =>
+              changedDayCountOf(
+                state.dependencies,
+                employee,
+                key,
+                value[employee.id],
+              ) > 0,
+          ),
+    )
     .map(([key]) => key);
 
   const save = () => {
@@ -149,7 +180,8 @@ export function ShiftPanel({ state, user, onError, drafts, onDrafts }: Props) {
       saved.length === 1
         ? `${nameOf(saved[0]?.employeeId ?? "")}さん`
         : `${saved.length}人`;
-    setStatus(
+    showStatus(undefined);
+    setSavedStatus(
       `${who}の${month}のシフトを保存しました（${days}日を変えました）。`,
     );
   };
@@ -208,9 +240,11 @@ export function ShiftPanel({ state, user, onError, drafts, onDrafts }: Props) {
             }}
             edits={edits}
             onEdit={(employeeId, date, { patternId, onCall }) => {
+              const employee = targets.find(({ id }) => id === employeeId);
+              if (!employee) return;
               setStatus(undefined);
               const edit = edits[employeeId] ?? noEdit;
-              setEdit(employeeId, {
+              setEdit(employee, {
                 patternIds:
                   patternId === undefined
                     ? edit.patternIds
@@ -251,20 +285,31 @@ export function ShiftPanel({ state, user, onError, drafts, onDrafts }: Props) {
               canEditPatterns={canSeeWorkStyles(user)}
               edit={edits[target.id] ?? noEdit}
               hasChanges={changed.length > 0}
-              onEdit={(edit) => setEdit(target.id, edit)}
-            />
-          </div>
-          {changed.length > 0 && (
-            <SaveBar
-              people={changed.length}
-              days={changed.reduce((total, { days }) => total + days, 0)}
-              onSave={save}
-              onDiscard={() => {
-                onError(undefined);
-                onDrafts({ ...drafts, [month]: {} });
+              onEdit={(edit) => {
+                setSavedStatus(undefined);
+                setEdit(target, edit);
               }}
             />
-          )}
+          </div>
+          {/* 知らせる欄は、文が無い時も同じ所に置いたままにする（StatusMessage） */}
+          <div
+            className={
+              changed.length > 0 || savedStatus ? "save-bar" : undefined
+            }
+          >
+            <StatusMessage shown={savedStatus} />
+            {changed.length > 0 && (
+              <SaveBar
+                people={changed.length}
+                days={changed.reduce((total, { days }) => total + days, 0)}
+                onSave={save}
+                onDiscard={() => {
+                  onError(undefined);
+                  onDrafts({ ...drafts, [month]: {} });
+                }}
+              />
+            )}
+          </div>
         </>
       )}
     </section>
@@ -285,15 +330,26 @@ function SaveBar({
 }>) {
   const [asking, setAsking] = useState(false);
   return (
-    <div className="save-bar" role="group" aria-label="保存していない変更">
+    <div
+      className="save-bar-body"
+      role="group"
+      aria-label="保存していない変更"
+      // 押すと帯の中身が替わるか、帯が消える。続けて押した分で、読む前に捨てたり、下の物を押したりしない（D-091）
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("button"))
+          ignoreRepeatedPress(event);
+      }}
+    >
       {asking ? (
-        <ConfirmBox
-          confirmLabel={`${days}日の変更を捨てる`}
-          onConfirm={onDiscard}
-          onCancel={() => setAsking(false)}
-        >
-          {`保存していない${people}人の${days}日の変更を捨て、保存してあるシフトに戻します。`}
-        </ConfirmBox>
+        <div className="save-bar-confirm">
+          <ConfirmBox
+            confirmLabel={`${days}日の変更を捨てる`}
+            onConfirm={onDiscard}
+            onCancel={() => setAsking(false)}
+          >
+            {`保存していない${people}人の${days}日の変更を捨て、保存してあるシフトに戻します。`}
+          </ConfirmBox>
+        </div>
       ) : (
         <>
           <p>{`保存していない変更：${people}人の${days}日`}</p>

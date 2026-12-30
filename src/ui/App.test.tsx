@@ -4381,7 +4381,21 @@ describe("シフトとフレックスと管理監督者の画面", () => {
     expect(screen.queryByText(/^保存していない変更/)).toBeNull();
     expect(cellOf("小林 亮", 12).textContent).toMatch(/^早番/);
 
+    // 元の値に戻した日は、変更に数えず、月を変えても知らせない
+    pick("小林 亮", 14, /遅番/);
+    pick("小林 亮", 14, "なし");
+    expect(screen.queryByText(/^保存していない変更/)).toBeNull();
+    const monthField = screen.getByLabelText("月");
+    fireEvent.change(monthField, { target: { value: "2027-02" } });
+    expect(screen.queryByText(/保存していないシフトの変更/)).toBeNull();
+    fireEvent.change(monthField, { target: { value: "2027-01" } });
+
     pick("小林 亮", 12, "なし");
+    fireEvent.change(monthField, { target: { value: "2027-02" } });
+    expect(
+      screen.getByText("2027-01に、保存していないシフトの変更があります。"),
+    ).toBeTruthy();
+    fireEvent.change(monthField, { target: { value: "2027-01" } });
     fireEvent.click(screen.getByRole("button", { name: "変更を捨てる" }));
     fireEvent.click(screen.getByRole("button", { name: "1日の変更を捨てる" }));
     expect(cellOf("小林 亮", 12).textContent).toMatch(/^早番/);

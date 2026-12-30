@@ -1269,8 +1269,23 @@ thead th {
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
+.save-bar-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+
 .save-bar p {
   margin: 0;
+}
+
+/* 狭い幅では、「変更を捨てる」を押した所に、確かめの「捨てる」が来ないよう、やめるを下に置く（D-091） */
+@media (max-width: 37.5rem) {
+  .save-bar-confirm .buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 /* 下の帯がある幅では、その上に留める */
