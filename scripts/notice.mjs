@@ -1,7 +1,7 @@
 // オーナーへの知らせの文を、記録とPRから決まった処理で作る（.github/workflows/notice.yml）
 // 使い方：node scripts/notice.mjs start | daily | verdict <公開の基準の結果のファイル> | published
 //   出す先は標準出力。送らない時は何も出さずに成功で終わる。Slack へは scripts/slack-notice.mjs が送る
-// 送るのは、着手、公開の判定、公開の完了と公開の後の確かめ、日次レポート。承認や設定の依頼、質問、問題の報告は送らない（マネージャーがメインのチャットで伝える）
+// 送るのは、着手、公開の判定、公開の完了と公開の後の確かめ、日次レポートと、部品の判定（文は scripts/parts-report.mjs が作る）。承認や設定の依頼、質問、問題の報告は送らない（マネージャーがメインのチャットで伝える）
 // 出どころ：オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」と、それを受けたマネージャーの依頼
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { execMaxBuffer } from "./exec-buffer.mjs";
 import { editionSummary } from "./release-candidate.mjs";
 import { editionOf, japanTime, passedCount } from "./release-published.mjs";
+import { jobLog } from "./job-log.mjs";
 
 /** 機能の候補の表から、番号の行と、その説明の行を読む */
 export function candidateOf(priorities, number) {
@@ -188,7 +189,11 @@ export const alreadySent = (statuses, { context, description }) =>
 
 const repo = process.env.GITHUB_REPOSITORY;
 const run = (command, args) =>
-  execFileSync(command, args, { encoding: "utf8", maxBuffer: execMaxBuffer });
+  execFileSync(command, args, {
+    encoding: "utf8",
+    maxBuffer: execMaxBuffer,
+    stdio: "pipe",
+  });
 const gh = (path) => JSON.parse(run("gh", ["api", path]));
 
 /** まだ送っていなければ、文を返し、送った後にコミットへ付ける印をファイルに書く */
@@ -223,9 +228,7 @@ function published() {
   ).jobs.filter((j) => /^e2e-part/.test(j.name));
   if (jobs.length === 0 || jobs.some((j) => j.conclusion !== "success"))
     return "";
-  const logs = jobs.map((j) =>
-    run("gh", ["api", `repos/${repo}/actions/jobs/${j.id}/logs`]),
-  );
+  const logs = jobs.map((j) => jobLog(run, repo, j.id));
   if (!logs.every((log) => log.includes(`公開中の版：${sha}`))) return "";
   const deploy = gh(
     `repos/${repo}/actions/runs?head_sha=${sha}&event=push&status=success&per_page=100`,

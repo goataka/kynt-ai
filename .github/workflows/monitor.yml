@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
+  monitor:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -96,7 +96,7 @@ jobs:
           retention-days: 7
 
   notify:
-    needs: check
+    needs: monitor
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -105,7 +105,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RESULT: ${{ needs.check.result }}
+      RESULT: ${{ needs.monitor.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: 監視の Issue を開くか閉じる

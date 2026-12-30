@@ -1,0 +1,32 @@
+name: 使ってよい部品かを判定する
+# PRで部品を入れるジョブが、pnpm install の前に使う。使ってよい部品の判断基準（kynt-ai-team の docs/parts-criteria.md）で、
+# 増えた部品と版の変わった部品を判定し、1つでも満たさないか確かめられない時は落ちる。落ちたジョブは、部品を入れずに終わる
+# 基準か判定のしかたの変わった版に固定を替えた時は、すべての部品を判定し直す
+description: PRで増えた部品を、入れる前に判断基準で判定する
+inputs:
+  base-sha:
+    description: PRの元のブランチのコミット
+    required: true
+  token:
+    description: 公開の情報を読むための github.token
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/team-scripts
+      with:
+        into: ${{ runner.temp }}/kynt-ai-team
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        BASE_SHA: ${{ inputs.base-sha }}
+      run: |
+        set -euo pipefail
+        team="$RUNNER_TEMP/kynt-ai-team"
+        if ! git cat-file -e "$BASE_SHA^{commit}" 2> /dev/null; then git fetch -q --no-tags --depth=1 origin "$BASE_SHA"; fi
+        pinned() { jq -er '.devDependencies["kynt-ai-team"] | split("#")[1]'; }
+        before=$(git show "$BASE_SHA:package.json" | pinned)
+        after=$(pinned < package.json)
+        base=(--base "$BASE_SHA")
+        if ! git -C "$team" diff --quiet "$before" "$after" -- scripts/parts.mjs docs/parts-criteria.md; then base=(); fi
+        node "$team/scripts/parts.mjs" check "${base[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

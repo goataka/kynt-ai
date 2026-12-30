@@ -1640,9 +1640,46 @@ describe("申請と承認の画面", () => {
       "",
       "9日",
     ]);
+    // 初めは今の基準日の分だけを出し、前の分は押すと出る（AC-E45）
+    expect(
+      within(ledger).queryByRole("row", { name: /E002.*2024-10-01/ }),
+    ).toBeNull();
+    fireEvent.click(screen.getByLabelText(/^前の基準日も出す（\d+件）$/));
     // 2024-10-01の付与は、期間の取得6日のほかに、次の基準日の後の取得にも使われた（D-058）
     const expired = cellsOf(/E002.*2024-10-01/);
     expect(expired.slice(5)).toEqual(["6日", "14日", "6日", "0日"]);
+  });
+
+  it("AC-E45 管理簿は、人ごとに今の基準日の1行を出し、番号か氏名で絞り込め、前の基準日の分も出せる", async () => {
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    const ledger = screen.getByRole("table", { name: "年次有給休暇の管理簿" });
+    const ids = () =>
+      within(ledger)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.querySelector("td")?.textContent);
+    expect(ids().length).toBeGreaterThan(5);
+    expect(new Set(ids()).size).toBe(ids().length);
+
+    fireEvent.change(screen.getByLabelText("管理簿の検索（番号か氏名）"), {
+      target: { value: "佐藤" },
+    });
+    expect(ids()).toEqual(["E002"]);
+    // 前の基準日の分に使える残りがあることが、1行だけの時も分かる
+    const remaining = () =>
+      within(ledger).getAllByRole("row")[1]?.querySelector("td:last-child")
+        ?.textContent;
+    expect(remaining()).toBe("20日（ほかに、前の基準日の分が20日）");
+    const past = screen.getByLabelText(/^前の基準日も出す（/);
+    const count = Number(
+      /（(\d+)件）/.exec(past.closest("label")?.textContent ?? "")?.[1],
+    );
+    expect(count).toBeGreaterThan(0);
+    fireEvent.click(past);
+    expect(ids()).toHaveLength(1 + count);
+    // 前の分も出した時は、行ごとの残りだけにし、二重に数えない
+    expect(within(ledger).queryByText(/ほかに、前の基準日の分が/)).toBeNull();
   });
 
   it("従業員の休暇の画面には管理簿が出ない", async () => {
@@ -2262,6 +2299,73 @@ describe("申請と承認の画面", () => {
     }
   });
 
+  it("AC-G26 上長が月の確定を差し戻す時は、確かめてから戻し、伝えることが本人の勤務表に出る。承認も差し戻しも、したことを文で出す", async () => {
+    await renderWithDemoData("E004");
+    const confirmMonth = () => {
+      fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "このまま確定する" }));
+    };
+    const card = () =>
+      within(
+        screen.getByRole("list", { name: "承認待ちの月の確定" }),
+      ).queryByText(/^田中 翔太：/)?.parentElement;
+    const press = (name: string) =>
+      fireEvent.click(within(card()!).getByRole("button", { name }));
+    confirmMonth();
+
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    press("月の確定を差し戻す");
+    // 押しただけでは戻らず、やめられる
+    expect(screen.getByRole("alert").textContent).toContain("未確定に戻します");
+    press("やめる");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(card()).toBeTruthy();
+
+    press("月の確定を差し戻す");
+    const comment = screen.getByLabelText("本人に伝えること（任意）");
+    expect(document.activeElement).toBe(comment);
+    fireEvent.change(comment, {
+      target: { value: "10日の退勤を直してください" },
+    });
+    // 欄を出した後に同じボタンをもう一度押しても、書いた文は消えない
+    press("月の確定を差し戻す");
+    expect((comment as HTMLTextAreaElement).value).toBe(
+      "10日の退勤を直してください",
+    );
+    press("差し戻しを確定する");
+    expect(card()).toBeUndefined();
+    expect(
+      await screen.findByText(
+        /^田中 翔太さんの2026-12分の確定を差し戻しました/,
+      ),
+    ).toBeTruthy();
+
+    await switchUser("E004");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    const note = screen.getByRole("note", { name: "差し戻し" });
+    expect(note.textContent).toMatch(/^鈴木 健一さんが.+に差し戻しました。/);
+    expect(note.textContent).toContain(
+      "伝えること：10日の退勤を直してください",
+    );
+    confirmMonth();
+    expect(screen.queryByRole("note", { name: "差し戻し" })).toBeNull();
+
+    await switchUser("E003");
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    press("月の確定を承認する");
+    fireEvent.change(screen.getByLabelText("直さないまま進める理由（必須）"), {
+      target: { value: "本人に確かめた" },
+    });
+    press("このまま承認する");
+    expect(
+      await screen.findByText("田中 翔太さんの2026-12分の確定を承認しました。"),
+    ).toBeTruthy();
+  });
+
   it("AC-G01 AC-G12 本人が勤務表で確定し、上長が承認し、人事が締める。期間の途中なので、どの段でも知らせを見てから進める", async () => {
     await renderWithDemoData("E004");
     fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
@@ -2341,17 +2445,13 @@ describe("申請と承認の画面", () => {
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
-    const proceed = within(item).queryByRole("button", {
-      name: "このまま承認する",
-    });
-    if (proceed) {
-      const reason =
-        within(item).queryByLabelText("直さないまま進める理由（必須）");
-      if (reason) {
-        fireEvent.change(reason, { target: { value: "本人に確かめた" } });
-      }
-      fireEvent.click(proceed);
-    }
+    // 知らせの無い月も、確かめてから承認する（AC-K104、D-091）
+    expect(item.textContent).toContain(
+      "伊藤 大輔さんの2026-11分を承認します。",
+    );
+    fireEvent.click(
+      within(item).getByRole("button", { name: "月の承認を確定する" }),
+    );
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
@@ -2643,12 +2743,20 @@ describe("申請と承認の画面", () => {
     ).toHaveLength(1);
   });
 
-  it("AC-I07 システム管理者が理由と承認を書いて休暇の種類を足すと、ルールの変更だけに絞った監査ログに理由と承認が出る", async () => {
+  it("AC-I07 AC-I09 システム管理者が理由と承認を書いて休暇の種類を足すと、ルールの変更だけに絞った監査ログに理由と承認が出る", async () => {
     await renderWithDemoData("E001");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    // 理由と承認の欄は、使う時だけ開く。書いたことは、閉じていても見出しで分かる（AC-I09）
+    const summary = () =>
+      screen.getByText(/^休暇の種類の変更の理由と承認（/, {
+        selector: "summary",
+      });
+    expect(summary().closest("details")?.open).toBe(false);
+    expect(summary().textContent).toContain("任意");
     fireEvent.change(screen.getByLabelText("休暇の種類の変更の理由"), {
       target: { value: "制度を足す" },
     });
+    expect(summary().textContent).toContain("記入あり");
     fireEvent.change(screen.getByLabelText("休暇の種類の変更の承認"), {
       target: { value: "社長の決裁" },
     });
@@ -4760,6 +4868,8 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
 
     fireEvent.change(comment, { target: { value: "日を確かめてください" } });
     fireEvent.click(screen.getByRole("button", { name: "差し戻す" }));
+    // 差し戻しも、だれの何かを確かめてから行う（AC-K104）
+    fireEvent.click(screen.getByRole("button", { name: "差し戻しを確定する" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(invalidFields()).toEqual([]);
   });
@@ -5358,6 +5468,109 @@ describe("割増賃金の割増の分の画面", () => {
       .closest("tr")!;
     expect(within(row).getByText("23,900円")).toBeTruthy();
   });
+
+  it("AC-C43 割増の分の表には賃金を入れた人だけを出し、未登録の人は人数と名前を別に出す", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T03:00:00Z"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    const table = () =>
+      screen.queryByRole("table", { name: "2026-12分の割増賃金の割増の分" });
+    const options = within(
+      screen.getByLabelText("賃金を入れる従業員"),
+    ).getAllByRole("option");
+    const people = options.length;
+    const missing = options.filter((o) =>
+      o.textContent?.endsWith("（未登録）"),
+    ).length;
+    expect(missing).toBeGreaterThan(0);
+    expect(missing).toBeLessThan(people);
+    // 見出しの1行と、賃金を入れた人の行だけ
+    expect(within(table()!).getAllByRole("row")).toHaveLength(
+      1 + people - missing,
+    );
+    expect(within(table()!).queryByText("E009")).toBeNull();
+    const list = screen
+      .getByText(`1時間あたりの賃金が未登録の人（${missing}人）`)
+      .closest("details")!;
+    expect(list.textContent).toContain("E009");
+
+    const record = async (id: string, value: string) => {
+      fireEvent.change(screen.getByLabelText("賃金を入れる従業員"), {
+        target: { value: id },
+      });
+      fireEvent.change(screen.getByLabelText("1時間あたりの賃金（円）"), {
+        target: { value },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "1時間あたりの賃金を登録する" }),
+      );
+      await screen.findByText(new RegExp(`^${id}の1時間あたりの賃金を`));
+    };
+    // 入れると表に出て、未登録から外れる
+    await record("E009", "2000");
+    expect(within(table()!).getByText("E009")).toBeTruthy();
+    expect(list.textContent).not.toContain("E009");
+    // 全員の賃金を消すと、表の代わりに、入れた人がいないことを出す
+    for (const row of within(table()!).getAllByRole("row").slice(1)) {
+      await record(row.querySelector("td")!.textContent!, "");
+    }
+    expect(table()).toBeNull();
+    expect(
+      screen.getByText("この月に1時間あたりの賃金のある人は、まだいません。"),
+    ).toBeTruthy();
+  });
+
+  it("AC-C43 締めた月を見ながら賃金を入れると、未登録から外れ、この月の表に出ないことが分かる", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T03:00:00Z"));
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    // 賃金が無いまま締めた月。締めの処理が残す形にする
+    createCollectionRepositories(store).monthlyCloses.save({
+      id: monthlyCloseIdOf("E004", "2026-12"),
+      employeeId: "E004",
+      month: "2026-12",
+      stage: "closed",
+      updatedAt: "2026-12-31T02:00:00.000Z",
+      updatedBy: "E002",
+      hourlyWage: null,
+    });
+    await loginAs("E002");
+    fireEvent.click(screen.getByRole("button", { name: "締めと出力" }));
+    const option = () =>
+      within(screen.getByLabelText("賃金を入れる従業員")).getByRole("option", {
+        name: /^E004 /,
+      }).textContent;
+    const peopleOf = (label: RegExp) =>
+      screen.queryByText(label)?.closest("details")?.textContent ?? "";
+    expect(option()).toMatch(/（未登録）$/);
+    expect(peopleOf(/^1時間あたりの賃金が未登録の人/)).toContain("E004");
+    expect(peopleOf(/^締めた後に賃金を入れたため/)).toBe("");
+
+    fireEvent.change(screen.getByLabelText("賃金を入れる従業員"), {
+      target: { value: "E004" },
+    });
+    fireEvent.change(screen.getByLabelText("1時間あたりの賃金（円）"), {
+      target: { value: "2000" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "1時間あたりの賃金を登録する" }),
+    );
+    await screen.findByText("E004の1時間あたりの賃金を2000円にしました。");
+    expect(option()).not.toContain("未登録");
+    expect(peopleOf(/^1時間あたりの賃金が未登録の人/)).not.toContain("E004");
+    expect(
+      peopleOf(/^締めた後に賃金を入れたため、この月の表に出ない人（1人）$/),
+    ).toContain("E004 田中 翔太");
+    // 締めた月の金額は変えない（D-059）
+    expect(
+      within(
+        screen.getByRole("table", { name: "2026-12分の割増賃金の割増の分" }),
+      ).queryByText("E004"),
+    ).toBeNull();
+  });
 });
 
 describe("この端末でログインしたままにする（PURE の P-1）", () => {
@@ -5862,6 +6075,40 @@ describe("先月の残りの知らせ", () => {
     expect(
       screen.queryByText("2026年12月の勤務表は、まだ確定していません。"),
     ).toBeNull();
+  });
+
+  it("AC-K93 AC-G26 先月が差し戻されている時は、今月を開いた時の知らせに、差し戻されていることが出る", async () => {
+    vi.setSystemTime(new Date("2026-12-28T10:00:00+09:00"));
+    await renderWithDemoData("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "この月の勤務表を確定する" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^(このまま)?確定する$/ }),
+    );
+    await switchUser("E003");
+    nextMonth();
+    fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
+    const card = within(
+      screen.getByRole("list", { name: "承認待ちの月の確定" }),
+    ).getByText(/^伊藤 大輔：2026-12/).parentElement!;
+    fireEvent.click(
+      within(card).getByRole("button", { name: "月の確定を差し戻す" }),
+    );
+    // 何も書かなくても差し戻せる
+    fireEvent.click(
+      within(card).getByRole("button", { name: "差し戻しを確定する" }),
+    );
+    await switchUser("E005");
+    fireEvent.click(screen.getByRole("button", { name: "勤務表" }));
+    expect(
+      screen.getByText("2026年12月の勤務表は、差し戻されています。"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "2026年12月を開く" }));
+    expect(
+      screen.getByRole("note", { name: "差し戻し" }).textContent,
+    ).not.toContain("伝えること");
   });
 
   it("AC-K93 人事・労務が月初に締めと出力を開くと、先月を締めていない人数が出て、その月を開ける", async () => {

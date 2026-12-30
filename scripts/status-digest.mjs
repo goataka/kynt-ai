@@ -15,7 +15,7 @@ import {
 } from "./sprints.mjs";
 
 export const planPath = "docs/plan/release-plan.md";
-export const rolesPath = "docs/team-roles.md";
+export const rolesPath = "node_modules/kynt-ai-team/docs/team-roles.md";
 
 const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 const donePattern = /済ませた|済んだ|済み|前倒し/;
@@ -31,7 +31,7 @@ export function japanDate(now = new Date()) {
   };
 }
 
-/** コスト管理の役が、使う量をまとめる曜日（火曜）。docs/team-roles.md */
+/** コスト管理の役が、使う量をまとめる曜日（火曜）。kynt-ai-team の docs/team-roles.md */
 const reworkWeekday = 2;
 
 const isoOf = ({ year, month, day }) =>
@@ -146,6 +146,8 @@ const watchedRuns = [
   ["deploy.yml", "release"],
   ["leaks.yml", "main"],
   ["monitor.yml", "main"],
+  ["parts-report.yml", "main"],
+  ["status-digest.yml", "main"],
 ];
 
 function gh(path) {
@@ -175,7 +177,7 @@ function main() {
   const out = [
     `# 状況の要約（${today.month}/${today.day} ${weekdays[today.weekday]}曜）`,
     "",
-    "AIの定期の確認で読むための要約です。作り方は docs/team-roles.md の「自動の確認」。1行目が「動く理由：なし」の時、AIは動かない。",
+    "AIの定期の確認で読むための要約です。作り方は kynt-ai-team の docs/team-roles.md の「自動の確認」。1行目が「動く理由：なし」の時、AIは動かない。",
     "",
   ];
 

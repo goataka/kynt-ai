@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   at,
+  buttonNames,
+  confirmMonthProceed,
   expectTimesheetFirstView,
   login,
   logScreenshot,
@@ -352,5 +354,179 @@ test(
     expect(heights.length).toBeGreaterThan(1);
     expect(Math.min(...heights), heights.join(" ")).toBeGreaterThanOrEqual(44);
     await expectNoSideScroll(page);
+  },
+);
+
+/** 隣り合うボタン（帯のように並ぶ画面の切り替えは除く）のうち、くっついているものと、折り返した時に左がそろわないもの。折り返したものの名前も返す */
+async function crookedButtons(page: Page) {
+  return page.evaluate(() => {
+    for (const details of document.querySelectorAll("details")) {
+      details.open = true;
+    }
+    const crooked: string[] = [];
+    const wrapped: string[] = [];
+    for (const button of document.querySelectorAll(
+      "main button + button:not(nav button)",
+    )) {
+      const box = button.getBoundingClientRect();
+      const before = button.previousElementSibling?.getBoundingClientRect();
+      if (before === undefined || box.height === 0 || before.height === 0) {
+        continue;
+      }
+      const name = button.getAttribute("aria-label") ?? button.textContent;
+      const isWrapped = box.top >= before.bottom - 2;
+      if (isWrapped) wrapped.push(name ?? "");
+      const gap = isWrapped ? box.top - before.bottom : box.left - before.right;
+      const first = button.parentElement
+        ?.querySelector(":scope > button")
+        ?.getBoundingClientRect();
+      const shift = isWrapped ? box.left - (first?.left ?? 0) : 0;
+      // 折り返したボタンは行の頭のボタンと左をそろえ、押し間違えないよう8px以上空ける
+      if (Math.abs(shift) > 1 || gap < 7.5) {
+        crooked.push(
+          `「${name}」左のずれ${Math.round(shift)}px 間${Math.round(gap)}px`,
+        );
+      }
+    }
+    return { crooked, wrapped };
+  });
+}
+
+test(
+  "AC-K98 スマートフォンの幅で、並んだボタンはくっつかず、折り返しても左がそろう（D-087）",
+  { tag: ["@UC-06", "@UC-10", "@P-03", "@P-04"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    // 国内で使われる小さめの幅にし、ボタンの折り返しが起きやすくする
+    await page.setViewportSize({ width: 360, height: 800 });
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    const wrapped: string[] = [];
+    const crooked: string[] = [];
+    const measure = async (place: string) => {
+      const found = await crookedButtons(page);
+      wrapped.push(...found.wrapped);
+      crooked.push(...found.crooked.map((text) => `${place}${text}`));
+    };
+    await login(page, "E003");
+    for (const id of ["E003", "E002", "E001"]) {
+      if (id !== "E003") await switchUser(page, id);
+      const tabs = (await buttonNames(nav.getByRole("button")))
+        .map((name) => name.replace(/（\d+件）$/, ""))
+        .filter((name) => !name.startsWith("その他"));
+      expect(tabs.length).toBeGreaterThan(3);
+      for (const tab of tabs) {
+        await openTab(page, tab);
+        await measure(`${id} ${tab}`);
+      }
+    }
+    // 押した後に出る確かめの欄も測る。進めるボタンとやめるボタンが並ぶ
+    await openTab(page, "データ管理");
+    await page
+      .getByRole("button", { name: "試しのデータで置き換える" })
+      .click();
+    await expect(page.getByRole("button", { name: "やめる" })).toBeVisible();
+    await measure("データの置き換えの確かめ");
+    await openTab(page, "勤務表");
+    await page
+      .getByRole("button", { name: "この月の勤務表を確定する" })
+      .click();
+    await expect(page.getByRole("button", { name: "やめる" })).toBeVisible();
+    await measure("月の確定の確かめ");
+    // 折り返しが1つも無いと確かめにならないので、もとの不具合の所が折り返していることも見る
+    expect(wrapped).toContain("月の確定を差し戻す");
+    expect(crooked).toEqual([]);
+  },
+);
+
+test(
+  "AC-G26 スマートフォンの幅で、2件目の月の確定を差し戻しても済んだことが見え、伝えることは行を分けたまま横にはみ出さずに出る",
+  { tag: ["@UC-06", "@UC-10", "@P-03", "@P-04"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    await page
+      .getByRole("button", { name: "この月の勤務表を確定する" })
+      .click();
+    await page.getByRole("button", { name: confirmMonthProceed }).click();
+
+    await switchUser(page, "E003");
+    await openTab(page, "承認");
+    const cards = page
+      .getByRole("list", { name: "承認待ちの月の確定" })
+      .getByRole("listitem");
+    // 先に待っている月の確定があり、差し戻すのは2件目になる
+    await expect(cards).toHaveCount(2);
+    const card = cards.nth(1);
+    await expect(card).toContainText("田中 翔太");
+    await card.getByRole("button", { name: "月の確定を差し戻す" }).click();
+    const lines = ["10日：退勤を直してください", "a".repeat(100)];
+    await card.getByLabel("本人に伝えること（任意）").fill(lines.join("\n"));
+    await card.getByRole("button", { name: "差し戻しを確定する" }).click();
+    await expect(cards).toHaveCount(1);
+    const done = page.getByText(
+      /^田中 翔太さんの2026-12分の確定を差し戻しました/,
+    );
+    await expect(done).toBeInViewport({ ratio: 1 });
+    // 残ったカードの氏名が、文に隠れずに、文の下に見える。別の人の承認のボタンと取り違えないようにする
+    const name = cards.first().getByText(/^伊藤 大輔：/);
+    await expect(name).toBeInViewport({ ratio: 1 });
+    const doneBox = (await done.boundingBox())!;
+    const nameBox = (await name.boundingBox())!;
+    expect(nameBox.y).toBeGreaterThanOrEqual(doneBox.y + doneBox.height);
+
+    await switchUser(page, "E004");
+    await openTab(page, "勤務表");
+    const comment = page
+      .getByRole("note", { name: "差し戻し" })
+      .getByText(lines[0]!);
+    // innerText は、画面で行が分かれている時だけ改行を返す
+    expect((await comment.innerText()).split("\n")).toEqual(lines);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+  },
+);
+
+test(
+  "AC-K102 スマートフォンの幅で月を確定しても、合計の枠の文字が枠からはみ出さず、画面が横に動かない（D-090）",
+  { tag: ["@UC-10", "@P-04"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    await page
+      .getByRole("button", { name: "この月の勤務表を確定する" })
+      .click();
+    await page.getByRole("button", { name: confirmMonthProceed }).click();
+    const totals = page.getByLabel("2026-12の合計");
+    await expect(totals).toContainText("本人が確定");
+    for (const width of [360, 390, 412]) {
+      await page.setViewportSize({ width, height: 740 });
+      const spills = await totals.evaluate((list) => {
+        // 月の終わりの長い時間でも収まるかを見る。試しのデータの今月は、まだ途中で短い
+        list.querySelector("dd")!.textContent = "188:30";
+        const root = document.documentElement;
+        return [
+          ...[...list.querySelectorAll("dd")].map((dd) => {
+            const text = document.createRange();
+            text.selectNodeContents(dd);
+            return {
+              name: dd.textContent,
+              over:
+                text.getBoundingClientRect().right -
+                dd.parentElement!.getBoundingClientRect().right,
+            };
+          }),
+          { name: "画面", over: root.scrollWidth - root.clientWidth },
+        ].filter(({ over }) => over > 0);
+      });
+      expect(spills, `幅${width}`).toEqual([]);
+    }
   },
 );

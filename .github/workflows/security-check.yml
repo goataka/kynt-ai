@@ -47,7 +47,7 @@ jobs:
           DEFAULT_TOKEN: ${{ github.token }}
         run: node scripts/check-github-security.mjs
 
-  check:
+  security:
     needs: sec08
     # sec08 が失敗しても動く。その時 SEC-08 は「確かめられない」になる
     if: ${{ !cancelled() }}
@@ -133,9 +133,21 @@ jobs:
         run: pnpm lint:secrets
 
       - id: sec04
-        name: SEC-04 依存に脆弱性が無い
+        name: SEC-04 依存に脆弱性が無く、使ってよい部品の判断基準を今も満たす
         continue-on-error: true
-        run: pnpm audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          failed=0
+          pnpm audit || failed=1
+          parts="$PWD/node_modules/kynt-ai-team/scripts/parts.mjs"
+          node "$parts" check || failed=1
+          # kynt-ai-team の部品も、main の今の一覧で見る
+          git clone -q --depth=1 https://github.com/goataka/kynt-ai-team.git "$RUNNER_TEMP/team"
+          (cd "$RUNNER_TEMP/team" && pnpm audit) || failed=1
+          (cd "$RUNNER_TEMP/team" && node "$parts" check) || failed=1
+          exit "$failed"
 
       - id: sec05
         name: SEC-05 ワークフローが規定どおり

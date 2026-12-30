@@ -146,12 +146,31 @@ legend {
   white-space: pre-line;
 }
 
+/* 確かめの欄の中の理由は、名前を上、欄を下に置く */
+[role="alert"] label > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: min(100%, 24rem);
+  margin: var(--space-1) 0 0;
+}
+
 nav,
 .buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin: 1rem 0;
+}
+
+/* 2つ以上のボタンは、必ずこの並びの部品に入れる（AC-K98、D-087）。表のセルや、ほかの並びの中では、上下の余白を足さない */
+td > .buttons,
+.buttons > .buttons {
+  margin: 0;
+}
+
+/* 表のセルは1行で読む決まり（AC-K56）に合わせ、折り返して行を高くしない */
+td > .buttons {
+  flex-wrap: nowrap;
 }
 
 /* タブは使う場面のまとまりごとに1行にし、行の頭にまとまりの名前を出す。AC-K41 */
@@ -265,6 +284,11 @@ nav.tab-groups .tab-more {
  * 毎日使う4つと「その他」だけを置き、「その他」を押すと、帯が全部の画面の一覧になる
  */
 @media (max-width: 59.99rem) {
+  /* 見出しや欄へ移った時に、下の帯に隠れないようにする */
+  html {
+    scroll-padding-bottom: 5rem;
+  }
+
   nav.tab-groups {
     position: fixed;
     right: 0;
@@ -457,11 +481,9 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* 並んだボタンの間を空ける。並びの部品（.buttons、タブ）は gap で空ける */
-li > button + button,
-form > button + button,
-p > button + button {
-  margin-left: var(--space-2);
+/* ボタンのある行が続く一覧は、行の間を空ける。上下の行のボタンがくっつくと、違う行のものを押しやすい（AC-K100） */
+li:has(> button) + li:has(> button) {
+  margin-top: var(--space-2);
 }
 
 /* 一覧の行で、文の後ろに置いたボタンを文に付けない。申請の理由と「取り消す」が重なって見えた（D-062、AC-K69） */
@@ -603,6 +625,13 @@ label > textarea {
   margin-left: var(--space-2);
 }
 
+/* ファイルを選ぶ欄は幅が広く、名前も長いので、いつも名前の下に置き、左の端をそろえる（AC-K103） */
+label > input[type="file"] {
+  display: block;
+  max-width: 100%;
+  margin: var(--space-1) 0 0;
+}
+
 /*
  * キーボードで移った先を、明るい配色でも暗い配色でも太い枠で見せる。WCAG 2.4.7
  * ブラウザ任せの枠は細く、弱視の人や画面を拡大して使う人が見失いやすい
@@ -638,7 +667,8 @@ form label > textarea {
   display: block;
   box-sizing: border-box;
   width: min(100%, 24rem);
-  margin-top: var(--space-1);
+  /* 欄が名前の下に来るので、名前との間の左の余白を消し、左の端をそろえる（新-90、AC-K103） */
+  margin: var(--space-1) 0 0;
 }
 
 /* 時間と分のように、続けて入れる短い欄は横に並べる */
@@ -650,6 +680,12 @@ form fieldset {
 
 form fieldset > legend {
   flex-basis: 100%;
+}
+
+/* 何も書かないと、横の欄の高さまでボタンが縦に伸びる。欄の下の端にそろえる（D-089） */
+form fieldset > :is(button, .buttons) {
+  align-self: flex-end;
+  margin-block: var(--space-3);
 }
 
 form fieldset > label > input:not([type="checkbox"], [type="radio"]) {
@@ -702,6 +738,16 @@ thead th {
 .table-scroll th,
 .table-scroll td {
   white-space: nowrap;
+}
+
+/*
+ * セルの中の注意の文だけは、どの幅でも折り返す。折り返さないと、その列が注意の文の長さまで伸び、横に大きく動かさないと読めない。
+ * 1字ずつ縦に折れないよう幅の下限を持たせ、広い画面では1行が長くなりすぎないよう上限も持たせる（D-077、AC-K90、AC-K99）
+ */
+.table-scroll td p.hint {
+  min-width: 14em;
+  max-width: 40em;
+  white-space: normal;
 }
 
 .table-scroll tr > :first-child {
@@ -813,16 +859,6 @@ thead th {
     min-width: 2.75rem;
     justify-content: center;
   }
-
-  /* 4つの枠を1行に並べたまま、数字の途中で行を分けない（「89:00」が「89:0」と「0」に分かれていた） */
-  .summary-tiles div {
-    padding: var(--space-2);
-  }
-
-  .summary-tiles dd {
-    font-size: var(--text-lg);
-    white-space: nowrap;
-  }
 }
 
 .month-bar > p {
@@ -845,7 +881,8 @@ thead th {
   display: grid;
   /* 枠の数（勤務表は4つ、打刻は3つ）によらず、1行に同じ幅で並べ、スマートフォンでも行を増やさない */
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* 中身の幅より狭くしない。狭くすると、長い時間や言葉が枠と画面からはみ出す（D-090） */
+  grid-auto-columns: minmax(min-content, 1fr);
   gap: var(--space-2);
   margin: var(--space-2) 0;
 }
@@ -881,6 +918,39 @@ table.dense td {
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: normal;
+}
+
+/*
+ * スマートフォンの枠。基本の決まりより後に置く。前に置くと、同じ強さの決まりに負けて効かない（D-090）
+ * 4つの枠を1行に並べたまま、数字の途中で行を分けない（「89:00」が「89:0」と「0」に分かれていた）
+ */
+@media (max-width: 600px) {
+  .summary-tiles div {
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .summary-tiles dd {
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+
+  /* 締めの段階は数字でなく言葉なので、小さめにし、長い時は言葉の切れ目で2行にする */
+  .summary-tiles dd.tile-words {
+    font-size: var(--text-md);
+    white-space: normal;
+    word-break: keep-all;
+  }
+
+  .summary-tiles dd.tile-pending {
+    font-size: var(--text-sm);
+  }
+}
+
+/* 小さめのスマートフォンでは、月の終わりの「160:00」が隣の枠に重ならない大きさにする */
+@media (max-width: 24rem) {
+  .summary-tiles dd {
+    font-size: var(--text-md);
+  }
 }
 
 /* 休日の行は淡い面にし、週の区切りを目で追えるようにする。手を打つ要る日の色が後の決まりで勝つ */
@@ -1071,6 +1141,11 @@ table.dense th:nth-child(-n + 2) {
   font-size: var(--text-sm);
 }
 
+/* 変更の理由と承認の欄（たたんだ1行）を、すぐ下の保存のボタンにくっつけない */
+.change-note {
+  margin: var(--space-3) 0;
+}
+
 /* 長い説明の「くわしく」。要約の一文の下に小さく置き、開いた時だけ読む。AC-K81 */
 .hint-more > summary {
   color: var(--muted);
@@ -1143,11 +1218,6 @@ details summary {
     border-radius: 0;
   }
 
-  /* 見出しや欄へ移った時に、下の帯に隠れないようにする */
-  html {
-    scroll-padding-bottom: 5rem;
-  }
-
   .app-bar h1 {
     font-size: var(--text-md);
   }
@@ -1195,15 +1265,6 @@ details summary {
   /* 集計期間と勤務形態と表の見方は、入る所から並べ、行を増やさない */
   .month-bar > p {
     display: contents;
-  }
-
-  /* 合計は値の行の高さを詰める */
-  .summary-tiles div {
-    padding: var(--space-1) var(--space-2);
-  }
-
-  .summary-tiles dd {
-    line-height: 1.3;
   }
 
   .month-bar label > input,
@@ -1446,6 +1507,17 @@ details summary {
   margin: 0;
 }
 
+/* 差し戻した人が書いた文。行の分け方を残し、切れ目の無い長い文字も折り返す（AC-G26） */
+.sent-back {
+  margin: var(--space-3) 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.sent-back > p {
+  margin: 0;
+}
+
 /* 役割を選んで試す。AC-K42 */
 .try-as-list {
   display: grid;
@@ -1512,6 +1584,11 @@ details summary {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+/* カードの終わりのボタンの並びは、カードの余白だけを下に空ける */
+.request-cards > li > .buttons:last-child {
+  margin-bottom: 0;
 }
 
 .request-cards > li > p:first-child {
@@ -1659,6 +1736,17 @@ details summary {
  * スマートフォンの勤務表では、日付の年を隠し、申請へなどのボタンを2行目に送る
  * 日付の列を狭くし、出勤と退勤の時刻を横に動かさずに見えるようにする（AC-K84）
  */
+/* 押し間違えないよう、横も、折り返した時の上下も8px空ける（AC-K98、D-087） */
+.day-actions {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: var(--space-1);
+}
+
+.day-actions .link-button {
+  margin-left: 0;
+}
+
 .day-actions:empty {
   display: none;
 }
@@ -1674,20 +1762,10 @@ details summary {
     display: block;
   }
 
-  /*
-   * スマートフォンの幅では、表の中の注意の文を折り返す。折り返さないと、その列が注意の文の長さまで伸び、
-   * 横に大きく動かさないと見えなくなる。1字ずつ縦に折れないよう幅の下限を持たせる（D-077、AC-K90）。
-   * パソコンの幅は、表のセルを1行で読む決まり（AC-K56）のまま
-   */
-  .table-scroll td p.hint {
-    white-space: normal;
-    min-width: 14em;
-  }
-
   .day-cell .day-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    margin-left: 0;
   }
 
   /* 日ごとの表は左右の余白も詰め、iPhone の幅でも出勤と退勤の列が横に動かさずに入るようにする（AC-K84） */
@@ -1695,5 +1773,25 @@ details summary {
   table.dense td {
     padding-right: var(--space-1);
     padding-left: var(--space-1);
+  }
+}
+
+/* 給与向けのCSVの列の表。狭い画面でも、入れた見出しの文字が読める広さを残す（新-91、AC-K105） */
+.csv-columns input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 13.5rem;
+}
+
+.csv-columns td label {
+  margin: 0;
+}
+
+/* 横に動かしても左に残る1列目が、画面の半分より広くならないように、長い名前は折り返す */
+@media (max-width: 600px) {
+  .csv-columns td:first-child {
+    min-width: 7.5rem;
+    max-width: 8.5rem;
+    white-space: normal;
   }
 }

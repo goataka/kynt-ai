@@ -28,6 +28,20 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
   const selectedId = rows.some((r) => r.employeeId === employeeId)
     ? employeeId
     : (rows[0]?.employeeId ?? "");
+  // 賃金を入れていない人は表に並べず、人数と名前だけを添える。要件 C-06、受け入れ基準 AC-C43
+  const shown = rows.filter((r) => r.hourlyWage !== undefined);
+  const missing = rows.filter((r) => r.hourlyWage === undefined);
+  const others = [
+    {
+      label: "1時間あたりの賃金が未登録の人",
+      people: missing.filter((r) => !r.registeredNow),
+    },
+    {
+      // 締めた月は締めた時の賃金のままなので、後から入れても表に出ない（D-059）。入らなかったと思わせない
+      label: "締めた後に賃金を入れたため、この月の表に出ない人",
+      people: missing.filter((r) => r.registeredNow),
+    },
+  ].filter(({ people }) => people.length > 0);
   const [wage, setWage] = useState("");
   const [status, setStatus] = useState<string | undefined>(undefined);
 
@@ -69,7 +83,7 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
               >
                 {rows.map((r) => (
                   <option key={r.employeeId} value={r.employeeId}>
-                    {r.employeeId} {r.name}
+                    {`${r.employeeId} ${r.name}${!r.registeredNow ? "（未登録）" : ""}`}
                   </option>
                 ))}
               </select>
@@ -88,37 +102,47 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
         </form>
       )}
       {status && <p role="status">{status}</p>}
-      <TableScroll label={`${month}分の割増賃金の割増の分`}>
-        <table>
-          <caption>{month}分の割増賃金の割増の分</caption>
-          <thead>
-            <tr>
-              <th>番号</th>
-              <th>氏名</th>
-              <th>1時間あたりの賃金</th>
-              <th>時間外（{premiumPercents.overtime}%）</th>
-              <th>60時間超（{premiumPercents.overSixtyHours}%）</th>
-              <th>法定休日（{premiumPercents.legalHoliday}%）</th>
-              <th>深夜（{premiumPercents.night}%）</th>
-              <th>合計</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ employeeId, name, hourlyWage, amounts }) => (
-              <tr key={employeeId}>
-                <td>{employeeId}</td>
-                <td>{name}</td>
-                <td>{hourlyWage === undefined ? "未登録" : yen(hourlyWage)}</td>
-                <td>{yen(amounts?.overtime)}</td>
-                <td>{yen(amounts?.overSixtyHours)}</td>
-                <td>{yen(amounts?.legalHoliday)}</td>
-                <td>{yen(amounts?.night)}</td>
-                <td>{yen(amounts?.total)}</td>
+      {shown.length === 0 ? (
+        <p>この月に1時間あたりの賃金のある人は、まだいません。</p>
+      ) : (
+        <TableScroll label={`${month}分の割増賃金の割増の分`}>
+          <table>
+            <caption>{month}分の割増賃金の割増の分</caption>
+            <thead>
+              <tr>
+                <th>番号</th>
+                <th>氏名</th>
+                <th>1時間あたりの賃金</th>
+                <th>時間外（{premiumPercents.overtime}%）</th>
+                <th>60時間超（{premiumPercents.overSixtyHours}%）</th>
+                <th>法定休日（{premiumPercents.legalHoliday}%）</th>
+                <th>深夜（{premiumPercents.night}%）</th>
+                <th>合計</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableScroll>
+            </thead>
+            <tbody>
+              {shown.map(({ employeeId, name, hourlyWage, amounts }) => (
+                <tr key={employeeId}>
+                  <td>{employeeId}</td>
+                  <td>{name}</td>
+                  <td>{yen(hourlyWage)}</td>
+                  <td>{yen(amounts?.overtime)}</td>
+                  <td>{yen(amounts?.overSixtyHours)}</td>
+                  <td>{yen(amounts?.legalHoliday)}</td>
+                  <td>{yen(amounts?.night)}</td>
+                  <td>{yen(amounts?.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
+      {others.map(({ label, people }) => (
+        <details key={label} className="form-disclosure">
+          <summary>{`${label}（${people.length}人）`}</summary>
+          <p>{people.map((r) => `${r.employeeId} ${r.name}`).join("、")}</p>
+        </details>
+      ))}
     </section>
   );
 }

@@ -21,7 +21,7 @@
 
 ## コマンド
 
-- **依存の取得**：`pnpm install`
+- **依存の取得**：人の手元では `pnpm install`。AI の作業場所では、判定を済ませた部品だけを入れる [parts-install.mjs](https://github.com/goataka/kynt-ai-team/blob/main/docs/parts-criteria.md#部品を足す手順) を使う。部品が足りないまま `pnpm run` をすると、入れずに止まる（D-088）
 - **開発用の起動**：`pnpm dev`
 - **テスト**：`pnpm test`
 - **型の確認**：`pnpm typecheck`
@@ -33,7 +33,7 @@
 
 - **整形**：prettier。Markdown は対象外とし、markdownlint で確かめる
 - **Markdown**：markdownlint。日本語は1文を1行に書くため、行の長さの規則は使わない
-- **ワークフロー**：node-actionlint。保守の続いている派生版 @tktco/node-actionlint を使う
+- **ワークフロー**：公式の actionlint。[scripts/actionlint.mjs](../scripts/actionlint.mjs) が、台帳の版を1度だけ取り、中身の値が同じ時だけ動かす
 - **秘密情報**：secretlint
 - **個人情報**：[check-personal-info](https://github.com/goataka/kynt-ai-team/blob/main/scripts/check-personal-info.mjs) が、例示のための名前以外のメールアドレスと電話番号を見つける。見つけた文字列そのものはログに出さない。根拠は[情報セキュリティ規定](security/README.md)
 - **コミット前**：husky と lint-staged で、変更したファイルだけを見る。整形（Prettier）と Markdown の機械で直せる書式は、その場で直してコミットに入れる。直せない Markdown の指摘とワークフローの誤りは止め、秘密情報と個人情報も確かめる。クローンや worktree では、先に `pnpm install` しないとこの確かめが動かない
@@ -83,8 +83,9 @@
 
 ## 依存の更新
 
+- **使ってよい部品か**：[判断基準](https://github.com/goataka/kynt-ai-team/blob/main/docs/parts-criteria.md)で判定する。足す時の手順もそこにある
 - **待機日数**：公開から7日経過した版だけを使う。pnpm は [pnpm-workspace.yaml](../pnpm-workspace.yaml)、Dependabot は [dependabot.yml](../.github/dependabot.yml) で設定する
-- **kynt-ai-team**：待機日数と Dependabot の対象にしない。自分たちのリポジトリで、レビューを通ったコミットをこちらで選んで固定する（[開発の進め方](process.md#実行の記録と機械の確かめ)）
+- **kynt-ai-team**：待機日数と Dependabot の対象にしない。自分たちのリポジトリで、レビューを通ったコミットをこちらで選んで固定する（[開発の進め方](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md#実行の記録と機械の確かめ)）
 - **GitHub Actions**：ロックファイルでコミットに固定し、ワークフローには版のタグ（`actions/checkout@v7.0.1`）を書く。`gh actions-lock` がタグとコミットを結び付けて記録する
   - ロックファイル：[.github/workflows/actions.lock](../.github/workflows/actions.lock) に、全部のワークフローのアクションを、中で使うアクションも含めてコミットで固定する。`gh actions-lock`（GitHub の CLI の拡張）が作る。手で直さない
   - 確かめ：[CI](../.github/workflows/ci.yml) の `check` が PR と main で `gh actions-lock --verify` を動かす。合わない時は、直したワークフローとロックファイルを実行のログに出すので、それを入れる。AI の作業環境からは `gh actions-lock` を動かせないため、この形にした

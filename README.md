@@ -34,8 +34,8 @@
 - 役割：プロダクトマネージャー、設計、開発、テスト、運用、セキュリティ
 - テスト：**受け入れ確認**を含む
 - 範囲：上記以外にも、開発に必要な役割はすべて担う
-- 点検：チームの中の役割ごとに、何をいつ確かめるかを[チーム内の役割と点検](docs/team-roles.md)に決めている
-- 品質：品質をどう守っているかと完成の定義は[品質の定義と守り方](docs/quality/README.md)、工程ごとの問題と担当、レビューの分離は[開発の手順](docs/process.md)にある
+- 点検：チームの中の役割ごとに、何をいつ確かめるかを[チーム内の役割と点検](https://github.com/goataka/kynt-ai-team/blob/main/docs/team-roles.md)に決めている
+- 品質：品質をどう守っているかと完成の定義は[品質の定義と守り方](docs/quality/README.md)、工程ごとの問題と担当、レビューの分離は[開発の手順](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md)にある
 
 ## 進め方
 
@@ -55,7 +55,7 @@
 - 設計：[アーキテクチャ](docs/design/architecture.md)、[サービスの比較](docs/design/backend-comparison.md)、[費用見積もり](docs/design/cost-estimate.md)
 - 計画：[リリース計画](docs/plan/release-plan.md)、[バックログ](docs/plan/backlog.md)
 - 検証：[検証の手引き](docs/verification.md)、[検証のシナリオ](docs/verification-scenarios.md)、[検証の依頼文](docs/verification-request.md)
-- 開発：[開発の手引き](docs/development.md)、[システム部門の設定手順](docs/system-setup.md)、[リリース前の手順](docs/pre-release.md)、[リリースの振り返り](docs/release-retrospective.md)、[リリースの手順](docs/manual/release-procedure.md)、[リリース判断書](docs/release-decision/README.md)
+- 開発：[開発の手引き](docs/development.md)、[システム部門の設定手順](docs/system-setup.md)、[リリース前の手順](docs/pre-release.md)、[リリースの振り返り](https://github.com/goataka/kynt-ai-team/blob/main/docs/release-retrospective.md)、[リリースの手順](docs/manual/release-procedure.md)、[リリース判断書](docs/release-decision/README.md)
 
 ## ライセンス
 

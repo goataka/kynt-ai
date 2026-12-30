@@ -1,7 +1,7 @@
 {
   "name": "kynt-ai",
   "private": true,
-  "version": "0.11.0",
+  "version": "0.12.0",
   "type": "module",
   "packageManager": "pnpm@12.27.0",
   "engines": {
@@ -23,8 +23,8 @@
     "lint:phone-criteria": "node scripts/check-phone-criteria.mjs",
     "lint:feature-priority": "node scripts/check-feature-priority.mjs",
     "lint:format": "prettier --check .",
-    "lint:markdown": "markdownlint \"**/*.md\" --ignore node_modules --ignore dist",
-    "lint:actionlint": "node-actionlint",
+    "lint:markdown": "node node_modules/kynt-ai-team/scripts/lint-markdown.mjs",
+    "lint:actionlint": "node scripts/actionlint.mjs",
     "lint:secrets": "secretlint \"**/*\"",
     "lint:personal-info": "node node_modules/kynt-ai-team/scripts/check-personal-info.mjs",
     "lint:release-info": "node scripts/check-release-info.mjs",
@@ -51,8 +51,8 @@
       "secretlint",
       "node node_modules/kynt-ai-team/scripts/check-personal-info.mjs"
     ],
-    "*.md": "markdownlint --fix",
-    ".github/workflows/*.yml": "node-actionlint"
+    "*.md": "node node_modules/kynt-ai-team/scripts/lint-markdown.mjs --fix",
+    ".github/workflows/*.yml": "node scripts/actionlint.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -63,19 +63,18 @@
     "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@tktco/node-actionlint": "^1.6.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "husky": "^9.1.7",
     "jsdom": "^31.2.0",
-    "kynt-ai-team": "github:goataka/kynt-ai-team#8fabf87bb0e9beac2ee1ef99cf3b903936ca84b3",
-    "lint-staged": "^17.7.0",
+    "kynt-ai-team": "github:goataka/kynt-ai-team#5e92e9ca529968d20ec71764af0efb3dc2956abe",
+    "lint-staged": "^17.7.1",
     "markdown-it": "15.2.0",
-    "markdownlint-cli": "^0.50.1",
-    "prettier": "^3.10.2",
-    "secretlint": "^14.1.0",
+    "markdownlint": "^0.42.2",
+    "prettier": "^3.10.3",
+    "secretlint": "^15.1.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

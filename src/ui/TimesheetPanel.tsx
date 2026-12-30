@@ -2,7 +2,7 @@ import { leaveTextOn } from "../usecases/leave-text";
 import { absenceKindLabels, absenceOn } from "../domain/absence";
 import { closedPayrollChangesOf } from "../usecases/payroll";
 import { finalizedUntilOf } from "../usecases/work-dates";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   instantText,
   timeOnWorkDate,
@@ -44,6 +44,7 @@ import {
   changeCloseStage,
   closeWarningsOf,
   closeStageOf,
+  sentBackOf,
   currentMonthOf,
   previousMonthLeftOf,
 } from "../usecases/monthly-close";
@@ -266,6 +267,7 @@ export function TimesheetPanel({
     [user],
     [CloseStage.open],
   );
+  const sentBack = sentBackOf(state.dependencies, target.id, month);
   const closedChanges =
     stage === CloseStage.closed
       ? closedPayrollChangesOf(state.dependencies, target, month)
@@ -308,14 +310,14 @@ export function TimesheetPanel({
     return (
       <section aria-labelledby="timesheet-heading">
         <h2 id="timesheet-heading">勤務表（印刷用）</h2>
-        <p className="no-print">
+        <div className="buttons no-print">
           <button type="button" onClick={() => window.print()}>
             印刷する
           </button>
           <button type="button" onClick={() => setPrinting(false)}>
             勤務表に戻る
           </button>
-        </p>
+        </div>
         <PrintableTimesheet
           target={target}
           month={month}
@@ -404,10 +406,21 @@ export function TimesheetPanel({
         previous.employeeIds.length > 0 && (
           <PreviousMonthNote
             month={previous.month}
-            text="の勤務表は、まだ確定していません。"
+            text={
+              sentBackOf(state.dependencies, user.id, previous.month)
+                ? "の勤務表は、差し戻されています。"
+                : "の勤務表は、まだ確定していません。"
+            }
             onOpen={setMonth}
           />
         )}
+      {/* 差し戻された月は、誰がいつ、なぜ戻したかを出す。本人が直す所を探さずに済むようにする（新-89、AC-G26） */}
+      {sentBack && (
+        <div className="sent-back" role="note" aria-label="差し戻し">
+          <p>{`${nameOf(sentBack.by)}さんが${instantText(sentBack.at)}に差し戻しました。${sentBack.comment === "" ? "" : "伝えること："}`}</p>
+          {sentBack.comment !== "" && <p>{sentBack.comment}</p>}
+        </div>
+      )}
       <dl className="summary-tiles" aria-label={`${month}の合計`}>
         <div>
           <dt>実労働</dt>
@@ -423,7 +436,15 @@ export function TimesheetPanel({
         </div>
         <div>
           <dt>締め</dt>
-          <dd>{closeStageLabels[stage]}</dd>
+          <dd className="tile-words">
+            {/* 狭い画面で2行になる時は、「本人が」と「確定」の間で分ける */}
+            {closeStageLabels[stage].split(/(?<=が)/).map((words, index) => (
+              <Fragment key={words}>
+                {index > 0 && <wbr />}
+                {words}
+              </Fragment>
+            ))}
+          </dd>
         </div>
       </dl>
       <TableScroll label={`${target.name}さんの${month}の勤務表`}>
@@ -743,28 +764,30 @@ export function TimesheetPanel({
           。給与向けのCSVは締めた時の値で出します。上の勤務表は今の計算です。
         </p>
       )}
-      <button type="button" onClick={() => setPrinting(true)}>
-        印刷用に開く
-      </button>
-      {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
-        <button
-          type="button"
-          onClick={() => {
-            // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
-            // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
-            setCloseWarnings(
-              closeWarningsOf(
-                state.dependencies,
-                user.id,
-                month,
-                CloseAction.confirm,
-              ),
-            );
-          }}
-        >
-          この月の勤務表を確定する
+      <div className="buttons">
+        <button type="button" onClick={() => setPrinting(true)}>
+          印刷用に開く
         </button>
-      )}
+        {isSelf && stage === CloseStage.open && closeWarnings === undefined && (
+          <button
+            type="button"
+            onClick={() => {
+              // 期間の途中や要確認の日がある時は、先に知らせを出す。AC-G12
+              // 知らせが無い時も、押し間違えで確定しないよう、確定の前に一度確かめる。AC-G15、不具合 D-035
+              setCloseWarnings(
+                closeWarningsOf(
+                  state.dependencies,
+                  user.id,
+                  month,
+                  CloseAction.confirm,
+                ),
+              );
+            }}
+          >
+            この月の勤務表を確定する
+          </button>
+        )}
+      </div>
       {closeWarnings !== undefined && (
         <CloseWarningConfirm
           warnings={closeWarnings}

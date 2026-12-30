@@ -7,6 +7,12 @@ import { defaultWorkStyles, workStyleProblemsOf } from "../domain/work-style";
 import { effectivePunches } from "../domain/effective-punches";
 import { createCollectionRepositories } from "../data/collection-repositories";
 import { createMemoryStore } from "../data/memory/memory-store";
+import { createTestDependencies } from "../usecases/test-dependencies";
+import {
+  attentionByDateOf,
+  closeTotalsOf,
+  monthlyTimesheetOf,
+} from "../usecases/timesheet";
 import {
   loadTestData,
   testEmployees,
@@ -339,4 +345,26 @@ describe("代理承認者の期間の試し（AC-D28）", () => {
       expect(today <= period!.until!, now).toBe(true);
     }
   });
+});
+
+describe("前の月の確定の承認を試す人（E005）", () => {
+  it.each(["2026-12-25", "2027-01-10", "2027-02-10", "2027-07-31"])(
+    "AC-G25 %s に読み込んでも、本人が確定した前の月に平日の打刻があり、承認の画面に合計が出る。要確認の日は無い",
+    async (today) => {
+      const now = `${today}T03:00:00Z`;
+      const { dependencies, store } = createTestDependencies(now);
+      await loadTestData(store, new Date(now));
+      const { employees, monthlyCloses } = dependencies.repositories;
+      const person = employees.list().find(({ id }) => id === "E005")!;
+      const month = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+      expect(monthlyCloses.find("E005", month)?.stage).toBe("confirmed");
+
+      const { days } = monthlyTimesheetOf(dependencies, person, month).result;
+      const worked = days.filter(({ actualMinutes }) => actualMinutes > 0);
+      expect(worked.length).toBeGreaterThanOrEqual(20);
+      expect(attentionByDateOf(dependencies, person, month).size).toBe(0);
+      const totals = new Map(closeTotalsOf(dependencies, person, month));
+      expect(totals.get("実労働")).toBeGreaterThan(20 * 7 * 60);
+    },
+  );
 });

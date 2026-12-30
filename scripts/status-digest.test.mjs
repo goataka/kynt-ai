@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   failedNotices,
   reasonLines,
@@ -5,6 +6,7 @@ import {
   japanDate,
   planRows,
   rolesDueToday,
+  rolesPath,
 } from "./status-digest.mjs";
 
 const plan = [
@@ -59,6 +61,16 @@ describe("planRows", () => {
 });
 
 describe("rolesDueToday", () => {
+  it("kynt-ai-team の固定した版の役割の表から、毎日、毎週、毎月の役割を読める", () => {
+    const roles = rolesDueToday(readFileSync(rolesPath, "utf8"), {
+      day: 1,
+      weekday: 3,
+    });
+    // 毎日の役割、水曜の役割、毎月1日の役割
+    for (const name of ["運用", "文書", "法令の準拠"])
+      expect(roles.some((line) => line.includes(name))).toBe(true);
+  });
+
   const roles = [
     "## 役割と点検",
     "| 役割 | 確かめること | 時機 | 定期 |",

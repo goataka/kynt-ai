@@ -14,6 +14,11 @@ import { execMaxBuffer } from "./exec-buffer.mjs";
 import { ownerStand, verdictRecord } from "./release-criteria.mjs";
 import { prNumbers } from "./release-prs.mjs";
 import { reworkOf } from "./rework-ranking.mjs";
+import { jobLog } from "./job-log.mjs";
+
+/** 振り返りの観点リストの場所。package.json に固定した kynt-ai-team の版 */
+export const retrospectivePath =
+  "node_modules/kynt-ai-team/docs/release-retrospective.md";
 
 /** GitHub の時刻（UTC）を、日本の「年-月-日 時:分」にする */
 export const japanTime = (iso) =>
@@ -214,7 +219,11 @@ function main() {
   }
   const repo = process.env.GITHUB_REPOSITORY ?? "goataka/kynt-ai";
   const run = (command, args) =>
-    execFileSync(command, args, { encoding: "utf8", maxBuffer: execMaxBuffer });
+    execFileSync(command, args, {
+      encoding: "utf8",
+      maxBuffer: execMaxBuffer,
+      stdio: "pipe",
+    });
   const gh = (path) => JSON.parse(run("gh", ["api", path]));
   const stop = (message) => {
     console.error(message);
@@ -263,9 +272,7 @@ function main() {
         /^e2e-part/.test(j.name) &&
         ["success", "failure"].includes(j.conclusion),
     );
-    const logs = jobs.map((j) =>
-      run("gh", ["api", `repos/${repo}/actions/jobs/${j.id}/logs`]),
-    );
+    const logs = jobs.map((j) => jobLog(run, repo, j.id));
     if (logs.length === 0) continue;
     if (candidate.conclusion === "failure")
       failures.push({ ...candidate, failed: failedCount(logs) });
@@ -424,9 +431,7 @@ function main() {
         version,
         previous,
         date: now.slice(0, 10),
-        viewpoints: viewpointsOf(
-          readFileSync("docs/release-retrospective.md", "utf8"),
-        ),
+        viewpoints: viewpointsOf(readFileSync(retrospectivePath, "utf8")),
         tasks,
         facts: {
           "RV-01": `PR ${numbers.length}件が入った`,
@@ -455,6 +460,8 @@ function main() {
   console.log(
     [
       `版 ${version} を ${merged} に公開。E2E ${e2e.passed}件。残りは ${target} の「（書く）」`,
+      // リリース情報のページを変えるので、着手の知らせが要る。最初のコミットより前に知らせる
+      `コミットの前に着手を知らせる：pnpm run pr:start "版 ${version} の公開の記録と振り返り" "オーナーと監査の人が、公開が済んだかと結果を文書で見られない" "公開と、公開の後の確かめが済んだため"`,
       ...(later.length > 0
         ? [
             "公開の確かめが通った後に落ちた E2E があります。公開した版のことなら、記録に足します：",

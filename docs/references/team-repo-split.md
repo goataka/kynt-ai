@@ -1,6 +1,6 @@
 # 組織と統制の文書を分ける案と、同じ事実を1か所にする案
 
-2026-12-29 に、計画の役がまとめた案です。[順番](#順番)の1と2、3のうちスクリプト、4が、同じ日に済みました（4は、オーナーが 22:09 に承認した）。
+2026-12-29 に、計画の役がまとめた案です。[順番](#順番)の1から4が、同じ日に済みました（4は、オーナーが 22:09 に承認した）。5と6は、2026-12-30 に[統制の決まり](https://github.com/goataka/kynt-ai-team/blob/main/docs/governance.md)と[スプリントの板](https://github.com/goataka/kynt-ai-team/blob/main/docs/sprint-board.md)を置いて済みました。スプリントごとの目標と振り返りの行は、記録のためだけのPRを作らないよう、この側の作業記録に書き続け、板からは自動の要約へリンクします。
 
 - **オーナーの指示**（2026-12-29 15:35）：「トークンの改善以降は以下を。・組織・統制用に kynt-ai-team リポジトリを利用し、製品（kynt-ai）と分離してください。・スクラムを回してください。透明性・検査・適応の改善のサイクルを。・人間は Human-out-of-the-Loop とします。」
 - **オーナーの答え**（2026-12-29 19:55）：「Approve済みです。統制はteamに。」。初めの案は、統制の中心（PRごとの手順、レビューの分離、意思決定の記録）をこの側に残すものだった。答えに合わせ、すべて移す形に書き直した
@@ -32,7 +32,7 @@
 | [開発の手順](../process.md)の全部 | team | PRごとの手順（S1 から S13）、レビューの分離、チームの動き方 |
 | [意思決定の記録](../records/decisions/)の 0001 から今まで。決裁基準（0048）を含む | team | 統制の中心。番号は続ける。移し方は[下](#意思決定の記録の移し方) |
 | 「PRの記録」とレビューの確かめ、本文とPRの道具（`check-pr-record`、`check-pr-body`、`build-pr-body`、`check-review-ready`、`check-head-checks`、`pr`、`rework-ranking`、`count-reviews`、`exec-buffer`）と、その試験 | team | 決まりと同じ側に置く。この側は、版を固定して使う |
-| [チーム内の役割と点検](../team-roles.md)、[引き継ぎ書](../handoff.md)、[リリースの振り返り](../release-retrospective.md)の観点、[差し戻しと再レビューの理由](rework-causes.md)、トークン効率の資料 | team | チームの動き方と、改善の案 |
+| [チーム内の役割と点検](https://github.com/goataka/kynt-ai-team/blob/main/docs/team-roles.md)、[引き継ぎ書](https://github.com/goataka/kynt-ai-team/blob/main/docs/handoff.md)、[リリースの振り返り](https://github.com/goataka/kynt-ai-team/blob/main/docs/release-retrospective.md)の観点、[差し戻しと再レビューの理由](https://github.com/goataka/kynt-ai-team/blob/main/docs/references/rework-causes.md)、トークン効率の資料 | team | チームの動き方と、改善の案 |
 | [Agent.md](../../Agent.md) のうち、統制の決まり（役割、承認、記録、レビュー、オーナーとのやり取り） | team | 決まりの元を1か所にする |
 | Agent.md のうち、製品の作業に要る入口（文書の場所、作りの決まり、書き方）と `.claude/rules` | 残す | 製品の作業で毎回読む。統制は team の文書を1行で指す。毎回読む量は、今（153行）より増やさない |
 | CODEOWNERS、ルールセットの取り込みのファイル、PRのひな形、ワークフローの定義 | 両方 | GitHub が、それぞれのリポジトリの中のファイルだけを読むため。中身の決まりは team の文書を指す |

@@ -274,3 +274,41 @@ test(
     });
   },
 );
+
+test(
+  "会社のルールを短く AC-I09 変更の理由と承認の欄はたたまれ、AC-K100 行ごとの「外す」のボタンは上下に離れている",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "会社のルール");
+    // 理由と承認の欄は、設定ごとに1行だけ出て、押すと開く
+    const notes = page.locator("summary", { hasText: "の変更の理由と承認" });
+    expect(await notes.count()).toBeGreaterThanOrEqual(7);
+    const reason = page.getByLabel("休日の変更の理由", { exact: true });
+    await expect(reason).toBeHidden();
+    await notes.filter({ hasText: "休日の変更" }).click();
+    await reason.fill("会社の創立記念日を足す");
+    await notes.filter({ hasText: "休日の変更" }).click();
+    await expect(reason).toBeHidden();
+    await expect(notes.filter({ hasText: "休日の変更" })).toContainText(
+      "記入あり",
+    );
+    for (const name of [/年の休日$/, "休暇の種類"]) {
+      const boxes = await page
+        .getByRole("list", { name })
+        .getByRole("button", { name: /外す$/ })
+        .evaluateAll((buttons) =>
+          buttons.map((button) => {
+            const { top, bottom } = button.getBoundingClientRect();
+            return { top, bottom };
+          }),
+        );
+      expect(boxes.length).toBeGreaterThan(1);
+      const gaps = boxes
+        .slice(1)
+        .map((box, i) => box.top - (boxes[i]?.bottom ?? 0));
+      expect(Math.min(...gaps), String(name)).toBeGreaterThanOrEqual(7.5);
+    }
+  },
+);

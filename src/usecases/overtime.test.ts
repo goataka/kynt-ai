@@ -7,10 +7,10 @@ import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
 import { saveOvertimeAgreement, SettingsRuleError } from "./settings";
 import { createTestDependencies } from "./test-dependencies";
 
-/** 試しのデータの12月25日（日本時間） */
-async function setup(now = "2026-12-25T03:00:00Z") {
+/** 試しのデータの12月25日（日本時間）。loadedAt は試しのデータを読み込んだ時で、日付はその月に合わせてずれる */
+async function setup(now = "2026-12-25T03:00:00Z", loadedAt = now) {
   const { dependencies, store } = createTestDependencies(now);
-  await loadTestData(store, new Date(now));
+  await loadTestData(store, new Date(loadedAt));
   return dependencies;
 }
 const find = (dependencies: Dependencies, id: string) =>
@@ -194,7 +194,11 @@ describe("L-41 労働時間の状況の把握", () => {
 
 describe("L-04 36協定の登録", () => {
   it("L-04 AC-F14 フレックスの E005 は、清算期間の総枠を超えた時間で月45時間を数える", async () => {
-    const dependencies = await setup("2027-02-01T03:00:00Z");
+    // E005 は、読み込んだ月の前の月に打刻がある。1月に重ならないよう、12月に読み込んだまま2月になった形にする
+    const dependencies = await setup(
+      "2027-02-01T03:00:00Z",
+      "2026-12-25T03:00:00Z",
+    );
     addJanuaryWorkdays(dependencies, "E005", "21:00");
 
     // 31日の月の総枠は177時間8分。実労働220時間との差の42時間52分が法定外

@@ -31,6 +31,7 @@ import {
   previousMonthLeftOf,
 } from "../usecases/monthly-close";
 import { CloseWarningConfirm } from "./CloseWarningConfirm";
+import { ConfirmBox } from "./ConfirmBox";
 import {
   saveClosedPayrollExportOnly,
   saveClosingDay,
@@ -63,6 +64,19 @@ type FormProps = Props &
 
 const monthEnd = "end";
 
+/**
+ * 開いている確かめの欄。いつも画面に1つだけにする（不具合 D-091、AC-G27）
+ * 2つ開くと、片方を閉じて下が動いた時に、続けて押した所へ、もう片方の「確定する」が来ることがある
+ */
+type Confirm =
+  | Readonly<{ kind: "export" }>
+  | Readonly<{ kind: "bulk" }>
+  | Readonly<{
+      kind: "one";
+      employeeId: string;
+      warnings: readonly string[];
+    }>;
+
 /** たたんだ設定の見出し。開かなくても今の締め日と書き出しの決まりが分かるようにする（AC-G24） */
 function closingSettingsSummary(state: AppState) {
   const settings = state.dependencies.repositories.settings.get();
@@ -84,8 +98,19 @@ const timeUnitLabels: Readonly<Record<PayrollTimeFormat, string>> = {
 
 export function ClosingPanel({ state, user, onError }: Props) {
   const [month, setMonth] = useState(() => currentMonthOf(state.dependencies));
+  const [confirm, setConfirm] = useState<Confirm>();
+  /** 済んだ時、やめた時、月や決まりを変えた時に畳む。前の月の知らせを見たまま、変えた後の月を進めない */
+  const fold = () => setConfirm(undefined);
+  const changeMonth = (to: string) => {
+    fold();
+    setMonth(to);
+  };
   // 締め日、締め、書き出しが済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
   const [status, setStatus] = useStatusMessage();
+  const done = (message: string | undefined) => {
+    fold();
+    setStatus(message);
+  };
   const { closingDay, closedPayrollExportOnly } =
     state.dependencies.repositories.settings.get();
   const period = closingPeriodOf(month, closingDay);
@@ -99,14 +124,8 @@ export function ClosingPanel({ state, user, onError }: Props) {
     state.dependencies.repositories.employees.list(),
     [CloseStage.open, CloseStage.confirmed, CloseStage.approved],
   );
-  // 未確定のまま書き出すかを確かめている月。月を変えると確かめ直す
-  const [confirmingMonth, setConfirmingMonth] = useState<string>();
-  // 締める前の確かめ。期間の途中や要確認の日がある月は、締める前に知らせる。AC-G12
-  const [closeWarning, setCloseWarning] = useState<{
-    employeeId: string;
-    warnings: readonly string[];
-  }>();
-  const [closeReason, setCloseReason] = useState("");
+  // 要確認の日を残したまま締める理由。別の人や別の月の締めには残さない
+  const [closeReason, setCloseReason] = useState({ of: "", text: "" });
   const closeOne = (
     employeeId: string,
     warningsAccepted: boolean,
@@ -123,21 +142,22 @@ export function ClosingPanel({ state, user, onError }: Props) {
     );
     onError(message);
     if (message === undefined) {
-      setCloseWarning(undefined);
-      setCloseReason("");
-      setStatus(`${employeeId}の${month}分を締めました。`);
+      setCloseReason({ of: "", text: "" });
+      done(`${employeeId}の${month}分を締めました。`);
     }
   };
   const askClose = (employeeId: string) => {
-    setCloseReason("");
+    const of = `${employeeId} ${month}`;
+    if (closeReason.of !== of) setCloseReason({ of, text: "" });
+    // 期間の途中や要確認の日がある月は、締める前に知らせる。AC-G12
     const warnings = closeWarningsOf(
       state.dependencies,
       employeeId,
       month,
       CloseAction.close,
     );
-    if (warnings.length > 0) setCloseWarning({ employeeId, warnings });
-    else closeOne(employeeId, false, "");
+    // 知らせの無い人も、1回押しただけでは締めない。締めた後に表が動き、続けて押すと別の人の「締める」に当たる（D-091、AC-G27）
+    setConfirm({ kind: "one", employeeId, warnings });
   };
   // 上長が承認した人のうち、締める前の知らせの無い人。まとめて締められる（PURE の P-11、AC-G22）
   const approvedIds = rows
@@ -156,9 +176,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
   const noRecordCount = approvedIds.filter(
     (id) => (rows.find((row) => row.employeeId === id)?.noRecordDays ?? 0) > 0,
   ).length;
-  const [bulkClosing, setBulkClosing] = useState(false);
   const closeQuiet = () => {
-    setBulkClosing(false);
     const failed: string[] = [];
     quietIds.forEach((id) => {
       const message = state.run(() =>
@@ -172,7 +190,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
       );
       if (message !== undefined) failed.push(`${id}（${message}）`);
     });
-    setStatus(
+    done(
       `${quietIds.length - failed.length}人の${month}分を締めました。${failed.length > 0 ? `締められなかった人：${failed.join("、")}` : ""}`,
     );
   };
@@ -181,7 +199,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
     PayrollTimeFormat.minutes,
   );
   const exportCsv = (unconfirmedAccepted: boolean) => {
-    setConfirmingMonth(undefined);
+    fold();
     let recorded = true;
     const failure = state.run(() => {
       // 未確定のまま書き出したことは監査ログに残す。AC-G08
@@ -248,13 +266,13 @@ export function ClosingPanel({ state, user, onError }: Props) {
               state={state}
               user={user}
               onError={onError}
-              onDone={setStatus}
+              onDone={done}
             />
             <PayrollExportRuleForm
               state={state}
               user={user}
               onError={onError}
-              onDone={setStatus}
+              onDone={done}
             />
           </>
         )}
@@ -262,7 +280,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
           state={state}
           user={user}
           onError={onError}
-          onDone={setStatus}
+          onDone={done}
         />
       </details>
       {canManage && (
@@ -270,16 +288,16 @@ export function ClosingPanel({ state, user, onError }: Props) {
           state={state}
           user={user}
           onError={onError}
-          onDone={setStatus}
+          onDone={done}
         />
       )}
-      <MonthPicker label="対象月" value={month} onChange={setMonth} />
+      <MonthPicker label="対象月" value={month} onChange={changeMonth} />
       {month === currentMonthOf(state.dependencies) &&
         previous.employeeIds.length > 0 && (
           <PreviousMonthNote
             month={previous.month}
             text={`は、締めていない人が${previous.employeeIds.length}人います。`}
-            onOpen={setMonth}
+            onOpen={changeMonth}
           />
         )}
       <p>
@@ -339,7 +357,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
           ) {
             onError(undefined);
             setStatus(undefined);
-            setConfirmingMonth(month);
+            setConfirm({ kind: "export" });
             return;
           }
           exportCsv(false);
@@ -347,7 +365,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
       >
         給与向けのCSVを書き出す
       </button>
-      {confirmingMonth === month && monthState.openEmployeeIds.length > 0 && (
+      {confirm?.kind === "export" && monthState.openEmployeeIds.length > 0 && (
         <div role="alert">
           <p>
             {month}分は、まだ締めていない人が
@@ -355,12 +373,14 @@ export function ClosingPanel({ state, user, onError }: Props) {
             {monthState.openEmployeeIds.join("、")}
             ）。その人の数は未確定で、締めるまでに変わることがあります。給与の計算に使う時は、全員を締めてから書き出し直してください。
           </p>
-          <button type="button" onClick={() => exportCsv(true)}>
-            未確定のまま書き出す
-          </button>
-          <button type="button" onClick={() => setConfirmingMonth(undefined)}>
-            書き出さない
-          </button>
+          <div className="buttons">
+            <button type="button" onClick={() => exportCsv(true)}>
+              未確定のまま書き出す
+            </button>
+            <button type="button" onClick={fold}>
+              書き出さない
+            </button>
+          </div>
         </div>
       )}
       <StatusMessage shown={status} />
@@ -369,21 +389,21 @@ export function ClosingPanel({ state, user, onError }: Props) {
           <p className="hint">
             {`上長が承認した人が${approvedIds.length}人います。締める前の知らせの無い人は${quietIds.length}人で、まとめて締められます。${approvedIds.length - quietIds.length > 0 ? `知らせのある${approvedIds.length - quietIds.length}人は、表で1人ずつ確かめて締めます。` : ""}${noRecordCount > 0 ? `うち記録なしの日が残る人が${noRecordCount}人います。記録なしの日は欠勤に数えないので、休んだ日は勤務表で欠勤と決め、打刻を忘れた日は打刻修正で直してから締めます。` : ""}`}
           </p>
-          {bulkClosing ? (
-            <p>
-              {`${quietIds.join("、")}の${month}分を締めます。締めた月は、解除するまで変えられません。`}
-              <button type="button" className="primary" onClick={closeQuiet}>
-                まとめての締めを確定
-              </button>
-              <button type="button" onClick={() => setBulkClosing(false)}>
-                やめる
-              </button>
-            </p>
+          {confirm?.kind === "bulk" ? (
+            <ConfirmBox
+              confirmLabel="まとめての締めを確定"
+              onConfirm={closeQuiet}
+              onCancel={fold}
+            >
+              <p>
+                {`${quietIds.join("、")}の${month}分を締めます。締めた月は、解除するまで変えられません。`}
+              </p>
+            </ConfirmBox>
           ) : (
             <button
               type="button"
               disabled={quietIds.length === 0}
-              onClick={() => setBulkClosing(true)}
+              onClick={() => setConfirm({ kind: "bulk" })}
             >
               {`知らせの無い${quietIds.length}人をまとめて締める`}
             </button>
@@ -433,7 +453,7 @@ export function ClosingPanel({ state, user, onError }: Props) {
                     state={state}
                     user={user}
                     onError={onError}
-                    onDone={setStatus}
+                    onDone={done}
                     employeeId={row.employeeId}
                     month={month}
                     onAskClose={askClose}
@@ -443,33 +463,53 @@ export function ClosingPanel({ state, user, onError }: Props) {
                   ))}
                 </tr>
                 {/* 締める前の確かめは、セルの中ではなく、その人の下の行に表の幅で出す（PURE の P-11、AC-G22） */}
-                {closeWarning?.employeeId === row.employeeId && (
-                  <tr className="close-warning-row">
-                    <td colSpan={payrollColumns.length + 2}>
-                      <CloseWarningConfirm
-                        warnings={closeWarning.warnings}
-                        proceedLabel="このまま締める"
-                        onProceed={() =>
-                          closeOne(row.employeeId, true, closeReason)
-                        }
-                        onCancel={() => {
-                          // 閉じた時は理由も消し、別の人の締めに残さない
-                          setCloseWarning(undefined);
-                          setCloseReason("");
-                        }}
-                        reason={
-                          attentionDaysToPass(state.dependencies, {
-                            action: CloseAction.close,
-                            employeeId: row.employeeId,
-                            month,
-                          }) > 0
-                            ? { value: closeReason, onChange: setCloseReason }
-                            : undefined
-                        }
-                      />
-                    </td>
-                  </tr>
-                )}
+                {confirm?.kind === "one" &&
+                  confirm.employeeId === row.employeeId && (
+                    <tr className="close-warning-row">
+                      <td colSpan={payrollColumns.length + 2}>
+                        {/* 知らせが無い時は、誤りと同じ赤い囲みにしない */}
+                        {confirm.warnings.length === 0 ? (
+                          <ConfirmBox
+                            confirmLabel="月の締めを確定する"
+                            onConfirm={() =>
+                              closeOne(row.employeeId, false, "")
+                            }
+                            onCancel={fold}
+                          >
+                            <p>
+                              {row.name}さんの{month}分を締めます。
+                            </p>
+                          </ConfirmBox>
+                        ) : (
+                          <CloseWarningConfirm
+                            warnings={confirm.warnings}
+                            proceedLabel="このまま締める"
+                            onProceed={() =>
+                              closeOne(row.employeeId, true, closeReason.text)
+                            }
+                            onCancel={() => {
+                              // 閉じた時は理由も消し、別の人の締めに残さない
+                              fold();
+                              setCloseReason({ of: "", text: "" });
+                            }}
+                            reason={
+                              attentionDaysToPass(state.dependencies, {
+                                action: CloseAction.close,
+                                employeeId: row.employeeId,
+                                month,
+                              }) > 0
+                                ? {
+                                    value: closeReason.text,
+                                    onChange: (text) =>
+                                      setCloseReason({ ...closeReason, text }),
+                                  }
+                                : undefined
+                            }
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  )}
               </Fragment>
             ))}
           </tbody>
@@ -669,11 +709,10 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
             使っている給与ソフトの取り込みの形に合わせて、入れる列、並び、見出しの名前を決めます。書き出すたびに表計算で並べ替える手間が無くなります。中身の数は変わりません。
           </p>
           <TableScroll label="給与向けのCSVの列">
-            <table>
+            <table className="csv-columns">
               <thead>
                 <tr>
-                  <th scope="col">入れる</th>
-                  <th scope="col">中身</th>
+                  <th scope="col">入れる列</th>
                   <th scope="col">見出し</th>
                   <th scope="col">並び</th>
                 </tr>
@@ -682,16 +721,19 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
                 {rows.map((row, index) => (
                   <tr key={row.key}>
                     <td>
-                      <input
-                        type="checkbox"
-                        checked={row.on}
-                        aria-label={`列「${nameOf(row.key)}」を入れる`}
-                        onChange={(e) =>
-                          update(index, { on: e.target.checked })
-                        }
-                      />
+                      {/* 名前は、表を横に動かしても残る1列目に置く。並びのボタンを押す時に、どの行かが分かる（#673 のレビュー、AC-K105） */}
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={row.on}
+                          aria-label={`列「${nameOf(row.key)}」を入れる`}
+                          onChange={(e) =>
+                            update(index, { on: e.target.checked })
+                          }
+                        />
+                        {nameOf(row.key)}
+                      </label>
                     </td>
-                    <td>{nameOf(row.key)}</td>
                     <td>
                       <input
                         value={row.label}
@@ -703,24 +745,26 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
                       />
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="secondary"
-                        aria-label={`列「${nameOf(row.key)}」を上へ`}
-                        disabled={index === 0}
-                        onClick={() => move(index, -1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary"
-                        aria-label={`列「${nameOf(row.key)}」を下へ`}
-                        disabled={index === rows.length - 1}
-                        onClick={() => move(index, 1)}
-                      >
-                        ↓
-                      </button>
+                      <div className="buttons">
+                        <button
+                          type="button"
+                          className="secondary"
+                          aria-label={`列「${nameOf(row.key)}」を上へ`}
+                          disabled={index === 0}
+                          onClick={() => move(index, -1)}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          aria-label={`列「${nameOf(row.key)}」を下へ`}
+                          disabled={index === rows.length - 1}
+                          onClick={() => move(index, 1)}
+                        >
+                          ↓
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -732,16 +776,18 @@ function PayrollLayoutForm({ state, user, onError, onDone }: FormProps) {
             note={note}
             onChange={setNote}
           />
-          <button type="submit" className="secondary">
-            列の並びと見出しを決める
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => save(undefined)}
-          >
-            初めの形に戻す
-          </button>
+          <div className="buttons">
+            <button type="submit" className="secondary">
+              列の並びと見出しを決める
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => save(undefined)}
+            >
+              初めの形に戻す
+            </button>
+          </div>
         </form>
       )}
     </details>

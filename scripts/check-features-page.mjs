@@ -29,7 +29,7 @@ export function requirementsOf(markdown) {
 export function testedRequirementsOf(criteriaMarkdown, tested) {
   const ids = new Set();
   for (const line of criteriaMarkdown.split("\n")) {
-    const id = line.match(/^\| (AC-[A-Z]\d{2}) \|/)?.[1];
+    const id = line.match(/^\| (AC-[A-Z]\d{2,}) \|/)?.[1];
     if (id === undefined || !tested.has(id)) continue;
     for (const requirement of line
       .split("|")

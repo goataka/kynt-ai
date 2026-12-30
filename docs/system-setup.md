@@ -140,7 +140,7 @@ AI のマシンアカウント goabot は書き込みの権限だけなので、
 ## 5-2. PRの記録を必須にする
 
 - **必須のチェックに足す**：Settings → Rules → Rulesets → 既定のブランチのルールセット →「Require status checks to pass」→「Add checks」：`PRの記録` を足す。ほかの必須のチェック `check`、`gitleaks`、`e2e` はそのまま残す
-  - 理由：PRごとに、変更の種類に応じた手順の記録と根拠、作った人と別のレビューの記録がそろっていないと、マージできないようにする。確かめは [PRの記録](../.github/workflows/pr-record.yml) が行い、中身は[開発の手順](process.md#実行の記録と機械の確かめ)にある
+  - 理由：PRごとに、変更の種類に応じた手順の記録と根拠、作った人と別のレビューの記録がそろっていないと、マージできないようにする。確かめは [PRの記録](../.github/workflows/pr-record.yml) が行い、中身は[開発の手順](https://github.com/goataka/kynt-ai-team/blob/main/docs/process.md#実行の記録と機械の確かめ)にある
   - 取り込みのファイル：[.github/rulesets/main.json](../.github/rulesets/main.json) にも `PRの記録` を足してある。作り直す時は5の取り込みで一緒に入る
   - 足した後：AIが、開いているPRすべてで `PRの記録` を一度動かす（ブランチを main に追いつかせる）。必須にする前から開いていたPRは、一度も動いていないとマージできない（[不具合の記録](records/defects.md)の D-001）。ほかのチェックを必須に足す時も同じ
   - 状態：済（2026-12-15 23:26 に読み直して確かめた）
@@ -255,7 +255,7 @@ Settings → Rules → Rulesets → `release-protection` で、上から順に�
 
 ## 12. Slack への知らせ
 
-着手、公開の判定と結果、日次レポートを、GitHub Actions から Slack に送るための設定です。
+着手、公開の判定と結果、日次レポート、部品の判定を、GitHub Actions から Slack に送るための設定です。
 出どころは、オーナーの指示（2026-12-29 19:56）「私への通知はGHAを利用して、Slackでも良いです。」です。承認や設定の依頼、質問、問題の報告は、今までどおりメインのチャットで伝えます。
 
 1. **Slack のチャンネルを作る**：Slack で新しいチャンネルを作る。名前：`report`（オーナーが決めた名前。2026-12-29 20:26「チャンネル名はreportにします。」。#general とは別。名前を変えても、知らせは届く）
