@@ -80,3 +80,57 @@ test(
     expect(stretched).toEqual([]);
   },
 );
+
+test(
+  "AC-K103 入力の画面で、欄の左の端が、すぐ上の欄の名前とそろう（新-90）",
+  { tag: ["@UC-05", "@UC-10", "@P-02", "@P-03", "@P-04"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    const shifted: string[] = [];
+    let fields = 0;
+    await login(page, "E004");
+    for (const id of ["E004", "E003", "E002", "E001"]) {
+      if (id !== "E004") await switchUser(page, id);
+      const tabs = (await buttonNames(nav.getByRole("button"))).map((name) =>
+        name.replace(/（\d+件）$/, ""),
+      );
+      for (const tab of tabs) {
+        await openTab(page, tab);
+        const found = await page.evaluate(() => {
+          for (const details of document.querySelectorAll("main details"))
+            (details as HTMLDetailsElement).open = true;
+          return [...document.querySelectorAll("main label")].flatMap(
+            (label) => {
+              const field = label.querySelector(
+                "input:not([type=checkbox], [type=radio]), select, textarea",
+              );
+              const words = document.createRange();
+              words.selectNodeContents(label.firstChild!);
+              const name = words.getBoundingClientRect();
+              const box = field?.getBoundingClientRect();
+              // 名前の下にある欄だけを見る。横に並ぶ欄は、名前との間を空ける
+              // 打刻の「場所の名前」は、大きい時計と一緒に、名前も欄もまん中にそろえているので除く
+              return box === undefined ||
+                label.closest(".punch-location") !== null ||
+                box.width === 0 ||
+                box.top < name.bottom - 2
+                ? []
+                : [{ name: label.textContent, gap: box.left - name.left }];
+            },
+          );
+        });
+        fields += found.length;
+        shifted.push(
+          ...found
+            .filter(({ gap }) => Math.abs(gap) > 1)
+            .map(({ name, gap }) => `${id} ${tab}「${name}」${gap}px`),
+        );
+      }
+    }
+    // 欄を1つも測れないと確かめにならない
+    expect(fields).toBeGreaterThan(50);
+    expect(shifted).toEqual([]);
+  },
+);
