@@ -62,7 +62,7 @@ describe("作業の道具と CI が、判定していない部品を取ってこ
       .filter((path) =>
         /(\.m?js|\.ya?ml|\.json|\.sh|^\.husky\/[\w-]+)$/.test(path),
       )
-      .filter((path) => !path.endsWith("no-npx-fetch.test.mjs"));
+      .filter((path) => !path.endsWith("no-npx-fetch-in-kynt-ai.test.mjs"));
     expect(files.length).toBeGreaterThan(30);
     expect(
       files.flatMap((path) =>
