@@ -39,7 +39,11 @@ import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
-import { monthlyTimesheetOf, workStyleOf } from "./timesheet";
+import {
+  monthlyTimesheetOf,
+  rememberingTimesheets,
+  workStyleOf,
+} from "./timesheet";
 
 export type Notice = Readonly<{
   /** 誰についての知らせか */
@@ -612,9 +616,10 @@ function agreementValidityNotices(
 }
 
 function labeledNoticesFor(
-  dependencies: Dependencies,
+  current: Dependencies,
   user: Employee,
 ): LabeledNotice[] {
+  const dependencies = rememberingTimesheets(current);
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
   return [

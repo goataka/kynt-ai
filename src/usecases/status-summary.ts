@@ -40,6 +40,7 @@ import {
 import {
   attentionByDateOf,
   monthlyTimesheetOf,
+  rememberingTimesheets,
   scheduledWorkdayOf,
 } from "./timesheet";
 import { unrecordedLabel } from "../domain/attendance-flags";
@@ -190,9 +191,10 @@ export function statusSummaryOf(
   month: string,
 ): StatusSummary {
   const today = toBusinessDate(dependencies.now());
+  const reading = rememberingTimesheets(dependencies);
   const summary = summarizeStatus(
     statusTargetsOf(dependencies, user, month).map((e) =>
-      personStatusOf(dependencies, e, month, today),
+      personStatusOf(reading, e, month, today),
     ),
   );
   if (canSeeHealthExcess(user)) return summary;

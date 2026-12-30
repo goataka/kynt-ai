@@ -13,6 +13,23 @@ describe("日本の日付と時刻", () => {
     expect(toBusinessTime("2026-12-13T15:00:00Z")).toBe("00:00");
   });
 
+  it("時差で数えた日付は、暦の標準の部品（Intl）で出した日付と、夏時間のあった年も含めて同じになる（D-101）", () => {
+    const standard = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Tokyo",
+    });
+    // 1日の境は 15:00Z。夏時間のあった1948年から1951年は 14:00Z
+    for (const year of [1948, 1950, 1951, 1952, 1970, 2000, 2026, 2100])
+      for (let day = 0; day < 366; day += 1)
+        for (const time of ["13:59:59", "14:00", "14:59:59.999", "15:00"]) {
+          const date = new Date(Date.UTC(year, 0, 1 + day));
+          const instant = `${date.toISOString().slice(0, 10)}T${time}Z`;
+          expect(toBusinessDate(instant), instant).toBe(
+            standard.format(new Date(instant)),
+          );
+        }
+    expect(() => toBusinessDate("")).toThrow(RangeError);
+  });
+
   it("画面で入力した日本の日時を ISO 8601 にする", () => {
     expect(fromBusinessDateTime("2026-12-14T09:00")).toBe(
       "2026-12-14T00:00:00.000Z",

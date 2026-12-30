@@ -14,9 +14,20 @@ const timeFormat = new Intl.DateTimeFormat("ja-JP", {
   minute: "2-digit",
 });
 
-/** YYYY-MM-DD の形の、日本での日付 */
+const businessOffsetMs = 9 * 60 * 60 * 1000;
+/** 日本に夏時間があったのは1951年まで。1952年からは、いつも UTC+9 */
+const fixedOffsetFrom = Date.UTC(1952, 0, 1);
+const fixedOffsetUntil = Date.UTC(9999, 0, 1);
+
+/** YYYY-MM-DD の形の、日本での日付。人数分の打刻に使うので、時差が決まっている年は、時間のかかる Intl を通さない */
 export function toBusinessDate(instant: string | Date) {
-  return dateFormat.format(new Date(instant));
+  const date = new Date(instant);
+  const time = date.getTime();
+  return time >= fixedOffsetFrom && time < fixedOffsetUntil
+    ? new Date(time + businessOffsetMs)
+        .toISOString()
+        .slice(0, "YYYY-MM-DD".length)
+    : dateFormat.format(date);
 }
 
 export function toBusinessTime(instant: string) {
