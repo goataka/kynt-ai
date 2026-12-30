@@ -15,10 +15,6 @@ const testDirs = ["src", "e2e", "scripts"];
 /** テストが無くてよい基準と、その理由 */
 export const exempt = new Map([
   [
-    "AC-E10",
-    "年末の範囲では出勤率を計算せず、8割を満たすものとして付与する（受け入れ基準の AC-E10 の説明）",
-  ],
-  [
     "AC-B14",
     "シフトのCSVの読み込み（要件 B-10 は候補）をまだ作っていない。作る時に外す",
   ],
@@ -133,6 +129,10 @@ export function missingTests(rows, tested, exemptions = exempt) {
   return missing;
 }
 
+/** 試験があるのに、無くてよい一覧に残っている基準。残すと、後で試験が無くなっても気づけない（#683 のレビュー） */
+export const staleExemptions = (tested, exemptions = exempt) =>
+  [...exemptions.keys()].filter((ac) => tested.has(ac));
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const malformed = malformedCells(readFileSync(matrixPath, "utf8"));
   if (malformed.length > 0) {
@@ -154,6 +154,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const tested = testedCriteria();
+  const stale = staleExemptions(tested);
+  if (stale.length > 0) {
+    console.error(
+      `試験があるので、scripts/check-compliance-tests.mjs の exempt から外します：${stale.join("、")}`,
+    );
+    process.exit(1);
+  }
   const missing = missingTests(rows, tested);
   if (process.argv.includes("--summary")) {
     const all = allCriteria(readFileSync(criteriaPath, "utf8"));

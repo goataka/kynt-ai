@@ -5,6 +5,7 @@ import {
   matrixRows,
   missingInTable,
   missingTests,
+  staleExemptions,
 } from "./check-compliance-tests.mjs";
 
 const matrix = [
@@ -44,6 +45,19 @@ describe("missingTests", () => {
     expect(
       missingTests(rows, new Set(["AC-C01"]), new Map([["AC-C05", "理由"]])),
     ).toEqual([]);
+  });
+});
+
+describe("staleExemptions", () => {
+  it("試験があるのに、無くてよい一覧に残っている基準を見つける", () => {
+    const exemptions = new Map([
+      ["AC-C01", "古い理由"],
+      ["AC-C05", "まだ作っていない"],
+    ]);
+    expect(staleExemptions(new Set(["AC-C01"]), exemptions)).toEqual([
+      "AC-C01",
+    ]);
+    expect(staleExemptions(new Set(), exemptions)).toEqual([]);
   });
 });
 
