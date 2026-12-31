@@ -27,12 +27,14 @@ jobs:
       max-parallel: 6
       matrix:
         size: [390x740, 1280x800]
-        # 上長は、人の多い画面が長いので2つに分ける
+        # 人の多い画面（状況、シフト）は長いので、別の台で見る。どの人も、出るタブは全部見る
         who:
           - { role: E001, tabs: "", without: "状況,シフト" }
           - { role: E002, tabs: "", without: "状況,シフト" }
-          - { role: E003, tabs: "", without: "状況" }
-          - { role: E003, tabs: "状況", without: "" }
+          - { role: E003, tabs: "", without: "状況,シフト" }
+          - { role: E001, tabs: "状況,シフト", without: "" }
+          - { role: E002, tabs: "状況,シフト", without: "" }
+          - { role: E003, tabs: "状況,シフト", without: "" }
     name: ${{ matrix.who.role }} ${{ matrix.size }} ${{ matrix.who.tabs || 'ほか' }}
     steps:
       - uses: actions/checkout@v7.0.1

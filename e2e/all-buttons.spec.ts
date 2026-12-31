@@ -32,12 +32,15 @@ const repeatable: Readonly<Record<string, string>> = {
 const buttons =
   "main button:visible:enabled, main summary:visible, .notice-panel button:visible";
 
-/** 同じ形の行のボタンは、1つだけ見る。数字と氏名を消した名前で比べる */
+/** 同じ形の行のボタンは、1つだけ見る。数字と氏名（「吉田 美咲（E011）」も）を消した名前で比べる */
 const shapeOf = (text: string) =>
   text
     .replace(/\s+/g, " ")
     .replace(/[0-9０-９]+/g, "#")
-    .replace(/[一-龠々]{1,4} [ぁ-んァ-ヶ一-龠ー]{1,7}(?=さん|の|を|$| )/g, "◯")
+    .replace(
+      /[一-龠々]{1,4} [ぁ-んァ-ヶ一-龠ー]{1,7}(?=さん|の|を|$| |（)/g,
+      "◯",
+    )
     .slice(0, 60);
 
 /** 保存した中身。書きかけの控えや、最後に使った時刻は除く */
@@ -63,7 +66,7 @@ const shownButtons = (page: Page) =>
 
 type Place = Readonly<{ indexes: number[]; names: string[] }>;
 
-test("AC-K106 どの画面のボタンも、続けて押した2回目から後の押しで、保存した中身を変えない", async ({
+test("D-091 D-113 どの画面のボタンも、続けて押した2回目から後の押しで、保存した中身を変えない", async ({
   page,
 }) => {
   test.skip(role === undefined, "毎週の「続けて押す確かめ」だけで動かす");
