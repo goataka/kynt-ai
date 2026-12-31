@@ -48,15 +48,18 @@ export function PremiumWageSection({ state, user, month, onError }: Props) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const value = wage.trim() === "" ? undefined : Number(wage);
-    const error = state.run(() =>
-      recordHourlyWage(dependencies, user, selectedId, value),
-    );
+    let isChanged = false;
+    const error = state.run(() => {
+      isChanged = recordHourlyWage(dependencies, user, selectedId, value);
+    });
     onError(error);
     setStatus(
       error === undefined
-        ? value === undefined
-          ? `${selectedId}の1時間あたりの賃金を消しました。`
-          : `${selectedId}の1時間あたりの賃金を${value}円にしました。`
+        ? !isChanged
+          ? `${selectedId}の1時間あたりの賃金は${value === undefined ? "登録されていません" : `${value}円です（変わっていません）`}。`
+          : value === undefined
+            ? `${selectedId}の1時間あたりの賃金を消しました。`
+            : `${selectedId}の1時間あたりの賃金を${value}円にしました。`
         : undefined,
     );
   };

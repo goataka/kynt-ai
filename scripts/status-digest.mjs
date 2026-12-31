@@ -176,6 +176,7 @@ const watchedRuns = [
   ["leaks.yml", "main"],
   ["monitor.yml", "main"],
   ["parts-report.yml", "main"],
+  ["repeat-press.yml", "main"],
   ["status-digest.yml", "main"],
 ];
 

@@ -27,7 +27,7 @@ const wageState = (value: number | undefined) =>
   value === undefined ? "なし" : "登録あり（額は記録しない）";
 
 /**
- * 1時間あたりの賃金を入れる。空（undefined）で消す
+ * 1時間あたりの賃金を入れる。空（undefined）で消す。今と同じ値なら、保存も記録もせず false を返す（続けて押した時に、同じ記録を重ねない）
  * 人事・労務とシステム管理者だけができる。給与の担当は割増の分を見るだけで、従業員の賃金は変えない（K-32）。監査ログに前と後を残す。AC-C33、AC-K67、I-01
  */
 export function recordHourlyWage(
@@ -35,7 +35,7 @@ export function recordHourlyWage(
   given: Employee,
   employeeId: EmployeeId,
   hourlyWage: number | undefined,
-) {
+): boolean {
   const actor = actorOf(dependencies, given.id, "1時間あたりの賃金を登録");
   if (!canManageClosing(actor)) {
     throw new PremiumWageRuleError(
@@ -57,16 +57,15 @@ export function recordHourlyWage(
   if (!employee) {
     throw new PremiumWageRuleError(`従業員 ${employeeId} が見つかりません。`);
   }
+  if (employee.hourlyWage === hourlyWage) return false;
   employees.save({ ...employee, hourlyWage });
   // 賃金が変わると、確定や承認をした月の給与向けの割増の金額が変わる。未確定に戻す（D-057）
-  if (employee.hourlyWage !== hourlyWage) {
-    reopenConfirmedMonths(
-      dependencies,
-      actor.id,
-      employee.id,
-      "1時間あたりの賃金が変わった",
-    );
-  }
+  reopenConfirmedMonths(
+    dependencies,
+    actor.id,
+    employee.id,
+    "1時間あたりの賃金が変わった",
+  );
   recordAudit(dependencies, {
     actorId: actor.id,
     action: "employee.hourlyWage",
@@ -76,6 +75,7 @@ export function recordHourlyWage(
     before: wageState(employee.hourlyWage),
     after: wageState(hourlyWage),
   });
+  return true;
 }
 
 export type PremiumWageRow = Readonly<{

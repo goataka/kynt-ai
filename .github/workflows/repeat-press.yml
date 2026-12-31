@@ -1,0 +1,67 @@
+name: 続けて押す確かめ
+
+# 全部の画面のボタンを、同じ所で続けて押しても、確かめを読まずに進んだり、同じ記録が重なったりしないかを確かめる（e2e/all-buttons.spec.ts）
+# 1回が長いので、PRごとではなく、毎週1回、main で動かす。手動でも動かせる
+# 落ちた時は、毎朝の「状況の要約」の「失敗している実行」に出る（scripts/status-digest.mjs）
+# 公開リポジトリの GitHub Actions は無料なので、費用はかからない
+# わけ：続けて押すと別の物が押される不具合が、思いついた画面だけを確かめていて続いた（不具合 D-091、D-113、版 0.14.0 の振り返りの RT-50）
+
+on:
+  schedule:
+    # 毎週土曜 1:40（日本時間）
+    - cron: "40 16 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repeat-press
+
+jobs:
+  press:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        size: [390x740, 1280x800]
+        # 人の多い画面（状況、シフト）は長いので、別の台で見る。どの人も、出るタブは全部見る
+        who:
+          - { role: E001, tabs: "", without: "状況,シフト" }
+          - { role: E002, tabs: "", without: "状況,シフト" }
+          - { role: E003, tabs: "", without: "状況,シフト" }
+          - { role: E001, tabs: "状況,シフト", without: "" }
+          - { role: E002, tabs: "状況,シフト", without: "" }
+          - { role: E003, tabs: "状況,シフト", without: "" }
+    name: ${{ matrix.who.role }} ${{ matrix.size }} ${{ matrix.who.tabs || 'ほか' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # 日本語の文字が無いと、ボタンの幅と位置が変わる
+      - name: 日本語のフォントを入れる
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update
+          for limit in 90 240 240; do
+            sudo timeout -k 10 "$limit" apt-get install -y --no-install-recommends fonts-noto-cjk && break
+            sudo sed -i '/azure.archive.ubuntu.com/d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+          done
+          fc-list | grep -q "Noto Sans CJK"
+      - run: pnpm build
+      - name: 全部のボタンを続けて押す
+        env:
+          REPEAT_ROLE: ${{ matrix.who.role }}
+          REPEAT_SIZE: ${{ matrix.size }}
+          REPEAT_TABS: ${{ matrix.who.tabs }}
+          REPEAT_WITHOUT: ${{ matrix.who.without }}
+        run: pnpm e2e all-buttons --project パソコン
