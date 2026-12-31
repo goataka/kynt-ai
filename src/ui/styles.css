@@ -2522,6 +2522,76 @@ details summary {
   font-weight: bold;
 }
 
+/* 年5日の升。取った日を塗り、半日は左の半分だけ塗る（AC-E47） */
+.leave-squares {
+  display: inline-flex;
+  gap: 3px;
+  margin-right: var(--space-1);
+  vertical-align: -0.125rem;
+}
+
+.leave-squares > span {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--muted);
+}
+
+.leave-squares > .is-full {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.leave-squares > .is-half {
+  border-color: var(--accent);
+  background: linear-gradient(to right, var(--accent) 50%, transparent 50%);
+}
+
+.leave-overview-table > tbody > tr > td {
+  padding-block: var(--space-1);
+  vertical-align: middle;
+}
+
+.leave-coming {
+  display: block;
+  margin: 0;
+}
+
+.leave-overview {
+  margin-bottom: var(--space-6);
+}
+
+/* スマートフォンでは、1人を2列の何行かに分ける */
+.leave-people {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.leave-people > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.leave-people > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.leave-people-wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.leave-people-end {
+  text-align: right;
+}
+
 /* 従業員の一覧（AC-K53、AC-H22） */
 .employee-table > tbody > tr > td {
   padding-block: var(--space-1);
@@ -2898,13 +2968,13 @@ details summary {
  * 勤務表の操作の列。列が枠より多い時も、横に動かさずに押せるよう右の端に留める（AC-K84）
  * 下をくぐる列が透けないよう、操作の無い行にも面の色を付ける
  */
-.timesheet-table .action-column {
+:is(.timesheet-table, .leave-overview-table) .action-column {
   position: sticky;
   right: 0;
   border-left: 1px solid var(--border);
 }
 
-.timesheet-table td.action-column {
+:is(.timesheet-table, .leave-overview-table) td.action-column {
   background: var(--bg);
 }
 

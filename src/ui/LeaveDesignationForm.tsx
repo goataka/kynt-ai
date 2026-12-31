@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dateInputMax } from "./date-input";
 import type { Employee } from "../domain/employee";
 import { toBusinessDate } from "../domain/business-date";
@@ -15,6 +15,8 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 全員の表の「時季指定へ」で選んだ人。同じ人をもう一度押した時も進めるよう、押すたびに新しくする（AC-E47） */
+  target?: Readonly<{ employeeId: string }> | undefined;
 }>;
 
 /**
@@ -26,7 +28,7 @@ const designationRule =
 const designationDetail =
   "取らせるのは足りない日数です。本人が取った日と、承認済みや申請中の取る予定の日は5日から引きます。できるだけ本人の希望に沿う日にします（施行規則第24条の6）。";
 
-export function LeaveDesignationForm({ state, user, onError }: Props) {
+export function LeaveDesignationForm({ state, user, onError, target }: Props) {
   const { dependencies } = state;
   const today = toBusinessDate(dependencies.now());
   const employees = dependencies.repositories.employees.list();
@@ -46,6 +48,27 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Readonly<Record<string, string>>>({});
   const [status, setStatus] = useState<string | undefined>(undefined);
+  const fieldsRef = useRef<HTMLFieldSetElement>(null);
+  /** 書きかけの日と意見は、前に選んでいた人のもの。別の人の記録にしない */
+  const selectEmployee = (id: string) => {
+    setEmployeeId(id);
+    setDate("");
+    setHeardOn(today);
+    setOpinion("");
+  };
+  const [lastTarget, setLastTarget] = useState(target);
+  if (target !== lastTarget) {
+    setLastTarget(target);
+    setStatus(undefined);
+    if (target && target.employeeId !== selectedId)
+      selectEmployee(target.employeeId);
+  }
+  useEffect(() => {
+    if (!target) return;
+    // 日の欄に置くと、続けて押した Enter が書きかけの指定を送る（D-091）。まとまりに置き、送る前に欄を通らせる
+    fieldsRef.current?.focus({ preventScroll: true });
+    fieldsRef.current?.scrollIntoView?.({ block: "center" });
+  }, [target]);
 
   const report = (error: string | undefined, done: string) => {
     onError(error);
@@ -109,13 +132,13 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
       </ul>
       {shortages.length > 0 && (
         <form onSubmit={submit}>
-          <fieldset>
+          <fieldset ref={fieldsRef} tabIndex={-1}>
             <legend>時季を指定する</legend>
             <label>
               時季を指定する従業員
               <select
                 value={selectedId}
-                onChange={(e) => setEmployeeId(e.target.value)}
+                onChange={(e) => selectEmployee(e.target.value)}
               >
                 {[...new Set(shortages.map((s) => s.employee))].map((e) => (
                   <option key={e.id} value={e.id}>
