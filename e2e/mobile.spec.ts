@@ -401,14 +401,14 @@ test(
 );
 
 test(
-  "AC-B44 スマートフォンの幅で全員のシフトの表を開くと、今日の列から見え、氏名は横に動かしても残る",
+  "AC-B44 スマートフォンの幅で全員のシフトの表を開くと、今日の列から見え、氏名は横に動かしても残る。AC-B45 セルを押して選び、保存できる",
   { tag: ["@UC-12", "@P-02"] },
   async ({ page }) => {
     await at(page, "2026-12-15T09:00");
     await openWithTestData(page);
     await login(page, "E002");
     await openTab(page, "シフト");
-    const table = page.getByRole("table", { name: "2026-12の全員の表" });
+    const table = page.getByRole("grid", { name: "2026-12の全員の表" });
     const today = await table
       .getByRole("columnheader", { name: "12/15（火）" })
       .boundingBox();
@@ -423,6 +423,32 @@ test(
     );
     expect(name.x).toBeGreaterThanOrEqual(0);
     await expectNoSideScroll(page);
+
+    // 押すと、選ぶ欄が画面の下から開き、押したセルと、保存のボタンは隠れない（AC-B45）
+    const cell = table
+      .getByRole("row", { name: /^小林 亮/ })
+      .getByRole("gridcell")
+      .nth(15);
+    const size = await cell.boundingBox();
+    expect(size?.width).toBeGreaterThanOrEqual(44);
+    expect(size?.height).toBeGreaterThanOrEqual(44);
+    await cell.click();
+    const picker = page.getByRole("dialog", { name: /12\/16/ });
+    await expect(picker).toBeInViewport({ ratio: 0.99 });
+    const pressed = await cell.boundingBox();
+    const sheet = await picker.boundingBox();
+    expect((pressed?.y ?? 0) + (pressed?.height ?? 0)).toBeLessThanOrEqual(
+      (sheet?.y ?? 0) + 1,
+    );
+    await picker.getByRole("button", { name: /早番/ }).click();
+    const save = page.getByRole("button", { name: "シフトを保存する" });
+    const bar = await page.locator(".tab-groups").boundingBox();
+    const box = await save.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+    await save.click();
+    await expect(
+      page.getByText(/小林 亮さんの2026-12のシフトを保存/),
+    ).toBeAttached();
   },
 );
 
