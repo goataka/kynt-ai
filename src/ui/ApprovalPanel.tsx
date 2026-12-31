@@ -30,7 +30,15 @@ import { useFieldErrors } from "./field-error";
 import { formatMinutes } from "./format";
 import { PersonTimesheet } from "./PersonTimesheet";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
-import { dateTimeText, reasonText, requestSummary } from "./request-summary";
+import {
+  dateTimeText,
+  reasonText,
+  requestDetails,
+  requestKindText,
+  requestSummary,
+  shortDateTimeText,
+} from "./request-summary";
+import { DayLabel } from "./DayLabel";
 
 /** 判断した申請を一度に出す件数。さらに見るごとにこの件数ずつ足す。D-027 */
 const historyLimit = 20;
@@ -112,9 +120,9 @@ export function ApprovalPanel({ state, user, onError }: Props) {
    * 打刻修正の判断の材料に、その日の今の打刻（同じ種類）を出す。直す前と後を比べて承認できるようにする
    * 使いやすさの採点 X-06、AC-K49
    */
-  const currentPunchText = (r: (typeof pending)[number]) => {
+  const punchChangesOf = (r: (typeof pending)[number]) => {
     const corrected = r.correctedPunch;
-    if (!corrected) return undefined;
+    if (!corrected) return [];
     // 勤務の日（始業した日）の打刻と比べる。0時を越えた退勤は「翌」を付ける（新-54）
     const punches =
       workDateGroupsOf(
@@ -125,41 +133,52 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     // 休憩の始まりと終わりを1つの申請で直す時は、両方の今の打刻を出す（AC-D33）
     return [corrected, r.breakEndPunch]
       .filter((punch) => punch !== undefined)
-      .map(({ kind }) => {
+      .map(({ kind, punchedAt }) => {
         const times = punches
           .filter((p) => p.kind === kind)
           .map((p) => timeOnWorkDate(p.punchedAt, r.targetDate))
           .join("、");
-        return `今の${punchKindLabels[kind]}の打刻：${times === "" ? "なし" : times}`;
-      })
-      .join("　");
+        return {
+          label: punchKindLabels[kind],
+          before: times === "" ? "なし" : times,
+          after: timeOnWorkDate(punchedAt, r.targetDate),
+        };
+      });
   };
   /**
    * 承認すると未確定に戻る月を、承認の前に知らせる。確定や承認をやり直すことを、承認する人が知ってから決められるようにする
    * 機能候補 新-71、受け入れ基準 AC-G20
    */
+  const reopenChipOf = (r: (typeof pending)[number]) => {
+    const months = monthsReopenedByApproval(state.dependencies, r);
+    if (months.length === 0) return undefined;
+    const listed = months.map(({ month }) => `${Number(month.slice(5))}月分`);
+    // 2段の承認の1段目では月は戻らず、2段目の承認で戻る
+    return isFirstOfTwoSteps(state.dependencies, r, user.id)
+      ? `2段目の承認で、${listed.join("、")}が未確定に戻る`
+      : `${listed.join("、")}が未確定に戻る`;
+  };
   const reopenTextOf = (r: (typeof pending)[number]) => {
     const months = monthsReopenedByApproval(state.dependencies, r);
     if (months.length === 0) return undefined;
     const listed = months
       .map(({ month, stage }) => `${month}（${closeStageLabels[stage]}）`)
       .join("、");
-    // 2段の承認の1段目では月は戻らず、2段目の承認で戻る
     return isFirstOfTwoSteps(state.dependencies, r, user.id)
       ? `2段目の承認で、${listed}が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`
       : `承認すると、${listed}が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`;
   };
   const allRequests = state.dependencies.repositories.requests.list();
   const { leaveTypes } = state.dependencies.repositories.settings.get();
-  const summaryOf = (r: (typeof allRequests)[number]) =>
-    requestSummary(r, leaveTypes, allRequests, (request, leave) =>
-      leaveTextOn(
-        state.dependencies,
-        request.applicantId,
-        request.targetDate,
-        leave,
-      ),
+  const leaveTextOf: Parameters<typeof requestSummary>[3] = (request, leave) =>
+    leaveTextOn(
+      state.dependencies,
+      request.applicantId,
+      request.targetDate,
+      leave,
     );
+  const summaryOf = (r: (typeof allRequests)[number]) =>
+    requestSummary(r, leaveTypes, allRequests, leaveTextOf);
   // 自分が判断した申請。承認の後に一覧から消えても、何をいつ判断したかを確かめられるようにする
   const history = allRequests
     .filter(
@@ -274,7 +293,6 @@ export function ApprovalPanel({ state, user, onError }: Props) {
     if (decided) decidedRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [decided]);
   const decide = (requestId: string, decision: Decision) => {
-    fold();
     const request = pending.find(({ id }) => id === requestId);
     const place = shown.findIndex(({ id }) => id === requestId);
     // 1段目の承認で2段目に回ったかを、書き込みの中で受け取る。要件 D-07
@@ -286,10 +304,13 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         requestId,
         deciderId: user.id,
         decision,
-        comment: comments[requestId] ?? "",
+        // 差し戻すつもりで書きかけた文は畳まれて見えないので、承認した時に本人へ届けない
+        comment: decision === "returned" ? (comments[requestId] ?? "") : "",
       });
     }, record(requestId));
     onError(error);
+    // 伝えることを書かずに差し戻した時は、書く欄を開いたままにする
+    if (error === undefined || decision === "approved") fold();
     const done =
       decision === "approved"
         ? outcome.result === DecideResult.firstApproved
@@ -465,7 +486,7 @@ export function ApprovalPanel({ state, user, onError }: Props) {
       {pending.length > 1 && (
         <div className="bulk-approval">
           <p className="hint">
-            「まとめて承認に選ぶ」で選んだ申請を、一度に承認できます。1件でも承認できない申請があれば、どれも承認しません。差し戻しは理由が要るので、1件ずつ行います。
+            左の四角で選んだ申請を、一度に承認できます。1件でも承認できない申請があれば、どれも承認しません。差し戻しは理由が要るので、1件ずつ行います。
           </p>
           {confirm?.kind === "bulk" ? (
             <ConfirmBox
@@ -491,111 +512,194 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           )}
         </div>
       )}
-      <ul aria-label="承認待ちの申請" className="request-cards">
+      <ul
+        aria-label="承認待ちの申請"
+        className={`request-rows${pending.length > 1 ? "" : " request-rows-single"}`}
+      >
+        {shown.length > 0 && (
+          <li className="request-head" aria-hidden="true">
+            {[
+              "",
+              "申請した人",
+              "種類",
+              "対象の日",
+              "内容",
+              "理由",
+              "申請した時",
+              "",
+            ].map((name, index) => (
+              <span key={index}>{name}</span>
+            ))}
+          </li>
+        )}
         {entries.map((r) => {
           if (r === undefined) return decidedCard;
           const asking =
             confirm?.kind === "request" && confirm.id === r.id
               ? confirm.decision
               : undefined;
+          const changes = punchChangesOf(r);
           return (
             <li key={r.id}>
-              <p id={`request-${r.id}`}>
-                {nameOf(r.applicantId)}：{summaryOf(r)}
-              </p>
-              {currentPunchText(r) && (
-                <p className="hint">{currentPunchText(r)}</p>
-              )}
-              {reopenTextOf(r) && (
-                <p className="warning" id={`reopen-${r.id}`}>
-                  {reopenTextOf(r)}
+              {/* 読み上げでは、1件の中身を続けて読む。目には、列に分けて出す */}
+              <div className="sr-only">
+                <p id={`request-${r.id}`}>
+                  {nameOf(r.applicantId)}：{summaryOf(r)}
                 </p>
-              )}
-              <p className="hint">
-                {reasonText(r)}。申請 {dateTimeText(r.requestedAt)}
-                {r.proxyId !== undefined &&
-                  `。${nameOf(r.proxyId)}が代わりに申請`}
-                {r.firstDeciderId !== undefined &&
-                  `。1段目は${nameOf(r.firstDeciderId)}が承認済みで、2段目の承認を待っています`}
-              </p>
+                {changes.length > 0 && (
+                  <p>
+                    {changes
+                      .map(
+                        ({ label, before }) => `今の${label}の打刻：${before}`,
+                      )
+                      .join("　")}
+                  </p>
+                )}
+                {reopenTextOf(r) && (
+                  <p id={`reopen-${r.id}`}>{reopenTextOf(r)}</p>
+                )}
+              </div>
               {pending.length > 1 && (
-                <label>
+                <label className="request-choose">
                   <input
                     type="checkbox"
                     aria-describedby={`request-${r.id}`}
                     checked={chosen.includes(r.id)}
                     onChange={(e) => toggle(r.id, e.target.checked)}
                   />
-                  まとめて承認に選ぶ
+                  <span className="sr-only">まとめて承認に選ぶ</span>
                 </label>
               )}
-              <label>
-                コメント（差し戻す時は必須）
-                <input
-                  value={comments[r.id] ?? ""}
-                  onChange={(e) =>
-                    setComments({ ...comments, [r.id]: e.target.value })
+              <span className="request-person" aria-hidden="true">
+                {nameOf(r.applicantId)}
+              </span>
+              <span className="request-kind" aria-hidden="true">
+                <span className="day-mark">{requestKindText(r)}</span>
+              </span>
+              <span className="request-date" aria-hidden="true">
+                <DayLabel date={r.targetDate} />
+              </span>
+              <span className="request-detail" aria-hidden="true">
+                {changes.length > 0
+                  ? changes.map(({ label, before, after }) => (
+                      <span key={label}>
+                        {label} {before} → <strong>{after}</strong>
+                      </span>
+                    ))
+                  : requestDetails(r, leaveTypes, allRequests, leaveTextOf).map(
+                      (text) => (
+                        <strong key={text}>
+                          {text.replace(/^（(.*)）$/, "$1")}
+                        </strong>
+                      ),
+                    )}
+                {reopenChipOf(r) && (
+                  <span className="day-mark day-mark-attention">
+                    {reopenChipOf(r)}
+                  </span>
+                )}
+              </span>
+              <p className="request-reason">
+                {r.reason.trim() !== "" && (
+                  <span className="sr-only">理由：</span>
+                )}
+                {r.reason.trim() === "" ? "理由なし" : r.reason}
+                {(r.proxyId !== undefined ||
+                  r.firstDeciderId !== undefined) && (
+                  <span className="hint">
+                    {[
+                      r.proxyId !== undefined &&
+                        `${nameOf(r.proxyId)}が代わりに申請`,
+                      r.firstDeciderId !== undefined &&
+                        `1段目は${nameOf(r.firstDeciderId)}が承認済みで、2段目の承認を待っています`,
+                    ]
+                      .filter(Boolean)
+                      .join("。")}
+                  </span>
+                )}
+              </p>
+              <span className="request-time hint">
+                <span className="sr-only">
+                  申請 {dateTimeText(r.requestedAt)}
+                </span>
+                {/* 目には、対象の日と同じく年を省く。1行に収めるため */}
+                <span aria-hidden="true">
+                  {shortDateTimeText(r.requestedAt)}
+                </span>
+              </span>
+              {/* 確かめている間も場所を残し、ほかの列と下の行を動かさない（D-091） */}
+              <div
+                className="buttons request-actions"
+                style={
+                  asking === undefined ? undefined : { visibility: "hidden" }
+                }
+              >
+                <button
+                  type="button"
+                  aria-describedby={`request-${r.id}`}
+                  onClick={() =>
+                    setConfirm({
+                      kind: "request",
+                      id: r.id,
+                      decision: "returned",
+                    })
                   }
-                  {...fieldProps("comment", { scope: r.id })}
-                />
-              </label>
-              {asking === "approved" && (
-                <ConfirmBox
-                  confirmLabel="承認を確定する"
-                  onConfirm={() => decide(r.id, "approved")}
-                  onCancel={fold}
                 >
-                  <p>
-                    {nameOf(r.applicantId)}さんの{summaryOf(r)}
-                    を承認します。承認すると本人の勤務表に反映されます。
-                    {reopenTextOf(r)}
-                  </p>
-                </ConfirmBox>
+                  差し戻す
+                </button>
+                {/* 申請ごとに並ぶので、主のボタンの見た目にしない（使いやすさの採点 X-16） */}
+                <button
+                  type="button"
+                  aria-describedby={`request-${r.id}`}
+                  onClick={() =>
+                    setConfirm({
+                      kind: "request",
+                      id: r.id,
+                      decision: "approved",
+                    })
+                  }
+                >
+                  承認する
+                </button>
+              </div>
+              {asking === "approved" && (
+                <div className="request-confirm">
+                  <ConfirmBox
+                    confirmLabel="承認を確定する"
+                    onConfirm={() => decide(r.id, "approved")}
+                    onCancel={fold}
+                  >
+                    <p>
+                      {nameOf(r.applicantId)}さんの{summaryOf(r)}
+                      を承認します。承認すると本人の勤務表に反映されます。
+                      {reopenTextOf(r)}
+                    </p>
+                  </ConfirmBox>
+                </div>
               )}
               {asking === "returned" && (
-                <ConfirmBox
-                  confirmLabel="差し戻しを確定する"
-                  onConfirm={() => decide(r.id, "returned")}
-                  onCancel={fold}
-                >
-                  <p>
-                    {nameOf(r.applicantId)}さんの{summaryOf(r)}
-                    を差し戻します。コメントは本人に見えます。
-                  </p>
-                </ConfirmBox>
-              )}
-              {asking === undefined && (
-                <div className="buttons">
-                  {/* 申請ごとに並ぶので、主のボタンの見た目にしない（使いやすさの採点 X-16） */}
-                  <button
-                    type="button"
-                    aria-describedby={`request-${r.id}`}
-                    onClick={() =>
-                      setConfirm({
-                        kind: "request",
-                        id: r.id,
-                        decision: "approved",
-                      })
-                    }
-                  >
-                    承認する
-                  </button>
-                  <button
-                    type="button"
-                    aria-describedby={`request-${r.id}`}
-                    // コメントが無い時は、確かめの前に、書く欄を知らせる
-                    onClick={() =>
-                      (comments[r.id] ?? "").trim() === ""
-                        ? decide(r.id, "returned")
-                        : setConfirm({
-                            kind: "request",
-                            id: r.id,
-                            decision: "returned",
-                          })
-                    }
-                  >
-                    差し戻す
-                  </button>
+                <div className="request-confirm">
+                  <CloseWarningConfirm
+                    notice={`${nameOf(r.applicantId)}さんの${summaryOf(r)}を差し戻します。`}
+                    warnings={[]}
+                    proceedLabel="差し戻しを確定する"
+                    onProceed={() => decide(r.id, "returned")}
+                    onCancel={() => {
+                      fold();
+                      setComments({ ...comments, [r.id]: "" });
+                    }}
+                    reason={{
+                      label: "本人に伝えること（必須）",
+                      value: comments[r.id] ?? "",
+                      onChange: (text) =>
+                        setComments({ ...comments, [r.id]: text }),
+                      errorPropsOf: (hint) =>
+                        fieldProps("comment", {
+                          scope: r.id,
+                          ...(hint && { hint }),
+                        }),
+                    }}
+                  />
                 </div>
               )}
             </li>

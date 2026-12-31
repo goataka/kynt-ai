@@ -13,6 +13,19 @@ import {
 } from "../domain/request";
 import { formatMinutes } from "./format";
 
+/** 種類。残業と休日出勤は、事前の申請か事後の申請かを添える。要件 D-12、AC-D25 */
+export function requestKindText(request: AttendanceRequest) {
+  const timing = requestTimingOf(request, toBusinessDate(request.requestedAt));
+  return timing === undefined
+    ? requestKindLabels[request.kind]
+    : `${requestKindLabels[request.kind]}（${requestTimingLabels[timing]}）`;
+}
+
+type LeaveTextOf = (
+  request: AttendanceRequest,
+  leave: NonNullable<AttendanceRequest["leave"]>,
+) => string;
+
 /**
  * 申請の中身を1行で表す。対象の日、種類（残業と休日出勤は事前か事後か）、休暇の種類と単位、直す打刻の時刻、予定の時間、入れ替える日、代休の元の日
  * 利用者：承認する上長と、申請した本人。種類と日付だけでは、同じ種類の申請を見分けられず、判断の材料が足りない
@@ -23,19 +36,25 @@ export function requestSummary(
   leaveTypes: readonly LeaveType[],
   allRequests: readonly AttendanceRequest[],
   /** 休暇の単位の文。半休の名前は、その人のその日の勤務で替わる（leaveTextOn） */
-  leaveTextOf: (
-    request: AttendanceRequest,
-    leave: NonNullable<AttendanceRequest["leave"]>,
-  ) => string,
+  leaveTextOf: LeaveTextOf,
 ) {
-  const timing = requestTimingOf(request, toBusinessDate(request.requestedAt));
-  // 残業と休日出勤は、事前の申請か事後の申請かを添える。要件 D-12、AC-D25
-  const parts = [
+  return [
     request.targetDate,
-    timing === undefined
-      ? requestKindLabels[request.kind]
-      : `${requestKindLabels[request.kind]}（${requestTimingLabels[timing]}）`,
-  ];
+    requestKindText(request),
+    ...requestDetails(request, leaveTypes, allRequests, leaveTextOf),
+  ]
+    .join(" ")
+    .replace(/ （/g, "（");
+}
+
+/** 日付と種類のほかの中身。承認の表では、日付と種類を別の列に出すので、これだけを「内容」の列に出す */
+export function requestDetails(
+  request: AttendanceRequest,
+  leaveTypes: readonly LeaveType[],
+  allRequests: readonly AttendanceRequest[],
+  leaveTextOf: LeaveTextOf,
+) {
+  const parts: string[] = [];
   if (request.leave) {
     const name =
       leaveTypes.find(({ id }) => id === request.leave?.typeId)?.name ??
@@ -57,7 +76,7 @@ export function requestSummary(
     const source = allRequests.find(({ id }) => id === request.sourceRequestId);
     if (source) parts.push(`${source.targetDate}の休日出勤の代わり`);
   }
-  return parts.join(" ").replace(/ （/g, "（");
+  return parts;
 }
 
 /** 申請の理由。無い時も「なし」と出し、書き忘れか見落としかを迷わせない */
@@ -67,3 +86,9 @@ export const reasonText = (request: AttendanceRequest) =>
 /** 申請や判断の日時。業務の日付と時刻で出す */
 export const dateTimeText = (instant: string) =>
   `${toBusinessDate(instant)} ${toBusinessTime(instant)}`;
+
+/** 「12/18 09:00」。年は読み上げと確かめの文に残す */
+export function shortDateTimeText(instant: string) {
+  const [date, time] = dateTimeText(instant).split(" ") as [string, string];
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8))} ${time}`;
+}

@@ -1375,10 +1375,10 @@ describe("申請と承認の画面", () => {
 
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
-    fireEvent.change(screen.getByLabelText(/^コメント/), {
+    fireEvent.click(screen.getByRole("button", { name: "差し戻す" }));
+    fireEvent.change(screen.getByLabelText("本人に伝えること（必須）"), {
       target: { value: "時間を直してください" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "差し戻す" }));
     fireEvent.click(screen.getByRole("button", { name: "差し戻しを確定する" }));
     // 差し戻した上長のタブには出さない
     expect(nav().getByRole("button", { name: "申請" })).toBeTruthy();
@@ -1427,7 +1427,7 @@ describe("申請と承認の画面", () => {
     expect(screen.getByText("承認待ちの申請はありません。")).toBeTruthy();
   });
 
-  it("AC-D35 1件を判断すると、カードのあった所に、だれのどの申請をどうしたかが出る。次に判断するか、絞りを変えると消える", async () => {
+  it("AC-D35 1件を判断すると、行のあった所に、だれのどの申請をどうしたかが出る。次に判断するか、絞りを変えると消える", async () => {
     await renderWithDemoData("E010");
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     for (const date of ["2026-12-09", "2026-12-10", "2026-12-11"]) {
@@ -1447,7 +1447,7 @@ describe("申請と承認の画面", () => {
     const list = screen.getByRole("list", { name: "承認待ちの申請" });
     // 並びを、日付か、済んだことの文で書き出す
     const places = () =>
-      [...list.children].map((place) =>
+      [...list.querySelectorAll("li:not(.request-head)")].map((place) =>
         place.className === "decided-place"
           ? place.textContent
           : /2026-12-\d\d/.exec(place.textContent!)![0],
@@ -1455,12 +1455,12 @@ describe("申請と承認の画面", () => {
     const [first, second, third] = places();
     const decide = (index: number, press: string, confirm: string) => {
       const card = within(list).getAllByRole("listitem")[index]!;
+      fireEvent.click(within(card).getByRole("button", { name: press }));
       if (press === "差し戻す")
         fireEvent.change(
-          within(card).getByLabelText("コメント（差し戻す時は必須）"),
+          within(card).getByLabelText("本人に伝えること（必須）"),
           { target: { value: "確かめてください" } },
         );
-      fireEvent.click(within(card).getByRole("button", { name: press }));
       fireEvent.click(within(card).getByRole("button", { name: confirm }));
     };
 
@@ -1606,11 +1606,9 @@ describe("申請と承認の画面", () => {
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     const pending = screen.getByRole("list", { name: "承認待ちの申請" });
-    expect(
-      within(pending).getByText(
-        /理由：棚卸し。申請 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
-      ),
-    ).toBeTruthy();
+    expect(within(pending).getByRole("listitem").textContent).toMatch(
+      /理由：棚卸し申請 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
+    );
 
     // 押し間違えても、確かめの段でやめれば承認しない
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
@@ -1634,6 +1632,48 @@ describe("申請と承認の画面", () => {
         /残業（事前） 予定 1:00：承認済み.*理由：棚卸し/,
       ),
     ).toBeTruthy();
+  });
+
+  it("AC-D24 差し戻すつもりで書きかけた文は、その申請を承認した時に、本人にも監査ログにも残らない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    for (const date of ["2026-12-10", "2026-12-11"]) {
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    }
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（2件）" }));
+    const press = (index: number, name: string) =>
+      fireEvent.click(
+        within(
+          within(
+            screen.getByRole("list", { name: "承認待ちの申請" }),
+          ).getAllByRole("listitem")[index]!,
+        ).getByRole("button", { name }),
+      );
+    press(0, "差し戻す");
+    fireEvent.change(screen.getByLabelText("本人に伝えること（必須）"), {
+      target: { value: "認められません" },
+    });
+    // 別の申請の確かめを開いて畳んでから、書きかけた申請を承認する
+    press(1, "承認する");
+    press(1, "やめる");
+    press(0, "承認する");
+    press(0, "承認を確定する");
+    const { requests, auditLogs } = createCollectionRepositories(store);
+    const approved = requests
+      .list()
+      .find((r) => r.applicantId === "E010" && r.status === "approved");
+    expect(approved?.decisionComment).toBe("");
+    expect(JSON.stringify(auditLogs.list())).not.toContain("認められません");
   });
 
   it("AC-D24 判断した申請が多い時は、新しい順に20件を出し、さらに見るごとに20件ずつ足す", async () => {
@@ -5644,6 +5684,10 @@ describe("打刻修正の働く場所", () => {
         /^今の出勤の打刻：(\d\d:\d\d(、\d\d:\d\d)*|なし)$/,
       ),
     ).toBeTruthy();
+    // 目には、前と後を並べて出す（AC-K49）
+    expect(item.querySelector(".request-detail")?.textContent).toMatch(
+      /^出勤 (\d\d:\d\d(、\d\d:\d\d)*|なし) → 09:00/,
+    );
 
     // 申請ごとの承認のボタンは副の見た目にし、確かめる時だけ主の見た目にする（AC-K52）
     const approve = within(item).getByRole("button", { name: "承認する" });
@@ -5709,7 +5753,7 @@ describe("代理承認者の承認待ち", () => {
 
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
-    expect(screen.getByText(/高橋 誠/)).toBeTruthy();
+    expect(screen.getByText(/^高橋 誠：/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "承認する" }));
     fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
 
@@ -5811,8 +5855,17 @@ describe("承認で未確定に戻る月の知らせ（新-71）", () => {
       .getAllByRole("listitem")
       .find((item) => item.textContent?.includes("田中 翔太"))!;
     const notice = `承認すると、${month}（本人が確定）が未確定に戻り、本人の確定と上長の承認をやり直すことになります。`;
-    expect(mine.textContent).toContain(notice);
+    // 目には短い印、くわしい文は読み上げと、承認を確かめる欄に出す
+    expect(within(mine).getByText(notice).className).toBe("");
+    expect(
+      within(mine).getByText(`${Number(month.slice(5))}月分が未確定に戻る`)
+        .className,
+    ).toContain("day-mark-attention");
     fireEvent.click(within(mine).getByRole("button", { name: "承認する" }));
+    const confirming = screen.getByRole("button", { name: "承認を確定する" });
+    expect(confirming.closest(".request-confirm")?.textContent).toContain(
+      notice,
+    );
     fireEvent.click(screen.getByRole("button", { name: "承認を確定する" }));
     expect(screen.getByText("承認しました。")).toBeTruthy();
     expect(
@@ -6005,7 +6058,7 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
   const invalidFields = () =>
     Array.from(document.querySelectorAll('[aria-invalid="true"]'));
 
-  it("AC-K11 差し戻しでコメントが空なら、その申請のコメントの欄に誤りの印を付け、誤りの文と結び付ける", async () => {
+  it("AC-K11 本人に伝えることを書かずに差し戻すと、欄は開いたままで、その欄に誤りの印を付け、誤りの文と結び付ける", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     fireEvent.change(screen.getByLabelText("理由"), {
@@ -6015,18 +6068,24 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
     await switchUser("E001");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
 
+    // 書く欄は、差し戻す時だけ開く。開いただけでは戻さない（AC-K104）
+    const label = "本人に伝えること（必須）";
+    expect(screen.queryByLabelText(label)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "差し戻す" }));
+    expect(document.activeElement).toBe(screen.getByLabelText(label));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "差し戻しを確定する" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("差し戻す時はコメントを書いてください。");
-    const comment = screen.getByLabelText("コメント（差し戻す時は必須）");
+    expect(alert.textContent).toBe(
+      "差し戻す時は、本人に伝えることを書いてください。",
+    );
+    const comment = screen.getByLabelText(label);
     expect(comment.getAttribute("aria-invalid")).toBe("true");
-    expect(comment.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(comment.getAttribute("aria-describedby")).toContain(alert.id);
     expect(invalidFields()).toEqual([comment]);
 
     fireEvent.change(comment, { target: { value: "日を確かめてください" } });
-    fireEvent.click(screen.getByRole("button", { name: "差し戻す" }));
-    // 差し戻しも、だれの何かを確かめてから行う（AC-K104）
     fireEvent.click(screen.getByRole("button", { name: "差し戻しを確定する" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(invalidFields()).toEqual([]);

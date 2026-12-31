@@ -2522,6 +2522,191 @@ details summary {
   font-weight: bold;
 }
 
+/*
+ * 承認待ちの申請。1件を1行にし、列をそろえて見比べられるようにする（AC-G33）
+ * 幅が足りない時は、名前と種類、日付と内容、理由とボタンの3行に分ける
+ */
+.request-rows {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.request-rows > li {
+  display: grid;
+  grid-template-areas:
+    "choose person kind"
+    "choose date detail"
+    "choose reason reason"
+    "choose time time"
+    "actions actions actions"
+    "confirm confirm confirm";
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.request-rows > li:first-child,
+.request-head + li {
+  border-top: 0;
+}
+
+.request-choose {
+  grid-area: choose;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2));
+}
+
+.request-person {
+  grid-area: person;
+  font-weight: 600;
+}
+
+.request-kind {
+  grid-area: kind;
+}
+
+.request-kind .day-mark {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.request-date {
+  grid-area: date;
+  white-space: nowrap;
+}
+
+.request-detail {
+  grid-area: detail;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.request-reason {
+  grid-area: reason;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.request-reason .hint {
+  display: block;
+  margin: 0;
+}
+
+.request-time {
+  grid-area: time;
+  white-space: nowrap;
+}
+
+.request-actions {
+  grid-area: actions;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.request-confirm {
+  grid-area: confirm;
+}
+
+.request-rows > .request-head {
+  display: none;
+}
+
+/* 判断した申請のあった所に出す、済んだことの文（AC-D35） */
+.request-rows > .decided-place {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-alt);
+  overflow-wrap: anywhere;
+}
+
+/* 申請した時とボタンが横に並ぶ幅があれば、1行減らす */
+@media (min-width: 30rem) {
+  .request-rows > li {
+    grid-template-areas:
+      "choose person kind"
+      "choose date detail"
+      "choose reason reason"
+      "choose time actions"
+      "confirm confirm confirm";
+  }
+}
+
+/* 1行に並べる。これより狭いと、打刻修正の「18:00 → 18:30」や印で、ボタンが枠の外に出る */
+@media (min-width: 80rem) {
+  .request-rows {
+    display: grid;
+    grid-template-columns:
+      auto auto auto auto fit-content(10rem)
+      minmax(8rem, 1fr) auto auto;
+    column-gap: var(--space-3);
+  }
+
+  .request-rows > li {
+    grid-column: 1 / -1;
+    grid-template-areas:
+      "choose person kind date detail reason time actions"
+      "confirm confirm confirm confirm confirm confirm confirm confirm";
+    grid-template-columns: subgrid;
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .request-choose {
+    align-self: center;
+    margin: 0;
+  }
+
+  .request-rows > .request-head {
+    display: grid;
+    grid-template-areas: none;
+    padding-block: var(--space-2);
+    background: var(--bg-alt);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .request-head span,
+  .request-person {
+    white-space: nowrap;
+  }
+
+  .request-actions {
+    flex-wrap: nowrap;
+  }
+
+  .request-actions button {
+    white-space: nowrap;
+  }
+}
+
+/* 幅が足りる時だけ、内容を折らない。足りない時に折らないと、理由の列が細くなり、行が高くなる */
+@media (min-width: 90rem) {
+  .request-rows {
+    grid-template-columns:
+      auto auto auto auto fit-content(14rem)
+      minmax(8rem, 1fr) auto auto;
+  }
+
+  .request-detail > span {
+    white-space: nowrap;
+  }
+}
+
 /* 年5日の升。取った日を塗り、半日は左の半分だけ塗る（AC-E47） */
 .leave-squares {
   display: inline-flex;
