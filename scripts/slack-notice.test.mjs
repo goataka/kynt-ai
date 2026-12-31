@@ -126,6 +126,29 @@ describe("Slack への知らせの文", () => {
       expect(inline(`[安全](${url})`)).toEqual([text("安全")]);
   });
 
+  it("番号の前にリポジトリの名前があれば、そのリポジトリのPRへつなぐ（D-102）", () => {
+    const linksOf = (value) =>
+      inline(value)
+        .filter((element) => element.type === "link")
+        .map((element) => [element.text, element.url]);
+    const github = "https://github.com/goataka";
+    expect(
+      linksOf(
+        "#1 kynt-ai-team#2 kynt-ai-team の #3 kynt-ai の #4 kynt-ai#5、#6 kynt-ai-team #7",
+      ),
+    ).toEqual([
+      ["#1", `${github}/kynt-ai/pull/1`],
+      ["kynt-ai-team#2", `${github}/kynt-ai-team/pull/2`],
+      ["kynt-ai-team の #3", `${github}/kynt-ai-team/pull/3`],
+      ["kynt-ai の #4", `${github}/kynt-ai/pull/4`],
+      ["kynt-ai#5", `${github}/kynt-ai/pull/5`],
+      ["#6", `${github}/kynt-ai/pull/6`],
+      ["kynt-ai-team #7", `${github}/kynt-ai-team/pull/7`],
+    ]);
+    // 知らない名前のリポジトリは、番号だけをつながない
+    expect(linksOf("other#7 other-kynt-ai#8 x/kynt-ai#9")).toEqual([]);
+  });
+
   it("見出しは太字、表は見出しを除いた箇条書き、PRの番号はリンクにする", () => {
     const pull = {
       type: "link",

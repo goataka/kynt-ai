@@ -5,7 +5,8 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const repositoryUrl = "https://github.com/goataka/kynt-ai";
+const ownerUrl = "https://github.com/goataka";
+const thisRepository = "kynt-ai";
 const allowedLink =
   /^https:\/\/(github\.com\/goataka\/|goataka\.github\.io\/)[^\s<>|]*$/;
 
@@ -39,11 +40,12 @@ const plainLabel = (label) => label.replaceAll(/\*\*|`/g, "");
 /**
  * 1行の中のリンク、PRの番号、太字、コードを、Slack の rich_text の部品に分ける
  * 太字は `*` で囲む書き方でなく、部品の style で指定する。`*項目*：` のように全角の記号が続くと、`*` のまま出るため（D-092）
+ * 番号の前に「kynt-ai-team」「kynt-ai-team の 」「kynt-ai-team 」のどれかがあれば、そのリポジトリのPRへつなぐ（D-102）
  * 外の文字列は text の部品にしか入らないので、呼び出し（<!channel>、<@人>）にならない。リンクはこのリポジトリとサイトのものだけを残し、ほかは文だけにする
  */
 export function inline(text, alwaysBold = false) {
   const tokens =
-    /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]*)\]\(([^)\s]*)\)|(?<![\w/])#(\d+)\b/g;
+    /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]*)\]\(([^)\s]*)\)|(?<![\w/-])(?:(kynt-ai(?:-team)?)(?: の | )?)?#(\d+)\b/g;
   const style = alwaysBold ? { bold: true } : undefined;
   const elements = [];
   const addText = (value) => {
@@ -51,14 +53,18 @@ export function inline(text, alwaysBold = false) {
   };
   let last = 0;
   for (const match of text.matchAll(tokens)) {
-    const [whole, bold, code, label, url, number] = match;
+    const [whole, bold, code, label, url, repository, number] = match;
     addText(text.slice(last, match.index));
     last = match.index + whole.length;
     if (bold) elements.push(...inline(bold, true));
     else if (code) elements.push(textElement(code, { ...style, code: true }));
     else if (number)
       elements.push(
-        linkElement(`${repositoryUrl}/pull/${number}`, `#${number}`, style),
+        linkElement(
+          `${ownerUrl}/${repository ?? thisRepository}/pull/${number}`,
+          whole,
+          style,
+        ),
       );
     else if (allowedUrl(url))
       elements.push(
