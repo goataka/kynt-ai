@@ -2522,6 +2522,43 @@ details summary {
   font-weight: bold;
 }
 
+/* 従業員の一覧（AC-K53、AC-H22） */
+.employee-table > tbody > tr > td {
+  padding-block: var(--space-1);
+  vertical-align: middle;
+}
+
+/* 開いた時に移る先。枠の上の文が、画面の上の端で切れないようにする */
+.employee-form {
+  scroll-margin-top: var(--space-6);
+}
+
+.employee-cards {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.employee-cards > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.employee-cards > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.employee-card-detail {
+  grid-column: 1 / -1;
+}
+
 .history {
   margin-top: var(--space-6);
 }

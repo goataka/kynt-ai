@@ -1,0 +1,111 @@
+import { expect, test, type Page } from "@playwright/test";
+import { at, login, openTab, openWithTestData } from "./helpers";
+import { pressRepeatedly } from "./press-repeatedly";
+
+/*
+ * 従業員の一覧。AC-H22
+ * 利用者：人を登録し、変える人事・労務（P-02）
+ */
+const listOf = (page: Page) =>
+  page
+    .getByRole("table", { name: "従業員の一覧" })
+    .or(page.getByRole("list", { name: "従業員の一覧" }));
+
+async function openEmployees(page: Page) {
+  await at(page, "2026-12-18T09:00");
+  await openWithTestData(page);
+  await login(page, "E002");
+  await openTab(page, "従業員");
+}
+
+test(
+  "AC-H22 横に動かさずに「変える」を押せ、押すと変える欄の初めが見える。スマートフォンでもはみ出さない",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await openEmployees(page);
+    for (const [width, height, people] of [
+      [1440, 900, 6],
+      [1024, 900, 6],
+      [393, 851, 3],
+      [320, 740, 2],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const buttons = listOf(page).getByRole("button", { name: /を変える$/ });
+      const pressable = await buttons.evaluateAll(
+        (all) =>
+          all.filter((button) => {
+            const { left, top, width, height } = button.getBoundingClientRect();
+            return (
+              document.elementFromPoint(left + width / 2, top + height / 2) ===
+              button
+            );
+          }).length,
+      );
+      expect(pressable, `幅${width}`).toBeGreaterThanOrEqual(people);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+        `幅${width}`,
+      ).toBe(0);
+      // いちばん下の人で押しても、上に開いた欄の初めが見える
+      await buttons.last().click();
+      const form = page.getByRole("form", { name: /の変更$/ });
+      await expect(form.locator("legend").first()).toBeInViewport();
+      await expect(form.getByLabel("従業員の氏名（必須）")).toBeInViewport();
+      await form.getByRole("button", { name: "やめる" }).click();
+      await expect(buttons.last()).toBeInViewport();
+    }
+  },
+);
+
+test(
+  "AC-H22 「変える」を同じ所で続けて押しても、開いた欄の値は変わらず、画面も移らない（D-091）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    test.setTimeout(120_000);
+    await openEmployees(page);
+    await pressRepeatedly(
+      page,
+      async () => ({
+        保存: await page.evaluate(() =>
+          Object.keys(localStorage)
+            .filter((key) => key.endsWith("employees"))
+            .map((key) => localStorage.getItem(key))
+            .join(),
+        ),
+        入れた値: await page
+          .getByRole("form", { name: "山本 さくらの変更" })
+          .locator("input, select")
+          .evaluateAll((fields) =>
+            fields
+              .map((field) =>
+                field instanceof HTMLInputElement && field.type === "checkbox"
+                  ? field.checked
+                  : (field as HTMLInputElement).value,
+              )
+              .join(),
+          ),
+        画面:
+          (await page
+            .getByRole("heading", { level: 2 })
+            .first()
+            .textContent()) ?? "",
+      }),
+      () => openTab(page, "従業員"),
+      async () => ({
+        button: page.getByRole("button", { name: "E007を変える" }),
+        // 欄が開いて、値が出る
+        changed: ["入れた値"],
+      }),
+      [
+        [320, 640],
+        [393, 851],
+        [1280, 700],
+      ],
+    );
+  },
+);
