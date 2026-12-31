@@ -483,7 +483,7 @@ describe("L-11 L-12 AC-E51 休暇の日に働いた時の印と知らせ（D-111
     expect(allUnrestedLeavesOf(dependencies)).toHaveLength(shown ? 1 : 0);
   });
 
-  it("前の日が前の月でも、残業が0時を過ぎると出る。代休、子の看護等休暇、介護休暇も同じで、半休は出ない", async () => {
+  it("前の日が前の月でも、残業が0時を過ぎると出る。代休、子の看護等休暇、介護休暇も同じで、半休1つの日は出ない", async () => {
     const { dependencies, setNow } = await start();
     const { requests, settings } = dependencies.repositories;
     // 21日で締めて、21日と22日を別の月にする
@@ -514,7 +514,7 @@ describe("L-11 L-12 AC-E51 休暇の日に働いた時の印と知らせ（D-111
     expect(causes()).toEqual(["overnight"]);
   });
 
-  it("代休の日に働いた時も出る。半休と、承認待ちの休暇の日に働いた時は出ない", async () => {
+  it("AC-E52 代休の日に働いた時も出る。半休と時間単位の日に所定を全部働くと、単位を添えて出る。承認待ちの休暇の日は出ない（D-112）", async () => {
     const { dependencies, setNow } = await start();
     const { requests } = dependencies.repositories;
     const { id } = submitLeave(dependencies, "E004", day);
@@ -522,13 +522,44 @@ describe("L-11 L-12 AC-E51 休暇の日に働いた時の印と知らせ（D-111
     await workOn(dependencies, setNow, "E004");
     expect(marksOf(dependencies, "E004")).not.toContain(workedRestLabel);
 
-    requests.save({
-      ...saved,
-      status: "approved",
-      leave: { typeId: "annual", unit: LeaveUnit.morning },
-    });
-    expect(marksOf(dependencies, "E004")).not.toContain(workedRestLabel);
-    expect(allUnrestedLeavesOf(dependencies)).toEqual([]);
+    const lossOf = {
+      annual: "残りが減り、年5日にも数えたままです。",
+      family: "残りが減ったままです。",
+    };
+    for (const [leave, label, loss, recount] of [
+      [
+        { typeId: "annual", unit: LeaveUnit.morning },
+        "年次有給休暇（午前半休）",
+        lossOf.annual,
+        "その分を除いて残りと年5日を数え、足りなければ別の日に取ってもらいます。",
+      ],
+      [
+        { typeId: "annual", unit: LeaveUnit.hours, hours: 2, dayHours: 8 },
+        "年次有給休暇（2時間）",
+        lossOf.family,
+        "その分を除いて残りを数えます。",
+      ],
+      [
+        { typeId: childCareLeaveTypeId, unit: LeaveUnit.hours, hours: 2 },
+        "子の看護等休暇（2時間）",
+        lossOf.family,
+        "その分を除いて残りを数えます。",
+      ],
+    ] as const) {
+      requests.save({ ...saved, status: "approved", leave });
+      expect(marksOf(dependencies, "E004")).toContain(workedRestLabel);
+      expect(allUnrestedLeavesOf(dependencies)).toEqual([
+        expect.objectContaining({ date: day, label, cause: "partly" }),
+      ]);
+      const { managerId } = find(dependencies, "E004");
+      for (const viewerId of ["E002", managerId!, "E004"]) {
+        expect(about(dependencies, viewerId, "E004")).toEqual([
+          expect.stringContaining(
+            `は、承認された${label}の日（${day}）に、休むはずの時間も働いています。${loss}本人に、休めた時間を確かめてください。休めていない時は、人事・労務が、${recount}`,
+          ),
+        ]);
+      }
+    }
 
     const { leave: _, ...compensatory } = saved;
     requests.save({
