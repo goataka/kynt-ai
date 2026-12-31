@@ -28,6 +28,8 @@ export type NoticeItem = Readonly<{
 const tabsOfKind: Readonly<Record<NoticeKind, readonly Tab[]>> = {
   agreement: [Tab.overtime],
   leave: [Tab.leave],
+  // 直す所はシフト。シフトを組まない本人は、休暇のタブで残りを見る
+  leaveShift: [Tab.shifts, Tab.leave],
   overtime: [Tab.overtime],
   healthInterview: [Tab.overtime],
   contract: [Tab.employees],

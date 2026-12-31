@@ -1,4 +1,4 @@
-import { unrecordedLabel } from "./attendance-flags";
+import { unrecordedLabel, workedRestLabel } from "./attendance-flags";
 import { restShortageLabel } from "./rest-interval";
 import { pcGapLabel } from "./pc-log";
 import { driverBindingLabel, driverRestLabel } from "./driver-hours";
@@ -29,6 +29,14 @@ const guides: readonly (AttentionGuide & {
     self: "働いた日なら、申請のタブの「打刻修正」で出勤と退勤を足します。休んだ日なら、休暇を申請します。",
     manager:
       "欠勤とするかは会社の決まりで決めます。本人に、働いたか休んだかを確かめてください。",
+  },
+  {
+    label: workedRestLabel,
+    matches: (flag) => flag === workedRestLabel,
+    what: "承認された休暇か代休で、休むはずの時間に働いています。1日の休みは、その日に働いた時と、前の日の勤務が0時を過ぎて続いた時です。半休は、休むはずの時間の半分より多く、時間単位は、休むはずの時間に1時間以上（1時間の休みは30分より多く）働いた時です。休んだことにならないのに、残りが減っています。",
+    self: "打刻の誤りなら打刻修正で直します。働いた時は、上長に伝えます。",
+    manager:
+      "働いたことを本人に確かめます。人事・労務は、休めていない分を除いて残りと年5日を数え、足りなければ別の日に取ってもらいます（労働基準法第39条第7項）。",
   },
   {
     label: "打刻漏れ",

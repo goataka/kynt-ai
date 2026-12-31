@@ -105,6 +105,21 @@ export function recordHealthMeasure(
       "detail",
     );
   }
+  // 続けて押したり、記録したか分からずに押し直したりした分を、別の記録にしない（不具合 D-106、AC-C45）
+  const twice = dependencies.repositories.healthMeasures
+    .list()
+    .some(
+      (r) =>
+        r.employeeId === employee.id &&
+        r.date === input.date &&
+        r.kind === input.kind &&
+        (detail === undefined || r.detail === detail),
+    );
+  if (twice) {
+    throw new HealthMeasureRuleError(
+      `${input.date}の${healthMeasureKindLabels[input.kind]}は、もう記録してあります。別の措置なら、違いが分かる補足を書いてください。`,
+    );
+  }
   const record: HealthMeasureRecord = {
     id: dependencies.createId(),
     employeeId: employee.id,

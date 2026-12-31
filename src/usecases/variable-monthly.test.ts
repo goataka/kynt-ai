@@ -14,8 +14,10 @@ import {
 import { noticesFor } from "./notices";
 import { decideRequest, submitRequest } from "./requests";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
+import { todayStatusOf } from "./status-summary";
+import { monthlyTardinessOf } from "./tardiness";
 import { createTestDependencies } from "./test-dependencies";
-import { monthlyTimesheetOf } from "./timesheet";
+import { attentionByDateOf, monthlyTimesheetOf } from "./timesheet";
 import { saveWorkStyle, WorkStyleRuleError } from "./work-styles";
 
 /*
@@ -555,6 +557,36 @@ describe("1か月単位の変形の人の法定休日の割り当てと振替（
     expect(overtime).toBe(480);
   });
 
+  it("L-13 L-16 AC-D40 AC-B26 AC-A07 振替で出勤日にした日は、割り当てが無くても出勤日と見る。来なければ記録なしになり、休みにした日はならない（D-108）", () => {
+    const context = setupSwap(allEight, "2026-12-13", "2026-12-16");
+    const { dependencies, target, setNow } = context;
+    const statusOn = (date: string) => ({
+      attention:
+        attentionByDateOf(dependencies, target, "2026-12").get(date) ?? [],
+      noRecord: monthlyTardinessOf(dependencies, target, "2026-12").days.get(
+        date,
+      )!.noRecord,
+    });
+    const unrecorded = { attention: ["記録なし"], noRecord: true };
+    const nothing = { attention: [], noRecord: false };
+    setNow("2026-12-18T00:00:00Z");
+    expect(statusOn("2026-12-13")).toEqual(unrecorded);
+    expect(statusOn("2026-12-16")).toEqual(nothing);
+    // 振替の無い日は、今までと同じ。割り当てのある日は記録なし、割り当ての無い土曜はならない
+    expect(statusOn("2026-12-15")).toEqual(unrecorded);
+    expect(statusOn("2026-12-12")).toEqual(nothing);
+
+    // 当日は、状況の画面で「休日」でなく「未出勤」に入る。休みにした日は「休日」
+    const groupOn = (now: string) => {
+      setNow(now);
+      return todayStatusOf(dependencies, byId("E002")).find(({ people }) =>
+        people.some(({ employeeId }) => employeeId === "E011"),
+      )?.label;
+    };
+    expect(groupOn("2026-12-13T03:00:00Z")).toBe("未出勤");
+    expect(groupOn("2026-12-16T03:00:00Z")).toBe("休日");
+  });
+
   it("L-13 L-16 AC-B26 期間が始まった後も振替でき、週40時間を超えた8時間が法定外。元の法定休日は休日労働にしない", () => {
     const context = setupSwap(allEight, "2026-12-13", "2026-12-16");
     ["13", "14", "15", "17", "18", "19"].forEach((d) =>
@@ -752,6 +784,37 @@ describe("1か月単位の変形の人の、割り当てで決まる休日と振
       scheduledHolidayMinutes: 0,
     });
     expect(dayOf("2026-12-17").dayType).toBe(DayType.scheduledHoliday);
+  });
+
+  it("L-32 AC-C44 D-103 振替で出勤した日は、休みにした日の所定と比べる。所定どおりなら「残業の申請なし」を付けず、超えると付ける", () => {
+    const flagsAfter = (extra: readonly [PunchKind, string][]) => {
+      const context = setupAssigned();
+      const request = swap(context, "2026-12-16", "2026-12-17");
+      approve(context, request.id);
+      work(context, "2026-12-16");
+      for (const [kind, time] of extra)
+        context.dependencies.repositories.punches.append({
+          id: `AC-C44-${kind}`,
+          employeeId: "E011",
+          kind,
+          location: "office",
+          punchedAt: new Date(`2026-12-16T${time}:00+09:00`).toISOString(),
+        });
+      context.setNow("2027-01-05T00:00:00Z");
+      return attentionByDateOf(
+        context.dependencies,
+        context.target,
+        "2026-12",
+      ).get("2026-12-16");
+    };
+
+    expect(flagsAfter([])).toBeUndefined();
+    expect(
+      flagsAfter([
+        ["clockIn", "18:10"],
+        ["clockOut", "20:00"],
+      ]),
+    ).toEqual(["残業の申請なし"]);
   });
 
   it("L-13 AC-B27 割り当ての無い平日に働いた時間は、所定休日の時間で、所定外にしない", () => {

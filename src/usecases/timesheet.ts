@@ -12,6 +12,7 @@ import {
   flagsOf,
   isUnrecordedWorkday,
   unrecordedLabel,
+  workedRestLabel,
 } from "../domain/attendance-flags";
 import {
   SecondJobOrder,
@@ -27,23 +28,45 @@ import {
 } from "../domain/flex-settlement";
 import {
   calculateMonth,
+  calendarDayOf,
   flexWorkedMinutesOf,
   periodFrameMinutesOf,
   variableCountedMinutesOf,
   type VariablePeriod,
 } from "../domain/time-calculation";
 import { isMinorOn, minorWorkProblemsOf } from "../domain/minor-worker";
-import { variablePeriodMonthsFor } from "../domain/variable-yearly";
+import {
+  assignmentDeadlineOf,
+  variablePeriodMonthsFor,
+} from "../domain/variable-yearly";
 import {
   patternScheduledMinutesOf,
   WorkStyleKind,
+  endsAfterMidnight,
   isVariableKind,
   usesPatterns,
   weeklyWorkDaysOf,
   type WorkStyle,
 } from "../domain/work-style";
-import { calendarFor, DayType, dayTypeOf } from "../domain/calendar";
-import { holidaySwapsOf } from "../domain/substitute-holiday";
+import { addDays, calendarFor, DayType, dayTypeOf } from "../domain/calendar";
+import { intersect, minutesOf, splitIntervals } from "../domain/work-intervals";
+import { LeaveUnit } from "../domain/leave";
+import {
+  isWholeDayRest,
+  workedThroughRest,
+  type RestUnit,
+} from "../domain/partial-rest";
+import {
+  RequestKind,
+  RequestStatus,
+  type AttendanceRequest,
+} from "../domain/request";
+import {
+  DayNote,
+  dayNoteOf,
+  holidaySwapsOf,
+  isCompensatoryLeaveOn,
+} from "../domain/substitute-holiday";
 import { styleWithPattern } from "../domain/shift";
 import {
   closingPeriodOf,
@@ -56,7 +79,7 @@ import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
 import { usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
-import { personalDayTypeFor } from "./substitute-holiday";
+import { isWorkdayRest, personalDayTypeFor } from "./substitute-holiday";
 
 /** 勤務形態が見つからない時（読み込んだデータの欠けなど）は、9時から18時の固定時間として計算する */
 export const fallbackWorkStyle: WorkStyle = {
@@ -403,6 +426,25 @@ function calculateMonthlyTimesheet(
 }
 
 /**
+ * その人のその日が、休んでよいと決まっている日か。承認された休暇（半休と時間単位も）、承認された代休、育児休業や休職などの期間
+ * 打刻が無くても、記録なし、欠勤、未出勤にしない（AC-A03、AC-D21、AC-E24）
+ * 別々に書いて、代休が抜けていた（不具合 D-104）ので、休みの種類を足す時は、ここだけに足す
+ */
+export function isExcusedOn(
+  employee: Employee,
+  {
+    leaves,
+    requests,
+  }: Pick<ReturnType<typeof monthlyTimesheetOf>, "leaves" | "requests">,
+): (date: string) => boolean {
+  const leaveDates = new Set(leaves.map(({ date }) => date));
+  return (date) =>
+    leaveDates.has(date) ||
+    isCompensatoryLeaveOn(date, requests) ||
+    absenceOn(employee.absencePeriods, date) !== undefined;
+}
+
+/**
  * その人のその日が、出勤するはずの日か（出勤日）。打刻が無い時に、記録なし、欠勤、未出勤にしてよいかを決める
  * 勤務表の記録なし、遅刻と欠勤、今日の出勤の状況で、同じ見方を使う。別々に書いて食い違ったため（不具合 D-041、RT-10）
  * 日は、その月の締めの期間の中の日
@@ -412,7 +454,7 @@ export function scheduledWorkdayOf(
   employee: Employee,
   timesheet: Pick<
     ReturnType<typeof monthlyTimesheetOf>,
-    "result" | "styleOn" | "patternOn"
+    "result" | "styleOn" | "patternOn" | "requests"
   >,
 ): (date: string) => boolean {
   const settings = dependencies.repositories.settings.get();
@@ -428,13 +470,17 @@ export function scheduledWorkdayOf(
     timesheet.result.days.map((day) => [day.date, day.dayType]),
   );
   return (date) => {
+    // 振替は、割り当てより先に見る。シフトと変形の人は、出勤日にした日に割り当てが無く、休みにした日に割り当てが残るため（不具合 D-108）
+    const note = dayNoteOf(date, timesheet.requests);
+    if (note === DayNote.swappedWorkday) return true;
+    if (note === DayNote.swappedHoliday) return false;
     const dayStyle = timesheet.styleOn(date);
     // シフトは、割り当てのある日が出勤日。会社の休日でも割り当てがあれば出勤日
     if (dayStyle.kind === WorkStyleKind.shift) {
       return timesheet.patternOn(date) !== undefined;
     }
     const isWorkday = dayTypes.get(date) === DayType.workday;
-    // 変形労働時間制は、割り当てがあり、振替で休みにしていない日
+    // 変形労働時間制は、割り当てのある日
     if (usesPatterns(dayStyle.kind)) {
       return isWorkday && timesheet.patternOn(date) !== undefined;
     }
@@ -456,7 +502,7 @@ export function attentionByDateOf(
   const settings = dependencies.repositories.settings.get();
   const { startedOn } = settings;
   const timesheet = monthlyTimesheetOf(dependencies, employee, month);
-  const { result, punchesByDate, leaves, requests, styleOn } = timesheet;
+  const { result, punchesByDate, requests, styleOn } = timesheet;
   // シフトと変形で割り当ての無い日、週の所定労働日数の少ない人の平日は、記録なしにしない。D-025 の水平展開
   // 遅刻と欠勤、今日の出勤の状況と同じ見方を使う。D-041
   const isScheduledWorkday = scheduledWorkdayOf(
@@ -464,7 +510,16 @@ export function attentionByDateOf(
     employee,
     timesheet,
   );
-  const leaveDates = new Set(leaves.map(({ date }) => date));
+  const isExcused = isExcusedOn(employee, timesheet);
+  // 変形の人が振替で出勤する日には割り当てが無く、所定が0になる。働いた分が全部残業に見えないよう、代わりに休みにした日の所定と比べる（D-103、AC-C44）
+  const swaps = isVariableKind(timesheet.style.kind)
+    ? holidaySwapsOf(requests)
+    : [];
+  const comparedStyleOn = (date: string) => {
+    const swap = swaps.find(({ holiday }) => holiday === date);
+    const pattern = swap && timesheet.patternOn(swap.workday);
+    return pattern ? styleWithPattern(timesheet.style, pattern) : styleOn(date);
+  };
   // 前の勤務の退勤から、その日の最初の出勤までが会社の休息の時間に足りない日。月をまたいでも測る。AC-C20、L-50
   const restShortages = restShortagesOf(
     punchesByDate,
@@ -499,14 +554,20 @@ export function attentionByDateOf(
         retireDate: employee.retireDate,
         startedOn,
         hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
-        // 育児休業や休職などの期間の日は、欠勤ではないので記録なしにしない。AC-E24
-        hasLeave:
-          leaveDates.has(day.date) ||
-          absenceOn(employee.absencePeriods, day.date) !== undefined,
+        hasLeave: isExcused(day.date),
       })
         ? [unrecordedLabel]
         : []),
-      ...flagsOf(day, styleOn(day.date), requests, today),
+      ...(requests.some(
+        (r) =>
+          r.targetDate === day.date &&
+          r.status === RequestStatus.approved &&
+          isWorkdayRest(r),
+      ) &&
+      workOnRestOf(dependencies, employee, timesheet, day.date) !== undefined
+        ? [workedRestLabel]
+        : []),
+      ...flagsOf(day, comparedStyleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
       ...(driverProblems.get(day.date) ?? []),
       // 何分ずれたかを添え、パソコンの記録を別に見なくても確かめられるようにする
@@ -519,6 +580,81 @@ export function attentionByDateOf(
     if (attention.length > 0) byDate.set(day.date, attention);
   }
   return byDate;
+}
+
+/** その日の休みの単位。会社が決めた休暇（慶弔など）も入れる。代休と、単位の無い古い休暇は全日 */
+const restUnitsOn = (
+  requests: readonly AttendanceRequest[],
+  date: string,
+): RestUnit[] =>
+  requests
+    .filter(
+      ({ kind, status, targetDate }) =>
+        targetDate === date &&
+        status === RequestStatus.approved &&
+        (kind === RequestKind.leave || kind === RequestKind.compensatoryLeave),
+    )
+    .map(({ leave }) => leave ?? { unit: LeaveUnit.full });
+
+/**
+ * 休みの日に働いたか。その日の休みを合わせて見る。不具合 D-111、D-112、AC-E51、AC-E52
+ * - 1日の休み（全日、午前と午後の半休など）：その日に働いた（worked）か、前の日の勤務が0時を過ぎて続いた（overnight）か
+ * - 1日に満たない休み：休むはずの時間も働いた（partly）か。見方は workedThroughRest
+ * 年次有給休暇の1日は、原則として暦日の0時から24時（昭26.9.26 基収3964号、昭63.3.14 基発150号）。前の日の残業が0時を過ぎると、1日の休みにならない
+ * もともと0時をまたぐ勤務は、その勤務を含む続く24時間を1日とするので見ない。前の日と、休む日のどちらの勤務パターンでも同じ
+ * 退勤の打刻が無い勤務は、打刻漏れの印が出るので見ない
+ */
+export function workOnRestOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  timesheet: Pick<
+    ReturnType<typeof monthlyTimesheetOf>,
+    "result" | "punchesByDate" | "requests" | "style" | "styleOn" | "patternOn"
+  >,
+  date: string,
+): "worked" | "overnight" | "partly" | undefined {
+  const { result, punchesByDate, requests, styleOn, patternOn } = timesheet;
+  // シフトと変形の人が振替で出勤する日には割り当てが無いので、代わりに休みにした日の割り当てで見る
+  const swap = holidaySwapsOf(requests).find(({ holiday }) => holiday === date);
+  const swapped = swap && patternOn(swap.workday);
+  const ownStyle = swapped
+    ? styleWithPattern(timesheet.style, swapped)
+    : styleOn(date);
+  const units = restUnitsOn(requests, date);
+  // 夜勤の人が0時の後に出勤した勤務は、次の日の勤務になるので、前と後の日の打刻も渡す
+  const workedThrough = () =>
+    workedThroughRest({
+      date,
+      punches: [-1, 0, 1].map((n) => punchesByDate.get(addDays(date, n)) ?? []),
+      style: ownStyle,
+      units,
+    });
+  if (!isWholeDayRest(units, ownStyle.scheduledMinutes)) {
+    return workedThrough() ? "partly" : undefined;
+  }
+  if (result.days.some((d) => d.date === date && d.actualMinutes > 0)) {
+    return "worked";
+  }
+  const before = addDays(date, -1);
+  const { work } = splitIntervals(punchesByDate.get(before) ?? []);
+  // 1分に満たない打刻のずれは数えない（労働時間は1分単位で数える）
+  const reaches = minutesOf(intersect(work, [calendarDayOf(date)])) >= 1;
+  const { closingDay } = dependencies.repositories.settings.get();
+  // 前の日は前の月のことがあるので、日ごとに、その月の勤務形態と割り当てを引く
+  const isOvernight = (day: string) => {
+    const style = workStyleOf(
+      dependencies,
+      employee,
+      closingPeriodOf(monthOfDate(day, closingDay), closingDay).first,
+    );
+    const hours = usesPatterns(style.kind)
+      ? shiftPatternOn(dependencies, employee, style, day)
+      : style;
+    return hours !== undefined && endsAfterMidnight(hours);
+  };
+  if (reaches && !isOvernight(before) && !isOvernight(date)) return "overnight";
+  // 夜勤の前か後の日に数える勤務でも、休む日の所定の時間帯の半分より多く働けば、休んだことにならない
+  return workedThrough() ? "worked" : undefined;
 }
 
 /**
@@ -544,6 +680,47 @@ export function leaveWorkdayOf(
   }
   return (
     personalDayTypeFor(dependencies, employee.id)(date) === DayType.workday
+  );
+}
+
+/**
+ * 本人が休暇を申請できない休日か。働く日と決まっていない日は、休日と決めつけない
+ * シフトと変形労働時間制の人は、その月の割り当てがまだ1日も無ければ、先に休みの希望を出せるように申請できる
+ * 変形の人は、次の2つは割り当てが無くても決まっている（不具合 D-110）
+ * - 法定休日：割り当てがあっても法定休日のまま（AC-B25）
+ * - 割り当てを変えられる期限を過ぎた月：もう割り当てられず、全部の日が所定休日になる
+ */
+export function isDecidedHoliday(
+  dependencies: Dependencies,
+  employee: Employee,
+  date: string,
+): boolean {
+  if (leaveWorkdayOf(dependencies, employee, date)) return false;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const timesheet = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    monthOfDate(date, closingDay),
+  );
+  const { kind } = timesheet.styleOn(date);
+  if (kind !== WorkStyleKind.shift && !usesPatterns(kind)) return true;
+  if (
+    personalDayTypeFor(dependencies, employee.id)(date) ===
+      DayType.legalHoliday &&
+    isVariableKind(kind)
+  ) {
+    return true;
+  }
+  const deadline = assignmentDeadlineOf(
+    timesheet.style,
+    monthOfDate(date, closingDay),
+    timesheet.period.first,
+  );
+  if (deadline !== undefined && toBusinessDate(dependencies.now()) > deadline) {
+    return true;
+  }
+  return timesheet.result.days.some(
+    (day) => timesheet.patternOn(day.date) !== undefined,
   );
 }
 

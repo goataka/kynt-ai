@@ -133,6 +133,9 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await expect(closes).not.toContainText("2026-11");
 
         await openTab(page, "状況");
+        await page
+          .getByRole("button", { name: "気をつけること", exact: true })
+          .click();
         await page.getByLabel("月", { exact: true }).fill("2026-12");
         const items = page.getByRole("table", {
           name: /^2026-12の、あなたが承認する人（\d+人）の気をつけること$/,
@@ -153,6 +156,9 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
       await test.step("人事・労務（E002）：36協定の予告を見て、11月を締め、比例付与を確かめる", async () => {
         await switchUser(page, "E002");
         await openTab(page, "状況");
+        await page
+          .getByRole("button", { name: "気をつけること", exact: true })
+          .click();
         await page.getByLabel("月", { exact: true }).fill("2026-12");
         await expect(
           page

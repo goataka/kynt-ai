@@ -21,6 +21,7 @@ import {
 import type { AppState } from "./useAppState";
 import { TableScroll } from "./TableScroll";
 import { LongHint } from "./LongHint";
+import { useRepeatedSubmit } from "./useRepeatedSubmit";
 
 type Props = Readonly<{
   state: AppState;
@@ -176,6 +177,7 @@ export function HealthMeasureSection({ state, user, onError }: Props) {
   const [kind, setKind] = useState<string>(HealthMeasureKind.restInterval);
   const [detail, setDetail] = useState("");
   const [status, setStatus] = useState<string | undefined>(undefined);
+  const { isRepeated, remember } = useRepeatedSubmit();
   if (!canRecordHealthMeasures(user)) return null;
   const targets = isDateText(date)
     ? discretionaryEmployeesOn(dependencies, date)
@@ -186,6 +188,9 @@ export function HealthMeasureSection({ state, user, onError }: Props) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // 補足は記録した後に空にするので、比べる中身に入れない
+    const content = { employeeId, date, kind };
+    if (detail === "" && isRepeated(content)) return;
     const error = state.run(() =>
       recordHealthMeasure(dependencies, user, {
         employeeId: employeeId || (targets[0]?.id ?? ""),
@@ -197,6 +202,7 @@ export function HealthMeasureSection({ state, user, onError }: Props) {
     onError(error);
     if (error === undefined) {
       setDetail("");
+      remember(content);
       setStatus(
         `${date}の${healthMeasureKindLabels[kind as HealthMeasureKind]}を記録しました。`,
       );

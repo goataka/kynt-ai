@@ -18,6 +18,7 @@ import {
   lastAnnualLeaveDate,
   LeaveUnit,
   plannedAnnualLeaveBalance,
+  leavesOverlap,
   type TakenLeave,
 } from "../domain/leave";
 import {
@@ -50,18 +51,43 @@ export function takenLeaveOf(request: AttendanceRequest): TakenLeave[] {
   ];
 }
 
-/** 承認された休暇 */
+const overlaps = (a: TakenLeave, b: TakenLeave) =>
+  a.date === b.date && leavesOverlap(a.unit, b.unit);
+
+/**
+ * 同じ日に重なる休暇を1つにする。全日があれば全日を残し、同じ長さなら初めの1件を残す（D-107）
+ * 午前半休と午後半休、半休と時間単位は重ならないので、どちらも残す
+ */
+const withoutOverlap = (leaves: readonly TakenLeave[]) =>
+  leaves.filter(
+    (leave, index) =>
+      !leaves.some(
+        (other, at) =>
+          at !== index &&
+          overlaps(other, leave) &&
+          (other.unit === leave.unit
+            ? at < index
+            : other.unit === LeaveUnit.full),
+      ),
+  );
+
+/**
+ * 承認された休暇。同じ日に重なる休暇は、1日と数える
+ * 前の版では、同じ日の全日の年休を2件承認でき、残りが2日減り、年5日にも2日と数えた（不具合 D-107）
+ */
 export function takenLeavesOf(
   dependencies: Dependencies,
   employeeId: EmployeeId,
 ): TakenLeave[] {
-  return dependencies.repositories.requests
-    .list()
-    .filter(
-      (r) =>
-        r.applicantId === employeeId && r.status === RequestStatus.approved,
-    )
-    .flatMap(takenLeaveOf);
+  return withoutOverlap(
+    dependencies.repositories.requests
+      .list()
+      .filter(
+        (r) =>
+          r.applicantId === employeeId && r.status === RequestStatus.approved,
+      )
+      .flatMap(takenLeaveOf),
+  );
 }
 
 /**
@@ -92,19 +118,23 @@ export function annualLeaveGrantsOf(
   );
 }
 
-/** 承認待ちの年次有給休暇の日数。半日は0.5日 */
-function pendingAnnualLeaveDaysOf(
+/**
+ * 承認待ちの年次有給休暇。同じ日に重なる分と、承認された休暇と重なる分は入れない（D-107）
+ * 休暇の画面の申請中の日数と、年5日の申請中の日数で、同じ数え方を使う
+ */
+export function pendingAnnualLeavesOf(
   dependencies: Dependencies,
   employeeId: EmployeeId,
-) {
-  return dependencies.repositories.requests
+): TakenLeave[] {
+  const taken = takenLeavesOf(dependencies, employeeId);
+  const pending = dependencies.repositories.requests
     .list()
     .filter(
       (r) => r.applicantId === employeeId && r.status === RequestStatus.pending,
     )
     .flatMap(takenLeaveOf)
-    .filter((t) => t.typeId === annualLeaveTypeId)
-    .reduce((sum, t) => sum + annualDaysOf(t), 0);
+    .filter((leave) => !taken.some((other) => overlaps(other, leave)));
+  return withoutOverlap(pending).filter((t) => t.typeId === annualLeaveTypeId);
 }
 
 /**
@@ -140,7 +170,11 @@ export function leaveSummaryOf(
       taken,
       today,
     ),
-    pendingDays: pendingAnnualLeaveDaysOf(dependencies, employee.id),
+    // 半日は0.5日。時間単位は、1日の所定に対する割合
+    pendingDays: pendingAnnualLeavesOf(dependencies, employee.id).reduce(
+      (sum, t) => sum + annualDaysOf(t),
+      0,
+    ),
     fiveDays: fiveDayStatuses(
       grants,
       taken,

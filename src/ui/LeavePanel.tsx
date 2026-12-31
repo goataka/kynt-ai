@@ -31,6 +31,7 @@ import { LeaveDesignationForm } from "./LeaveDesignationForm";
 import { LeavePlanForm } from "./LeavePlanForm";
 import { LongHint } from "./LongHint";
 import type { RequestPrefill } from "./RequestPanel";
+import { UnrestedLeaveList } from "./UnrestedLeaveList";
 
 type Props = Readonly<{
   state: AppState;
@@ -95,6 +96,7 @@ export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
             state={state}
             onDesignate={(employeeId) => setDesignee({ employeeId })}
           />
+          <UnrestedLeaveList dependencies={dependencies} />
           <h3>自分の休暇</h3>
         </>
       )}

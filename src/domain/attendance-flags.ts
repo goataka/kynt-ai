@@ -2,7 +2,7 @@ import type { AttendanceRequest } from "./request";
 import { RequestKind, RequestStatus } from "./request";
 import { DayType } from "./calendar";
 import type { DailyResult } from "./time-calculation";
-import { WorkStyleKind, type WorkStyle } from "./work-style";
+import { hasSetHours, type WorkStyle } from "./work-style";
 
 /**
  * 1日の実労働が16時間を超えたら長時間の印を付ける。打刻は上限で切らない
@@ -41,12 +41,7 @@ export function discrepancyOf(
   requests: readonly AttendanceRequest[],
   today: string,
 ): string | undefined {
-  if (
-    (style.kind !== WorkStyleKind.fixed &&
-      style.kind !== WorkStyleKind.shift) ||
-    day.date >= today ||
-    day.missingClockOut
-  ) {
+  if (!hasSetHours(style.kind) || day.date >= today || day.missingClockOut) {
     return undefined;
   }
   const worked =
@@ -82,6 +77,9 @@ export function flagsOf(
     discrepancyOf(day, style, requests, today),
   ].filter((flag) => flag !== undefined);
 }
+
+/** 年次有給休暇、子の看護等休暇、介護休暇、代休で休むはずの時間に働いた時に出す印。休んだことにならず、残りだけが減る（不具合 D-111、D-112、AC-E51、AC-E52） */
+export const workedRestLabel = "休暇の日に勤務";
 
 /** 出勤日なのに打刻も休暇も無い過ぎた日に出す印。欠勤かどうかは会社の決まりで決めるので、記録が無いことだけを示す */
 export const unrecordedLabel = "記録なし";
