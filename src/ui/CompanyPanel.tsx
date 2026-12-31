@@ -25,6 +25,8 @@ import { TwoStepApprovalForm } from "./TwoStepApprovalForm";
 import { WorkSitesForm } from "./WorkSitesForm";
 import { HourlyAnnualLeaveForm } from "./HourlyAnnualLeaveForm";
 import { LongHint } from "./LongHint";
+import { DayLabel } from "./DayLabel";
+import { SubTabs } from "./SubTabs";
 
 type Props = Readonly<{
   state: AppState;
@@ -61,70 +63,68 @@ const weekdays: readonly { day: Weekday; label: string }[] = [
 const labelOf = (day: number) =>
   weekdays.find((weekday) => weekday.day === day)?.label ?? "";
 
+/** 画面の中の切り替え。年に何度か開く設定なので、決めることの種類で分ける。要件 K-26、AC-K111 */
+const views = {
+  holidays: "休日",
+  leaveTypes: "休暇の種類",
+  restAndApproval: "休息と承認",
+  workSites: "勤務先",
+  file: "設定ファイル",
+} as const;
+type View = keyof typeof views;
+
 export function CompanyPanel({ state, user, onError }: Props) {
   // 保存が済んだことを、読み上げにも知らせる。欄は画面に1つにする。AC-K31
   const [status, setStatus] = useStatusMessage();
   // 設定ファイルを読み込んだ後に、各欄を読み込んだ値で出し直す
   const [loaded, setLoaded] = useState(0);
   const [removing, setRemoving] = useState<string>();
+  const [view, setView] = useState<View>("holidays");
   const removal = { removing, onRemoving: setRemoving };
   /** 休日か休暇の種類を変えたら、開いていた確かめを畳む */
   const onDone = (message: string | undefined) => {
     setRemoving(undefined);
     setStatus(message);
   };
+  const form = { state, user, onError, onDone };
   return (
     <section aria-labelledby="company-heading">
       <h2 id="company-heading">会社のルール</h2>
-      <Fragment key={loaded}>
-        <CalendarForm
-          {...removal}
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={onDone}
-        />
-        <LeaveTypesForm
-          {...removal}
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={onDone}
-        />
-        <RestIntervalForm
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={onDone}
-        />
-        <TwoStepApprovalForm
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={onDone}
-        />
-        <WorkSitesForm
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={onDone}
-        />
-        <HourlyAnnualLeaveForm
-          state={state}
-          user={user}
-          onError={onError}
-          onDone={onDone}
-        />
-      </Fragment>
-      <RuleSettingsFile
-        state={state}
-        user={user}
-        onError={onError}
-        onDone={(message) => {
-          onDone(message);
-          if (message !== undefined) setLoaded((count) => count + 1);
+      <SubTabs
+        label="会社のルールの切り替え"
+        tabs={views}
+        value={view}
+        onChange={(to) => {
+          setRemoving(undefined);
+          setView(to);
         }}
       />
+      {/* 書きかけの欄が、切り替えても消えないよう、隠すだけにする */}
+      <Fragment key={loaded}>
+        <div hidden={view !== "holidays"}>
+          <CalendarForm {...form} {...removal} />
+        </div>
+        <div hidden={view !== "leaveTypes"}>
+          <LeaveTypesForm {...form} {...removal} />
+          <HourlyAnnualLeaveForm {...form} />
+        </div>
+        <div hidden={view !== "restAndApproval"}>
+          <RestIntervalForm {...form} />
+          <TwoStepApprovalForm {...form} />
+        </div>
+        <div hidden={view !== "workSites"}>
+          <WorkSitesForm {...form} />
+        </div>
+      </Fragment>
+      <div hidden={view !== "file"}>
+        <RuleSettingsFile
+          {...form}
+          onDone={(message) => {
+            onDone(message);
+            if (message !== undefined) setLoaded((count) => count + 1);
+          }}
+        />
+      </div>
       <StatusMessage shown={status} />
     </section>
   );
@@ -221,8 +221,8 @@ function RemoveButton({
       <p>{text}</p>
     </ConfirmBox>
   ) : (
-    <button type="button" onClick={onAsk}>
-      {label}
+    <button type="button" aria-label={label} onClick={onAsk}>
+      外す
     </button>
   );
 }
@@ -252,7 +252,10 @@ function CalendarForm({
     onDone(message === undefined ? done : undefined);
     return message === undefined;
   };
-  const shown = calendar.holidays.filter((date) => date.startsWith(year));
+  const shown = calendar.holidays
+    .filter((date) => date.startsWith(year))
+    .toSorted();
+  const months = [...new Set(shown.map((date) => date.slice(0, 7)))];
   const years = [
     ...new Set([year, ...calendar.holidays.map((date) => date.slice(0, 4))]),
   ].sort();
@@ -363,26 +366,37 @@ function CalendarForm({
           ))}
         </select>
       </label>
-      <ul aria-label={`${year}年の休日`}>
-        {shown.map((date) => (
-          <li key={date}>
-            {date}{" "}
-            <RemoveButton
-              label={`${date}を外す`}
-              text={`${date}を会社の休日から外します。`}
-              isAsking={removing === date}
-              onAsk={() => onRemoving(date)}
-              onCancel={() => onRemoving(undefined)}
-              onRemove={() =>
-                save(
-                  {
-                    ...calendar,
-                    holidays: calendar.holidays.filter((d) => d !== date),
-                  },
-                  `${date}を休日から外しました。`,
-                )
-              }
-            />
+      <ul className="holiday-months" aria-label={`${year}年の休日`}>
+        {months.map((month) => (
+          <li key={month}>
+            <span className="holiday-month">{Number(month.slice(5))}月</span>
+            <ul className="holiday-days">
+              {shown
+                .filter((date) => date.startsWith(month))
+                .map((date) => (
+                  <li key={date} data-asking={removing === date || undefined}>
+                    <DayLabel date={date} />
+                    <RemoveButton
+                      label={`${date}を外す`}
+                      text={`${date}を会社の休日から外します。`}
+                      isAsking={removing === date}
+                      onAsk={() => onRemoving(date)}
+                      onCancel={() => onRemoving(undefined)}
+                      onRemove={() =>
+                        save(
+                          {
+                            ...calendar,
+                            holidays: calendar.holidays.filter(
+                              (d) => d !== date,
+                            ),
+                          },
+                          `${date}を休日から外しました。`,
+                        )
+                      }
+                    />
+                  </li>
+                ))}
+            </ul>
           </li>
         ))}
       </ul>

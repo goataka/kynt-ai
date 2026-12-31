@@ -3497,3 +3497,44 @@ details summary {
     white-space: normal;
   }
 }
+
+/* 会社の休日。月ごとに1行にし、日と「外す」を1組の札で横に並べる */
+.holiday-months,
+.holiday-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.holiday-months > li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.holiday-month {
+  line-height: 2.75rem;
+  font-weight: 600;
+}
+
+.holiday-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.holiday-days > li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+/* 確かめの欄は、札の並びから外して1行に広げる */
+.holiday-days > li[data-asking] {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}

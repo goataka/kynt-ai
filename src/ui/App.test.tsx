@@ -1204,6 +1204,7 @@ describe("申請と承認の画面", () => {
   it("AC-A13 人事・労務が勤務先の一覧を決めると、打刻の場所の名前で選べる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    fireEvent.click(screen.getByRole("button", { name: "勤務先" }));
     fireEvent.change(
       screen.getByLabelText(
         "勤務先の名前（1行に1つ、読点かカンマで区切ってもよい）",
@@ -1230,6 +1231,7 @@ describe("申請と承認の画面", () => {
   it("AC-D29 残業を2段の承認にすると、上長の承認の後に上長の上長が承認して決まる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    fireEvent.click(screen.getByRole("button", { name: "休息と承認" }));
     fireEvent.click(screen.getByLabelText("残業を2段の承認にする"));
     fireEvent.click(screen.getByRole("button", { name: "2段の承認を決める" }));
     expect(
@@ -1962,6 +1964,7 @@ describe("申請と承認の画面", () => {
   it("L-14 AC-E41 人事・労務が時間単位の年休の協定を入れると、年次有給休暇を時間単位で申請できる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    fireEvent.click(screen.getByRole("button", { name: "休暇の種類" }));
     fireEvent.change(
       screen.getByLabelText("時間単位の年休の労使協定（名前か締結日）"),
       { target: { value: "時間単位年休の協定（2026-04-01締結）" } },
@@ -3557,6 +3560,7 @@ describe("申請と承認の画面", () => {
   it("AC-I07 AC-I09 システム管理者が理由と承認を書いて休暇の種類を足すと、ルールの変更だけに絞った監査ログに理由と承認が出る", async () => {
     await renderWithDemoData("E001");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    fireEvent.click(screen.getByRole("button", { name: "休暇の種類" }));
     // 理由と承認の欄は、使う時だけ開く。書いたことは、閉じていても見出しで分かる（AC-I09）
     const summary = () =>
       screen.getByText(/^休暇の種類の変更の理由と承認（/, {
@@ -4173,6 +4177,7 @@ describe("申請と承認の画面", () => {
   it("AC-K62 人事は会社のルールのタブで会社のルールの設定ファイルを読み込め、休息の時間の欄が読み込んだ値になる", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    fireEvent.click(screen.getByRole("button", { name: "設定ファイル" }));
     const file = new File(
       [
         JSON.stringify({
@@ -4196,6 +4201,7 @@ describe("申請と承認の画面", () => {
         "設定ファイルから、勤務間インターバルを変えました。勤怠の記録は変えていません。",
       ),
     ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "休息と承認" }));
     const input = screen.getByRole("spinbutton", {
       name: "休息の時間（時間）",
     }) as HTMLInputElement;
@@ -4205,6 +4211,7 @@ describe("申請と承認の画面", () => {
   it("L-50 AC-C21 人事は会社のルールのタブで勤務間インターバルの休息の時間を決められる。初めは11時間", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    fireEvent.click(screen.getByRole("button", { name: "休息と承認" }));
     const input = screen.getByRole("spinbutton", {
       name: "休息の時間（時間）",
     }) as HTMLInputElement;
@@ -4360,8 +4367,67 @@ describe("申請と承認の画面", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "会社のルール" }),
     ).toBeTruthy();
-    for (const name of ["休日の決まり", "勤務間インターバル", "休暇の種類"])
-      expect(screen.getByRole("heading", { level: 3, name })).toBeTruthy();
+    const headings = () =>
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map(({ textContent }) => textContent);
+    const views = within(
+      screen.getByRole("group", { name: "会社のルールの切り替え" }),
+    );
+    // 初めに休日が出て、ほかの設定は切り替えた先にだけ出る（AC-K111）
+    for (const [view, names] of [
+      ["休日", ["休日の決まり", "祝日と会社の休日"]],
+      ["休暇の種類", ["休暇の種類", "時間単位の年休"]],
+      ["休息と承認", ["勤務間インターバル", "2段の承認"]],
+      ["勤務先", ["勤務先の一覧"]],
+      ["設定ファイル", ["会社のルールの設定ファイル"]],
+    ] as const) {
+      if (view !== "休日")
+        fireEvent.click(views.getByRole("button", { name: view }));
+      expect(headings()).toEqual(names);
+    }
+  });
+
+  it("AC-K111 書きかけの欄は切り替えても消えず、外す前の確かめは畳む。休日は月ごとに、日の順に並ぶ", async () => {
+    vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+    await renderWithDemoData("E002");
+    fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    const views = within(
+      screen.getByRole("group", { name: "会社のルールの切り替え" }),
+    );
+    const show = (name: string) =>
+      fireEvent.click(views.getByRole("button", { name }));
+    const list = () => screen.getByRole("list", { name: "2026年の休日" });
+    const dates = () =>
+      within(list())
+        .getAllByRole("button", { name: /を外す$/ })
+        .map((button) => button.getAttribute("aria-label") ?? "");
+    fireEvent.change(screen.getByLabelText("足す休日"), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "休日を足す" }));
+    expect(dates()).toContain("2026-12-01を外す");
+    expect(dates()).toEqual(dates().toSorted());
+    const months = [...list().querySelectorAll(".holiday-month")].map(
+      ({ textContent }) => textContent,
+    );
+    expect(new Set(months).size).toBe(months.length);
+    expect(months.at(-1)).toBe("12月");
+
+    fireEvent.click(screen.getByRole("button", { name: "2026-12-01を外す" }));
+    show("休暇の種類");
+    fireEvent.change(screen.getByLabelText("足す休暇の名前（必須）"), {
+      target: { value: "リフレ" },
+    });
+    show("休日");
+    expect(
+      screen.queryByRole("button", { name: "外すのを確定する" }),
+    ).toBeNull();
+    show("休暇の種類");
+    expect(
+      (screen.getByLabelText("足す休暇の名前（必須）") as HTMLInputElement)
+        .value,
+    ).toBe("リフレ");
   });
 
   it("AC-H10 AC-E14 H-03 E-05 人事が会社の休日と休暇の種類を足せる", async () => {
@@ -4379,6 +4445,7 @@ describe("申請と承認の画面", () => {
       ),
     ).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: "休暇の種類" }));
     fireEvent.change(screen.getByLabelText("足す休暇の名前（必須）"), {
       target: { value: "リフレッシュ休暇" },
     });
@@ -4390,14 +4457,10 @@ describe("申請と承認の画面", () => {
       ),
     ).toBeTruthy();
 
-    // 休日と休暇の種類を合わせて、確かめの欄は1つだけ開き、確かめた1つだけを外す（AC-K106）
+    // 確かめの欄は1つだけ開き、確かめた1つだけを外す（AC-K106）
     const press = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
-    press("2026-12-28を外す");
     press("リフレッシュ休暇を外す");
-    expect(
-      screen.getByRole("button", { name: "2026-12-28を外す" }),
-    ).toBeTruthy();
     expect(
       descriptionOf(screen.getByRole("button", { name: "外すのを確定する" })),
     ).toBe("リフレッシュ休暇を休暇の種類から外します。");
@@ -4406,6 +4469,18 @@ describe("申請と承認の画面", () => {
     expect(
       screen.queryByRole("button", { name: "リフレッシュ休暇を外す" }),
     ).toBeNull();
+
+    press("休日");
+    press("2026-12-28を外す");
+    press("2026-12-29を外す");
+    expect(
+      screen.getByRole("button", { name: "2026-12-28を外す" }),
+    ).toBeTruthy();
+    expect(
+      descriptionOf(screen.getByRole("button", { name: "外すのを確定する" })),
+    ).toBe("2026-12-29を会社の休日から外します。");
+    press("外すのを確定する");
+    expect(screen.getByText("2026-12-29を休日から外しました。")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "2026-12-28を外す" }),
     ).toBeTruthy();
@@ -6344,6 +6419,7 @@ describe("誤りのある欄（使いやすさの見直し2）", () => {
   it("AC-K11 休暇の種類の名前が空なら、名前の欄に誤りの印を付け、直して足すと印が消える", async () => {
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "会社のルール" }));
+    fireEvent.click(screen.getByRole("button", { name: "休暇の種類" }));
 
     fireEvent.click(screen.getByRole("button", { name: "休暇の種類を足す" }));
     expect(screen.getByRole("alert").textContent).toBe(
