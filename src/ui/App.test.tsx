@@ -1261,7 +1261,7 @@ describe("申請と承認の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: "申請" }));
     expect(
       within(screen.getByRole("list", { name: "自分の申請" })).getByText(
-        /（1段目は承認済み）/,
+        /1段目は承認済み/,
       ),
     ).toBeTruthy();
 
@@ -1389,6 +1389,64 @@ describe("申請と承認の画面", () => {
     ).toBe("申請");
     submit();
     expect(nav().getByRole("button", { name: "申請" })).toBeTruthy();
+  });
+
+  it("AC-D38 差し戻された申請から「直して出し直す」を押すと、前の中身と差し戻した人の文が出て、直して出すと前の申請が残る", async () => {
+    await renderWithDemoData();
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const valueOf = (label: string) =>
+      (screen.getByLabelText(label) as HTMLInputElement).value;
+    const rows = () =>
+      within(screen.getByRole("list", { name: "自分の申請" }))
+        .getAllByRole("listitem")
+        .map((row) => row.textContent);
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    change("対象の日", "2026-12-10");
+    change("時間", "2");
+    change("分", "30");
+    change("理由", "棚卸し");
+    press("申請する");
+
+    await switchUser("E001");
+    press("承認（1件）");
+    press("差し戻す");
+    change("本人に伝えること（必須）", "日が違います");
+    press("差し戻しを確定する");
+
+    await switchUser("E010");
+    press("申請（差し戻し1件）");
+    expect(rows()[0]).toContain("さんから：日が違います");
+    press("直して出し直す");
+    const note = screen.getByRole("group", { name: "出し直す申請" });
+    expect(document.activeElement).toBe(note);
+    expect(note.textContent).toMatch(
+      /残業を、直して出し直します。.*日が違います/,
+    );
+    expect(
+      ["対象の日", "時間", "分", "理由"].map((label) => valueOf(label)),
+    ).toEqual(["2026-12-10", "2", "30", "棚卸し"]);
+
+    // やめると、欄は初めの形に戻り、押したボタンへ戻る
+    press("出し直すのをやめる");
+    expect(screen.queryByRole("group", { name: "出し直す申請" })).toBeNull();
+    expect(valueOf("理由")).toBe("");
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "直して出し直す" }),
+    );
+
+    press("直して出し直す");
+    change("対象の日", "2026-12-09");
+    press("申請する");
+    expect(screen.getByText("申請しました。")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "出し直す申請" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "直して出し直す" })).toBeNull();
+    expect(screen.getByRole("button", { name: "申請" })).toBeTruthy();
+    const rowOf = (date: string) => rows().find((row) => row?.includes(date));
+    expect(rowOf("2026-12-09")).toMatch(/残業.*承認待ち/);
+    expect(rowOf("2026-12-10")).toMatch(/残業.*差し戻し/);
   });
 
   it("AC-D13 上長が承認待ちの申請を選んで、確かめてからまとめて承認する", async () => {
@@ -1884,7 +1942,8 @@ describe("申請と承認の画面", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "申請する" }));
     const name = /年次有給休暇、勤務の前半の半休/;
-    expect(await screen.findByText(name)).toBeTruthy();
+    const mine = screen.getByRole("list", { name: "自分の申請" });
+    expect((await within(mine).findAllByText(name)).length).toBeGreaterThan(0);
 
     await switchUser("E008");
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));

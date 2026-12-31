@@ -2,7 +2,7 @@ import { leaveTextOn } from "../usecases/leave-text";
 import { HealthInterviewRequestSection } from "./HealthInterviewPanel";
 import { dateInputMax } from "./date-input";
 import { workDateGroupsOf } from "../usecases/work-dates";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   fromBusinessDateTime,
   isDateText,
@@ -20,15 +20,10 @@ import {
 import {
   RequestKind,
   requestKindLabels,
-  requestStatusLabels,
+  type AttendanceRequest,
   type CorrectedPunch,
 } from "../domain/request";
-import {
-  annualLeaveTypeId,
-  LeaveUnit,
-  leaveUnitLabels,
-  type LeaveDetail,
-} from "../domain/leave";
+import { annualLeaveTypeId, LeaveUnit, leaveUnitLabels } from "../domain/leave";
 import {
   familyLeaveAmountText,
   isFamilyLeaveType,
@@ -46,15 +41,19 @@ import {
   correctionDayOf,
   proxyTargetsOf,
   submitRequest,
-  withdrawRequest,
 } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { useFieldErrors } from "./field-error";
-import { ConfirmBox } from "./ConfirmBox";
-import { ownRequestsOf } from "./own-requests";
+import { DayLabel } from "./DayLabel";
+import { focusAfterPress } from "./focus-in-view";
+import { OwnRequests, resubmitButtonId } from "./OwnRequests";
+import {
+  emptyDraft,
+  requestDraftOf,
+  type CorrectionForm,
+} from "./request-draft";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
-import { reasonText, requestSummary } from "./request-summary";
 
 type Props = Readonly<{
   state: AppState;
@@ -64,15 +63,6 @@ type Props = Readonly<{
   correctionDate?: string | undefined;
   /** 勤務表の要確認の日から開いた時の、申請の日と種類（PURE の P-6、AC-K73） */
   prefill?: RequestPrefill | undefined;
-}>;
-
-type CorrectionForm = Readonly<{
-  kind: PunchKind;
-  time: string;
-  /** 次の日の打刻。0時を越えた退勤など、勤務の日の次の日の打刻を直す時（新-54）。選ぶまでは、時刻と打刻から見立てる（新-80） */
-  nextDay: boolean | undefined;
-  location: WorkLocation;
-  replacesPunchId: string;
 }>;
 
 /**
@@ -101,25 +91,48 @@ function toCorrectedPunch(
   };
 }
 
-export function RequestPanel({
+type FormProps = Props &
+  Readonly<{
+    /** 差し戻された申請。欄に前の中身を入れて、直して出し直す（AC-D38） */
+    original: AttendanceRequest | undefined;
+    onCancelResubmit: () => void;
+    onSubmit: () => void;
+    onDone: (message: string | undefined) => void;
+  }>;
+
+function RequestForm({
   state,
   user,
   onError,
   correctionDate,
   prefill,
-}: Props) {
+  original,
+  onCancelResubmit,
+  onSubmit,
+  onDone,
+}: FormProps) {
   const { dependencies } = state;
+  const [draft] = useState(() =>
+    original === undefined
+      ? emptyDraft
+      : requestDraftOf(dependencies, original),
+  );
   const [kind, setKind] = useState<RequestKind>(
-    prefill !== undefined
-      ? RequestKind[prefill.kind]
-      : correctionDate === undefined
-        ? RequestKind.overtime
-        : RequestKind.punchCorrection,
+    original !== undefined
+      ? original.kind
+      : prefill !== undefined
+        ? RequestKind[prefill.kind]
+        : correctionDate === undefined
+          ? RequestKind.overtime
+          : RequestKind.punchCorrection,
   );
   const [targetDate, setTargetDate] = useState(
-    prefill?.date ?? correctionDate ?? toBusinessDate(dependencies.now()),
+    original?.targetDate ??
+      prefill?.date ??
+      correctionDate ??
+      toBusinessDate(dependencies.now()),
   );
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(original?.reason ?? "");
   // 自分で入れた日は、申請の種類を変えた時に空にする。前の種類の日のまま出さないように（PURE の P-5、AC-K79）
   // 勤務表の「申請へ」から入れた日と、最初の今日の日は残す
   const [dateTouched, setDateTouched] = useState(false);
@@ -138,24 +151,20 @@ export function RequestPanel({
       : correctionDate === undefined
         ? PunchKind.clockIn
         : PunchKind.clockOut;
-  const [correction, setCorrection] = useState<CorrectionForm>({
-    kind: firstPunchKind,
-    time: "",
-    nextDay: undefined,
-    location: WorkLocation.office,
-    replacesPunchId: "",
-  });
+  const [correction, setCorrection] = useState<CorrectionForm>(
+    original === undefined
+      ? { ...draft.correction, kind: firstPunchKind }
+      : draft.correction,
+  );
   // 休憩の始まりと一緒に直す、休憩の終わりの時刻。空なら始まりだけを直す（AC-D33）
-  const [breakEndTime, setBreakEndTime] = useState("");
-  const [leave, setLeave] = useState<LeaveDetail>({
-    typeId: annualLeaveTypeId,
-    unit: LeaveUnit.full,
-  });
-  const [plannedHours, setPlannedHours] = useState("1");
-  const [plannedRestMinutes, setPlannedRestMinutes] = useState("0");
-  const [swapDate, setSwapDate] = useState("");
-  const [sourceRequestId, setSourceRequestId] = useState("");
-  const [status, setStatus] = useStatusMessage();
+  const [breakEndTime, setBreakEndTime] = useState(draft.breakEndTime);
+  const [leave, setLeave] = useState(draft.leave);
+  const [plannedHours, setPlannedHours] = useState(draft.plannedHours);
+  const [plannedRestMinutes, setPlannedRestMinutes] = useState(
+    draft.plannedRestMinutes,
+  );
+  const [swapDate, setSwapDate] = useState(draft.swapDate);
+  const [sourceRequestId, setSourceRequestId] = useState(draft.sourceRequestId);
   const { record, fieldProps } = useFieldErrors();
   const isCorrection = kind === RequestKind.punchCorrection;
   const isWork =
@@ -247,7 +256,6 @@ export function RequestPanel({
         .list()
         .filter((r) => r.applicantId === applicant.id)
     : mine;
-  const { shown, older } = ownRequestsOf(mine, dependencies.now());
   const sources = compensatorySourcesOf(applicantRequests);
   const pastSwapDayNote = isSwap
     ? pastSwapDayNoteOf(dependencies, {
@@ -257,25 +265,16 @@ export function RequestPanel({
       })
     : undefined;
 
-  // 続けて押すと、上へ詰まった次の申請も取り消されるので、確かめてから行う。欄は1つだけ開く（D-091、AC-K106）
-  const [withdrawing, setWithdrawing] = useState<string>();
-  const withdraw = (requestId: string) => {
-    setWithdrawing(undefined);
-    const error = state.run(() =>
-      withdrawRequest(dependencies, requestId, user.id),
-    );
-    onError(error);
-    setStatus(error === undefined ? "申請を取り消しました。" : undefined);
-  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setWithdrawing(undefined);
+    onSubmit();
     // 時刻を作るのも確かめの中で行う。無い日付だと時刻を作る所で例外になり、知らせが出ないため。D-052、AC-D30
     const error = state.run(
       () =>
         submitRequest(dependencies, {
           applicantId: applicant.id,
           proxyId: isProxy ? user.id : undefined,
+          resubmitsId: isProxy ? undefined : original?.id,
           kind,
           targetDate,
           reason,
@@ -311,7 +310,7 @@ export function RequestPanel({
       record(),
     );
     onError(error);
-    setStatus(
+    onDone(
       error === undefined
         ? isProxy
           ? `${applicant.name}さんの代わりに申請しました。`
@@ -321,439 +320,477 @@ export function RequestPanel({
     if (!error) setReason("");
   };
 
-  const itemOf = (r: (typeof mine)[number]) => {
-    const summary = requestSummary(r, leaveTypes, mine, (request, detail) =>
-      leaveTextOn(
-        dependencies,
-        request.applicantId,
-        request.targetDate,
-        detail,
-      ),
-    );
-    return (
-      <li key={r.id}>
-        {summary}：{requestStatusLabels[r.status]}
-        {r.status === "pending" &&
-          r.firstDeciderId !== undefined &&
-          "（1段目は承認済み）"}
-        {r.decisionComment && `（${r.decisionComment}）`}
-        {r.deciderOnBehalfOf !== undefined && r.deciderId !== undefined && (
-          <span className="hint">
-            {` ${nameOfEmployee(r.deciderId)}さんが、${nameOfEmployee(r.deciderOnBehalfOf)}さんの代理で${r.status === "returned" ? "差し戻し" : "承認"}`}
-          </span>
-        )}
-        <span className="hint"> {reasonText(r)}</span>
-        {r.proxyId !== undefined && (
-          <span className="hint">
-            {` ${nameOfEmployee(r.proxyId)}さんが代わりに申請`}
-          </span>
-        )}
-        {r.status === "pending" &&
-          (withdrawing === r.id ? (
-            <ConfirmBox
-              confirmLabel="取り消しを確定する"
-              onConfirm={() => withdraw(r.id)}
-              onCancel={() => setWithdrawing(undefined)}
+  return (
+    <form onSubmit={submit}>
+      {original !== undefined && !isProxy && (
+        <ResubmitNote
+          original={original}
+          decider={
+            original.deciderId === undefined
+              ? undefined
+              : nameOfEmployee(original.deciderId)
+          }
+          onCancel={onCancelResubmit}
+        />
+      )}
+      {proxyTargets.length > 0 && (
+        <>
+          <label>
+            誰の申請か
+            <select
+              value={applicant.id}
+              onChange={(e) => {
+                setApplicantId(e.target.value);
+                setCorrection({ ...correction, nextDay: undefined });
+              }}
+              aria-describedby="proxy-hint"
             >
-              <p>
-                {summary}
-                の申請を取り消します。取り消した申請は戻せません。要る時は、申請し直します。
-              </p>
-            </ConfirmBox>
-          ) : (
-            <button type="button" onClick={() => setWithdrawing(r.id)}>
-              取り消す
-            </button>
+              <option value={user.id}>自分</option>
+              {proxyTargets.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {`${e.name}（${e.id}）の代わりに`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p id="proxy-hint" className="hint">
+            部下や従業員が打刻や申請を忘れた時に、本人に代わって申請できます。代わりに申請したことは、申請と監査ログに残り、承認する人にも出ます。
+          </p>
+        </>
+      )}
+      <label>
+        申請の種類
+        <select
+          value={kind}
+          onChange={(e) => changeKind(e.target.value as RequestKind)}
+        >
+          {Object.values(RequestKind).map((value) => (
+            <option key={value} value={value}>
+              {requestKindLabels[value]}
+            </option>
           ))}
-      </li>
-    );
-  };
+        </select>
+      </label>
+      <label>
+        {isSwap ? "出勤日にする休日" : isCompensatory ? "代休の日" : "対象の日"}
+        <input
+          type="date"
+          max={dateInputMax}
+          value={targetDate}
+          onChange={(e) => {
+            setTargetDate(e.target.value);
+            setCorrection({ ...correction, nextDay: undefined });
+            setDateTouched(true);
+            setDateCleared(false);
+          }}
+          required
+          {...fieldProps("targetDate")}
+        />
+      </label>
+      {dateCleared && targetDate === "" && (
+        <p className="hint" role="status">
+          申請の種類を変えたので、日を入れ直してください。
+        </p>
+      )}
+      {isSwap && (
+        <fieldset>
+          <legend>振替休日</legend>
+          <p className="hint">
+            休日を出勤日にし、代わりに出勤日を休みにします。休日の前の日までに承認されると、休日に働いた時間は休日の労働になりません。週40時間を超えた分は法定外です。どちらの週にも休日を1日以上残してください。
+          </p>
+          <label>
+            休みにする出勤日
+            <input
+              type="date"
+              max={dateInputMax}
+              value={swapDate}
+              onChange={(e) => setSwapDate(e.target.value)}
+              required
+            />
+          </label>
+          {pastSwapDayNote && (
+            <p role="note" aria-label="休みにする日の注意">
+              {pastSwapDayNote}
+            </p>
+          )}
+        </fieldset>
+      )}
+      {isCompensatory && (
+        <fieldset>
+          <legend>代休</legend>
+          <p className="hint">
+            休日に働いた後で、代わりに出勤日に休みます。休日に働いた時間は休日の労働のまま数えます。年次有給休暇は使いません。
+          </p>
+          <label>
+            元の休日出勤
+            <select
+              value={sourceRequestId}
+              onChange={(e) => setSourceRequestId(e.target.value)}
+            >
+              {sources.length === 0 && (
+                <option value="">承認された休日出勤がありません</option>
+              )}
+              {sources.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.targetDate}の休日出勤
+                </option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
+      )}
+      {isCorrection && (
+        <fieldset>
+          <legend>正しい打刻</legend>
+          <label>
+            打刻の種類
+            <select
+              value={correction.kind}
+              onChange={(e) => {
+                setCorrection({
+                  ...correction,
+                  kind: e.target.value as PunchKind,
+                });
+              }}
+            >
+              {Object.values(PunchKind).map((value) => (
+                <option key={value} value={value}>
+                  {punchKindLabels[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            時刻
+            <input
+              type="time"
+              value={correction.time}
+              onChange={(e) =>
+                setCorrection({ ...correction, time: e.target.value })
+              }
+              required
+              {...fieldProps("correctedPunch", {
+                hint: "corrected-time-hint",
+              })}
+            />
+          </label>
+          <p className="hint" id="corrected-time-hint">
+            実際に働いた時刻を入れてください。元の打刻は消えずに残ります。
+            {prefill?.scheduledTime !== undefined &&
+              prefill.date === targetDate &&
+              `決まった時刻は ${prefill.scheduledTime} です（参考）。`}
+          </p>
+          {correction.kind === PunchKind.breakStart && (
+            <>
+              <label>
+                休憩の終わりの時刻
+                <input
+                  type="time"
+                  value={breakEndTime}
+                  onChange={(e) => setBreakEndTime(e.target.value)}
+                  {...fieldProps("breakEndPunch", {
+                    hint: "break-end-hint",
+                  })}
+                />
+              </label>
+              <p
+                className="hint"
+                id="break-end-hint"
+                role="note"
+                aria-label="休憩の打刻修正の注意"
+              >
+                休憩の終わりも忘れた時は、終わりの時刻も入れると、1つの申請で両方を直せます。休憩不足は、休憩の開始と終了の両方がそろい、承認されると消えます。
+              </p>
+            </>
+          )}
+          {correction.kind === PunchKind.breakEnd && (
+            <p className="hint" role="note" aria-label="休憩の打刻修正の注意">
+              休憩の始まりも忘れた時は、打刻の種類を「休憩開始」にすると、始まりと終わりを1つの申請で直せます。休憩不足は、休憩の開始と終了の両方がそろい、承認されると消えます。
+            </p>
+          )}
+          <label>
+            <input
+              type="checkbox"
+              checked={nextDay}
+              onChange={(e) =>
+                setCorrection({ ...correction, nextDay: e.target.checked })
+              }
+            />
+            次の日の打刻（0時を越えた退勤など）
+          </label>
+          {dayNote !== undefined && (
+            <p role="status" aria-label="直す打刻の日">
+              {dayNote}
+            </p>
+          )}
+          <label>
+            置き換える打刻
+            <select
+              value={correction.replacesPunchId}
+              onChange={(e) => {
+                // 置き換える時は、元の打刻の種類と場所を引き継ぐ。次の日かは見立て直す。選び直せる
+                const replaced = originals.find((p) => p.id === e.target.value);
+                setCorrection({
+                  ...correction,
+                  replacesPunchId: e.target.value,
+                  kind: replaced?.kind ?? correction.kind,
+                  location: replaced?.location ?? correction.location,
+                  nextDay: undefined,
+                });
+              }}
+            >
+              <option value="">なし（打刻を足す）</option>
+              {originals.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {timeOnWorkDate(p.punchedAt, targetDate)}{" "}
+                  {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            働く場所
+            <select
+              value={correction.location}
+              onChange={(e) =>
+                setCorrection({
+                  ...correction,
+                  location: e.target.value as WorkLocation,
+                })
+              }
+            >
+              {Object.values(WorkLocation).map((value) => (
+                <option key={value} value={value}>
+                  {workLocationLabels[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
+      )}
+      {isWork && (
+        <fieldset>
+          <legend>予定の時間</legend>
+          <label>
+            時間
+            <input
+              type="number"
+              min={0}
+              value={plannedHours}
+              onChange={(e) => setPlannedHours(e.target.value)}
+              required
+              {...fieldProps("plannedMinutes")}
+            />
+          </label>
+          <label>
+            分
+            <input
+              type="number"
+              min={0}
+              max={59}
+              value={plannedRestMinutes}
+              onChange={(e) => setPlannedRestMinutes(e.target.value)}
+              required
+              {...fieldProps("plannedMinutes")}
+            />
+          </label>
+        </fieldset>
+      )}
+      {isLeave && (
+        <fieldset>
+          <legend>休暇</legend>
+          <label>
+            休暇の種類
+            <select
+              value={leave.typeId}
+              onChange={(e) =>
+                // 時間単位を選べない種類に変えた時は、全日に戻す
+                setLeave(
+                  leave.unit === LeaveUnit.hours && !canUseHours(e.target.value)
+                    ? { typeId: e.target.value, unit: LeaveUnit.full }
+                    : { ...leave, typeId: e.target.value },
+                )
+              }
+              {...fieldProps("leave")}
+            >
+              {leaveTypes.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            単位
+            <select
+              value={leave.unit}
+              onChange={(e) => {
+                const unit = e.target.value as LeaveUnit;
+                setLeave({
+                  typeId: leave.typeId,
+                  unit,
+                  ...(unit === LeaveUnit.hours
+                    ? { hours: leave.hours ?? 1 }
+                    : {}),
+                });
+              }}
+            >
+              {Object.values(LeaveUnit)
+                // 時間単位は、子の看護等休暇と介護休暇と、協定のある会社の年休だけ。AC-E38、AC-E41
+                .filter(
+                  (unit) =>
+                    unit !== LeaveUnit.hours || canUseHours(leave.typeId),
+                )
+                .map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit === LeaveUnit.hours
+                      ? leaveUnitLabels[unit]
+                      : leaveTextOn(dependencies, applicant.id, targetDate, {
+                          unit,
+                        })}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {leave.unit === LeaveUnit.hours && (
+            <label>
+              時間数（1時間ずつ）
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={Number.isNaN(leave.hours) ? "" : (leave.hours ?? 1)}
+                onChange={(e) =>
+                  setLeave({ ...leave, hours: e.target.valueAsNumber })
+                }
+                {...fieldProps("leave")}
+              />
+            </label>
+          )}
+          {/* 選んだ休暇の種類の残りを出す。子の看護等休暇と介護休暇に、年休の残りを出さない。D-049、AC-E42 */}
+          {isFamilyLeaveType(leave.typeId) ? (
+            <FamilyLeaveRemaining
+              status={familyLeaveSummaryOf(dependencies, applicant).find(
+                ({ typeId }) => typeId === leave.typeId,
+              )}
+            />
+          ) : leave.typeId === annualLeaveTypeId ? (
+            <AnnualLeaveRemaining
+              summary={leaveSummary}
+              dayHours={familyLeaveDayHoursOn(
+                dependencies,
+                applicant,
+                toBusinessDate(dependencies.now()),
+              )}
+            />
+          ) : null}
+        </fieldset>
+      )}
+      <label>
+        理由{isCorrection && "（必須）"}
+        <input
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          required={isCorrection}
+          {...fieldProps("reason")}
+        />
+      </label>
+      <button type="submit">申請する</button>
+    </form>
+  );
+}
 
+/** 何を出し直すかと、差し戻した人の文。欄を直す間、読み返せるように欄の上に置く */
+function ResubmitNote({
+  original,
+  decider,
+  onCancel,
+}: Readonly<{
+  original: AttendanceRequest;
+  decider: string | undefined;
+  onCancel: () => void;
+}>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // スマートフォンでは欄が一覧の上にあるので、見える所まで送る
+    ref.current?.focus({ preventScroll: true });
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
+  return (
+    <div
+      ref={ref}
+      tabIndex={-1}
+      role="group"
+      aria-label="出し直す申請"
+      className="resubmit-note"
+    >
+      <p>
+        <DayLabel date={original.targetDate} />の
+        {requestKindLabels[original.kind]}
+        を、直して出し直します。前の申請は、差し戻しのまま残ります。
+      </p>
+      {original.decisionComment && (
+        <p>
+          {decider}さんから：<strong>{original.decisionComment}</strong>
+        </p>
+      )}
+      <button type="button" onClick={onCancel}>
+        出し直すのをやめる
+      </button>
+    </div>
+  );
+}
+
+export function RequestPanel(props: Props) {
+  const { state, user, onError } = props;
+  // 押すたびに番号を変え、欄を作り直して前の中身を入れる
+  const [resubmit, setResubmit] = useState<
+    Readonly<{ original: AttendanceRequest | undefined; n: number }>
+  >({ original: undefined, n: 0 });
+  const [withdrawing, setWithdrawing] = useState<string>();
+  const [status, setStatus] = useStatusMessage();
+  const openForm = (original: AttendanceRequest | undefined) => {
+    setWithdrawing(undefined);
+    setStatus(undefined);
+    onError(undefined);
+    setResubmit(({ n }) => ({ original, n: n + 1 }));
+  };
+  const cancel = () => {
+    const id = resubmit.original?.id;
+    openForm(undefined);
+    if (id !== undefined)
+      focusAfterPress(document.getElementById(resubmitButtonId(id)));
+  };
   return (
     <section aria-labelledby="request-heading">
       <h2 id="request-heading">申請</h2>
-      <form onSubmit={submit}>
-        {proxyTargets.length > 0 && (
-          <>
-            <label>
-              誰の申請か
-              <select
-                value={applicant.id}
-                onChange={(e) => {
-                  setApplicantId(e.target.value);
-                  setCorrection({ ...correction, nextDay: undefined });
-                }}
-                aria-describedby="proxy-hint"
-              >
-                <option value={user.id}>自分</option>
-                {proxyTargets.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {`${e.name}（${e.id}）の代わりに`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p id="proxy-hint" className="hint">
-              部下や従業員が打刻や申請を忘れた時に、本人に代わって申請できます。代わりに申請したことは、申請と監査ログに残り、承認する人にも出ます。
-            </p>
-          </>
-        )}
-        <label>
-          申請の種類
-          <select
-            value={kind}
-            onChange={(e) => changeKind(e.target.value as RequestKind)}
-          >
-            {Object.values(RequestKind).map((value) => (
-              <option key={value} value={value}>
-                {requestKindLabels[value]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {isSwap
-            ? "出勤日にする休日"
-            : isCompensatory
-              ? "代休の日"
-              : "対象の日"}
-          <input
-            type="date"
-            max={dateInputMax}
-            value={targetDate}
-            onChange={(e) => {
-              setTargetDate(e.target.value);
-              setCorrection({ ...correction, nextDay: undefined });
-              setDateTouched(true);
-              setDateCleared(false);
+      <div className="request-layout">
+        <div>
+          <RequestForm
+            {...props}
+            key={resubmit.n}
+            original={resubmit.original}
+            onCancelResubmit={cancel}
+            onSubmit={() => setWithdrawing(undefined)}
+            onDone={(message) => {
+              setStatus(message);
+              // 出し直せたら、何を出し直すかの文だけを外す。欄は残し、キーボードの位置を動かさない
+              if (message !== undefined)
+                setResubmit(({ n }) => ({ original: undefined, n }));
             }}
-            required
-            {...fieldProps("targetDate")}
           />
-        </label>
-        {dateCleared && targetDate === "" && (
-          <p className="hint" role="status">
-            申請の種類を変えたので、日を入れ直してください。
-          </p>
-        )}
-        {isSwap && (
-          <fieldset>
-            <legend>振替休日</legend>
-            <p className="hint">
-              休日を出勤日にし、代わりに出勤日を休みにします。休日の前の日までに承認されると、休日に働いた時間は休日の労働になりません。週40時間を超えた分は法定外です。どちらの週にも休日を1日以上残してください。
-            </p>
-            <label>
-              休みにする出勤日
-              <input
-                type="date"
-                max={dateInputMax}
-                value={swapDate}
-                onChange={(e) => setSwapDate(e.target.value)}
-                required
-              />
-            </label>
-            {pastSwapDayNote && (
-              <p role="note" aria-label="休みにする日の注意">
-                {pastSwapDayNote}
-              </p>
-            )}
-          </fieldset>
-        )}
-        {isCompensatory && (
-          <fieldset>
-            <legend>代休</legend>
-            <p className="hint">
-              休日に働いた後で、代わりに出勤日に休みます。休日に働いた時間は休日の労働のまま数えます。年次有給休暇は使いません。
-            </p>
-            <label>
-              元の休日出勤
-              <select
-                value={sourceRequestId}
-                onChange={(e) => setSourceRequestId(e.target.value)}
-              >
-                {sources.length === 0 && (
-                  <option value="">承認された休日出勤がありません</option>
-                )}
-                {sources.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.targetDate}の休日出勤
-                  </option>
-                ))}
-              </select>
-            </label>
-          </fieldset>
-        )}
-        {isCorrection && (
-          <fieldset>
-            <legend>正しい打刻</legend>
-            <label>
-              打刻の種類
-              <select
-                value={correction.kind}
-                onChange={(e) => {
-                  setCorrection({
-                    ...correction,
-                    kind: e.target.value as PunchKind,
-                  });
-                }}
-              >
-                {Object.values(PunchKind).map((value) => (
-                  <option key={value} value={value}>
-                    {punchKindLabels[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              時刻
-              <input
-                type="time"
-                value={correction.time}
-                onChange={(e) =>
-                  setCorrection({ ...correction, time: e.target.value })
-                }
-                required
-                {...fieldProps("correctedPunch", {
-                  hint: "corrected-time-hint",
-                })}
-              />
-            </label>
-            <p className="hint" id="corrected-time-hint">
-              実際に働いた時刻を入れてください。元の打刻は消えずに残ります。
-              {prefill?.scheduledTime !== undefined &&
-                prefill.date === targetDate &&
-                `決まった時刻は ${prefill.scheduledTime} です（参考）。`}
-            </p>
-            {correction.kind === PunchKind.breakStart && (
-              <>
-                <label>
-                  休憩の終わりの時刻
-                  <input
-                    type="time"
-                    value={breakEndTime}
-                    onChange={(e) => setBreakEndTime(e.target.value)}
-                    {...fieldProps("breakEndPunch", {
-                      hint: "break-end-hint",
-                    })}
-                  />
-                </label>
-                <p
-                  className="hint"
-                  id="break-end-hint"
-                  role="note"
-                  aria-label="休憩の打刻修正の注意"
-                >
-                  休憩の終わりも忘れた時は、終わりの時刻も入れると、1つの申請で両方を直せます。休憩不足は、休憩の開始と終了の両方がそろい、承認されると消えます。
-                </p>
-              </>
-            )}
-            {correction.kind === PunchKind.breakEnd && (
-              <p className="hint" role="note" aria-label="休憩の打刻修正の注意">
-                休憩の始まりも忘れた時は、打刻の種類を「休憩開始」にすると、始まりと終わりを1つの申請で直せます。休憩不足は、休憩の開始と終了の両方がそろい、承認されると消えます。
-              </p>
-            )}
-            <label>
-              <input
-                type="checkbox"
-                checked={nextDay}
-                onChange={(e) =>
-                  setCorrection({ ...correction, nextDay: e.target.checked })
-                }
-              />
-              次の日の打刻（0時を越えた退勤など）
-            </label>
-            {dayNote !== undefined && (
-              <p role="status" aria-label="直す打刻の日">
-                {dayNote}
-              </p>
-            )}
-            <label>
-              置き換える打刻
-              <select
-                value={correction.replacesPunchId}
-                onChange={(e) => {
-                  // 置き換える時は、元の打刻の種類と場所を引き継ぐ。次の日かは見立て直す。選び直せる
-                  const replaced = originals.find(
-                    (p) => p.id === e.target.value,
-                  );
-                  setCorrection({
-                    ...correction,
-                    replacesPunchId: e.target.value,
-                    kind: replaced?.kind ?? correction.kind,
-                    location: replaced?.location ?? correction.location,
-                    nextDay: undefined,
-                  });
-                }}
-              >
-                <option value="">なし（打刻を足す）</option>
-                {originals.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {timeOnWorkDate(p.punchedAt, targetDate)}{" "}
-                    {punchKindLabels[p.kind]}（{workLocationLabels[p.location]}
-                    ）
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              働く場所
-              <select
-                value={correction.location}
-                onChange={(e) =>
-                  setCorrection({
-                    ...correction,
-                    location: e.target.value as WorkLocation,
-                  })
-                }
-              >
-                {Object.values(WorkLocation).map((value) => (
-                  <option key={value} value={value}>
-                    {workLocationLabels[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </fieldset>
-        )}
-        {isWork && (
-          <fieldset>
-            <legend>予定の時間</legend>
-            <label>
-              時間
-              <input
-                type="number"
-                min={0}
-                value={plannedHours}
-                onChange={(e) => setPlannedHours(e.target.value)}
-                required
-                {...fieldProps("plannedMinutes")}
-              />
-            </label>
-            <label>
-              分
-              <input
-                type="number"
-                min={0}
-                max={59}
-                value={plannedRestMinutes}
-                onChange={(e) => setPlannedRestMinutes(e.target.value)}
-                required
-                {...fieldProps("plannedMinutes")}
-              />
-            </label>
-          </fieldset>
-        )}
-        {isLeave && (
-          <fieldset>
-            <legend>休暇</legend>
-            <label>
-              休暇の種類
-              <select
-                value={leave.typeId}
-                onChange={(e) =>
-                  // 時間単位を選べない種類に変えた時は、全日に戻す
-                  setLeave(
-                    leave.unit === LeaveUnit.hours &&
-                      !canUseHours(e.target.value)
-                      ? { typeId: e.target.value, unit: LeaveUnit.full }
-                      : { ...leave, typeId: e.target.value },
-                  )
-                }
-                {...fieldProps("leave")}
-              >
-                {leaveTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              単位
-              <select
-                value={leave.unit}
-                onChange={(e) => {
-                  const unit = e.target.value as LeaveUnit;
-                  setLeave({
-                    typeId: leave.typeId,
-                    unit,
-                    ...(unit === LeaveUnit.hours
-                      ? { hours: leave.hours ?? 1 }
-                      : {}),
-                  });
-                }}
-              >
-                {Object.values(LeaveUnit)
-                  // 時間単位は、子の看護等休暇と介護休暇と、協定のある会社の年休だけ。AC-E38、AC-E41
-                  .filter(
-                    (unit) =>
-                      unit !== LeaveUnit.hours || canUseHours(leave.typeId),
-                  )
-                  .map((unit) => (
-                    <option key={unit} value={unit}>
-                      {unit === LeaveUnit.hours
-                        ? leaveUnitLabels[unit]
-                        : leaveTextOn(dependencies, applicant.id, targetDate, {
-                            unit,
-                          })}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {leave.unit === LeaveUnit.hours && (
-              <label>
-                時間数（1時間ずつ）
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={Number.isNaN(leave.hours) ? "" : (leave.hours ?? 1)}
-                  onChange={(e) =>
-                    setLeave({ ...leave, hours: e.target.valueAsNumber })
-                  }
-                  {...fieldProps("leave")}
-                />
-              </label>
-            )}
-            {/* 選んだ休暇の種類の残りを出す。子の看護等休暇と介護休暇に、年休の残りを出さない。D-049、AC-E42 */}
-            {isFamilyLeaveType(leave.typeId) ? (
-              <FamilyLeaveRemaining
-                status={familyLeaveSummaryOf(dependencies, applicant).find(
-                  ({ typeId }) => typeId === leave.typeId,
-                )}
-              />
-            ) : leave.typeId === annualLeaveTypeId ? (
-              <AnnualLeaveRemaining
-                summary={leaveSummary}
-                dayHours={familyLeaveDayHoursOn(
-                  dependencies,
-                  applicant,
-                  toBusinessDate(dependencies.now()),
-                )}
-              />
-            ) : null}
-          </fieldset>
-        )}
-        <label>
-          理由{isCorrection && "（必須）"}
-          <input
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            required={isCorrection}
-            {...fieldProps("reason")}
-          />
-        </label>
-        <button type="submit">申請する</button>
-      </form>
-      <StatusMessage shown={status} />
-      <h3>自分の申請</h3>
-      <ul aria-label="自分の申請">{shown.map(itemOf)}</ul>
-      {older.length > 0 && (
-        <details className="history">
-          <summary>前の申請（{older.length}件）</summary>
-          <ul aria-label="前の申請">{older.map(itemOf)}</ul>
-        </details>
-      )}
+          <StatusMessage shown={status} />
+        </div>
+        <OwnRequests
+          state={state}
+          user={user}
+          onError={onError}
+          onDone={setStatus}
+          onResubmit={openForm}
+          withdrawing={withdrawing}
+          onWithdrawing={setWithdrawing}
+        />
+      </div>
       <HealthInterviewRequestSection
         state={state}
         user={user}

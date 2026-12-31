@@ -131,6 +131,8 @@ export type AttendanceRequest = Readonly<{
   timing?: RequestTiming | undefined;
   /** 本人に代わって申請した人（承認者か人事・労務）。本人の申請には無い。要件 D-11、AC-D26 */
   proxyId?: EmployeeId | undefined;
+  /** 差し戻された申請の「直して出し直す」から出した時の、元の申請。日や種類を直しても、出し直したと分かるようにする（AC-D38） */
+  resubmitsId?: string | undefined;
   /** 使用者の時季指定でできた休暇。本人の申請には無い。要件 E-12 */
   designation?: LeaveDesignation | undefined;
   /** 計画的付与でできた休暇。本人の申請には無い。要件 E-15 */

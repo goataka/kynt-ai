@@ -18,6 +18,7 @@ function setup() {
 const submit = (
   dependencies: ReturnType<typeof setup>,
   targetDate = "2026-12-14",
+  resubmitsId?: string,
 ) =>
   submitRequest(dependencies, {
     applicantId: "E009",
@@ -26,6 +27,7 @@ const submit = (
     reason: "月末の締め",
     correctedPunch: undefined,
     plannedMinutes: 60,
+    resubmitsId,
   }).id;
 const decide = (
   dependencies: ReturnType<typeof setup>,
@@ -131,5 +133,49 @@ describe("まだ直していない、差し戻された申請（AC-D37）", () =
     decide(dependencies, returned, "returned");
     expect(idsOf(at(dependencies, "2027-01-14T00:00:00Z"))).toEqual([returned]);
     expect(idsOf(at(dependencies, "2027-01-14T00:00:01Z"))).toEqual([]);
+  });
+
+  it("AC-D38 「直して出し直す」から出すと、日を直していても元の申請だけを外す。取り消すと、また数える", () => {
+    const dependencies = setup();
+    const first = submit(dependencies);
+    const second = submit(dependencies, "2026-12-16");
+    decide(dependencies, first, "returned");
+    decide(dependencies, second, "returned");
+
+    // 2件目と同じ日に直して出しても、2件目の出し直しには数えない
+    const later = at(dependencies, "2026-12-14T03:00:00Z");
+    const again = submit(later, "2026-12-16", first);
+    expect(idsOf(later)).toEqual([second]);
+    withdrawRequest(later, again, "E009");
+    expect(idsOf(later)).toEqual([first, second]);
+  });
+
+  it("AC-D38 出し直した申請が、また差し戻されたら、新しい方だけを数える", () => {
+    const dependencies = setup();
+    const first = submit(dependencies);
+    decide(dependencies, first, "returned");
+    const later = at(dependencies, "2026-12-14T03:00:00Z");
+    const again = submit(later, "2026-12-15", first);
+    decide(later, again, "returned");
+    expect(idsOf(later)).toEqual([again]);
+  });
+
+  it("AC-D38 差し戻されていない申請やほかの人の申請は、元の申請として残さない", () => {
+    const dependencies = setup();
+    const pending = submit(dependencies);
+    const next = submit(dependencies, "2026-12-15", pending);
+    const saved = dependencies.repositories.requests.list();
+    expect(saved.find(({ id }) => id === next)?.resubmitsId).toBeUndefined();
+    decide(dependencies, pending, "returned");
+    const others = submitRequest(dependencies, {
+      applicantId: "E010",
+      kind: "overtime",
+      targetDate: "2026-12-14",
+      reason: "月末の締め",
+      correctedPunch: undefined,
+      plannedMinutes: 60,
+      resubmitsId: pending,
+    });
+    expect(others.resubmitsId).toBeUndefined();
   });
 });

@@ -92,6 +92,8 @@ export type SubmitInput = Readonly<{
   sourceRequestId?: string | undefined;
   /** 本人に代わって申請する人。承認者か人事・労務だけ。要件 D-11、AC-D26 */
   proxyId?: EmployeeId | undefined;
+  /** 差し戻された申請の「直して出し直す」から出した時の、元の申請。本人の差し戻された申請でない時は残さない（AC-D38） */
+  resubmitsId?: string | undefined;
 }>;
 
 /**
@@ -788,6 +790,8 @@ function describeRequest(
     parts.push(`元の休日出勤${source?.targetDate ?? sourceId}`);
   }
   if (request.proxyId) parts.push(`代わりに申請${request.proxyId}`);
+  if (request.resubmitsId)
+    parts.push(`差し戻された申請${request.resubmitsId}の出し直し`);
   return parts.join(" ");
 }
 
@@ -914,7 +918,15 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
     assertWorkDatesNotClosed(dependencies, { ...input, id: "" });
   }
   const timing = timingAtSubmit(dependencies, input);
-  const { proxyId: _given, ...rest } = input;
+  const { proxyId: _given, resubmitsId: _original, ...rest } = input;
+  const original = dependencies.repositories.requests
+    .list()
+    .find(
+      (r) =>
+        r.id === input.resubmitsId &&
+        r.applicantId === input.applicantId &&
+        r.status === RequestStatus.returned,
+    );
   const hourlyAnnual = hourlyAnnualDetailOf(dependencies, input);
   const request: AttendanceRequest = {
     ...rest,
@@ -922,6 +934,7 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
       ? {}
       : { leave: { ...rest.leave, ...hourlyAnnual } }),
     ...(proxyId === undefined ? {} : { proxyId }),
+    ...(original === undefined ? {} : { resubmitsId: original.id }),
     ...(timing === undefined ? {} : { timing }),
     id: dependencies.createId(),
     status: RequestStatus.pending,
