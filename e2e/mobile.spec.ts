@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   at,
   buttonNames,
@@ -529,16 +529,27 @@ test(
     await openWithTestData(page);
     await login(page, "E003");
     await openTab(page, "状況");
-    const names = page
-      .getByRole("table", { name: /の出勤の状況$/ })
-      .getByRole("listitem")
-      .getByRole("button");
-    const heights = await names.evaluateAll((buttons) =>
-      buttons.map((button) => button.getBoundingClientRect().height),
+    const expectTall = async (names: Locator) => {
+      await expect(names.first()).toBeVisible();
+      const heights = await names.evaluateAll((buttons) =>
+        buttons.map((button) => button.getBoundingClientRect().height),
+      );
+      expect(heights.length).toBeGreaterThan(1);
+      expect(Math.min(...heights), heights.join(" ")).toBeGreaterThanOrEqual(
+        44,
+      );
+      await expectNoSideScroll(page);
+    };
+    await expectTall(
+      page.getByRole("list", { name: /の出勤の状況$/ }).getByRole("button"),
     );
-    expect(heights.length).toBeGreaterThan(1);
-    expect(Math.min(...heights), heights.join(" ")).toBeGreaterThanOrEqual(44);
-    await expectNoSideScroll(page);
+    await page.getByRole("button", { name: "締め", exact: true }).click();
+    await expectTall(
+      page
+        .getByRole("table", { name: /の締めの段階$/ })
+        .getByRole("listitem")
+        .getByRole("button"),
+    );
   },
 );
 
