@@ -241,8 +241,14 @@ describe.each([
         weekdaysOf(dependencies, employeeId, month),
       );
       expect(allUnrestedLeavesOf(dependencies)).toEqual([
-        expect.objectContaining({ date: sunday, cause: "shift" }),
+        expect.objectContaining({ date: sunday, cause: "legalHoliday" }),
       ]);
+      // 割り当てても休日のままなので、割り当てるようには書かない
+      const [notice] = noticesFor(dependencies, hr).filter(({ message }) =>
+        message.includes(sunday),
+      );
+      expect(notice?.message).toContain("法定休日です。");
+      expect(notice?.message).not.toContain("シフトのタブで");
     });
 
     it("割り当てが1日も無いまま、割り当てを変えられる期限を過ぎると、承認された年次有給休暇の日を知らせ、新しい申請は断る", async () => {
@@ -350,6 +356,163 @@ describe("L-11 L-12 AC-E51 休暇の日に働いた時の印と知らせ（D-111
       ]);
     },
   );
+
+  /** 前の日の13時から、次の日の end（日本の時刻）まで打刻する */
+  function workOvernight(
+    dependencies: Dependencies,
+    setNow: (now: string) => void,
+    employeeId: string,
+    start: string,
+    end: string,
+  ) {
+    for (const [at, kind] of [
+      [`2026-12-21T${start}:00+09:00`, PunchKind.clockIn],
+      [`${day}T${end}:00+09:00`, PunchKind.clockOut],
+    ] as const) {
+      setNow(at);
+      recordPunch(dependencies, {
+        employeeId,
+        kind,
+        location: WorkLocation.office,
+      });
+    }
+    setNow("2026-12-23T00:00:00Z");
+  }
+  /** 21日と22日の勤務パターンを、時刻で決めて入れる */
+  function assign(
+    dependencies: Dependencies,
+    employeeId: string,
+    times: Readonly<Record<string, readonly [string, string]>>,
+  ) {
+    const { shiftAssignments, workStyles } = dependencies.repositories;
+    const { style } = shiftMonthOf(
+      dependencies,
+      find(dependencies, employeeId),
+      "2026-12",
+    );
+    const patterns = Object.entries(times).map(
+      ([date, [startTime, endTime]]) => ({
+        id: `T${date}`,
+        name: `${startTime}から`,
+        startTime,
+        endTime,
+        breakMinutes: 60,
+      }),
+    );
+    workStyles.save({
+      ...style,
+      patterns: [...(style.patterns ?? []), ...patterns],
+    });
+    Object.keys(times).forEach((date) =>
+      shiftAssignments.save({
+        id: `${employeeId}:${date}`,
+        employeeId,
+        date,
+        patternId: `T${date}`,
+        workStyleId: style.id,
+      }),
+    );
+  }
+  const daytime = ["09:00", "18:00"] as const;
+  const night = ["22:00", "07:00"] as const;
+
+  it.each([
+    ["固定時間", "E010"],
+    ["フレックス", "E005"],
+    ["シフト", "E009"],
+    ["1か月単位の変形", "E036"],
+    ["1年単位の変形", "E025"],
+  ])(
+    "%sの人の、日中の勤務の残業が0時を過ぎて休暇の日にかかると、同じ印、お知らせ、一覧に出る。0時ちょうどまでなら出ない",
+    async (_, employeeId) => {
+      for (const [end, shown] of [
+        ["00:00", false],
+        ["00:30", true],
+        ["05:00", true],
+      ] as const) {
+        const { dependencies, setNow } = await start();
+        const { kind } = shiftMonthOf(
+          dependencies,
+          find(dependencies, employeeId),
+          "2026-12",
+        ).style;
+        if (usesPatterns(kind)) {
+          assign(dependencies, employeeId, {
+            "2026-12-21": daytime,
+            [day]: daytime,
+          });
+        }
+        approve(dependencies, submitLeave(dependencies, employeeId, day).id);
+        workOvernight(dependencies, setNow, employeeId, "13:00", end);
+
+        expect(
+          marksOf(dependencies, employeeId).includes(workedRestLabel),
+        ).toBe(shown);
+        expect(allUnrestedLeavesOf(dependencies)).toEqual(
+          shown
+            ? [expect.objectContaining({ date: day, cause: "overnight" })]
+            : [],
+        );
+        expect(
+          noticesFor(dependencies, find(dependencies, "E002")).filter(
+            ({ message }) =>
+              message.includes(
+                `は、前の日の勤務が0時を過ぎて、承認された年次有給休暇の日（${day}）まで続いています。残りが減り、年5日にも数えたままです。`,
+              ),
+          ),
+        ).toHaveLength(shown ? 1 : 0);
+      }
+    },
+  );
+
+  it.each([
+    ["前の日が夜勤", night, daytime, false],
+    ["休む日が夜勤", daytime, night, false],
+    [
+      "前の日のパターンが0時ちょうどに終わる",
+      ["15:00", "00:00"],
+      daytime,
+      true,
+    ],
+  ] as const)("%sの時の、0時を過ぎた勤務", async (_, before, own, shown) => {
+    const { dependencies, setNow } = await start();
+    assign(dependencies, "E009", { "2026-12-21": before, [day]: own });
+    approve(dependencies, submitLeave(dependencies, "E009", day).id);
+    workOvernight(dependencies, setNow, "E009", before[0], "02:00");
+    expect(marksOf(dependencies, "E009").includes(workedRestLabel)).toBe(shown);
+    expect(allUnrestedLeavesOf(dependencies)).toHaveLength(shown ? 1 : 0);
+  });
+
+  it("前の日が前の月でも、残業が0時を過ぎると出る。代休、子の看護等休暇、介護休暇も同じで、半休は出ない", async () => {
+    const { dependencies, setNow } = await start();
+    const { requests, settings } = dependencies.repositories;
+    // 21日で締めて、21日と22日を別の月にする
+    settings.save({ ...settings.get(), closingDay: 21 });
+    const { id } = submitLeave(dependencies, "E010", day);
+    const saved = {
+      ...requests.list().find((r) => r.id === id)!,
+      status: "approved" as const,
+    };
+    workOvernight(dependencies, setNow, "E010", "13:00", "01:00");
+    const causes = () =>
+      allUnrestedLeavesOf(dependencies).map(({ cause }) => cause);
+    for (const typeId of [
+      "annual",
+      childCareLeaveTypeId,
+      familyCareLeaveTypeId,
+    ]) {
+      requests.save({ ...saved, leave: { typeId, unit: LeaveUnit.full } });
+      expect(causes()).toEqual(["overnight"]);
+    }
+    requests.save({
+      ...saved,
+      leave: { typeId: "annual", unit: LeaveUnit.afternoon },
+    });
+    expect(causes()).toEqual([]);
+    const { leave: _, ...compensatory } = saved;
+    requests.save({ ...compensatory, kind: "compensatoryLeave" });
+    expect(causes()).toEqual(["overnight"]);
+  });
 
   it("代休の日に働いた時も出る。半休と、承認待ちの休暇の日に働いた時は出ない", async () => {
     const { dependencies, setNow } = await start();

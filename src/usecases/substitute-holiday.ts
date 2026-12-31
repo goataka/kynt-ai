@@ -141,22 +141,11 @@ export const isWorkdayRest = ({
   return typeId === annualLeaveTypeId || isFamilyLeaveType(typeId);
 };
 
-/**
- * 承認された全日の休みの日に働いたか。不具合 D-111、AC-E51
- * 半休と時間単位の日は、残りの時間に働くので見ない。退勤の打刻が無い日は、打刻漏れの印が出るので見ない
- */
-export const workedFullRestOn = (
-  day: Readonly<{ date: string; actualMinutes: number }>,
-  requests: readonly AttendanceRequest[],
-) =>
-  day.actualMinutes > 0 &&
-  requests.some(
-    (r) =>
-      r.targetDate === day.date &&
-      r.status === RequestStatus.approved &&
-      isWorkdayRest(r) &&
-      (r.leave?.unit ?? LeaveUnit.full) === LeaveUnit.full,
-  );
+/** 承認された、全日の働く日に取る休みか。半休と時間単位は、残りの時間に働くので分ける */
+export const isApprovedFullRest = (request: AttendanceRequest) =>
+  request.status === RequestStatus.approved &&
+  isWorkdayRest(request) &&
+  (request.leave?.unit ?? LeaveUnit.full) === LeaveUnit.full;
 
 /**
  * 休みにする日にある、働く日に取る休みの申請

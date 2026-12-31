@@ -128,6 +128,12 @@ function unrestedTextOf({ date, label, rest, cause }: UnrestedLeave) {
   if (cause === "worked") {
     return `は、${place}に働いています。${counted}休んだことにならないので、${recount}`;
   }
+  if (cause === "overnight") {
+    return `は、前の日の勤務が0時を過ぎて、${place}まで続いています。${counted}暦の1日を休んだことにならないので、${recount}`;
+  }
+  if (cause === "legalHoliday") {
+    return `の${place}は、法定休日です。${counted}変形労働時間制の人の法定休日は、勤務パターンを割り当てても休日のままなので、${recount}`;
+  }
   const why =
     cause === "shift"
       ? "その日を休む時は、シフトのタブで、その日に勤務パターンを割り当てます。割り当てを変えられない時と、休日が正しい時は、"

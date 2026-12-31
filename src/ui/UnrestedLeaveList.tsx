@@ -1,6 +1,17 @@
 import { useState } from "react";
 import type { Dependencies } from "../usecases/dependencies";
-import { allUnrestedLeavesOf } from "../usecases/unrested-leave";
+import {
+  allUnrestedLeavesOf,
+  type UnrestedLeave,
+} from "../usecases/unrested-leave";
+
+const causeLabels: Readonly<Record<UnrestedLeave["cause"], string>> = {
+  shift: "休日",
+  legalHoliday: "休日",
+  calendar: "休日",
+  worked: "働いた",
+  overnight: "前の日の勤務が0時を過ぎた",
+};
 
 /**
  * 承認された休暇か代休のうち、休日になった日と、働いた日の一覧。人事・労務の休暇のタブに出す。AC-E50、AC-E51、D-110、D-111
@@ -27,7 +38,7 @@ export function UnrestedLeaveList({
           {leaves.map(({ employee, date, label, cause }) => (
             <li key={`${employee.id}:${date}:${label}`}>
               {employee.name}（{employee.id}）：{date}（{label}）、
-              {cause === "worked" ? "働いた" : "休日"}
+              {causeLabels[cause]}
             </li>
           ))}
         </ul>

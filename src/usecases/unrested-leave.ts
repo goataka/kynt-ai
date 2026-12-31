@@ -1,5 +1,6 @@
 import { absenceOn } from "../domain/absence";
 import { toBusinessDate } from "../domain/business-date";
+import { DayType } from "../domain/calendar";
 import { monthOfDate } from "../domain/closing";
 import { hasRetiredBy, type Employee } from "../domain/employee";
 import {
@@ -9,24 +10,26 @@ import {
 } from "../domain/request";
 import type { ShiftAssignment } from "../domain/shift";
 import { annualLeaveTypeId } from "../domain/leave";
-import { usesPatterns } from "../domain/work-style";
+import { isVariableKind, usesPatterns } from "../domain/work-style";
 import type { Dependencies } from "./dependencies";
 import {
+  isApprovedFullRest,
   isWorkdayRest,
+  personalDayTypeFor,
   restLabelOf,
-  workedFullRestOn,
 } from "./substitute-holiday";
 import {
   isDecidedHoliday,
   monthlyTimesheetOf,
   rememberingTimesheets,
+  workOnRestOf,
   workStyleOf,
 } from "./timesheet";
 
 /**
  * 承認された、働く日に取る休み（年次有給休暇、子の看護等休暇、介護休暇、代休）のうち、休んだことにならない日の見方。不具合 D-110、AC-E50
  * - 休日になった日：申請と承認の時は働く日でも、シフトの割り当て、会社の休日、人ごとの休日の曜日、勤務形態、締め日は後から変わる
- * - 働いた日：全日の休みの日に働いた。時季を指定した日に出勤し、会社が労働を受け取ると、取得したことにならない
+ * - 働いた日：全日の休みの日に働いたか、前の日の残業が0時を過ぎた。時季を指定した日に出勤し、会社が労働を受け取ると、取得したことにならない
  *   （厚生労働省「改正労働基準法に関するQ&A」3-21）。本人が請求した日も同じと読む
  * どちらも、残りが減り、年5日にも数えたままになる（労働基準法第39条）
  */
@@ -41,7 +44,7 @@ const approvedRestsOf = (dependencies: Dependencies, employee: Employee) =>
         isWorkdayRest(r),
     );
 
-/** 休んだことにならないわけ。休日はシフトの割り当てで決まるものと、休日の決まりで決まるものを分ける。無ければ undefined */
+/** 休んだことにならないわけ。次にすることが違うので、休日はシフトの割り当てで決まるもの、変形の法定休日、休日の決まりで決まるものを分ける。無ければ undefined */
 function causeOf(
   dependencies: Dependencies,
   employee: Employee,
@@ -54,18 +57,27 @@ function causeOf(
    */
   if (absenceOn(employee.absencePeriods, date) !== undefined) return undefined;
   if (isDecidedHoliday(dependencies, employee, date)) {
-    return usesPatterns(workStyleOf(dependencies, employee, date).kind)
-      ? ("shift" as const)
-      : ("calendar" as const);
+    const { kind } = workStyleOf(dependencies, employee, date);
+    if (!usesPatterns(kind)) return "calendar" as const;
+    // 変形の人の法定休日は、割り当てても休日のまま（AC-B25）
+    return isVariableKind(kind) &&
+      personalDayTypeFor(dependencies, employee.id)(date) ===
+        DayType.legalHoliday
+      ? ("legalHoliday" as const)
+      : ("shift" as const);
   }
   const { closingDay } = dependencies.repositories.settings.get();
-  const day = monthlyTimesheetOf(
-    dependencies,
-    employee,
-    monthOfDate(date, closingDay),
-  ).result.days.find((d) => d.date === date);
-  return day && workedFullRestOn(day, [request])
-    ? ("worked" as const)
+  return isApprovedFullRest(request)
+    ? workOnRestOf(
+        dependencies,
+        employee,
+        monthlyTimesheetOf(
+          dependencies,
+          employee,
+          monthOfDate(date, closingDay),
+        ),
+        date,
+      )
     : undefined;
 }
 

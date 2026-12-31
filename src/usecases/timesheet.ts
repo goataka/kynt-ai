@@ -28,6 +28,7 @@ import {
 } from "../domain/flex-settlement";
 import {
   calculateMonth,
+  calendarDayOf,
   flexWorkedMinutesOf,
   periodFrameMinutesOf,
   variableCountedMinutesOf,
@@ -41,12 +42,14 @@ import {
 import {
   patternScheduledMinutesOf,
   WorkStyleKind,
+  endsAfterMidnight,
   isVariableKind,
   usesPatterns,
   weeklyWorkDaysOf,
   type WorkStyle,
 } from "../domain/work-style";
-import { calendarFor, DayType, dayTypeOf } from "../domain/calendar";
+import { addDays, calendarFor, DayType, dayTypeOf } from "../domain/calendar";
+import { intersect, minutesOf, splitIntervals } from "../domain/work-intervals";
 import {
   DayNote,
   dayNoteOf,
@@ -65,7 +68,7 @@ import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
 import { usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
-import { personalDayTypeFor, workedFullRestOn } from "./substitute-holiday";
+import { isApprovedFullRest, personalDayTypeFor } from "./substitute-holiday";
 
 /** 勤務形態が見つからない時（読み込んだデータの欠けなど）は、9時から18時の固定時間として計算する */
 export const fallbackWorkStyle: WorkStyle = {
@@ -544,7 +547,12 @@ export function attentionByDateOf(
       })
         ? [unrecordedLabel]
         : []),
-      ...(workedFullRestOn(day, requests) ? [workedRestLabel] : []),
+      ...(requests.some(
+        (r) => r.targetDate === day.date && isApprovedFullRest(r),
+      ) &&
+      workOnRestOf(dependencies, employee, timesheet, day.date) !== undefined
+        ? [workedRestLabel]
+        : []),
       ...flagsOf(day, comparedStyleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
       ...(driverProblems.get(day.date) ?? []),
@@ -558,6 +566,44 @@ export function attentionByDateOf(
     if (attention.length > 0) byDate.set(day.date, attention);
   }
   return byDate;
+}
+
+/**
+ * 全日の休みの日に働いたか。その日に働いた（worked）か、前の日の勤務が0時を過ぎて続いた（overnight）か。不具合 D-111、AC-E51
+ * 年次有給休暇の1日は、原則として暦日の0時から24時（昭26.9.26 基収3964号、昭63.3.14 基発150号）。前の日の残業が0時を過ぎると、1日の休みにならない
+ * もともと0時をまたぐ勤務は、その勤務を含む続く24時間を1日とするので見ない。前の日と、休む日のどちらの勤務パターンでも同じ
+ * 退勤の打刻が無い勤務は、打刻漏れの印が出るので見ない
+ */
+export function workOnRestOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  {
+    result,
+    punchesByDate,
+  }: Pick<ReturnType<typeof monthlyTimesheetOf>, "result" | "punchesByDate">,
+  date: string,
+): "worked" | "overnight" | undefined {
+  if (result.days.some((d) => d.date === date && d.actualMinutes > 0)) {
+    return "worked";
+  }
+  const before = addDays(date, -1);
+  const { work } = splitIntervals(punchesByDate.get(before) ?? []);
+  // 1分に満たない打刻のずれは数えない（労働時間は1分単位で数える）
+  if (minutesOf(intersect(work, [calendarDayOf(date)])) < 1) return undefined;
+  const { closingDay } = dependencies.repositories.settings.get();
+  // 前の日は前の月のことがあるので、日ごとに、その月の勤務形態と割り当てを引く
+  const isOvernight = (day: string) => {
+    const style = workStyleOf(
+      dependencies,
+      employee,
+      closingPeriodOf(monthOfDate(day, closingDay), closingDay).first,
+    );
+    const hours = usesPatterns(style.kind)
+      ? shiftPatternOn(dependencies, employee, style, day)
+      : style;
+    return hours !== undefined && endsAfterMidnight(hours);
+  };
+  return isOvernight(before) || isOvernight(date) ? undefined : "overnight";
 }
 
 /**

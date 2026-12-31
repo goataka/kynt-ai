@@ -102,7 +102,7 @@ const isManager = (style: WorkStyle) => style.kind === WorkStyleKind.manager;
 const businessOffset = "+09:00";
 
 /** 暦日の0時から24時。日本の時刻 */
-function calendarDayOf(date: string): Interval {
+export function calendarDayOf(date: string): Interval {
   const startOf = (d: string) =>
     new Date(`${d}T00:00:00${businessOffset}`).getTime();
   return { start: startOf(date), end: startOf(addDays(date, 1)) };
