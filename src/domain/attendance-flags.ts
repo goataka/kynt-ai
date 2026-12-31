@@ -78,6 +78,9 @@ export function flagsOf(
   ].filter((flag) => flag !== undefined);
 }
 
+/** 全日の年次有給休暇、子の看護等休暇、介護休暇、代休の日に働いた時に出す印。休んだことにならず、残りだけが減る（不具合 D-111、AC-E51） */
+export const workedRestLabel = "休暇の日に勤務";
+
 /** 出勤日なのに打刻も休暇も無い過ぎた日に出す印。欠勤かどうかは会社の決まりで決めるので、記録が無いことだけを示す */
 export const unrecordedLabel = "記録なし";
 
