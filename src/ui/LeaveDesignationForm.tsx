@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dateInputMax } from "./date-input";
 import type { Employee } from "../domain/employee";
 import { toBusinessDate } from "../domain/business-date";
@@ -15,6 +15,8 @@ type Props = Readonly<{
   state: AppState;
   user: Employee;
   onError: (message: string | undefined) => void;
+  /** 全員の表の「時季指定へ」で選んだ人。同じ人をもう一度押した時も進めるよう、押すたびに新しくする（AC-E47） */
+  target?: Readonly<{ employeeId: string }> | undefined;
 }>;
 
 /**
@@ -26,7 +28,7 @@ const designationRule =
 const designationDetail =
   "取らせるのは足りない日数です。本人が取った日と、承認済みや申請中の取る予定の日は5日から引きます。できるだけ本人の希望に沿う日にします（施行規則第24条の6）。";
 
-export function LeaveDesignationForm({ state, user, onError }: Props) {
+export function LeaveDesignationForm({ state, user, onError, target }: Props) {
   const { dependencies } = state;
   const today = toBusinessDate(dependencies.now());
   const employees = dependencies.repositories.employees.list();
@@ -46,6 +48,24 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Readonly<Record<string, string>>>({});
   const [status, setStatus] = useState<string | undefined>(undefined);
+  const dateRef = useRef<HTMLInputElement>(null);
+  const [lastTarget, setLastTarget] = useState(target);
+  if (target !== lastTarget) {
+    setLastTarget(target);
+    setStatus(undefined);
+    // 書きかけの日と意見は、前に選んでいた人のもの。別の人の記録にしない
+    if (target && target.employeeId !== selectedId) {
+      setEmployeeId(target.employeeId);
+      setDate("");
+      setHeardOn(today);
+      setOpinion("");
+    }
+  }
+  useEffect(() => {
+    if (!target) return;
+    dateRef.current?.focus({ preventScroll: true });
+    dateRef.current?.closest("form")?.scrollIntoView?.({ block: "center" });
+  }, [target]);
 
   const report = (error: string | undefined, done: string) => {
     onError(error);
@@ -127,6 +147,7 @@ export function LeaveDesignationForm({ state, user, onError }: Props) {
             <label>
               指定する日
               <input
+                ref={dateRef}
                 type="date"
                 max={dateInputMax}
                 value={date}

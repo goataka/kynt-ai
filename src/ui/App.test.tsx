@@ -1991,6 +1991,122 @@ describe("申請と承認の画面", () => {
     expect(within(ledger).queryByText(/ほかに前の分/)).toBeNull();
   });
 
+  describe("AC-E47 全員の年5日の取得と残り", () => {
+    const heading = "全員の年5日の取得と残り";
+    const openLeave = async (id: string) => {
+      vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+      await renderWithDemoData(id);
+      fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+    };
+    const rowOf = (name: RegExp) =>
+      within(screen.getByRole("table", { name: heading })).getByRole("row", {
+        name,
+      });
+
+    it("人事・労務の休暇のタブのいちばん上に、取った日数、あと何日、期限、残りが出て、足りない人だけと所属と氏名で絞れる", async () => {
+      await openLeave("E002");
+      const headings = screen
+        .getAllByRole("heading", { level: 3 })
+        .map(({ textContent }) => textContent);
+      expect(headings.slice(0, 2)).toEqual([heading, "自分の休暇"]);
+      const cells = within(rowOf(/山本 さくら/)).getAllByRole("cell");
+      expect(cells.map(({ textContent }) => textContent)).toEqual([
+        "山本 さくら",
+        "開発",
+        " 5日のうち1日",
+        "あと4日",
+        "2027-09-30まで",
+        "9日",
+        "なし",
+        "時季指定へ",
+      ]);
+      expect(cells[2]!.querySelectorAll(".is-full")).toHaveLength(1);
+
+      const count = () =>
+        within(screen.getByRole("table", { name: heading })).getAllByRole("row")
+          .length - 1;
+      const everyone = count();
+      const shortOnly = screen.getByLabelText(/^5日に足りない人だけ/);
+      const short = Number(
+        /（(\d+)人）/.exec(shortOnly.closest("label")!.textContent!)![1],
+      );
+      fireEvent.click(shortOnly);
+      expect(count()).toBe(short);
+      fireEvent.click(shortOnly);
+      expect(count()).toBe(everyone);
+      fireEvent.change(screen.getByLabelText("所属"), {
+        target: { value: "人事" },
+      });
+      expect(count()).toBeLessThan(everyone);
+      expect(rowOf(/佐藤 由美/)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("全員の検索（番号か氏名）"), {
+        target: { value: "E007" },
+      });
+      expect(screen.getByText("当てはまる人はいません。")).toBeTruthy();
+    });
+
+    it("「時季指定へ」を押すと、その人を選んだ欄の「指定する日」へ移る。書きかけの日と意見は、別の人に残さない", async () => {
+      await openLeave("E002");
+      const goTo = (name: string) =>
+        fireEvent.click(
+          screen.getByRole("button", { name: `${name}の時季指定へ` }),
+        );
+      const values = () =>
+        ["時季を指定する従業員", "指定する日", "本人の意見"].map(
+          (label) =>
+            screen.getByLabelText<HTMLInputElement>(label, { exact: true })
+              .value,
+        );
+      goTo("山本 さくら");
+      expect(document.activeElement).toBe(screen.getByLabelText("指定する日"));
+      expect(values()).toEqual(["E007", "", ""]);
+      fireEvent.change(screen.getByLabelText("指定する日"), {
+        target: { value: "2027-02-02" },
+      });
+      fireEvent.change(screen.getByLabelText("本人の意見"), {
+        target: { value: "差し支えない" },
+      });
+      // 同じ人をもう一度押した時は、書きかけを残す
+      goTo("山本 さくら");
+      expect(values()).toEqual(["E007", "2027-02-02", "差し支えない"]);
+      goTo("田中 翔太");
+      expect(values()).toEqual(["E004", "", ""]);
+    });
+
+    it("50人より多い時は50人ずつ足し、足した初めの人へキーボードの位置が移る", async () => {
+      vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+      const store = createMemoryStore();
+      render(<App store={store} />);
+      await loadDemo();
+      const { employees } = createCollectionRepositories(store);
+      const base = employees.list().find(({ id }) => id === "E007")!;
+      for (let n = 0; n < 60; n += 1)
+        employees.save({ ...base, id: `X${n}`, name: `量 ${n}` });
+      await loginAs("E002");
+      fireEvent.click(screen.getByRole("button", { name: "休暇" }));
+      fireEvent.change(screen.getByLabelText("全員の検索（番号か氏名）"), {
+        target: { value: "X" },
+      });
+      const rows = () =>
+        within(screen.getByRole("table", { name: heading }))
+          .getAllByRole("row")
+          .slice(1);
+      expect(rows()).toHaveLength(50);
+      fireEvent.click(
+        screen.getByRole("button", { name: "さらに10人を見る（残り10人）" }),
+      );
+      expect(rows()).toHaveLength(60);
+      expect(document.activeElement).toBe(rows()[50]);
+      expect(screen.queryByRole("button", { name: /^さらに/ })).toBeNull();
+    });
+
+    it("従業員の休暇のタブには出ない", async () => {
+      await openLeave("E004");
+      expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "自分の休暇" })).toBeNull();
+    });
+  });
+
   it("従業員の休暇の画面には管理簿が出ない", async () => {
     await renderWithDemoData();
     fireEvent.click(screen.getByRole("button", { name: "休暇" }));
