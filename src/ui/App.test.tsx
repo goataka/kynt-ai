@@ -6919,6 +6919,16 @@ describe("割増賃金の割増の分の画面", () => {
       .getByText("E009")
       .closest("tr")!;
     expect(within(row).getByText("23,900円")).toBeTruthy();
+
+    // 続けて押しても、同じ登録を重ねない
+    fireEvent.click(
+      screen.getByRole("button", { name: "1時間あたりの賃金を登録する" }),
+    );
+    expect(
+      screen.getByText(
+        "E009の1時間あたりの賃金は2000円です（変わっていません）。",
+      ),
+    ).toBeTruthy();
   });
 
   it("AC-C43 割増の分の表には賃金を入れた人だけを出し、未登録の人は人数と名前を別に出す", async () => {

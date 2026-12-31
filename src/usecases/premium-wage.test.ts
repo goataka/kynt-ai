@@ -43,6 +43,20 @@ describe("L-06 L-07 C-06 割増賃金の割増の分", () => {
     expect(find(dependencies, "E004").hourlyWage).toBeUndefined();
   });
 
+  it("AC-C33 同じ賃金をもう一度登録しても、監査ログを重ねず、確定した月を未確定に戻さない", async () => {
+    const { dependencies } = await setup();
+    const { auditLogs } = dependencies.repositories;
+    const register = (wage: number | undefined) =>
+      recordHourlyWage(dependencies, find(dependencies, "E002"), "E004", wage);
+    expect(register(undefined)).toBe(false);
+    expect(register(2000)).toBe(true);
+    const count = auditLogs.list().length;
+    expect(register(2000)).toBe(false);
+    expect(auditLogs.list()).toHaveLength(count);
+    expect(register(2100)).toBe(true);
+    expect(auditLogs.list()).toHaveLength(count + 1);
+  });
+
   it.each([
     ["人事・労務でない人", "E004", 2000, "人事・労務とシステム管理者"],
     ["0円", "E002", 0, "整数"],
