@@ -229,4 +229,42 @@ describe("シフトの人の出勤日（D-041 の水平展開）", () => {
     });
     expect(absentOn("2026-12-12")).toBe(true);
   });
+
+  it("L-16 AC-D40 AC-A05 AC-A07 振替で休みにした日は、割り当てが残っていても欠勤に数えない。出勤日にした日は、割り当てが無くても数える（D-108）", async () => {
+    const dependencies = await setup();
+    const e009 = find(dependencies, "E009");
+    const { repositories } = dependencies;
+    const noRecordOn = (date: string) =>
+      monthlyTardinessOf(dependencies, e009, "2026-12").days.get(date)!
+        .noRecord;
+    // 打刻の無い 12/12 に割り当てる。12/6 は割り当ても打刻も無い
+    repositories.shiftAssignments.save({
+      ...repositories.shiftAssignments.listByEmployee("E009")[0]!,
+      id: "E009:2026-12-12",
+      date: "2026-12-12",
+    });
+    expect(noRecordOn("2026-12-12")).toBe(true);
+    expect(noRecordOn("2026-12-06")).toBe(false);
+
+    repositories.requests.save({
+      id: "swap",
+      applicantId: "E009",
+      kind: "holidaySwap",
+      targetDate: "2026-12-06",
+      swapDate: "2026-12-12",
+      reason: "",
+      correctedPunch: undefined,
+      status: "approved",
+      requestedAt: "2026-12-01T00:00:00Z",
+      deciderId: "E008",
+      decidedAt: "2026-12-01T01:00:00Z",
+      decisionComment: "",
+    });
+    expect(noRecordOn("2026-12-12")).toBe(false);
+    expect(noRecordOn("2026-12-06")).toBe(true);
+    // 勤務表の印も同じ見方
+    const attention = attentionByDateOf(dependencies, e009, "2026-12");
+    expect(attention.get("2026-12-12") ?? []).toEqual([]);
+    expect(attention.get("2026-12-06")).toContain("記録なし");
+  });
 });
