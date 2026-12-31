@@ -43,6 +43,30 @@ async function shootFrom(
   }
 }
 
+/**
+ * 紹介ページの手順に書いてある人の名前を読む。操作はこの名前の人で進めるので、
+ * 試しのデータの名前を変えて手順が古いままになると、ここが落ちる（D-115）
+ */
+async function namesInGuide(page: Page) {
+  await page.goto("./");
+  const text = (await page.locator("article.guide .steps").allInnerTexts())
+    .join("")
+    .replace(/\s+/g, "");
+  const nameBy = (before: string, after: string) => {
+    const name = new RegExp(`${before}([^、。「」]+?)さん${after}`).exec(
+      text,
+    )?.[1];
+    expect(name, `手順の「${before}…さん${after}」`).toBeTruthy();
+    return new RegExp([...(name ?? "")].join("\\s*"));
+  };
+  return {
+    correction: nameBy("「承認」のタブで、", "の打刻修正"),
+    close: nameBy("「月の確定」で、", "の前の月の分"),
+    overtime: nameBy("「36協定の予告」に", "が載っています"),
+    partTime: nameBy("週3日になった", "の付与が"),
+  };
+}
+
 test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
   // 960px より狭いと、タブが画面の下に移る。紹介ページのほかの画像と同じパソコンの幅で撮る
   test.use({ viewport: { width: 1024, height: 820 } });
@@ -63,6 +87,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
     },
     async ({ page }) => {
       test.setTimeout(120_000);
+      const names = await namesInGuide(page);
       await at(page, "2026-12-18T10:00");
       await openWithTestData(page);
 
@@ -103,11 +128,12 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         await openTab(page, /^承認/);
         const pending = page.getByRole("list", { name: "承認待ちの申請" });
         await expect(pending).toContainText("残業");
-        await pending
+        const correction = pending
           .getByRole("listitem")
           .filter({ hasText: "打刻修正" })
-          .getByRole("button", { name: "承認する" })
-          .click();
+          .filter({ hasText: names.correction });
+        await expect(correction, "手順に書いた人の打刻修正").toHaveCount(1);
+        await correction.getByRole("button", { name: "承認する" }).click();
         await page.getByRole("button", { name: "承認を確定する" }).click();
         // 済んだことの文はカードのあった所に残るので、承認を待つ申請だけで見る（AC-D35）
         await expect(
@@ -117,7 +143,8 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
         const closes = page.getByRole("list", { name: "承認待ちの月の確定" });
         const november = closes
           .getByRole("listitem")
-          .filter({ hasText: "2026-11" });
+          .filter({ hasText: "2026-11" })
+          .filter({ hasText: names.close });
         // 試しのデータの11月には打刻があり、確かめて承認する合計が見える（AC-G25、D-083）
         await expect(november).toContainText(/実労働\s*1\d\d:\d\d/);
         await november
@@ -167,7 +194,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
             })
             .getByRole("row")
             .filter({ hasText: "36協定の予告" }),
-        ).toContainText("吉田 美咲（E011）");
+        ).toContainText(names.overtime);
 
         await openTab(page, "36協定");
         await page.getByLabel("月", { exact: true }).fill("2026-12");
@@ -213,7 +240,7 @@ test.describe("紹介ページの、役割ごとに5分で試す手順", () => {
           name: "年次有給休暇の管理簿",
         });
         await expect(
-          ledger.getByRole("row").filter({ hasText: "E007" }),
+          ledger.getByRole("row").filter({ hasText: names.partTime }),
         ).toContainText("5日（比例付与）");
         // 比例付与に変わった山本 さくらさんの行が、画像の中ほどに入るようにする
         await shootFrom(
