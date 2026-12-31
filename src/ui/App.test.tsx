@@ -5329,7 +5329,7 @@ describe("JSONの読み込みの前の確かめ", () => {
     expect(screen.getByText(/労働基準法第109条/)).toBeTruthy();
   });
 
-  it("AC-K35 AC-K59 試しのデータを消すと、自社の登録の画面に戻る。確かめを出した時は進めるボタンに位置が移る", async () => {
+  it("AC-K35 AC-K59 試しのデータを消すと、自社の登録の画面に戻る。確かめを出した時は確かめの欄に位置が移る", async () => {
     await renderWithDemoData("E001");
     fireEvent.click(screen.getByRole("button", { name: "データ管理" }));
 
@@ -5337,7 +5337,9 @@ describe("JSONの読み込みの前の確かめ", () => {
       screen.getByRole("button", { name: "データを消して自社で始める" }),
     );
     const proceed = screen.getByRole("button", { name: "すべて消して始める" });
-    await waitFor(() => expect(document.activeElement).toBe(proceed));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(proceed.closest('[role="alert"]')),
+    );
     fireEvent.click(proceed);
 
     expect(

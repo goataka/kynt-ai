@@ -18,6 +18,7 @@ import {
   type SecondAdminConfirmation,
 } from "../usecases/auth";
 import { downloadText } from "./download";
+import { focusInView, proceedMark } from "./focus-in-view";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
 import { AutoLogoutForm } from "./AutoLogoutForm";
 import { percentOf } from "./storage-notice";
@@ -42,13 +43,17 @@ type Pending =
 
 export function DataPanel({ state, user, onError, storageUsage }: Props) {
   const [pending, setPending] = useState<Pending>();
-  // 確かめは節の最後に出るので、進めるボタンに位置を移し、画面の外でも気づけるようにする。AC-K59
+  // 確かめは節の最後に出るので、欄に位置を移し、画面の外でも気づけるようにする。AC-K59
+  // 押した所に進めるボタンを来させない。Enter を続けて押しても進まないよう、位置はボタンでなく欄に置く。不具合 D-113
+  const confirmRef = useRef<HTMLDivElement>(null);
   const proceedRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (pending === undefined) return;
-    proceedRef.current?.scrollIntoView?.({ block: "center" });
-    proceedRef.current?.focus();
-  }, [pending]);
+  useEffect(
+    () =>
+      pending === undefined
+        ? undefined
+        : focusInView(confirmRef.current, proceedRef.current),
+    [pending],
+  );
   // 書き出しと読み込みが済んだことを、読み上げにも知らせる。AC-K31
   const [status, setStatus] = useStatusMessage();
   const exportJson = () => {
@@ -183,7 +188,7 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
         onDone={setStatus}
       />
       {pending && (
-        <div role="alert">
+        <div role="alert" ref={confirmRef} tabIndex={-1}>
           <p>{pendingMessage(pending)}</p>
           {pending.kind === "import" && secondAdminNeeded && (
             <fieldset>
@@ -211,7 +216,12 @@ export function DataPanel({ state, user, onError, storageUsage }: Props) {
             </fieldset>
           )}
           <div className="buttons">
-            <button type="button" ref={proceedRef} onClick={proceed}>
+            <button
+              type="button"
+              ref={proceedRef}
+              onClick={proceed}
+              {...proceedMark}
+            >
               {proceedLabel[pending.kind]}
             </button>
             <button type="button" onClick={() => setPending(undefined)}>
