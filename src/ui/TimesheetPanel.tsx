@@ -80,7 +80,8 @@ import { MonthPicker } from "./MonthPicker";
 import { PreviousMonthNote } from "./PreviousMonthNote";
 import { useMediaQuery } from "./useMediaQuery";
 import { ignoreRepeatedPress } from "./press-guard";
-import { DayLabel, DayMarks, TimesheetDayList } from "./TimesheetDayList";
+import { DayLabel } from "./DayLabel";
+import { DayMarks, TimesheetDayList } from "./TimesheetDayList";
 
 type Props = Readonly<{
   state: AppState;

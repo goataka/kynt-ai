@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { weekdayNames, weekdayOf } from "../domain/calendar";
+import { DayLabel } from "./DayLabel";
 
 export type DayMark = Readonly<{ label: string; needsAttention: boolean }>;
 
@@ -21,22 +21,6 @@ export type DayItem = Readonly<{
   /** 行を開いてから押す操作（欠勤にする、欠勤を取り消す） */
   decisions: ReactNode;
 }>;
-
-/** 目で見る日付は月と日だけにし、年は上の月の欄に任せる。読み上げには年も残す（AC-K84） */
-export function DayLabel({ date }: Readonly<{ date: string }>) {
-  const weekday = weekdayOf(date);
-  return (
-    <>
-      <span className="sr-only">{date}</span>
-      <span
-        aria-hidden="true"
-        className={weekday === 0 ? "day-sunday" : undefined}
-      >
-        {`${Number(date.slice(5, 7))}/${Number(date.slice(8))}（${weekdayNames[weekday]}）`}
-      </span>
-    </>
-  );
-}
 
 /** 状態の印。手を打つ要る印（要確認）は注意の色、休暇や遅刻などの知らせは灰色で分ける（AC-K57） */
 export function DayMarks({ marks }: Readonly<{ marks: readonly DayMark[] }>) {

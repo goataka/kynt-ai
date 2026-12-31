@@ -155,10 +155,10 @@ test(
         .click();
       await page.getByRole("button", { name: "承認を確定する" }).click();
       const correction = pendingRequest(page, newcomer.name, "打刻修正");
-      await correction
-        .getByLabel(/^コメント/)
-        .fill("退勤した時刻を、入館の記録で確かめてください");
       await correction.getByRole("button", { name: "差し戻す" }).click();
+      await correction
+        .getByLabel("本人に伝えること（必須）")
+        .fill("退勤した時刻を、入館の記録で確かめてください");
       await correction
         .getByRole("button", { name: "差し戻しを確定する" })
         .click();
