@@ -65,7 +65,7 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   E004: { 打刻: 207, 申請: 149, 勤務表: 138, パスワード: 112, 休暇: 100 },
   E008: {
     "36協定": 308,
-    状況: 144,
+    状況: 122,
     申請: 219,
     打刻: 170,
     勤務表: 150,
@@ -80,7 +80,7 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
     休暇: 312,
     締めと出力: 272,
     パスワード: 219,
-    状況: 147,
+    状況: 125,
     従業員: 151,
     勤務形態: 205,
     申請: 222,
@@ -95,6 +95,9 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
 const viewLimits: Readonly<Record<string, number>> = {
   "締めと出力／割増の分": 145,
   "締めと出力／取り込みと設定": 217,
+  "状況／気をつけること": 103,
+  "状況／締め": 63,
+  "状況／所属ごと": 63,
 };
 
 const roles = [
@@ -156,6 +159,8 @@ describe("長い説明の要約と「くわしく」", () => {
       // 締めと出力の長い説明は、めったに変えない設定の側にある（AC-G24）
       if (name === "締めと出力")
         fireEvent.click(screen.getByRole("button", { name: "取り込みと設定" }));
+      if (name === "状況")
+        fireEvent.click(screen.getByRole("button", { name: "気をつけること" }));
       const mores = [
         ...document.querySelectorAll<HTMLDetailsElement>("details.hint-more"),
       ];
