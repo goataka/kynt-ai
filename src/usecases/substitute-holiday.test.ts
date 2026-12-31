@@ -8,7 +8,8 @@ import type { PunchKind } from "../domain/punch";
 import { RequestKind } from "../domain/request";
 import { DayNote, dayNoteOf } from "../domain/substitute-holiday";
 import type { DailyResult } from "../domain/time-calculation";
-import { flagsOf } from "../domain/attendance-flags";
+import { flagsOf, unrecordedLabel } from "../domain/attendance-flags";
+import { noTardiness } from "../domain/tardiness";
 import { leaveSummaryOf } from "./leave";
 import { CloseRuleError } from "./monthly-close";
 import {
@@ -19,7 +20,8 @@ import {
 } from "./requests";
 import { pastSwapDayNoteOf } from "./substitute-holiday";
 import { createTestDependencies } from "./test-dependencies";
-import { monthlyTimesheetOf } from "./timesheet";
+import { monthlyTardinessOf } from "./tardiness";
+import { attentionByDateOf, monthlyTimesheetOf } from "./timesheet";
 
 /*
  * 振替休日と代休（D-09）。期待値は docs/design/calculation-foundation-expected.md の D1 から D6
@@ -338,6 +340,38 @@ describe("L-16 代休（D-09）", () => {
     );
     expect(after.balance).toEqual(before.balance);
     expect(after.taken).toEqual(before.taken);
+  });
+
+  it("L-16 AC-D21 承認された代休の日に打刻が無くても、記録なしにも欠勤にも数えない（D-104）", () => {
+    const context = setup();
+    const source = holidayWork(context);
+    const leave = {
+      kind: RequestKind.compensatoryLeave,
+      sourceRequestId: source.id,
+    } as const;
+    submitAndApprove(
+      context,
+      { ...leave, targetDate: "2026-12-17" },
+      "2026-12-14",
+      "2026-12-15",
+    );
+    const attentionOn = (date: string) =>
+      attentionByDateOf(context.dependencies, employee, "2026-12").get(date) ??
+      [];
+    const tardinessOn = (date: string) =>
+      monthlyTardinessOf(context.dependencies, employee, "2026-12").days.get(
+        date,
+      );
+    context.setNow(jst("2026-12-21", "09:00"));
+
+    expect(attentionOn("2026-12-17")).toEqual([]);
+    expect(tardinessOn("2026-12-17")).toEqual(noTardiness);
+    // 比べる日。代休の無い出勤日は、今までどおり記録なしになる
+    expect(attentionOn("2026-12-16")).toEqual([unrecordedLabel]);
+    expect(tardinessOn("2026-12-16")).toEqual({
+      ...noTardiness,
+      noRecord: true,
+    });
   });
 
   it("L-16 AC-D12 1つの休日出勤に、代休は1日まで", () => {
