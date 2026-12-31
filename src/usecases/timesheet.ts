@@ -50,6 +50,17 @@ import {
 } from "../domain/work-style";
 import { addDays, calendarFor, DayType, dayTypeOf } from "../domain/calendar";
 import { intersect, minutesOf, splitIntervals } from "../domain/work-intervals";
+import { LeaveUnit } from "../domain/leave";
+import {
+  isWholeDayRest,
+  workedThroughRest,
+  type RestUnit,
+} from "../domain/partial-rest";
+import {
+  RequestKind,
+  RequestStatus,
+  type AttendanceRequest,
+} from "../domain/request";
 import {
   DayNote,
   dayNoteOf,
@@ -68,7 +79,7 @@ import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
 import { usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
-import { isApprovedFullRest, personalDayTypeFor } from "./substitute-holiday";
+import { isWorkdayRest, personalDayTypeFor } from "./substitute-holiday";
 
 /** 勤務形態が見つからない時（読み込んだデータの欠けなど）は、9時から18時の固定時間として計算する */
 export const fallbackWorkStyle: WorkStyle = {
@@ -548,7 +559,10 @@ export function attentionByDateOf(
         ? [unrecordedLabel]
         : []),
       ...(requests.some(
-        (r) => r.targetDate === day.date && isApprovedFullRest(r),
+        (r) =>
+          r.targetDate === day.date &&
+          r.status === RequestStatus.approved &&
+          isWorkdayRest(r),
       ) &&
       workOnRestOf(dependencies, employee, timesheet, day.date) !== undefined
         ? [workedRestLabel]
@@ -568,8 +582,24 @@ export function attentionByDateOf(
   return byDate;
 }
 
+/** その日の休みの単位。会社が決めた休暇（慶弔など）も入れる。代休と、単位の無い古い休暇は全日 */
+const restUnitsOn = (
+  requests: readonly AttendanceRequest[],
+  date: string,
+): RestUnit[] =>
+  requests
+    .filter(
+      ({ kind, status, targetDate }) =>
+        targetDate === date &&
+        status === RequestStatus.approved &&
+        (kind === RequestKind.leave || kind === RequestKind.compensatoryLeave),
+    )
+    .map(({ leave }) => leave ?? { unit: LeaveUnit.full });
+
 /**
- * 全日の休みの日に働いたか。その日に働いた（worked）か、前の日の勤務が0時を過ぎて続いた（overnight）か。不具合 D-111、AC-E51
+ * 休みの日に働いたか。その日の休みを合わせて見る。不具合 D-111、D-112、AC-E51、AC-E52
+ * - 1日の休み（全日、午前と午後の半休など）：その日に働いた（worked）か、前の日の勤務が0時を過ぎて続いた（overnight）か
+ * - 1日に満たない休み：休むはずの時間の半分より多く働いた（partly）か。見方は workedThroughRest
  * 年次有給休暇の1日は、原則として暦日の0時から24時（昭26.9.26 基収3964号、昭63.3.14 基発150号）。前の日の残業が0時を過ぎると、1日の休みにならない
  * もともと0時をまたぐ勤務は、その勤務を含む続く24時間を1日とするので見ない。前の日と、休む日のどちらの勤務パターンでも同じ
  * 退勤の打刻が無い勤務は、打刻漏れの印が出るので見ない
@@ -577,19 +607,38 @@ export function attentionByDateOf(
 export function workOnRestOf(
   dependencies: Dependencies,
   employee: Employee,
-  {
-    result,
-    punchesByDate,
-  }: Pick<ReturnType<typeof monthlyTimesheetOf>, "result" | "punchesByDate">,
+  timesheet: Pick<
+    ReturnType<typeof monthlyTimesheetOf>,
+    "result" | "punchesByDate" | "requests" | "style" | "styleOn" | "patternOn"
+  >,
   date: string,
-): "worked" | "overnight" | undefined {
+): "worked" | "overnight" | "partly" | undefined {
+  const { result, punchesByDate, requests, styleOn, patternOn } = timesheet;
+  // シフトと変形の人が振替で出勤する日には割り当てが無いので、代わりに休みにした日の割り当てで見る
+  const swap = holidaySwapsOf(requests).find(({ holiday }) => holiday === date);
+  const swapped = swap && patternOn(swap.workday);
+  const ownStyle = swapped
+    ? styleWithPattern(timesheet.style, swapped)
+    : styleOn(date);
+  const units = restUnitsOn(requests, date);
+  // 夜勤の人が0時の後に出勤した勤務は、次の日の勤務になるので、前と後の日の打刻も渡す
+  const workedThrough = () =>
+    workedThroughRest({
+      date,
+      punches: [-1, 0, 1].map((n) => punchesByDate.get(addDays(date, n)) ?? []),
+      style: ownStyle,
+      units,
+    });
+  if (!isWholeDayRest(units, ownStyle.scheduledMinutes)) {
+    return workedThrough() ? "partly" : undefined;
+  }
   if (result.days.some((d) => d.date === date && d.actualMinutes > 0)) {
     return "worked";
   }
   const before = addDays(date, -1);
   const { work } = splitIntervals(punchesByDate.get(before) ?? []);
   // 1分に満たない打刻のずれは数えない（労働時間は1分単位で数える）
-  if (minutesOf(intersect(work, [calendarDayOf(date)])) < 1) return undefined;
+  const reaches = minutesOf(intersect(work, [calendarDayOf(date)])) >= 1;
   const { closingDay } = dependencies.repositories.settings.get();
   // 前の日は前の月のことがあるので、日ごとに、その月の勤務形態と割り当てを引く
   const isOvernight = (day: string) => {
@@ -603,7 +652,9 @@ export function workOnRestOf(
       : style;
     return hours !== undefined && endsAfterMidnight(hours);
   };
-  return isOvernight(before) || isOvernight(date) ? undefined : "overnight";
+  if (reaches && !isOvernight(before) && !isOvernight(date)) return "overnight";
+  // 夜勤の前か後の日に数える勤務でも、休む日の所定の時間帯の半分より多く働けば、休んだことにならない
+  return workedThrough() ? "worked" : undefined;
 }
 
 /**

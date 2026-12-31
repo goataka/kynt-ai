@@ -102,6 +102,11 @@ function leaveNotices(
   );
 }
 
+const remainingOnly = {
+  counted: "残りが減ったままです。",
+  recount: "人事・労務が、その分を除いて残りを数えます。",
+};
+
 /** 休みの種類ごとの、数えたままになっているものと、人事・労務がすること。労働基準法第39条第7項 */
 const unrestedCounts: Readonly<
   Record<UnrestedLeave["rest"], Readonly<{ counted: string; recount: string }>>
@@ -109,12 +114,10 @@ const unrestedCounts: Readonly<
   annual: {
     counted: "残りが減り、年5日にも数えたままです。",
     recount:
-      "人事・労務が、その日を除いて残りと年5日を数え、足りなければ別の日に取ってもらいます。",
+      "人事・労務が、その分を除いて残りと年5日を数え、足りなければ別の日に取ってもらいます。",
   },
-  family: {
-    counted: "残りが減ったままです。",
-    recount: "人事・労務が、その日を除いて残りを数えます。",
-  },
+  annualHours: remainingOnly,
+  family: remainingOnly,
   compensatory: {
     counted: "代休を使ったことになったままです。",
     recount: "人事・労務が、別の日に代休を取ってもらうかを決めます。",
@@ -130,6 +133,9 @@ function unrestedTextOf({ date, label, rest, cause }: UnrestedLeave) {
   }
   if (cause === "overnight") {
     return `は、前の日の勤務が0時を過ぎて、${place}まで続いています。${counted}暦の1日を休んだことにならないので、${recount}`;
+  }
+  if (cause === "partly") {
+    return `は、${place}に、休むはずの時間の半分より多く働いています。${counted}本人に、休めた時間を確かめてください。休めていない時は、${recount}`;
   }
   if (cause === "legalHoliday") {
     return `の${place}は、法定休日です。${counted}変形労働時間制の人の法定休日は、勤務パターンを割り当てても休日のままなので、${recount}`;
