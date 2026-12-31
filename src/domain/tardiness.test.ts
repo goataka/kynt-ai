@@ -162,6 +162,34 @@ describe("遅刻、早退、欠勤（A-10）", () => {
     });
   });
 
+  it.each(["variableMonthly", "variableYearly"] as const)(
+    "AC-A19 D-103 変形労働時間制（%s）は、割り当てたパターンの始業と終業で判定する",
+    (kind) => {
+      const style: WorkStyle = {
+        ...fixed,
+        kind,
+        startTime: "10:00",
+        endTime: "20:00",
+      };
+      expect(
+        of({ style, hasShiftPattern: true, punches: work("10:20", "19:30") }),
+      ).toEqual({
+        lateMinutes: 20,
+        earlyMinutes: 30,
+        absent: false,
+        noRecord: false,
+      });
+      // 割り当ての無い日は休日になり、来ても遅刻にしない
+      expect(
+        of({
+          style: { ...style, startTime: undefined, endTime: undefined },
+          dayType: DayType.scheduledHoliday,
+          punches: work("10:20", "19:30"),
+        }).lateMinutes,
+      ).toBe(0);
+    },
+  );
+
   it("AC-A05 シフトの割り当てが無い日は、平日でも欠勤にしない", () => {
     const shift: WorkStyle = { ...fixed, kind: "shift" };
     expect(of({ style: shift, hasShiftPattern: false }).absent).toBe(false);
