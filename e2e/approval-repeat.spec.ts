@@ -1027,13 +1027,20 @@ test(
   },
 );
 
+/** 11字、空白の無い17字、19字の氏名。外国籍の人の氏名では珍しくない長さ */
+const longNames: Record<string, string> = {
+  E004: "アレクサンドラ マリア フェルナンデス",
+  E005: "アレクサンドロフェルナンデスシルバ",
+  E006: "長谷川ウィリアム 健太郎",
+};
+
 test(
   "AC-G33 承認待ちの月の確定は、パソコンでは1件が1行で列がそろい、長い氏名でも、どの幅でも申請と月の確定が枠の中に収まる",
   { tag: ["@UC-06", "@P-03"] },
   async ({ page }) => {
     await prepareApproval(page, threeDays);
     // 12月は、要確認の日が何種類もあり、深夜と休日の時間もある。いちばん行が込み合う形
-    await page.evaluate(() => {
+    await page.evaluate((names: Record<string, string>) => {
       const edit = (name: string, change: (list: Saved[]) => Saved[]) => {
         const key = Object.keys(localStorage).find((k) => k.endsWith(name))!;
         const list = JSON.parse(localStorage.getItem(key)!) as Saved[];
@@ -1051,10 +1058,10 @@ test(
       ]);
       edit("employees", (list) =>
         list.map((one) =>
-          one.id === "E004" ? { ...one, name: "長谷川ウィリアム 健太郎" } : one,
+          names[String(one.id)] ? { ...one, name: names[String(one.id)] } : one,
         ),
       );
-    });
+    }, longNames);
     await page.reload();
     for (const width of [320, 360, 393, 768, 1024, 1279, 1280, 1300, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -1092,6 +1099,17 @@ test(
         });
         expect(problems, `幅${width}`).toEqual([]);
         expect(places, `幅${width}`).toBe(1);
+        // 長い氏名が先に幅を取って、右の列の文字が1字ずつ縦に並ばないか
+        if (width < 480)
+          for (const text of await cards
+            .locator(
+              ".request-kind, .request-detail, .close-month, .close-overtime",
+            )
+            .all())
+            expect(
+              (await text.boundingBox())!.width,
+              `幅${width} ${await text.textContent()}`,
+            ).toBeGreaterThan(90);
       }
       expect(
         await page.evaluate(

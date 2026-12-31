@@ -2182,8 +2182,10 @@ details summary {
   }
 
   /* 人と月の欄は、見出しの横の残りの幅を使い、狭い時は次の行に回る */
+  /* 長い氏名の人を選んでも、欄が画面の幅より広がらないようにする（AC-K06） */
   .month-bar label {
     flex: 1 1 12rem;
+    min-width: 0;
   }
 
   /* 集計期間と勤務形態と表の見方は、入る所から並べ、行を増やさない */
@@ -2195,6 +2197,7 @@ details summary {
   .month-bar label > select {
     flex: 1;
     width: auto;
+    min-width: 0;
   }
 
   button {
@@ -2684,7 +2687,7 @@ details summary {
     "choose time time"
     "actions actions actions"
     "confirm confirm confirm";
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto fit-content(40%) minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
   align-items: center;
   margin: 0;
@@ -2710,6 +2713,8 @@ details summary {
 .request-person {
   grid-area: person;
   font-weight: 600;
+  /* 空白の無い長い氏名も折り返す。列の上限と合わせて、右の列の幅を残す（AC-G33） */
+  overflow-wrap: anywhere;
 }
 
 .request-kind {
@@ -2857,7 +2862,7 @@ details summary {
     "sheet sheet"
     "actions actions"
     "confirm confirm";
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: fit-content(55%) minmax(0, 1fr);
 }
 
 .close-sheet {
@@ -2934,6 +2939,9 @@ details summary {
     grid-template-columns: subgrid;
   }
 
+  /* 数字の列は、見出しも右にそろえる */
+  .close-rows > .request-head span:nth-child(3),
+  .close-rows > .request-head span:nth-child(4),
   .close-actual,
   .close-overtime {
     text-align: right;
