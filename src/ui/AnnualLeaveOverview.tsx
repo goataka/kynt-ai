@@ -8,6 +8,7 @@ import {
   type AnnualLeaveOverviewRow,
 } from "../usecases/annual-leave-overview";
 import { familyLeaveDayHoursOn } from "../usecases/family-leave";
+import { ignoreRepeatedPress } from "./press-guard";
 import { TableScroll } from "./TableScroll";
 import type { AppState } from "./useAppState";
 import { useMediaQuery } from "./useMediaQuery";
@@ -142,7 +143,11 @@ export function AnnualLeaveOverview({
           <button
             type="button"
             aria-label={`${employee.name}の時季指定へ`}
-            onClick={() => onDesignate(employee.id)}
+            onClick={(event) => {
+              // 移った先で、押した所に来たリンクやボタンが、続けて押されないようにする（D-091）
+              ignoreRepeatedPress(event);
+              onDesignate(employee.id);
+            }}
           >
             時季指定へ
           </button>
@@ -267,7 +272,9 @@ export function AnnualLeaveOverview({
       {rest > 0 && (
         <button
           type="button"
-          onClick={() => {
+          onClick={(event) => {
+            // 押した所には、足した人の「時季指定へ」が来る
+            ignoreRepeatedPress(event);
             setFirstAdded(matched[shown]?.employee.id);
             setShown((count) => count + pageSize);
           }}

@@ -2073,6 +2073,25 @@ describe("申請と承認の画面", () => {
       expect(values()).toEqual(["E004", "", ""]);
     });
 
+    it("「時季指定へ」を押した所に来た別の物は、同じ所で続けて押しても受けない（D-091）", async () => {
+      await openLeave("E002");
+      const at = { clientX: 200, clientY: 700, detail: 1 };
+      fireEvent.click(
+        screen.getByRole("button", { name: "山本 さくらの時季指定へ" }),
+        at,
+      );
+      const tab = screen.getByRole("button", { name: "パスワード" });
+      fireEvent.click(tab, at);
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+        "休暇",
+      );
+      // ほかの所は、すぐに押せる
+      fireEvent.click(tab, { ...at, clientY: 100 });
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+        "パスワード",
+      );
+    });
+
     it("50人より多い時は50人ずつ足し、足した初めの人へキーボードの位置が移る", async () => {
       vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
       const store = createMemoryStore();
