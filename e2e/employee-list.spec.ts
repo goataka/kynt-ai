@@ -109,3 +109,28 @@ test(
     );
   },
 );
+
+test(
+  "AC-H22 「変える」で Enter を続けて押しても、開いた欄は保存されず、開いたまま残る（D-091）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    await openEmployees(page);
+    const saved = () =>
+      page.evaluate(() =>
+        Object.keys(localStorage)
+          .filter((key) => /(employees|auditLogs)$/.test(key))
+          .map((key) => localStorage.getItem(key))
+          .join(),
+      );
+    const before = await saved();
+    await page.getByRole("button", { name: "E007を変える" }).focus();
+    for (let count = 0; count < 4; count += 1) {
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(200);
+    }
+    await expect(
+      page.getByRole("form", { name: "山本 さくらの変更" }),
+    ).toBeFocused();
+    expect(await saved()).toBe(before);
+  },
+);
