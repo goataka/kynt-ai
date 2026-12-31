@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  misformattedSprintRecords,
   missingSprintRecords,
   sprintOf,
   sprintRecords,
@@ -105,6 +106,22 @@ describe("スプリントの記録", () => {
     expect(sprintSection(text, "2026-12-29")).toContain(
       "- **いちばん新しい目標**：12/29 夕方：後の目標",
     );
+  });
+
+  it("決まった形でない目標と振り返りを見つける。2026年の記録と、引用でない正しい行は見つけない", () => {
+    const text = log(
+      "## 2026-12-31",
+      "- 12:10 AI、計画：スプリント（12/31 朝、07:08 から 12:10）の振り返り：前の記録",
+      "## 2027-01-01",
+      "- 07:20 AI、計画：スプリント（1/1 朝）の目標：正しい",
+      "- 07:21 AI、計画：スプリント（1/1 朝、07:00 から 11:00）の振り返り：時刻つき",
+      "- 07:22 AI、計画：版を凍結した。スプリント（1/1 昼）の目標：途中に続けた",
+      "- 07:23 AI、計画：スプリントの記録が抜けた。わけは…",
+    );
+    expect(misformattedSprintRecords(text).map(({ time }) => time)).toEqual([
+      "07:21",
+      "07:22",
+    ]);
   });
 
   it("まとめた記録と、PRごとの作業記録の両方を読む", () => {

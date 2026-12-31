@@ -151,6 +151,12 @@ export function pickSecurityRun(runs, head) {
   return run;
 }
 
+/**
+ * 画面を動かして確かめた時刻の書き方。始めと終わりを分ける
+ * わけ：0.14.0 の記録は始めた時刻だけを書き、終わった時刻と読める書き方だった（#733 のレビュー、版 0.14.0 の振り返りの RT-54）
+ */
+export const triedTime = `確かめた時刻：始め ${todo}、終わり ${todo}`;
+
 /** 画面で手を動かして試す項目。どの候補で試したかが要る */
 const triedOnScreen = "SEC-12";
 
@@ -188,7 +194,7 @@ export function securityDraft({ date, version, sha, run, table, items }) {
   const rows = items.map((id) => {
     const [result, note] = found.get(id) ?? [];
     if (id === triedOnScreen)
-      return `| ${id} | ${todo} | 候補の ${sha} を組み立てた画面で試した：${todo} | |`;
+      return `| ${id} | ${todo} | 候補の ${sha} を組み立てた画面で試した：${todo}。${triedTime} | |`;
     return result === "満たす" || result === "満たさない"
       ? `| ${id} | ${result} | ${note} | |`
       : `| ${id} | ${todo} | ${todo} | |`;
@@ -508,7 +514,7 @@ function main() {
     ],
     "RP-07": [
       "品質、利用者目線、UI/UX デザイン",
-      `${results[7]?.join("：") ?? todo}。候補の ${sha} の画面を見て確かめたこと：${todo}`,
+      `${results[7]?.join("：") ?? todo}。候補の ${sha} の画面を見て確かめたこと：${todo}。${triedTime}`,
       "公開の基準の7",
     ],
     "RP-08": [
@@ -528,7 +534,7 @@ function main() {
     ],
     "RP-11": [
       "リリース管理、運用",
-      `戻す先は版 ${previous} の \`${release.slice(0, 7)}\`。${schema}。足した値と設定を、前の版がどう扱うか：${todo}`,
+      `戻す先は版 ${previous} の \`${release.slice(0, 7)}\`。${schema}。足した値と設定を、前の版がどう扱うか：${todo}。前の版の画面で開いた時：${triedTime}`,
       `[判断書の4](../../release-decision/${version}.md#4-リスクと対策)`,
     ],
     "RP-12": [
