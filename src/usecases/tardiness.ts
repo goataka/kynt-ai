@@ -26,7 +26,7 @@ export function monthlyTardinessOf(
 ) {
   const today = toBusinessDate(dependencies.now());
   const { startedOn } = dependencies.repositories.settings.get();
-  const { result, styleOn, patternOn, punchesByDate } = timesheet;
+  const { result, styleOn, punchesByDate } = timesheet;
   const isScheduledWorkday = scheduledWorkdayOf(
     dependencies,
     employee,
@@ -63,7 +63,8 @@ export function monthlyTardinessOf(
               dayType: day.dayType,
               punches: punchesByDate.get(day.date) ?? [],
               style: styleOn(day.date),
-              hasShiftPattern: patternOn(day.date) !== undefined,
+              // ここまで来る日は、シフトの人には出勤日だけ（割り当てのある日か、振替で出勤日にした日）
+              hasShiftPattern: true,
               // 勤務表の記録なしと同じ見方で、休んでよい日は欠勤にしない
               hasLeave: isExcused(day.date),
               today,
