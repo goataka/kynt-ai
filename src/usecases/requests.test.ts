@@ -177,8 +177,14 @@ describe("申請と承認", () => {
   it("AC-D06 承認、差し戻し、取り消しはどれも監査ログに残る", () => {
     const dependencies = setup();
     const approved = submitRequest(dependencies, overtime);
-    const returned = submitRequest(dependencies, overtime);
-    const withdrawn = submitRequest(dependencies, overtime);
+    const returned = submitRequest(dependencies, {
+      ...overtime,
+      reason: "朝の準備",
+    });
+    const withdrawn = submitRequest(dependencies, {
+      ...overtime,
+      reason: "片付け",
+    });
 
     decideRequest(dependencies, decide(approved.id, "E008", "approved"));
     decideRequest(
@@ -202,7 +208,10 @@ describe("申請と承認", () => {
   it("本人は承認待ちの申請を取り消せ、承認後は取り消せない", () => {
     const dependencies = setup();
     const first = submitRequest(dependencies, overtime);
-    const second = submitRequest(dependencies, overtime);
+    const second = submitRequest(dependencies, {
+      ...overtime,
+      reason: "朝の準備",
+    });
 
     withdrawRequest(dependencies, first.id, "E009");
     decideRequest(dependencies, decide(second.id, "E008", "approved"));
@@ -213,6 +222,26 @@ describe("申請と承認", () => {
     expect(() => withdrawRequest(dependencies, second.id, "E009")).toThrow(
       RequestRuleError,
     );
+  });
+
+  it("AC-D39 承認待ちの申請と同じ中身の申請は断る。違う理由、違う中身、取り消した後や承認の後は通す（D-106）", () => {
+    const dependencies = setup();
+    const first = submitRequest(dependencies, overtime);
+    // 申請した後は理由が空になるので、理由が空の同じ中身も、続けて押した分とみなす
+    for (const reason of [overtime.reason, ` ${overtime.reason} `, ""]) {
+      expect(() =>
+        submitRequest(dependencies, { ...overtime, reason }),
+      ).toThrow("同じ中身の申請が、もう承認待ちにあります。");
+    }
+    submitRequest(dependencies, { ...overtime, reason: "朝の準備" });
+    submitRequest(dependencies, { ...overtime, plannedMinutes: 90 });
+    submitRequest(dependencies, { ...overtime, targetDate: "2026-12-15" });
+    expect(dependencies.repositories.requests.list()).toHaveLength(4);
+
+    withdrawRequest(dependencies, first.id, "E009");
+    const again = submitRequest(dependencies, overtime);
+    decideRequest(dependencies, decide(again.id, "E008", "approved"));
+    expect(submitRequest(dependencies, overtime).status).toBe("pending");
   });
 
   it("残業の申請には、1分以上の予定の時間が要る", () => {

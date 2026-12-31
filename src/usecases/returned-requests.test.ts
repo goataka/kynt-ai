@@ -18,12 +18,13 @@ function setup() {
 const submit = (
   dependencies: ReturnType<typeof setup>,
   targetDate = "2026-12-14",
+  reason = "月末の締め",
 ) =>
   submitRequest(dependencies, {
     applicantId: "E009",
     kind: "overtime",
     targetDate,
-    reason: "月末の締め",
+    reason,
     correctedPunch: undefined,
     plannedMinutes: 60,
   }).id;
@@ -71,7 +72,7 @@ describe("まだ直していない、差し戻された申請（AC-D37）", () =
     // 出勤と退勤を両方打ち忘れ、打刻修正を2件出して、2件とも差し戻された時など
     const dependencies = setup();
     const first = submit(dependencies);
-    const second = submit(dependencies);
+    const second = submit(dependencies, undefined, "朝の準備");
     const decided = at(dependencies, "2026-12-14T00:30:00Z");
     decide(decided, first, "returned");
     decide(decided, second, "returned");
@@ -80,7 +81,7 @@ describe("まだ直していない、差し戻された申請（AC-D37）", () =
     const later = at(dependencies, "2026-12-14T01:00:00Z");
     const again = submit(later);
     expect(idsOf(later)).toHaveLength(1);
-    submit(at(dependencies, "2026-12-14T02:00:00Z"));
+    submit(at(dependencies, "2026-12-14T02:00:00Z"), undefined, "朝の準備");
     expect(idsOf(later)).toEqual([]);
 
     // 出し直した申請がまた差し戻されると、その1件を数える
@@ -101,7 +102,10 @@ describe("まだ直していない、差し戻された申請（AC-D37）", () =
 
   it("2件差し戻された時に、1件を出し直し、取り消して、また出し直しても、残りの1件を数える（#705 のレビュー）", () => {
     const dependencies = setup();
-    const requests = [submit(dependencies), submit(dependencies)];
+    const requests = [
+      submit(dependencies),
+      submit(dependencies, undefined, "朝の準備"),
+    ];
     const decided = at(dependencies, "2026-12-14T00:30:00Z");
     requests.forEach((id) => decide(decided, id, "returned"));
     const later = at(dependencies, "2026-12-14T01:00:00Z");

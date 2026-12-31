@@ -884,6 +884,51 @@ function hourlyAnnualDetailOf(
       };
 }
 
+/** 申請の中身を、比べられる文字にする。理由と、代わりに申請した人は入れない */
+const contentOf = (
+  r: Omit<SubmitInput, "applicantId" | "reason" | "proxyId">,
+) =>
+  JSON.stringify([
+    r.kind,
+    r.targetDate,
+    r.plannedMinutes,
+    r.swapDate,
+    r.sourceRequestId,
+    [r.leave?.typeId, r.leave?.unit, r.leave?.hours],
+    ...[r.correctedPunch, r.breakEndPunch].map((p) => [
+      p?.kind,
+      p?.punchedAt,
+      p?.location,
+      p?.replacesPunchId,
+    ]),
+  ]);
+
+/**
+ * 承認待ちの申請と同じ中身の申請を断る。続けて押したり、送れたか分からずに押し直したりして、同じ申請が何件も承認する人に届かないように（不具合 D-106、AC-D39）
+ * 違う理由を書いた時は通す。朝と夜に同じ長さの残業をする時など、別の申請のことがあるため
+ */
+function assertNotSubmittedTwice(
+  dependencies: Dependencies,
+  input: SubmitInput,
+) {
+  const content = contentOf(input);
+  const reason = input.reason.trim();
+  const twice = dependencies.repositories.requests
+    .list()
+    .some(
+      (r) =>
+        r.applicantId === input.applicantId &&
+        r.status === RequestStatus.pending &&
+        (reason === "" || r.reason.trim() === reason) &&
+        contentOf(r) === content,
+    );
+  if (twice) {
+    throw new RequestRuleError(
+      "同じ中身の申請が、もう承認待ちにあります。別の申請なら、違いが分かる理由を書いてください。",
+    );
+  }
+}
+
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   const proxyId =
     input.proxyId === undefined || input.proxyId === input.applicantId
@@ -923,6 +968,7 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   }
   assertNotRetired(dependencies, input.applicantId, "申請");
   assertBeforeRetirement(dependencies, input);
+  assertNotSubmittedTwice(dependencies, input);
   validateSubmit(dependencies, input);
   assertNotClosed(dependencies, input.applicantId, input.targetDate);
   if (input.correctedPunch) {

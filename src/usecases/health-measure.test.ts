@@ -55,6 +55,25 @@ describe("L-63 裁量労働の健康・福祉確保措置の記録 要件 C-13",
     );
   });
 
+  it("L-63 AC-C40 同じ日の同じ措置をもう1度記録しない。違う補足があれば、別の措置として記録する（D-106）", async () => {
+    const dependencies = await setup();
+    const record = (detail?: string) =>
+      recordHealthMeasure(dependencies, find(dependencies, "E002"), {
+        employeeId: "E006",
+        date: "2026-12-20",
+        kind: "healthCheck",
+        detail,
+      });
+    record("午前");
+    for (const detail of ["午前", "", undefined]) {
+      expect(() => record(detail)).toThrow("もう記録してあります。");
+    }
+    record("午後");
+    expect(
+      healthMeasuresFor(dependencies, find(dependencies, "E002")),
+    ).toHaveLength(2);
+  });
+
   it("L-63 AC-C40 記録も一覧も人事・労務だけで、上長、経営者、システム管理者、本人には出さない", async () => {
     const dependencies = await setup();
     for (const id of ["E001", "E003", "E006", "E008"]) {
