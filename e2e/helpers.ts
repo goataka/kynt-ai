@@ -46,9 +46,13 @@ export async function login(page: Page, id: string, password = testPassword) {
   await expect(idField).toHaveValue(id);
   await expect(passwordField).toHaveValue(password);
   await page.getByRole("button", { name: "ログイン" }).click();
-  const loggedIn = page.getByRole("button", { name: "ログアウト" });
+  // スマートフォンではログアウトが「その他」の中にあるので、画面の切り替えの帯が出たことでも確かめる（AC-K86）
+  const loggedIn = page
+    .getByRole("navigation", { name: "画面の切り替え" })
+    .or(page.getByRole("button", { name: "ログアウト" }))
+    .first();
   const failed = page.getByRole("alert");
-  await expect(loggedIn.or(failed)).toBeVisible();
+  await expect(loggedIn.or(failed).first()).toBeVisible();
   // 失敗した時は、画面に出た理由をそのまま示す
   expect(await failed.allTextContents()).toEqual([]);
   await expect(loggedIn).toBeVisible();
@@ -59,8 +63,16 @@ export async function switchUser(
   id: string,
   password = testPassword,
 ) {
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await logout(page);
   await login(page, id, password);
+}
+
+/** ログアウトする。スマートフォンでは「その他」を開いてから押す（AC-K86） */
+export async function logout(page: Page) {
+  const button = page.getByRole("button", { name: "ログアウト" });
+  const others = page.getByRole("button", { name: "その他" });
+  if (await others.isVisible()) await others.click();
+  await button.click();
 }
 
 /**
@@ -90,6 +102,26 @@ export async function openTab(page: Page, name: string | RegExp) {
   // スマートフォンでは、下の帯に無い画面は「その他」を開いてから選ぶ（AC-K55）
   if (!(await button.isVisible())) await others.click();
   await button.click();
+}
+
+/**
+ * 開いている画面を、画面の中の切り替え（締めと出力の「取り込みと設定」など）も順に開いて見る
+ * 全部の画面を見る確かめで、切り替えの先を見落とさないために使う。visit には「締めと出力／取り込みと設定」のような名前を渡す
+ */
+export async function eachView(
+  page: Page,
+  tab: string,
+  visit: (name: string) => Promise<void>,
+) {
+  await visit(tab);
+  const others = page.locator('.sub-tabs button[aria-pressed="false"]');
+  const names = await others.allTextContents();
+  // 部品の名前が変わって、先を見ないまま通るのを防ぐ。締めと出力には、いつも切り替えがある
+  if (tab === "締めと出力") expect(names.length).toBeGreaterThan(0);
+  for (const name of names) {
+    await page.locator(".sub-tabs").getByRole("button", { name }).click();
+    await visit(`${tab}／${name}`);
+  }
 }
 
 /** 画面の時計を日本時間の日時に合わせる（例 "2026-12-01T09:00"）。時計はこれで合わせ、page.clock を直に使わない */
@@ -281,7 +313,10 @@ async function expectPublishedImageMatches(
 export async function expectTimesheetFirstView(page: Page, rows: number) {
   await openTab(page, "勤務表");
   await page.evaluate(() => window.scrollTo(0, 0));
-  const table = page.getByRole("table", { name: /勤務表/ });
+  // スマートフォンの幅では、表ではなく1日1行の一覧（AC-K109）
+  const table = page
+    .getByRole("table", { name: /勤務表/ })
+    .or(page.getByRole("list", { name: /勤務表/ }));
   // 落ちた時に、どの帯が高いかが分かるよう、表より上の部分の位置と高さを添える
   const layout = await page.evaluate(() =>
     [
@@ -304,7 +339,7 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
   ).toBeInViewport({ ratio: 1 });
   // 表は横に動かして読むため（AC-K44）、行が縦に画面の中に収まっているかで確かめる
   const row = await table
-    .locator("tbody tr")
+    .locator("tbody tr, .day-item")
     .nth(rows - 1)
     .boundingBox();
   const height = page.viewportSize()?.height ?? 0;

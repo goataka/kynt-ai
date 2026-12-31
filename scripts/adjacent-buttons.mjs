@@ -9,6 +9,9 @@ export const rowClasses = [
   "day-actions",
   "month-steps",
   "tab-group",
+  "sub-tabs",
+  "stage-filter",
+  "shift-picker-choices",
 ];
 
 const childrenOf = (node) =>

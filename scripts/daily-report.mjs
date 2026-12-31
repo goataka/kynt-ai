@@ -34,9 +34,19 @@ const pendingRows = (files, read) =>
         .join("\n"),
     );
 
-/** PR の欄の番号とブランチの印に、team のものだと分かる名前を付ける。この側の同じ番号や同じ名前のブランチと取り違えないため */
-const teamRow = (row) => {
+/**
+ * PR の欄と作業の文の番号、ブランチの印に、team のものだと分かる名前を付ける。この側の同じ番号や同じ名前のブランチと取り違えないため
+ * 作業の文に「kynt-ai の #12」のようにリポジトリの名前が書いてある番号は、そのままにする（D-102）
+ * team にまだ無い大きい番号は、名前を省いて書いた kynt-ai のもの（引き継ぎ書の記録の「#716 と #717 を足す」）なので、そのままにする
+ */
+const teamRow = (row, newestTeamPull) => {
   const cells = row.split("|");
+  if (cells[4])
+    cells[4] = cells[4].replaceAll(
+      /(?<![\w/-]|kynt-ai(?:-team)?(?: の)? )#(\d+)\b/g,
+      (whole, number) =>
+        Number(number) <= newestTeamPull ? `${teamName}${whole}` : whole,
+    );
   const cell = (cells[8] ?? "").trim();
   if (/^#?\d+$/.test(cell)) cells[8] = ` ${teamName}#${cell.replace("#", "")} `;
   else if (cell.startsWith(branchMark))
@@ -45,7 +55,7 @@ const teamRow = (row) => {
 };
 
 /** 取り出した kynt-ai-team の使用量の記録の行。無い時は空 */
-function teamUsage(team, read) {
+function teamUsage(team, read, newestTeamPull) {
   const readTeam = (path) => read(`${team}/${path}`);
   const dir = `${team}/${changesDir}`;
   const files = existsSync(dir)
@@ -58,22 +68,24 @@ function teamUsage(team, read) {
     ...pendingRows(files, readTeam),
   ]
     .flatMap(usageRows)
-    .map(teamRow);
+    .map((row) => teamRow(row, newestTeamPull));
 }
 
 /**
  * 使用量の記録の全文。まだ集めていないPRごとの記録（docs/changes/）も入れる
  * 前の日の活動を見る所は、どれもこれを使う。1つだけ前の読み方のままで、要約が日次レポートを知らせなかった（D-078）
+ * newestTeamPull は team のPRのいちばん新しい番号。分からない時は、team の記録の番号をどれも team のものと見る
  */
 export function usageText(
   files = changeFiles(),
   read = (path) => readFileSync(path, "utf8"),
   team = teamDir,
+  newestTeamPull = Number.POSITIVE_INFINITY,
 ) {
   return [
     read(usagePath),
     ...pendingRows(files, read),
-    ...teamUsage(team, read),
+    ...teamUsage(team, read, newestTeamPull),
   ].join("\n");
 }
 
@@ -230,7 +242,14 @@ function main() {
   process.stdout.write(
     withMissing(
       dailyReport(
-        usageText(),
+        usageText(
+          undefined,
+          undefined,
+          undefined,
+          teamPulls.length > 0
+            ? Math.max(...teamPulls.map(({ number }) => number))
+            : undefined,
+        ),
         day,
         [...reviewsOf(repo, pulls), ...teamResults],
         prLookup(pulls, teamPulls),

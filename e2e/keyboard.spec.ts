@@ -51,6 +51,8 @@ async function focusedLabel(page: Page) {
  */
 async function tabTo(target: Locator, { max = 200 } = {}) {
   const page = target.page();
+  // 打刻の直後は、続けて押さないようボタンが少しの間だけ押せない。その間に Tab で回り切ると、移れないと誤る
+  await expect(target).toBeEnabled();
   const back = await target.evaluate((el) => {
     const active = document.activeElement;
     if (!active || active === document.body) return false;
@@ -135,9 +137,10 @@ async function punchByKeyboard(page: Page, kind: string, key: string) {
     page.getByRole("list", { name: "今日の打刻" }).getByText(kind),
   ).toBeVisible();
   // 押したボタンは押せなくなるので、位置は今日の打刻の見出しへ移り、続きを Tab で進める
-  await expect(
-    page.getByRole("heading", { name: "今日の打刻", exact: true }),
-  ).toBeFocused();
+  const todays = page.getByRole("heading", { name: "今日の打刻", exact: true });
+  await expect(todays).toBeFocused();
+  // キーボードで押した時は、移った先が見える所まで画面を送る（D-097）
+  await expect(todays).toBeInViewport();
 }
 
 test("キーボードだけで、ログインから打刻、打刻修正の申請と承認、月の締め、ログアウトまでできる（AC-K13 K-10 AC-K09 AC-K31 AC-K32）", async ({
@@ -256,7 +259,7 @@ test("キーボードだけで、ログインから打刻、打刻修正の申�
       page.getByRole("button", { name: `${employee.id}の締めを解除する` }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "月の締めと給与向けの出力" }),
+      page.getByRole("heading", { level: 2, name: "締めと出力" }),
     ).toBeFocused();
     await expect(page.getByRole("status")).toContainText(`${employee.id}の`);
   });

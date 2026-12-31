@@ -177,6 +177,12 @@ for (const count of screenCounts) {
     await measure("状況を開く", async () => {
       await openTab(page, "状況");
       await expect(
+        page.getByRole("table", { name: /の出勤の状況$/ }),
+      ).toBeVisible(limit);
+    });
+    await measure("締めの段階を開く", async () => {
+      await page.getByRole("button", { name: "締め", exact: true }).click();
+      await expect(
         page.getByRole("table", {
           name: /^2026-11の、.+（\d+人）の締めの段階$/,
         }),
@@ -189,6 +195,14 @@ for (const count of screenCounts) {
           name: "2026-11分の給与向けの集計（時間は分）",
         }),
       ).toBeVisible(limit);
+    });
+    await measure("割増の分を開く", async () => {
+      const views = page.locator(".sub-tabs");
+      await views.getByRole("button", { name: "割増の分" }).click();
+      await expect(
+        page.getByRole("heading", { name: /割増/ }).first(),
+      ).toBeVisible(limit);
+      await views.getByRole("button", { name: "締めの状況" }).click();
     });
     await measure("給与向けのCSVを書き出す", async () => {
       const download = page.waitForEvent("download", limit);

@@ -5,6 +5,7 @@ import {
   openTab,
   openWithTestData,
   switchUser,
+  eachView,
 } from "./helpers";
 
 /**
@@ -57,13 +58,15 @@ test(
       for (const tab of tabs) {
         await openTab(page, tab);
         // 欄の折り返し方で、ボタンが高い欄と同じ行に来るかが変わるので、幅を変えて測る
-        for (const width of widths) {
-          await page.setViewportSize({ width, height: 800 });
-          const found = await stretchedButtons(page);
-          stretched.push(
-            ...found.map((text) => `幅${width} ${id} ${tab}${text}`),
-          );
-        }
+        await eachView(page, tab, async (view) => {
+          for (const width of widths) {
+            await page.setViewportSize({ width, height: 800 });
+            const found = await stretchedButtons(page);
+            stretched.push(
+              ...found.map((text) => `幅${width} ${id} ${view}${text}`),
+            );
+          }
+        });
         await page.setViewportSize({ width: widths[0], height: 800 });
         // もとの不具合のあった所を、開いて測っていることを確かめる
         if (tab === "シフト") {
@@ -98,35 +101,37 @@ test(
       );
       for (const tab of tabs) {
         await openTab(page, tab);
-        const found = await page.evaluate(() => {
-          for (const details of document.querySelectorAll("main details"))
-            (details as HTMLDetailsElement).open = true;
-          return [...document.querySelectorAll("main label")].flatMap(
-            (label) => {
-              const field = label.querySelector(
-                "input:not([type=checkbox], [type=radio]), select, textarea",
-              );
-              const words = document.createRange();
-              words.selectNodeContents(label.firstChild!);
-              const name = words.getBoundingClientRect();
-              const box = field?.getBoundingClientRect();
-              // 名前の下にある欄だけを見る。横に並ぶ欄は、名前との間を空ける
-              // 打刻の「場所の名前」は、大きい時計と一緒に、名前も欄もまん中にそろえているので除く
-              return box === undefined ||
-                label.closest(".punch-location") !== null ||
-                box.width === 0 ||
-                box.top < name.bottom - 2
-                ? []
-                : [{ name: label.textContent, gap: box.left - name.left }];
-            },
+        await eachView(page, tab, async (view) => {
+          const found = await page.evaluate(() => {
+            for (const details of document.querySelectorAll("main details"))
+              (details as HTMLDetailsElement).open = true;
+            return [...document.querySelectorAll("main label")].flatMap(
+              (label) => {
+                const field = label.querySelector(
+                  "input:not([type=checkbox], [type=radio]), select, textarea",
+                );
+                const words = document.createRange();
+                words.selectNodeContents(label.firstChild!);
+                const name = words.getBoundingClientRect();
+                const box = field?.getBoundingClientRect();
+                // 名前の下にある欄だけを見る。横に並ぶ欄は、名前との間を空ける
+                // 打刻の「場所の名前」は、大きい時計と一緒に、名前も欄もまん中にそろえているので除く
+                return box === undefined ||
+                  label.closest(".punch-location") !== null ||
+                  box.width === 0 ||
+                  box.top < name.bottom - 2
+                  ? []
+                  : [{ name: label.textContent, gap: box.left - name.left }];
+              },
+            );
+          });
+          fields += found.length;
+          shifted.push(
+            ...found
+              .filter(({ gap }) => Math.abs(gap) > 1)
+              .map(({ name, gap }) => `${id} ${view}「${name}」${gap}px`),
           );
         });
-        fields += found.length;
-        shifted.push(
-          ...found
-            .filter(({ gap }) => Math.abs(gap) > 1)
-            .map(({ name, gap }) => `${id} ${tab}「${name}」${gap}px`),
-        );
       }
     }
     // 欄を1つも測れないと確かめにならない
@@ -143,7 +148,7 @@ test(
     await page.setViewportSize({ width: 360, height: 740 });
     await login(page, "E030");
     await openTab(page, "締めと出力");
-    await page.getByText("締め日と書き出しの設定").click();
+    await page.getByRole("button", { name: "取り込みと設定" }).click();
     await page.getByText("給与向けのCSVの列の並びと見出し").click();
     const labels = page.getByLabel(/^列「.*」の見出し$/);
     await expect(labels.first()).toBeVisible();

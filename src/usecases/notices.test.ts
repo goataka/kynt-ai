@@ -789,3 +789,40 @@ describe("L-32 AC-D27 代わりに出した打刻修正の、本人への知ら�
     expect(correctionMessages(dependencies, "E009")).toEqual([]);
   });
 });
+
+describe("人数が多い時の知らせ D-101", () => {
+  it("同じ人の打刻を勤務の日に分けるのは、1回の知らせの中で1回だけにする。次に読む時は、変わった後の打刻で数える", async () => {
+    const { dependencies } = await setup();
+    const listed = new Map<string, number>();
+    const { punches } = dependencies.repositories;
+    const counting: Dependencies = {
+      ...dependencies,
+      repositories: {
+        ...dependencies.repositories,
+        punches: {
+          ...punches,
+          listByEmployee: (id) => {
+            listed.set(id, (listed.get(id) ?? 0) + 1);
+            return punches.listByEmployee(id);
+          },
+        },
+      },
+    };
+    const hr = find(dependencies, "E002");
+    const before = noticesFor(counting, hr);
+    // 直す前は、1人について20回を超えていた
+    expect(listed.size).toBeGreaterThan(10);
+    expect(Math.max(...listed.values())).toBe(1);
+
+    // 覚えた物を次に持ち越さない
+    recordPunch(
+      { ...dependencies, now: () => new Date("2026-12-23T23:00:00Z") },
+      {
+        employeeId: "E004",
+        kind: PunchKind.clockIn,
+        location: WorkLocation.office,
+      },
+    );
+    expect(noticesFor(counting, hr)).not.toEqual(before);
+  });
+});

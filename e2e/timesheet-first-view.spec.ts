@@ -5,6 +5,7 @@ import {
   login,
   openTab,
   openWithTestData,
+  switchUser,
 } from "./helpers";
 
 test(
@@ -15,6 +16,59 @@ test(
     await openWithTestData(page);
     await login(page, "E004");
     await expectTimesheetFirstView(page, 5);
+  },
+);
+
+test(
+  "AC-K108 AC-K84 PC の幅で、要確認の日数を押すと最初の日の行に移り、次の Tab で「申請へ」に進む。操作の列は、表が枠より広くても右の端に見える",
+  { tag: ["@UC-10", "@P-04"] },
+  async ({ page }) => {
+    // 状態の列までは入りきらない幅で見る
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await at(page, "2026-12-18T08:55");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    const table = page.getByRole("table", { name: /さんの2026-12の勤務表/ });
+    const scroll = page.locator(".table-scroll").filter({ has: table });
+    expect(
+      await scroll.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeGreaterThan(0);
+
+    await page
+      .getByRole("button", { name: /^要確認\d+日。最初の日へ動く$/ })
+      .click();
+    const request = table.getByRole("button", { name: /の申請へ$/ }).first();
+    await expect(
+      table.getByRole("row", { name: /要確認/ }).first(),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(request).toBeFocused();
+    await expect(request).toBeInViewport({ ratio: 1 });
+    // 左の日付の列とは重ならない
+    const date = (await request
+      .locator("xpath=ancestor::tr/td[1]")
+      .boundingBox())!;
+    expect((await request.boundingBox())!.x).toBeGreaterThan(
+      date.x + date.width,
+    );
+  },
+);
+
+test(
+  "AC-K46 期間が終わった月を PC の幅で開くと、月の確定のボタンが表より上にある",
+  { tag: ["@UC-10", "@P-04"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T08:55");
+    await openWithTestData(page);
+    await login(page, "E004");
+    await openTab(page, "勤務表");
+    await page.getByLabel("月", { exact: true }).fill("2026-11");
+    const table = page.getByRole("table", { name: /さんの2026-11の勤務表/ });
+    const top = (await table.boundingBox())!.y;
+    const print = page.getByRole("button", { name: "印刷用に開く" });
+    await expect(print).toHaveCount(1);
+    expect((await print.boundingBox())!.y).toBeLessThan(top);
   },
 );
 
@@ -45,9 +99,9 @@ test.describe("AC-K56 パソコンの幅で、表の行が1字ずつ縦に折れ
       await login(page, id);
       await openTab(page, tab);
       if (open) {
-        // 締めと出力の列の設定は、たたんだ設定の中にある（AC-G24）
+        // 締めと出力の列の設定は、「取り込みと設定」の中にある（AC-G24）
         if (tab === "締めと出力")
-          await page.getByText(/^締め日と書き出しの設定/).click();
+          await page.getByRole("button", { name: "取り込みと設定" }).click();
         await page.getByText(open, { exact: true }).click();
       }
       const cells = page.locator(".table-scroll td");
@@ -172,3 +226,70 @@ test(
     }
   },
 );
+
+test(
+  "AC-K41 パソコンの低い画面でも、左の帯は1列に並び、右の外に隠れず、下に続きがある間は印が出る（D-096）",
+  { tag: ["@P-02", "@P-08"] },
+  async ({ page }) => {
+    await openWithTestData(page);
+    const nav = page.getByRole("navigation", { name: "画面の切り替え" });
+    for (const id of ["E001", "E002"]) {
+      if (id === "E001") await login(page, id);
+      else await switchUser(page, id);
+      for (const [width, height] of [
+        [1366, 657],
+        [1280, 600],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        const list = await nav.evaluate((element) => {
+          const right = element.getBoundingClientRect().right;
+          return {
+            over: element.scrollWidth - element.clientWidth,
+            // 帯の下の端は、画面を動かす前から画面の中にある
+            below: element.getBoundingClientRect().bottom > window.innerHeight,
+            outside: [...element.querySelectorAll("button")]
+              .filter((button) => button.getBoundingClientRect().right > right)
+              .map((button) => button.textContent),
+          };
+        });
+        expect(list, `${width}×${height} ${id}`).toEqual({
+          over: 0,
+          below: false,
+          outside: [],
+        });
+        await expect(nav).toHaveAttribute("data-more-below", "true");
+        await nav.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        await expect(nav).not.toHaveAttribute("data-more-below");
+        const last = nav.getByRole("button", { name: "勤務形態" });
+        await expect(last).toBeInViewport({ ratio: 1 });
+        await last.click();
+        await expect(
+          page.getByRole("heading", { level: 2, name: /勤務形態/ }),
+        ).toBeVisible();
+        await nav.getByRole("button", { name: "打刻" }).click();
+        await nav.evaluate((element) => {
+          element.scrollTop = 0;
+        });
+      }
+    }
+  },
+);
+
+test("AC-K46 広い画面でも、打刻の時刻と欄は、出勤のボタンと同じ中央にそろう", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openWithTestData(page);
+  await login(page, "E004");
+  const centers = await page.locator(".punch").evaluate((punch) =>
+    [".punch-clock", ".punch-state", ".punch-location", ".punch-buttons"].map(
+      (selector) => {
+        const box = punch.querySelector(selector)!.getBoundingClientRect();
+        return Math.round((box.left + box.right) / 2);
+      },
+    ),
+  );
+  expect(new Set(centers).size, centers.join("、")).toBe(1);
+});

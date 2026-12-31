@@ -106,6 +106,14 @@ async function confirmLastRequest(page: Page): Promise<Locator> {
   return card.getByRole("button", { name: "承認を確定する" });
 }
 
+/** 全部の申請で、伝えることを書いておく。別の行を開くと畳まれるが、文は残る */
+async function writeAllReturns(page: Page) {
+  for (const card of await requestCards(page).all()) {
+    await card.getByRole("button", { name: "差し戻す" }).click();
+    await card.getByLabel("本人に伝えること（必須）").fill("確かめた");
+  }
+}
+
 const approvalScenes: Readonly<
   Record<
     string,
@@ -121,11 +129,10 @@ const approvalScenes: Readonly<
       changed: ["E004 2026-12-18"],
     }),
   },
-  // どのカードにもコメントを書いておく。書いてあるだけで、続けて差し戻されないことを見る
+  // どの行にも伝えることを書いておく。書いてあるだけで、続けて差し戻されないことを見る
   いちばん上の申請を差し戻す: {
     open: async (page) => {
-      for (const card of await requestCards(page).all())
-        await card.getByLabel("コメント（差し戻す時は必須）").fill("確かめた");
+      await writeAllReturns(page);
       const card = requestCards(page).first();
       await card.getByRole("button", { name: "差し戻す" }).click();
       return {
@@ -278,6 +285,28 @@ const approvalScenes: Readonly<
       changed: [],
     }),
   },
+  申請を差し戻す欄を開くボタン: {
+    open: async (page) => {
+      await writeAllReturns(page);
+      return {
+        button: requestCards(page)
+          .nth(1)
+          .getByRole("button", { name: "差し戻す" }),
+        changed: [],
+      };
+    },
+  },
+  ほかの確かめを開いた後に申請の差し戻しをやめる: {
+    open: async (page) => {
+      await openConfirms(page);
+      const card = requestCards(page).first();
+      await card.getByRole("button", { name: "差し戻す" }).click();
+      return {
+        button: card.getByRole("button", { name: "やめる" }),
+        changed: [],
+      };
+    },
+  },
   月の確定の確かめを開くボタン: {
     open: async (page) => ({
       button: closeCards(page)
@@ -315,6 +344,17 @@ const closingScenes: Readonly<Record<string, (page: Page) => Promise<Scene>>> =
       button: await confirmClose(page, "E011"),
       changed: ["E011 2026-11"],
     }),
+    // 締めた人は絞った表から消え、下の人が上へ詰まる（AC-G31）
+    上長が承認した人だけに絞って締める: async (page) => {
+      await page
+        .getByRole("group", { name: "締めの段階で絞る" })
+        .getByRole("button", { name: /^上長が承認/ })
+        .click();
+      return {
+        button: await confirmClose(page, "E005"),
+        changed: ["E005 2026-11"],
+      };
+    },
     まとめての締めの確かめを開いた後に1人を締める: async (page) => {
       await page
         .getByRole("button", { name: "知らせの無い4人をまとめて締める" })
@@ -357,6 +397,18 @@ const closingScenes: Readonly<Record<string, (page: Page) => Promise<Scene>>> =
         changed: [],
       };
     },
+    理由を書いて締めを解除する: async (page) => {
+      await page.getByRole("button", { name: "E004の締めを解除する" }).click();
+      await page.getByLabel(/^E004の解除の理由/).fill("打刻の直し");
+      return {
+        button: page.getByRole("button", { name: "締めの解除を確定する" }),
+        changed: ["E004 2026-11"],
+      };
+    },
+    締めの解除の確かめを開くボタン: async (page) => ({
+      button: page.getByRole("button", { name: "E004の締めを解除する" }),
+      changed: [],
+    }),
     締めの確かめを開くボタン: async (page) => ({
       button: page.getByRole("button", { name: "E006を締める" }),
       changed: [],
@@ -432,6 +484,8 @@ test.describe("画面を送れない時に、確かめを開くボタンを続�
   > = {
     申請を承認する: (page, index) =>
       requestCards(page).nth(index).getByRole("button", { name: "承認する" }),
+    申請を差し戻す: (page, index) =>
+      requestCards(page).nth(index).getByRole("button", { name: "差し戻す" }),
     月の確定を承認する: (page, index) =>
       closeCards(page)
         .nth(index)
@@ -801,3 +855,158 @@ test.describe("月の確定をまとめて承認する確かめ", () => {
         },
       );
 });
+
+test(
+  "AC-K110 承認待ちの申請は、パソコンでは1件が1行で列がそろい、スマートフォンでは重ならず横にもはみ出さない",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await prepareApproval(page, threeDays);
+    const boxesOf = (selector: string) =>
+      requestCards(page)
+        .locator(selector)
+        .evaluateAll((places) =>
+          places.map((place) => {
+            const { left, right, top, bottom } = place.getBoundingClientRect();
+            return { left, right, top, bottom };
+          }),
+        );
+    const columns = [
+      ".request-choose",
+      ".request-person",
+      ".request-kind",
+      ".request-date",
+      ".request-detail",
+      ".request-reason",
+      ".request-time",
+      ".request-actions",
+    ];
+    for (const width of [1280, 1440, 1920, 1024, 393, 360, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openTab(page, "承認");
+      const places = await Promise.all(columns.map(boxesOf));
+      if (width >= 1280)
+        for (const place of places)
+          expect(new Set(place.map(({ left }) => Math.round(left))).size).toBe(
+            1,
+          );
+      // 1件の中の、どの2つの欄も重ならない
+      for (const row of threeDays.keys())
+        for (const [i, column] of places.entries())
+          for (const other of places.slice(i + 1)) {
+            const [a, b] = [column[row]!, other[row]!];
+            const apart =
+              a.right <= b.left + 0.5 ||
+              b.right <= a.left + 0.5 ||
+              a.bottom <= b.top + 0.5 ||
+              b.bottom <= a.top + 0.5;
+            expect(apart, `幅${width}、${columns[i]}`).toBe(true);
+          }
+      const heights = await requestCards(page).evaluateAll((rows) =>
+        rows.map((row) => row.getBoundingClientRect().height),
+      );
+      if (width >= 1280) expect(Math.max(...heights)).toBeLessThanOrEqual(66);
+      // 差し戻す欄を開いても、ページは横にはみ出さない
+      const first = requestCards(page).first();
+      await first.getByRole("button", { name: "差し戻す" }).click();
+      await expect(first.getByLabel("本人に伝えること（必須）")).toBeInViewport(
+        { ratio: 1 },
+      );
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(0);
+      await first.getByRole("button", { name: "やめる" }).click();
+    }
+  },
+);
+
+/** 申請を、内容の列が長くなる形に変える。打刻修正、休憩の両方の打刻修正、確定した11月が未確定に戻る打刻修正 */
+const widenDetails = (page: Page) =>
+  page.evaluate((days) => {
+    const punch = (day: string, kind: string, time: string) => ({
+      kind,
+      location: "office",
+      punchedAt: new Date(`${day}T${time}:00+09:00`).toISOString(),
+    });
+    for (const key of Object.keys(localStorage)) {
+      if (key.endsWith("monthlyCloses")) {
+        const closes = JSON.parse(localStorage.getItem(key)!);
+        const november = closes.find(
+          (close: { employeeId: string; month: string }) =>
+            close.employeeId === "E004" && close.month === "2026-11",
+        );
+        november.stage = "confirmed";
+        localStorage.setItem(key, JSON.stringify(closes));
+      }
+      if (!key.endsWith("requests")) continue;
+      const requests = JSON.parse(localStorage.getItem(key)!);
+      for (const r of requests) {
+        const index = days.indexOf(r.targetDate);
+        if (index < 0 || r.applicantId !== "E004" || r.status !== "pending")
+          continue;
+        if (index === 2) r.targetDate = "2026-11-18";
+        r.kind = "punchCorrection";
+        delete r.plannedMinutes;
+        delete r.timing;
+        r.reason =
+          "お客様の会社での打ち合わせが長引き、帰りの電車が遅れたため、会社に戻らずに家で打刻しようとして忘れました";
+        r.correctedPunch =
+          index === 1
+            ? punch(r.targetDate, "breakStart", "12:10")
+            : punch(r.targetDate, "clockOut", "18:30");
+        if (index === 1)
+          r.breakEndPunch = punch(r.targetDate, "breakEnd", "13:10");
+      }
+      localStorage.setItem(key, JSON.stringify(requests));
+    }
+  }, threeDays);
+
+test(
+  "AC-K110 打刻修正や、未確定に戻る印のある申請でも、どの幅でもボタンと印が枠の中に収まる",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await prepareApproval(page, threeDays, []);
+    await widenDetails(page);
+    await page.reload();
+    for (const width of [
+      320, 393, 768, 1024, 1199, 1200, 1240, 1279, 1280, 1300, 1366, 1439, 1440,
+      1600,
+    ]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openTab(page, "承認");
+      await expect(requestCards(page)).toHaveCount(3);
+      await expect(
+        requestCards(page).getByText("11月分が未確定に戻る"),
+      ).toHaveCount(1);
+      const problems = await requestCards(page).evaluateAll((rows) =>
+        rows.flatMap((row) => {
+          const box = row.getBoundingClientRect();
+          return [...row.querySelectorAll(":scope > :not(.sr-only), button")]
+            .filter((place) => {
+              const {
+                left,
+                right,
+                width: wide,
+              } = place.getBoundingClientRect();
+              return (
+                wide > 1 && (left < box.left - 0.5 || right > box.right + 0.5)
+              );
+            })
+            .map((place) => `${place.className} ${place.textContent}`);
+        }),
+      );
+      expect(problems, `幅${width}`).toEqual([]);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+        `幅${width}`,
+      ).toBe(0);
+    }
+  },
+);

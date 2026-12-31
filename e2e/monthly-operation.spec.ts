@@ -127,12 +127,13 @@ test(
     await test.step("4日の打刻漏れの知らせを見て、残業と打刻修正を申請する（AC-C14 AC-D01 AC-D04）", async () => {
       await at(page, "2026-12-07T09:00");
       await openTab(page, "申請");
-      // 4日の出勤から24時間が過ぎたので、本人のホームに打刻漏れの知らせが出る
+      // 4日の出勤から24時間が過ぎたので、どの画面からも、お知らせの件数と中身で打刻漏れが分かる（AC-K107）
+      await page.getByRole("button", { name: /^お知らせ \d+件$/ }).click();
+      const notices = page.getByRole("dialog", { name: "お知らせ" });
       await expect(
-        page
-          .getByRole("region", { name: "お知らせ" })
-          .getByText(/2026-12-04の退勤の打刻がありません（打刻漏れ）/),
+        notices.getByText(/2026-12-04の退勤の打刻がありません（打刻漏れ）/),
       ).toBeVisible();
+      await notices.getByRole("button", { name: "閉じる" }).click();
       await page.getByLabel("申請の種類").selectOption({ label: "残業" });
       await page.getByLabel("対象の日").fill("2026-12-03");
       await page.getByLabel("時間", { exact: true }).fill("2");
@@ -142,7 +143,10 @@ test(
 
       await requestCorrection(page, "退勤を押し忘れた");
       await expect(
-        page.getByRole("list", { name: "自分の申請" }).getByText(/承認待ち/),
+        page
+          .getByRole("list", { name: "自分の申請" })
+          .getByRole("listitem")
+          .filter({ hasText: "承認待ち" }),
       ).toHaveCount(2);
     });
 
@@ -154,10 +158,10 @@ test(
         .click();
       await page.getByRole("button", { name: "承認を確定する" }).click();
       const correction = pendingRequest(page, newcomer.name, "打刻修正");
-      await correction
-        .getByLabel(/^コメント/)
-        .fill("退勤した時刻を、入館の記録で確かめてください");
       await correction.getByRole("button", { name: "差し戻す" }).click();
+      await correction
+        .getByLabel("本人に伝えること（必須）")
+        .fill("退勤した時刻を、入館の記録で確かめてください");
       await correction
         .getByRole("button", { name: "差し戻しを確定する" })
         .click();
@@ -168,7 +172,10 @@ test(
       await switchUser(page, newcomer.id, ownPassword);
       await openTab(page, "申請");
       await expect(
-        page.getByRole("list", { name: "自分の申請" }).getByText(/差し戻し/),
+        page
+          .getByRole("list", { name: "自分の申請" })
+          .getByRole("listitem")
+          .filter({ hasText: "差し戻し" }),
       ).toBeVisible();
       await requestCorrection(page, "入館の記録で18時の退勤を確かめた");
 

@@ -52,6 +52,10 @@ export type LeaveDetail = Readonly<{
   dayHours?: number | undefined;
 }>;
 
+/** 同じ日に両方は取れない休暇か。全日はほかのどれとも、半休は同じ半分と重なる。時間単位は、半休やほかの時間単位と合わせて取れる。不具合 D-107、AC-E48 */
+export const leavesOverlap = (a: LeaveUnit, b: LeaveUnit) =>
+  a === LeaveUnit.full || b === LeaveUnit.full || (isHalfDay(a) && a === b);
+
 export const isHalfDay = (unit: LeaveUnit): unit is "morning" | "afternoon" =>
   unit === LeaveUnit.morning || unit === LeaveUnit.afternoon;
 

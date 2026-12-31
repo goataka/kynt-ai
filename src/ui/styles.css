@@ -21,6 +21,17 @@
   --warn-text: #7a5400;
   --danger: #b3261e;
   --danger-bg: #fdecea;
+  /* シフトの勤務パターンの時間帯。早い時間、日中、昼から、深夜 */
+  --shift-early: #0b5a52;
+  --shift-early-bg: #e2f2ef;
+  --shift-day: #5b3a86;
+  --shift-day-bg: #f0e8f8;
+  --shift-late: #1d4f91;
+  --shift-late-bg: #e3eefb;
+  --shift-night: #ffffff;
+  --shift-night-bg: #3c4673;
+  /* お知らせの欄を開いている間、後ろの画面を暗くする幕。明るい配色も暗い配色も同じ */
+  --scrim: rgb(0 0 0 / 40%);
   /* 差し色。飾りの線だけに使い、状態や知らせの意味は持たせない */
   --brand: var(--brand-color);
   /* 文字 */
@@ -36,6 +47,7 @@
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
   --radius: 0.375rem;
   --radius-lg: 0.75rem;
@@ -69,6 +81,14 @@
     --warn-text: #ffcc66;
     --danger: #ff8a80;
     --danger-bg: #3b1714;
+    --shift-early: #8fe0d4;
+    --shift-early-bg: #173a36;
+    --shift-day: #d9c4f3;
+    --shift-day-bg: #35264a;
+    --shift-late: #a9cdf7;
+    --shift-late-bg: #1b3350;
+    --shift-night: #171c38;
+    --shift-night-bg: #c3cbf2;
     --brand: var(--brand-color);
   }
 }
@@ -224,7 +244,23 @@ nav.tab-groups button[aria-pressed="true"] {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-nav.tab-groups .tab-more {
+/*
+ * 縦に動かせる一覧で、下にまだ画面がある間は、下の端に帯を重ねて濃くする
+ * 行の切れ目で終わる高さでも、続きがあると分かる。下まで動かしたら消す（D-096）
+ */
+nav.tab-groups[data-more-below]::after {
+  position: sticky;
+  z-index: 1;
+  flex-shrink: 0;
+  order: 98;
+  height: 0.75rem;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to top, var(--border-strong), transparent);
+}
+
+nav.tab-groups .tab-more,
+.more-account {
   display: none;
 }
 
@@ -236,24 +272,55 @@ nav.tab-groups .tab-more {
 
 /* パソコンでは、左に画面の切り替え、右に知らせと画面を並べる */
 @media (min-width: 60rem) {
-  /* ログインの後は、背景の上に上の帯と画面のカードを置く。外側の白い面はなくす */
+  /* ログインの後は、上の帯と左の帯を画面の端まで付け、残りの幅を全部、仕事の画面に使う。外側の白い面はなくす */
   main:has(.workspace) {
-    max-width: 80rem;
-    padding: var(--space-4) var(--space-6);
+    max-width: none;
+    margin: 0;
+    padding: 0;
     background: transparent;
     border: 0;
+    border-radius: 0;
   }
 
   main:has(.workspace) > .app-bar {
-    padding: var(--space-3) var(--space-4);
+    flex-wrap: nowrap;
+    box-sizing: border-box;
+    min-height: 3.5rem;
+    padding: 0 var(--space-6);
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+  }
+
+  main:has(.workspace) .app-bar-title {
+    display: flex;
+    flex: 1 1 auto;
+    gap: var(--space-3);
+    align-items: baseline;
+    min-width: 0;
+  }
+
+  main:has(.workspace) h1 {
+    font-size: 1.0625rem;
+    white-space: nowrap;
+  }
+
+  /* 上の帯は、どの幅でも1行。足りない時は、会社の名前だけを短くする（全部の名前は、会社のルールで読める） */
+  main:has(.workspace) .site-switch,
+  main:has(.workspace) .signed-in {
+    flex-flow: row nowrap;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  main:has(.workspace) .company-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .panel-card {
-    margin-top: var(--space-4);
-    padding: var(--space-6);
+    margin-top: var(--space-5);
+    padding: var(--space-5) var(--space-6);
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -261,21 +328,69 @@ nav.tab-groups .tab-more {
 
   .workspace {
     display: grid;
-    grid-template-columns: 14rem minmax(0, 1fr);
-    column-gap: var(--space-6);
+    grid-template-columns: var(--side) minmax(0, 1fr);
     align-items: start;
   }
 
-  .workspace > * {
+  .workspace > :not(nav) {
     grid-column: 2;
+    margin-inline: var(--space-6);
   }
 
+  .workspace > .notices {
+    margin-top: var(--space-4);
+    margin-bottom: 0;
+  }
+
+  /* 左の帯の白い面は、中の画面が長くても、画面の下の文の横まで続くよう、ページの地に描く */
+  body:has(.workspace) {
+    --side: 13rem;
+
+    min-height: 100vh;
+    background: linear-gradient(
+      to right,
+      var(--bg) calc(var(--side) - 1px),
+      var(--border) calc(var(--side) - 1px) var(--side),
+      transparent var(--side)
+    );
+  }
+
+  /*
+   * 画面が低い時も全部の項目に届くよう、帯の中だけを縦に動かす。折り返すと、2列目が帯の右の外に隠れる（D-096）
+   * 高さは、上の帯が見えている時に、下の端が画面の中に収まるようにする
+   */
   .workspace > nav.tab-groups {
     position: sticky;
-    top: var(--space-4);
+    top: 0;
     grid-row: 1 / span 6;
     grid-column: 1;
-    margin-top: var(--space-4);
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+    box-sizing: border-box;
+    max-height: calc(100vh - 3.5rem);
+    margin: 0;
+    padding: var(--space-3) var(--space-2);
+    overflow-y: auto;
+  }
+
+  .workspace > nav.tab-groups .tab-group {
+    flex-shrink: 0;
+    gap: 0;
+  }
+
+  .workspace > nav.tab-groups[data-more-below]::after {
+    bottom: calc(-1 * var(--space-3));
+    margin: calc(-0.75rem - var(--space-3)) calc(-1 * var(--space-2)) 0;
+  }
+
+  /* 本文の幅の上限が無いので、長い文だけは1行を40文字ほどに抑える */
+  .panel-card p {
+    max-width: 42rem;
+  }
+
+  /* 打刻の箱の中は、中央にそろえるので抑えない */
+  .panel-card .punch p {
+    max-width: none;
   }
 }
 
@@ -284,6 +399,81 @@ nav.tab-groups .tab-more {
  * 毎日使う4つと「その他」だけを置き、「その他」を押すと、帯が全部の画面の一覧になる
  */
 @media (max-width: 59.99rem) {
+  /*
+   * 上の帯は1行。会社の名前、ログインしている人、ログアウトは「その他」の中に出す（AC-K86）
+   * 下の帯が無い画面（ログインの前、最初のパスワードを決める画面）では、今までどおり上の帯に出す
+   */
+  main:has(.workspace) > .app-bar {
+    flex-wrap: nowrap;
+    box-sizing: border-box;
+    min-height: 3.25rem;
+    padding: 0;
+  }
+
+  main:has(.workspace) > .app-bar .app-bar-title {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  main:has(.workspace) > .app-bar h1 {
+    font-size: var(--text-md);
+    white-space: nowrap;
+  }
+
+  main:has(.workspace) > .app-bar .company-name,
+  main:has(.workspace) > .app-bar .signed-in {
+    display: none;
+  }
+
+  main:has(.workspace) > .app-bar {
+    gap: var(--space-2);
+  }
+
+  main:has(.workspace) .site-switch a {
+    padding: 0 var(--space-2);
+  }
+
+  /* 打刻のボタンを1画面目に入れるため、帯と打刻の箱を低くする。残りの件数は、すぐ上のお知らせのボタンに出ている。AC-K44、D-097 */
+  .workspace > .notices {
+    margin: var(--space-2) 0;
+    padding: var(--space-2) var(--space-3);
+    line-height: 1.5;
+  }
+
+  .workspace .notices-rest {
+    display: none;
+  }
+
+  .punch-main > .punch-now {
+    padding: var(--space-2) var(--space-4) var(--space-3);
+  }
+
+  /* 絵と件数だけを出す。名前は読み上げに残る */
+  .notice-button {
+    position: relative;
+    justify-content: center;
+    min-width: 2.75rem;
+    padding: 0;
+  }
+
+  .notice-button-label {
+    display: none;
+  }
+
+  .notice-button .tab-count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 1rem;
+    margin: 0;
+  }
+
+  dialog.notice-panel {
+    width: 100%;
+    max-width: none;
+    border-left: 0;
+  }
+
   /* 見出しや欄へ移った時に、下の帯に隠れないようにする */
   html {
     scroll-padding-bottom: 5rem;
@@ -322,8 +512,8 @@ nav.tab-groups .tab-more {
     justify-content: center;
     min-width: 0;
     min-height: 3.5rem;
-    padding: var(--space-1);
-    font-size: 0.75rem;
+    padding: var(--space-1) 0;
+    font-size: var(--text-sm);
     text-align: center;
   }
 
@@ -354,12 +544,13 @@ nav.tab-groups .tab-more {
   nav.tab-groups:not(.more-open) .tab-count {
     position: absolute;
     top: var(--space-1);
-    left: calc(50% + var(--space-1));
+    /* 絵の右の上に置く。幅が狭いタブでは、2桁でもタブの外に出ないよう、右の端から決める */
+    right: max(var(--space-1), calc(50% - 2rem));
     box-sizing: border-box;
     min-width: 1rem;
     margin-left: 0;
-    font-size: 0.6875rem;
-    line-height: 1rem;
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
   }
 
   /* 下の帯に、画面の下の文が隠れないようにする */
@@ -367,13 +558,17 @@ nav.tab-groups .tab-more {
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 
+  /* 折り返すと、高さに入らない画面が右の外に並ぶ。1列のまま、一覧の中を縦に動かす（D-096） */
   nav.tab-groups.more-open {
-    flex-direction: column;
+    flex-flow: column nowrap;
     gap: var(--space-3);
-    max-height: 80vh;
-    padding: var(--space-4) var(--space-4)
-      calc(var(--space-2) + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    max-height: 82vh;
+    /* 高さが半端な数だと、下の端に後ろの画面の文字が1ピクセルだけ見える */
+    max-height: round(down, 82vh, 1px);
+    padding: var(--space-4) var(--space-4) 0;
     overflow-y: auto;
+    scroll-padding-bottom: 5rem;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
 
@@ -402,14 +597,46 @@ nav.tab-groups .tab-more {
     box-shadow: inset 3px 0 0 var(--accent);
   }
 
-  /* 開いた一覧では、閉じるを一覧の途中に置かず、いちばん上の右に留める */
+  nav.tab-groups.more-open[data-more-below]::after {
+    bottom: calc(4rem + env(safe-area-inset-bottom));
+    margin: calc(-0.75rem - var(--space-3)) calc(-1 * var(--space-4)) 0;
+  }
+
+  /* いちばん下に、会社の名前、ログインしている人、ログアウト */
+  .more-account {
+    display: block;
+    padding: var(--space-3) var(--space-3) var(--space-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .more-account .signed-in {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+
+  nav.tab-groups.more-open .more-account button {
+    flex-shrink: 0;
+    width: auto;
+    border-color: var(--border-strong);
+  }
+
+  /*
+   * 「閉じる」は、開く前に「その他」があった所を覆うように、下の端に留める
+   * 同じ所を続けて押しても、開いて閉じるだけで、下の画面へ移ったりログアウトしたりしない（D-091 と同じ守り）
+   */
   nav.tab-groups.more-open .tab-more {
     position: sticky;
-    top: 0;
-    z-index: 1;
-    order: -1;
-    align-self: flex-end;
+    bottom: 0;
+    z-index: 2;
+    order: 99;
+    justify-content: center;
+    width: auto;
+    min-height: calc(4rem + env(safe-area-inset-bottom));
+    margin: 0 calc(-1 * var(--space-4));
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
     background: var(--bg);
+    border-top: 1px solid var(--border);
+    border-radius: 0;
   }
 }
 
@@ -539,6 +766,10 @@ li > span + button {
   background: var(--bg-alt);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+.punch-now > .hint:last-child {
+  margin-bottom: 0;
 }
 
 .punch-clock {
@@ -737,6 +968,8 @@ thead th {
 }
 
 .table-scroll {
+  /* 表の中の読み上げだけの文の置き場。無いと、横に隠れた列の文の分だけ、スマートフォンでページごと横に広がる */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -774,6 +1007,337 @@ thead th {
 
 .table-scroll thead tr > :first-child {
   background: var(--bg-alt);
+}
+
+/* 全員のシフトの表。縦に人、横に日。1か月を1画面に収めるため、列を狭くし、左右の余白を詰める（AC-B44） */
+.shift-team-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.shift-team-tools label {
+  white-space: nowrap;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+.shift-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.shift-key li {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.shift-chip {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 1.8125rem;
+  padding: var(--space-1) 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+  border-radius: var(--radius);
+}
+
+.shift-key .shift-chip {
+  padding: 0 var(--space-1);
+}
+
+/* セルいっぱいに広げ、となりとは細いすき間だけで分ける */
+.shift-team-table .shift-chip {
+  display: block;
+  line-height: 1.75rem;
+}
+
+.shift-key .shift-chip:empty {
+  min-height: 1.75rem;
+}
+
+.shift-chip[data-band] {
+  font-weight: bold;
+}
+
+.shift-chip[data-band="early"] {
+  color: var(--shift-early);
+  background: var(--shift-early-bg);
+}
+
+.shift-chip[data-band="day"] {
+  color: var(--shift-day);
+  background: var(--shift-day-bg);
+}
+
+.shift-chip[data-band="late"] {
+  color: var(--shift-late);
+  background: var(--shift-late-bg);
+}
+
+.shift-chip[data-band="night"] {
+  color: var(--shift-night);
+  background: var(--shift-night-bg);
+}
+
+/* 待機は下の太い線、注意は右上の「!」の丸。色だけに頼らない */
+.shift-chip[data-on-call] {
+  border-bottom: 3px solid var(--accent);
+}
+
+.shift-chip[data-warning]::after {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.125rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--bg);
+  font-weight: bold;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  background: var(--danger);
+  border-radius: 50%;
+  content: "!";
+}
+
+.shift-team-table {
+  width: 100%;
+}
+
+.shift-team-table th,
+.shift-team-table td {
+  /* 読み上げだけの文の置き場。無いと、枠の外まで広がり、スマートフォンでページごと横に広がる */
+  position: relative;
+  padding: var(--space-1) 1px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.shift-team-table thead th {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.shift-team-table thead th[data-sunday] {
+  color: var(--danger);
+}
+
+.shift-team-table thead th[aria-current="date"] {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+/* 氏名の列は、印の丸より前に出す。横に動かした時に、下をくぐらせる */
+.shift-team-table tr > :first-child {
+  z-index: 1;
+  box-sizing: border-box;
+  width: 9rem;
+  max-width: 9rem;
+  padding-right: var(--space-2);
+  padding-left: var(--space-2);
+  text-align: left;
+}
+
+.shift-team-table td[data-off] {
+  background: var(--bg-alt);
+}
+
+.shift-team-sub {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: normal;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+}
+
+/* 押せるセル。勤務パターンを選ぶ欄が開く */
+.shift-team-table td[tabindex] {
+  cursor: pointer;
+}
+
+.shift-team-table td[aria-disabled="true"] {
+  cursor: default;
+}
+
+.shift-team-table td:focus-visible {
+  z-index: 1;
+  outline: 3px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 選ぶ欄を開いているセル */
+.shift-team-table td[aria-expanded="true"] {
+  outline: 3px solid var(--text);
+  outline-offset: -2px;
+}
+
+/* 矢印のキーで左へ動いた時に、氏名の列の下に隠れないようにする */
+.shift-team .table-scroll {
+  scroll-padding-left: 9.5rem;
+}
+
+/* 保存していない日は、内側の線で示す。色だけに頼らず、読み上げでも「保存していません」と伝える */
+.shift-chip[data-changed] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.shift-chip[data-band="night"][data-changed] {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    inset 0 0 0 4px var(--bg);
+}
+
+/* 勤務パターンを選ぶ欄。押したセルの下に出し、下に入らない時は上に出す */
+.shift-picker {
+  position: fixed;
+  inset: var(--picker-top, 0) auto auto var(--picker-left, 0);
+  z-index: 5;
+  box-sizing: border-box;
+  width: 17rem;
+  max-height: calc(100vh - 1rem);
+  margin: 0;
+  padding: var(--space-3);
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0.25rem 1rem var(--scrim);
+}
+
+.shift-picker-title {
+  margin: 0 0 var(--space-2);
+  font-weight: bold;
+}
+
+.shift-picker-choices {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.shift-picker-choices button {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 2.75rem;
+  padding: var(--space-1) var(--space-2);
+  font-weight: normal;
+  text-align: left;
+}
+
+.shift-picker-choices button[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration: none;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.shift-picker-choices .shift-chip {
+  padding: 0 var(--space-2);
+}
+
+.shift-picker label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+/* 保存していない変更がある間、画面の下に留める */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.save-bar-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+
+.save-bar p {
+  margin: 0;
+}
+
+/* 狭い幅では、「変更を捨てる」を押した所に、確かめの「捨てる」が来ないよう、やめるを下に置く（D-091） */
+@media (max-width: 37.5rem) {
+  .save-bar-confirm .buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* 下の帯がある幅では、その上に留める */
+@media (max-width: 59.99rem) {
+  .save-bar {
+    bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
+.shift-warnings ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shift-warnings li {
+  padding: var(--space-1) 0;
+}
+
+.shift-warnings .person-link {
+  margin-right: var(--space-3);
+}
+
+/* 狭い幅では、氏名の列を細くして、日の列を多く見せる。勤務形態は、1人ずつ割り当てる所に出る */
+@media (max-width: 37.5rem) {
+  .shift-team-table tr > :first-child {
+    width: 6.5rem;
+    max-width: 6.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .shift-team-style {
+    display: none;
+  }
+
+  /* 指で押せる大きさにする（使いやすさの目標 T-8） */
+  .shift-team-table .shift-chip {
+    min-width: 2.75rem;
+    line-height: 2.25rem;
+  }
+
+  /* 選ぶ欄は、親指の届く画面の下から出す */
+  .shift-picker {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
 }
 
 .totals {
@@ -884,6 +1448,190 @@ thead th {
   margin: 0;
 }
 
+/* 画面の中の切り替え。左の帯と見分けがつくよう、下の線だけで今の所を示す */
+.sub-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: end;
+  justify-content: space-between;
+  margin: var(--space-2) 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.sub-tabs {
+  display: flex;
+  gap: var(--space-4);
+}
+
+/* 画面の中の切り替えの右に置く、その画面の主なボタン */
+.sub-tabs-row .head-actions {
+  margin: 0 0 var(--space-2);
+}
+
+.sub-tabs button {
+  min-height: 2.75rem;
+  padding: 0 var(--space-1);
+  color: var(--muted);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.sub-tabs button[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration: none;
+  background: transparent;
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+/* 締めの段階の絞り。段階ごとの人数と、だれを待つかを1行で見せ、押すと表を絞る */
+.stage-filter {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.stage-filter button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  align-items: baseline;
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  background: var(--bg);
+}
+
+.stage-filter button[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration: none;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.stage-count {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-unit {
+  font-size: var(--text-sm);
+}
+
+.stage-wait {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+
+/* ボタンが切り替えの下に折り返す幅では、線を切り替えのすぐ下に引く */
+@media (max-width: 80rem) {
+  .sub-tabs-row {
+    border-bottom: 0;
+  }
+
+  .sub-tabs {
+    flex: 1 1 100%;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+/* 上の決まりより後に置く。前に置くと、同じ強さの決まりに負けて効かない（D-090 と同じ） */
+@media (max-width: 600px) {
+  .sub-tabs {
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+  }
+
+  .sub-tabs button {
+    padding: 0 2px;
+  }
+
+  .sub-tabs-row .head-actions {
+    flex: 1 1 100%;
+  }
+
+  .head-actions button {
+    flex: 1 1 auto;
+  }
+}
+
+/* 幅の狭いパソコンでは、名前、人数、待つ相手を縦に重ね、枠の中で折り返さないようにする */
+@media (max-width: 72rem) {
+  .stage-filter button {
+    grid-template-columns: auto;
+    padding: var(--space-2);
+  }
+}
+
+@media (max-width: 59.99rem) {
+  /* 段階は横に動かす。待つ相手の文は、数字の下に入りきらないので出さない */
+  .stage-filter {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .stage-filter button {
+    flex: 1 0 auto;
+    grid-template-columns: auto;
+    min-width: 5.25rem;
+    white-space: nowrap;
+  }
+
+  /* 横に動かす枠の外は切れるので、キーボードの位置の線は内側に引く */
+  .stage-filter button:focus-visible {
+    outline-offset: -4px;
+  }
+
+  .stage-wait {
+    display: none;
+  }
+}
+
+/* 表の上の、見せ方を選ぶ欄。1行に並べ、狭い幅では折り返す */
+.table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-2);
+}
+
+.table-tools label {
+  white-space: nowrap;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+/* 数の列。桁を縦に見比べる */
+th.num,
+td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 締めの表は、締め済みの人がいる月も、主な列を幅1440pxで横に動かさずに見られるよう、左右の余白を詰める（AC-G32） */
+.closing-table > thead > tr > th,
+.closing-table > tbody > tr > :is(th, td) {
+  padding-right: 0.375rem;
+  padding-left: 0.375rem;
+}
+
+/* 見出しのすぐ下の、合計の行 */
+.total-row > td,
+.table-scroll .total-row > th:first-child {
+  font-weight: bold;
+  background: var(--bg-alt);
+  border-bottom: 2px solid var(--border-strong);
+}
+
 /* 今月を開いている時に、先月が残っていることを知らせる行。文とボタンを1行に並べ、狭い幅では折り返す（AC-K93） */
 .previous-month {
   display: flex;
@@ -899,14 +1647,36 @@ thead th {
   grid-auto-flow: column;
   /* 中身の幅より狭くしない。狭くすると、長い時間や言葉が枠と画面からはみ出す（D-090） */
   grid-auto-columns: minmax(min-content, 1fr);
-  gap: var(--space-2);
   margin: var(--space-2) 0;
+  /* 合計は1枚の枠に入れ、間は線だけで分ける。枠を並べるより、目で追う縁が少ない */
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
 }
 
 .summary-tiles div {
   padding: var(--space-2) var(--space-3);
-  background: var(--bg-alt);
-  border-radius: var(--radius);
+}
+
+.summary-tiles div + div {
+  border-left: 1px solid var(--border);
+}
+
+/* 要確認の日の数。押すと最初の日へ動くので、下線で押せると分かるようにする（AC-K108） */
+.tile-attention button {
+  /* 押す所は44px以上にし、合計の行の高さは変えない */
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: calc(var(--space-2) * -1) 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--warn-text);
+  font-size: inherit;
+  font-weight: bold;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .summary-tiles dt {
@@ -974,10 +1744,40 @@ table.dense tr.holiday-row > td {
   background: var(--bg-alt);
 }
 
-/* 日付の横の曜日は、日付より控えめに出す */
-.weekday {
+/* 日曜の日付は、シフトの表と同じ色にする */
+.day-sunday {
+  color: var(--danger);
+}
+
+/* 状態の欄の印。休暇や遅刻などの知らせは灰色、手を打つ要る印は注意の色と縁で分ける（AC-K57） */
+.day-mark {
+  display: inline-block;
+  margin-right: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--bg-alt);
   color: var(--muted);
   font-size: var(--text-sm);
+}
+
+.day-mark-done {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.day-mark-attention {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+/* 時刻と時間は右にそろえ、桁を縦に比べられるようにする */
+.timesheet-table :is(th, td).num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、行に色を付け、日付の横に印を出す（AC-K57） */
@@ -1122,6 +1922,108 @@ table.dense th:nth-child(-n + 2) {
   background: var(--bg-alt);
 }
 
+/* 320pxの幅で、版の切り替えとお知らせのボタンを同じ行に入れる。AC-K86 */
+@media (max-width: 22.4rem) {
+  main:has(.workspace) .app-name-rest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* 上の帯のお知らせ。AC-K107 */
+.notice-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  align-items: center;
+  border-color: transparent;
+  background: transparent;
+}
+
+/* 幅の狭いパソコンでは、上の帯の版の切り替えが2行に折れないよう、絵と件数だけにする。名前は読み上げに残る */
+@media (max-width: 72rem) {
+  .notice-button-label {
+    display: none;
+  }
+}
+
+.notice-button .tab-count {
+  margin-left: 0;
+}
+
+/* 全部の知らせを読む欄。右の端に、画面の高さいっぱいで開く */
+.notice-panel {
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  width: 24rem;
+  height: 100%;
+  max-width: 100vw;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  background: var(--bg);
+  border: 0;
+  border-left: 1px solid var(--border-strong);
+}
+
+.notice-panel::backdrop {
+  background: var(--scrim);
+}
+
+.notice-panel-body {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* 長い一覧を下まで動かしても、閉じられるようにする */
+.notice-panel-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.notice-panel-head h2 {
+  margin: 0;
+}
+
+.notice-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice-panel li {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  background: var(--warn-bg);
+  border-left: 4px solid var(--warn-border);
+  border-radius: var(--radius);
+}
+
+.notice-panel li.violation {
+  background: var(--danger-bg);
+  border-left-color: var(--danger);
+}
+
+.notice-panel li p {
+  margin: 0;
+  max-width: none;
+}
+
+.notice-panel li button {
+  margin-top: var(--space-2);
+}
+
 /* 実証版の知らせ。画面のいちばん下に1行だけ出す。AC-K07 */
 .demo-line {
   margin: 0 0 var(--space-2);
@@ -1150,6 +2052,14 @@ table.dense th:nth-child(-n + 2) {
   padding: 0 var(--space-4) var(--space-4);
   color: var(--muted);
   font-size: var(--text-sm);
+}
+
+@media (min-width: 60rem) {
+  body:has(.workspace) .app-footer {
+    max-width: none;
+    margin-left: var(--side);
+    padding-inline: var(--space-6);
+  }
 }
 
 .hint {
@@ -1188,9 +2098,8 @@ table.dense th:nth-child(-n + 2) {
   list-style: none;
 }
 
-.notices summary {
+.notices-rest {
   margin-top: var(--space-2);
-  color: var(--warn-text);
 }
 
 .notices .warning,
@@ -1586,6 +2495,11 @@ details summary {
   margin: var(--space-3) 0;
 }
 
+/* 欄の間は上の gap で空ける。欄の名前の上下の余白も足すと、スマートフォンで一覧の初めが下へ押される */
+.list-filters > label {
+  margin: 0;
+}
+
 /* 承認待ちのように、1件ずつ判断するものは、1件を1枚のカードにする */
 .request-cards {
   display: grid;
@@ -1618,6 +2532,461 @@ details summary {
 .request-cards > li > p:first-child {
   margin-top: 0;
   font-weight: bold;
+}
+
+/*
+ * 申請の画面。広い幅では、左に申請の欄、右に自分の申請を並べる（AC-D38）
+ * 一覧は、画面の幅でなく、一覧の置かれた幅で1行の形を決める。欄の横にある時と、下にある時で使える幅が違うため
+ */
+.own-requests {
+  container-type: inline-size;
+}
+
+.own-request-rows {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* 角の丸みから、行の地の色を出さない */
+  overflow: clip;
+}
+
+.own-request-rows > li {
+  display: grid;
+  grid-template-areas:
+    "status kind"
+    "date detail"
+    "action action"
+    "confirm confirm";
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  margin: 0;
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.own-request-rows > li:first-child,
+.own-request-head + li {
+  border-top: 0;
+}
+
+/* 地の色は、直して出し直す申請だけに付ける */
+.own-request-rows > li[data-to-fix] {
+  background: var(--warn-bg);
+}
+
+.own-request-rows > .own-request-head {
+  display: none;
+}
+
+.own-request-rows > .own-request-empty {
+  display: block;
+}
+
+.own-request-status {
+  grid-area: status;
+}
+
+.own-request-status .day-mark {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.own-request-kind {
+  grid-area: kind;
+}
+
+.own-request-date {
+  grid-area: date;
+  white-space: nowrap;
+}
+
+.own-request-detail {
+  grid-area: detail;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.own-request-detail > span {
+  display: block;
+}
+
+.own-request-action {
+  grid-area: action;
+  margin: 0;
+  justify-self: end;
+}
+
+.own-request-action button {
+  white-space: nowrap;
+}
+
+.own-request-confirm {
+  grid-area: confirm;
+}
+
+@container (min-width: 32rem) {
+  .own-request-rows {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+  }
+
+  .own-request-rows > li {
+    grid-column: 1 / -1;
+    grid-template-areas:
+      "status kind date action"
+      "detail detail detail action"
+      "confirm confirm confirm confirm";
+    grid-template-columns: subgrid;
+  }
+
+  .own-request-action {
+    align-self: center;
+  }
+}
+
+@container (min-width: 42rem) {
+  .own-request-rows {
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  }
+
+  .own-request-rows > li {
+    grid-template-areas:
+      "status kind date detail action"
+      "confirm confirm confirm confirm confirm";
+    padding-block: var(--space-2);
+  }
+
+  .own-request-rows > .own-request-head {
+    display: grid;
+    grid-template-areas: none;
+    background: var(--bg-alt);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+}
+
+@media (min-width: 80rem) {
+  .request-layout {
+    display: grid;
+    grid-template-columns: 27rem minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  .own-requests > h3 {
+    margin-top: 0;
+  }
+}
+
+/* 何を出し直すかと、差し戻した人の文 */
+.resubmit-note {
+  padding: var(--space-3);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+}
+
+.resubmit-note p {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+/*
+ * 承認待ちの申請。1件を1行にし、列をそろえて見比べられるようにする（AC-G33）
+ * 幅が足りない時は、名前と種類、日付と内容、理由とボタンの3行に分ける
+ */
+.request-rows {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.request-rows > li {
+  display: grid;
+  grid-template-areas:
+    "choose person kind"
+    "choose date detail"
+    "choose reason reason"
+    "choose time time"
+    "actions actions actions"
+    "confirm confirm confirm";
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.request-rows > li:first-child,
+.request-head + li {
+  border-top: 0;
+}
+
+.request-choose {
+  grid-area: choose;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2));
+}
+
+.request-person {
+  grid-area: person;
+  font-weight: 600;
+}
+
+.request-kind {
+  grid-area: kind;
+}
+
+.request-kind .day-mark {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.request-date {
+  grid-area: date;
+  white-space: nowrap;
+}
+
+.request-detail {
+  grid-area: detail;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.request-reason {
+  grid-area: reason;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.request-reason .hint {
+  display: block;
+  margin: 0;
+}
+
+.request-time {
+  grid-area: time;
+  white-space: nowrap;
+}
+
+.request-actions {
+  grid-area: actions;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.request-confirm {
+  grid-area: confirm;
+}
+
+.request-rows > .request-head {
+  display: none;
+}
+
+/* 判断した申請のあった所に出す、済んだことの文（AC-D35） */
+.request-rows > .decided-place {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-alt);
+  overflow-wrap: anywhere;
+}
+
+/* 申請した時とボタンが横に並ぶ幅があれば、1行減らす */
+@media (min-width: 30rem) {
+  .request-rows > li {
+    grid-template-areas:
+      "choose person kind"
+      "choose date detail"
+      "choose reason reason"
+      "choose time actions"
+      "confirm confirm confirm";
+  }
+}
+
+/* 1行に並べる。これより狭いと、打刻修正の「18:00 → 18:30」や印で、ボタンが枠の外に出る */
+@media (min-width: 80rem) {
+  .request-rows {
+    display: grid;
+    grid-template-columns:
+      auto auto auto auto fit-content(10rem)
+      minmax(8rem, 1fr) auto auto;
+    column-gap: var(--space-3);
+  }
+
+  .request-rows > li {
+    grid-column: 1 / -1;
+    grid-template-areas:
+      "choose person kind date detail reason time actions"
+      "confirm confirm confirm confirm confirm confirm confirm confirm";
+    grid-template-columns: subgrid;
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .request-choose {
+    align-self: center;
+    margin: 0;
+  }
+
+  .request-rows > .request-head {
+    display: grid;
+    grid-template-areas: none;
+    padding-block: var(--space-2);
+    background: var(--bg-alt);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .request-head span,
+  .request-person {
+    white-space: nowrap;
+  }
+
+  .request-actions {
+    flex-wrap: nowrap;
+  }
+
+  .request-actions button {
+    white-space: nowrap;
+  }
+}
+
+/* 幅が足りる時だけ、内容を折らない。足りない時に折らないと、理由の列が細くなり、行が高くなる */
+@media (min-width: 90rem) {
+  .request-rows {
+    grid-template-columns:
+      auto auto auto auto fit-content(14rem)
+      minmax(8rem, 1fr) auto auto;
+  }
+
+  .request-detail > span {
+    white-space: nowrap;
+  }
+}
+
+/* 年5日の升。取った日を塗り、半日は左の半分だけ塗る（AC-E47） */
+.leave-squares {
+  display: inline-flex;
+  gap: 3px;
+  margin-right: var(--space-1);
+  vertical-align: -0.125rem;
+}
+
+.leave-squares > span {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--muted);
+}
+
+.leave-squares > .is-full {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.leave-squares > .is-half {
+  border-color: var(--accent);
+  background: linear-gradient(to right, var(--accent) 50%, transparent 50%);
+}
+
+.leave-overview-table > tbody > tr > td {
+  padding-block: var(--space-1);
+  vertical-align: middle;
+}
+
+.leave-coming {
+  display: block;
+  margin: 0;
+}
+
+.leave-overview {
+  margin-bottom: var(--space-6);
+}
+
+/* スマートフォンでは、1人を2列の何行かに分ける */
+.leave-people {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.leave-people > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.leave-people > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.leave-people-wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.leave-people-end {
+  text-align: right;
+}
+
+/* 従業員の一覧（AC-K53、AC-H22） */
+.employee-table > tbody > tr > td {
+  padding-block: var(--space-1);
+  vertical-align: middle;
+}
+
+/* 開いた時に移る先。枠の上の文が、画面の上の端で切れないようにする */
+.employee-form {
+  scroll-margin-top: var(--space-6);
+}
+
+.employee-cards {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.employee-cards > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.employee-cards > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.employee-card-detail {
+  grid-column: 1 / -1;
 }
 
 .history {
@@ -1749,6 +3118,113 @@ details summary {
   max-width: min(40rem, 90vw);
 }
 
+/* 切り替えの下の線と、月を選ぶ欄を離す */
+#status-heading ~ .month-picker {
+  margin-top: var(--space-3);
+}
+
+/* 今日の出勤の状況。人数の帯で絞り、1人を1行で見る（AC-M09） */
+.today-at {
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+}
+
+.today-filter {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.today-working {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.today-not-yet {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.today-table tr[data-late] > td,
+.today-people > li[data-late] {
+  background: var(--warn-bg);
+}
+
+.today-people {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: clip;
+}
+
+.today-people > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  align-items: center;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-1);
+  border-top: 1px solid var(--border);
+}
+
+.today-people > li:first-child {
+  border-top: 0;
+}
+
+.today-people .person-link {
+  min-height: 2.75rem;
+  margin-right: var(--space-2);
+}
+
+.today-department {
+  display: inline-block;
+}
+
+.today-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  justify-content: flex-end;
+}
+
+.today-end .day-mark {
+  margin: 0;
+}
+
+.today-wide {
+  grid-column: 1 / -1;
+}
+
+/* 狭い幅では、6つの人数を3つずつ2段に置き、横に動かさずに全部見せる */
+@media (max-width: 59.99rem) {
+  .today-filter {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow-x: visible;
+  }
+
+  .today-filter button {
+    min-width: 0;
+  }
+}
+
+/* スマートフォンでは、2つの絞りを横に並べ、初めの画面に始業を過ぎた人を出す */
+@media (max-width: 600px) {
+  .today-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+  }
+
+  .today-search label {
+    margin: 0;
+  }
+
+  .today-search :is(input, select) {
+    width: 100%;
+  }
+}
+
 /* 状況の一覧の当てはまる人は、1人1行で並べる。AC-M08 */
 .people-list {
   margin: 0;
@@ -1775,9 +3251,211 @@ details summary {
   display: none;
 }
 
+/*
+ * スマートフォンの勤務表。1日1行で、左に日付、中に時刻と印、右に実労働か「申請へ」（AC-K84、AC-K109）
+ * 行の全部が、くわしく開くボタンになる
+ */
+.day-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.day-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  /* 押し間違えないよう、行のボタンと「申請へ」の間を8px空ける（AC-K98） */
+  column-gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.day-item:first-child {
+  border-top: 0;
+}
+
+.day-item.needs-attention {
+  background: var(--warn-bg);
+}
+
+.day-item.holiday-row:not(.needs-attention) {
+  background: var(--bg-alt);
+}
+
+.day-toggle {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto 0.5rem;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-height: 3.25rem;
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+
+.day-toggle:has(+ .link-button) {
+  padding-right: 0;
+}
+
+.day-toggle:hover:not(:disabled) {
+  background: none;
+}
+
+/* 枠の丸い角で切れないよう、位置の線は内側に出す */
+.day-toggle:focus-visible,
+.day-item:focus-visible {
+  outline-offset: -3px;
+}
+
+/* 開く向きの印 */
+.day-toggle::after {
+  grid-row: 1;
+  grid-column: 4;
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.day-toggle[aria-expanded="true"]::after {
+  transform: translateY(25%) rotate(225deg);
+}
+
+.day-date {
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.day-times,
+.day-actual {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.day-plan {
+  color: var(--muted);
+}
+
+.day-marks {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / 4;
+  gap: var(--space-1) 0;
+}
+
+.day-marks-below {
+  grid-row: 2;
+}
+
+.day-marks .day-mark {
+  white-space: nowrap;
+}
+
+/* 幅320pxでは、長い印が折れず、日をまたぐ退勤と実労働が重ならないよう、印を日付の下から始め、間を詰める */
+@media (max-width: 22rem) {
+  .day-toggle {
+    grid-template-columns: 4.625rem minmax(0, 1fr) auto 0.5rem;
+    column-gap: var(--space-1);
+  }
+
+  .day-date {
+    font-size: var(--text-sm);
+  }
+
+  .day-times {
+    font-size: 0.9375rem;
+  }
+
+  .day-marks-below {
+    grid-column: 1 / 4;
+  }
+
+  /* 印が下の行にある時は、開く印も下に送り、時刻に行の幅を使う */
+  .day-toggle:has(.day-marks-below)::after {
+    grid-row: 2;
+  }
+}
+
+.day-item > .link-button {
+  min-height: 2.75rem;
+  margin: 0 var(--space-2) 0 0;
+  white-space: nowrap;
+}
+
+.day-detail {
+  grid-column: 1 / -1;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.day-detail dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.day-detail dl > div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.day-detail dt {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.day-detail dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-detail .link-button {
+  min-height: 2.75rem;
+  margin: var(--space-2) var(--space-2) 0 0;
+}
+
+/* 期間が終わった月の、印刷と確定。上の帯の右に寄せて置く（AC-K46） */
+.month-bar > .buttons {
+  margin: 0 0 0 auto;
+}
+
+/*
+ * 勤務表の操作の列。列が枠より多い時も、横に動かさずに押せるよう右の端に留める（AC-K84）
+ * 下をくぐる列が透けないよう、操作の無い行にも面の色を付ける
+ */
+:is(.timesheet-table, .leave-overview-table) .action-column {
+  position: sticky;
+  right: 0;
+  border-left: 1px solid var(--border);
+}
+
+:is(.timesheet-table, .leave-overview-table) td.action-column {
+  background: var(--bg);
+}
+
+.action-column .day-actions {
+  margin-left: 0;
+}
+
 @media (max-width: 37.5rem) {
-  .day-cell .date-year,
   .shift-table .date-year {
+    display: none;
+  }
+
+  /* 枠を5つ並べると長い時間がはみ出すので、出勤日数は下の「この月の合計」に任せる（AC-K102） */
+  .summary-tiles .tile-work-days {
     display: none;
   }
 

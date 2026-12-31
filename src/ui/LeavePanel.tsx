@@ -24,12 +24,14 @@ import {
   recordAttendanceRate,
 } from "../usecases/attendance-rate";
 import type { AppState } from "./useAppState";
+import { AnnualLeaveOverview } from "./AnnualLeaveOverview";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { TableScroll } from "./TableScroll";
 import { LeaveDesignationForm } from "./LeaveDesignationForm";
 import { LeavePlanForm } from "./LeavePlanForm";
 import { LongHint } from "./LongHint";
 import type { RequestPrefill } from "./RequestPanel";
+import { UnrestedLeaveList } from "./UnrestedLeaveList";
 
 type Props = Readonly<{
   state: AppState;
@@ -54,6 +56,8 @@ const grantDaysLabel = (grant: AnnualLeaveGrant) =>
 export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
   const { dependencies } = state;
   const summary = leaveSummaryOf(dependencies, user);
+  const isHr = user.roles.includes("hr");
+  const [designee, setDesignee] = useState<{ employeeId: string }>();
   const today = toBusinessDate(dependencies.now());
   // 時間単位の年休で端が出た時に「9日と6時間」と読むための、今日の1日分の時間数。AC-E41
   const dayHours = familyLeaveDayHoursOn(dependencies, user, today);
@@ -85,6 +89,17 @@ export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
   return (
     <section aria-labelledby="leave-heading">
       <h2 id="leave-heading">休暇</h2>
+      {/* 人事・労務が毎週見るのは全員の分なので、自分の分より先に出す（AC-E47） */}
+      {isHr && (
+        <>
+          <AnnualLeaveOverview
+            state={state}
+            onDesignate={(employeeId) => setDesignee({ employeeId })}
+          />
+          <UnrestedLeaveList dependencies={dependencies} />
+          <h3>自分の休暇</h3>
+        </>
+      )}
       <AnnualLeaveRemaining summary={summary} dayHours={dayHours} />
       <div className="leave-request">
         <button
@@ -157,11 +172,16 @@ export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
           <ul aria-label="前に取得した休暇">{earlier.map(takenRow)}</ul>
         </details>
       )}
-      {user.roles.includes("hr") && (
+      {isHr && (
         <>
           <LeaveLedger state={state} />
           <AttendanceRateForm state={state} user={user} onError={onError} />
-          <LeaveDesignationForm state={state} user={user} onError={onError} />
+          <LeaveDesignationForm
+            state={state}
+            user={user}
+            onError={onError}
+            target={designee}
+          />
           <LeavePlanForm state={state} user={user} onError={onError} />
         </>
       )}

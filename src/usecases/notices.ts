@@ -36,10 +36,15 @@ import { RequestStatus } from "../domain/request";
 import { addDays } from "../domain/calendar";
 import { closingPeriodOf } from "../domain/closing";
 import type { Dependencies } from "./dependencies";
+import { unrestedLeavesOf, type UnrestedLeave } from "./unrested-leave";
 import { leaveSummaryOf } from "./leave";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
-import { monthlyTimesheetOf, workStyleOf } from "./timesheet";
+import {
+  monthlyTimesheetOf,
+  rememberingTimesheets,
+  workStyleOf,
+} from "./timesheet";
 
 export type Notice = Readonly<{
   /** 誰についての知らせか */
@@ -95,6 +100,74 @@ function leaveNotices(
       return [];
     },
   );
+}
+
+const remainingOnly = {
+  counted: "残りが減ったままです。",
+  recount: "人事・労務が、その分を除いて残りを数えます。",
+};
+
+/** 休みの種類ごとの、数えたままになっているものと、人事・労務がすること。労働基準法第39条第7項 */
+const unrestedCounts: Readonly<
+  Record<UnrestedLeave["rest"], Readonly<{ counted: string; recount: string }>>
+> = {
+  annual: {
+    counted: "残りが減り、年5日にも数えたままです。",
+    recount:
+      "人事・労務が、その分を除いて残りと年5日を数え、足りなければ別の日に取ってもらいます。",
+  },
+  annualHours: remainingOnly,
+  family: remainingOnly,
+  compensatory: {
+    counted: "代休を使ったことになったままです。",
+    recount: "人事・労務が、別の日に代休を取ってもらうかを決めます。",
+  },
+};
+
+/** 休んだことにならないわけと、その後にすること */
+function unrestedTextOf({ date, label, rest, cause }: UnrestedLeave) {
+  const place = `承認された${label}の日（${date}）`;
+  const { counted, recount } = unrestedCounts[rest];
+  if (cause === "worked") {
+    return `は、${place}に働いています。${counted}休んだことにならないので、${recount}`;
+  }
+  if (cause === "overnight") {
+    return `は、前の日の勤務が0時を過ぎて、${place}まで続いています。${counted}暦の1日を休んだことにならないので、${recount}`;
+  }
+  if (cause === "partly") {
+    return `は、${place}に、休むはずの時間も働いています。${counted}本人に、休めた時間を確かめてください。休めていない時は、${recount}`;
+  }
+  if (cause === "legalHoliday") {
+    return `の${place}は、法定休日です。${counted}変形労働時間制の人の法定休日は、勤務パターンを割り当てても休日のままなので、${recount}`;
+  }
+  const why =
+    cause === "shift"
+      ? "その日を休む時は、シフトのタブで、その日に勤務パターンを割り当てます。割り当てを変えられない時と、休日が正しい時は、"
+      : "会社の休日、その人の休日の曜日、勤務形態のどれかが、承認の後に変わっています。休日が正しい時は、";
+  return `の${place}が、休日になっています。${counted}${why}${recount}`;
+}
+
+/**
+ * 承認された年次有給休暇などの日が、休日になったか、その日に働いた知らせ。本人、承認者、人事・労務に。D-110、D-111、AC-E50、AC-E51
+ * 前の月の初めから後を見る。それより前は、人事・労務が休暇のタブの一覧で確かめる
+ */
+function unrestedLeaveNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): (AddressedNotice & Readonly<{ cause: UnrestedLeave["cause"] }>)[] {
+  if (hasRetiredBy(employee, toBusinessDate(dependencies.now()))) return [];
+  const { closingDay } = dependencies.repositories.settings.get();
+  const { first } = closingPeriodOf(
+    addMonthsTo(currentMonthOf(dependencies), -1),
+    closingDay,
+  );
+  return unrestedLeavesOf(dependencies, employee, first).map((leave) => ({
+    employeeId: employee.id,
+    level: "warning",
+    audience: toManagerAndHr,
+    cause: leave.cause,
+    message: `${employee.name}（${employee.id}）${unrestedTextOf(leave)}`,
+  }));
 }
 
 /**
@@ -545,8 +618,28 @@ export function rankedNoticesFor(
  * 法令で知らせるものかの印を付けた知らせ。年5日と36協定と月80時間は法令、打刻漏れは法令でない
  * correctionDate は、本人の打刻漏れの日。画面はこの日の打刻修正へ1回で進めるようにする（X-09、使いやすさの目標 T-5）
  */
-type LabeledNotice = Notice &
-  Readonly<{ legal: boolean; correctionDate: string | undefined }>;
+export type LabeledNotice = Notice &
+  Readonly<{
+    legal: boolean;
+    correctionDate: string | undefined;
+    kind: NoticeKind;
+  }>;
+
+/** 何についての知らせか。画面は、これを見て直しに行く先を決める。AC-K107 */
+export type NoticeKind =
+  | "agreement"
+  | "missingPunch"
+  | "leave"
+  | "leaveShift"
+  | "overtime"
+  | "secondJob"
+  | "nightWork"
+  | "socialInsurance"
+  | "contract"
+  | "minor"
+  | "healthInterview"
+  | "proxyCorrection"
+  | "nightStreak";
 
 /**
  * 36協定の有効期間の知らせ。会社に1つで、人事・労務、システム管理者、経営者に出す。要件 F-12、AC-F29
@@ -587,14 +680,16 @@ function agreementValidityNotices(
       ...notice,
       legal: true,
       correctionDate: undefined,
+      kind: "agreement",
     },
   ];
 }
 
 function labeledNoticesFor(
-  dependencies: Dependencies,
+  current: Dependencies,
   user: Employee,
 ): LabeledNotice[] {
+  const dependencies = rememberingTimesheets(current);
   const employees = dependencies.repositories.employees.list();
   const today = toBusinessDate(dependencies.now());
   return [
@@ -602,6 +697,18 @@ function labeledNoticesFor(
     ...employeeNoticesFor(dependencies, user, employees, today),
   ];
 }
+
+const labeled = (
+  kind: NoticeKind,
+  legal: boolean,
+  notices: readonly AddressedNotice[],
+) =>
+  notices.map((notice) => ({
+    ...notice,
+    legal,
+    correctionDate: undefined,
+    kind,
+  }));
 
 function employeeNoticesFor(
   dependencies: Dependencies,
@@ -624,43 +731,69 @@ function employeeNoticesFor(
                   message: `${date}の退勤の打刻がありません（打刻漏れ）。`,
                   legal: false,
                   correctionDate: date,
+                  kind: "missingPunch" as const,
                 }
-              : { ...notice, legal: false, correctionDate: undefined },
+              : {
+                  ...notice,
+                  legal: false,
+                  correctionDate: undefined,
+                  kind: "missingPunch" as const,
+                },
         ),
-        ...[
-          ...leaveNotices(dependencies, employee),
-          ...overtimeNotices(dependencies, employee),
-          ...secondJobNotices(dependencies, employee),
-          ...nightWorkHealthNotices(dependencies, employee),
-          ...socialInsuranceNotices(dependencies, employee),
-          ...fixedTermContractNotices(dependencies, employee),
-          ...minorNotices(dependencies, employee),
-          ...healthInterviewNotices(dependencies, employee),
-        ].map((notice) => ({
-          ...notice,
-          legal: true,
-          correctionDate: undefined,
-        })),
-        ...proxyCorrectionNotices(dependencies, employee).map((notice) => ({
-          ...notice,
-          legal: false,
-          correctionDate: undefined,
-        })),
-        ...nightStreakNotices(dependencies, employee).map((notice) => ({
-          ...notice,
-          legal: false,
-          correctionDate: undefined,
-        })),
+        ...labeled("leave", true, leaveNotices(dependencies, employee)),
+        ...unrestedLeaveNotices(dependencies, employee).map(
+          ({ cause, ...notice }) => ({
+            ...notice,
+            legal: true,
+            correctionDate: undefined,
+            kind:
+              cause === "shift" ? ("leaveShift" as const) : ("leave" as const),
+          }),
+        ),
+        ...labeled("overtime", true, overtimeNotices(dependencies, employee)),
+        ...labeled("secondJob", true, secondJobNotices(dependencies, employee)),
+        ...labeled(
+          "nightWork",
+          true,
+          nightWorkHealthNotices(dependencies, employee),
+        ),
+        ...labeled(
+          "socialInsurance",
+          true,
+          socialInsuranceNotices(dependencies, employee),
+        ),
+        ...labeled(
+          "contract",
+          true,
+          fixedTermContractNotices(dependencies, employee),
+        ),
+        ...labeled("minor", true, minorNotices(dependencies, employee)),
+        ...labeled(
+          "healthInterview",
+          true,
+          healthInterviewNotices(dependencies, employee),
+        ),
+        ...labeled(
+          "proxyCorrection",
+          false,
+          proxyCorrectionNotices(dependencies, employee),
+        ),
+        ...labeled(
+          "nightStreak",
+          false,
+          nightStreakNotices(dependencies, employee),
+        ),
       ]
         .filter((notice) =>
           canSee(user, employee, notice.audience, employees, today),
         )
-        .map(({ employeeId, level, message, legal, correctionDate }) => ({
+        .map(({ employeeId, level, message, legal, correctionDate, kind }) => ({
           employeeId,
           level,
           message,
           legal,
           correctionDate,
+          kind,
         })),
     );
 }

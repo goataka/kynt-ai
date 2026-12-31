@@ -45,6 +45,22 @@ export const variablePeriodMonthsFor = (style: WorkStyle, month: string) =>
     month,
   );
 
+/**
+ * 変形の人の、その月の割り当てを変えられる最後の日。変形でなければ undefined。first は、その月の締めの期間の初日
+ * 1か月単位は期間が始まる前の日まで（昭63.1.1 基発1号）。1年単位は、最初の月は対象期間が始まる前の日まで、
+ * 2か月目からはその月の初日の30日前まで（第32条の4第2項）
+ */
+export function assignmentDeadlineOf(
+  style: WorkStyle,
+  month: string,
+  first: string,
+): string | undefined {
+  if (style.kind === WorkStyleKind.variableMonthly) return addDays(first, -1);
+  if (style.kind !== WorkStyleKind.variableYearly) return undefined;
+  const index = variablePeriodMonthsFor(style, month).indexOf(month);
+  return addDays(first, index <= 0 ? -1 : -sectionFixDaysBefore);
+}
+
 /** 対象期間が3か月を超えるか。労働日数と48時間を超える週と36協定の限度時間が変わる */
 export const isLongVariablePeriod = (style: WorkStyle) =>
   variablePeriodMonthsOf(style) > 3;

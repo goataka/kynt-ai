@@ -75,19 +75,37 @@ export function describeWeekdays(weekdays: HolidayWeekdays) {
 
 const millisecondsPerDay = 86_400_000;
 
-function toUtcMidnight(date: string) {
+/**
+ * 同じ文字からは、いつも同じ答えになる暦の計算を、一度だけにする。1000人の知らせでは、同じ日を何十万回も数えるため
+ * 覚える数を超えたら、忘れて始めからにする
+ */
+function remembered<T>(calculate: (text: string) => T, limit = 10_000) {
+  const known = new Map<string, T>();
+  return (text: string) => {
+    const found = known.get(text);
+    if (found !== undefined) return found;
+    const value = calculate(text);
+    if (known.size >= limit) known.clear();
+    known.set(text, value);
+    return value;
+  };
+}
+
+const toUtcMidnight = remembered((date) => {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
   return Date.UTC(year, month - 1, day);
-}
+});
+
+const utcDateText = remembered((time) =>
+  new Date(Number(time)).toISOString().slice(0, "YYYY-MM-DD".length),
+);
 
 export function weekdayOf(date: string) {
   return new Date(toUtcMidnight(date)).getUTCDay() as Weekday;
 }
 
 export function addDays(date: string, days: number) {
-  return new Date(toUtcMidnight(date) + days * millisecondsPerDay)
-    .toISOString()
-    .slice(0, "YYYY-MM-DD".length);
+  return utcDateText(String(toUtcMidnight(date) + days * millisecondsPerDay));
 }
 
 /** 法定休日を優先し、次に所定休日の曜日と祝日を見る */
@@ -106,7 +124,7 @@ export function weekStartOf(date: string) {
 }
 
 /** YYYY-MM の月の日数 */
-export function daysInMonth(month: string) {
+export const daysInMonth = remembered((month) => {
   const [year = 0, monthNumber = 1] = month.split("-").map(Number);
   return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-}
+});

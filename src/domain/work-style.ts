@@ -31,6 +31,33 @@ export const isVariableKind = (kind: WorkStyleKind) =>
 export const usesPatterns = (kind: WorkStyleKind) =>
   kind === WorkStyleKind.shift || isVariableKind(kind);
 
+/** 所定の終業が、次の日の0時を過ぎるか。22:00から07:00 は過ぎ、13:00から00:00 は過ぎない。始業と終業の無い勤務形態は、過ぎないとする */
+export const endsAfterMidnight = ({
+  startTime,
+  endTime,
+}: Pick<WorkStyle, "startTime" | "endTime">) =>
+  startTime !== undefined &&
+  endTime !== undefined &&
+  endTime !== "00:00" &&
+  endTime <= startTime;
+
+/**
+ * 始業と終業を会社が決める種類。固定時間と、勤務パターンを割り当てるシフトと変形労働時間制
+ * フレックス、裁量労働、管理監督者は、本人が時刻を決める。遅刻、早退と、申請した時間との違いを見る所で使う（D-103）
+ */
+export const hasSetHours = (kind: WorkStyleKind) => setHoursKinds[kind];
+
+/** 種類を足した時に決め忘れると、型の確かめで落ちる */
+const setHoursKinds: Readonly<Record<WorkStyleKind, boolean>> = {
+  fixed: true,
+  shift: true,
+  variableMonthly: true,
+  variableYearly: true,
+  flex: false,
+  discretionary: false,
+  manager: false,
+};
+
 /**
  * 1か月単位の変形の勤務パターンの所定の上限。16時間
  * 法令に1日の上限の数値は無い。入力の誤りを防ぐため、長時間の印に合わせた製品の決め。要件 B-07

@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { roleLabels, type Role } from "../domain/role";
 import type { CollectionStore } from "../data/collection-store";
 import { deciderIdsFor } from "../domain/approval";
@@ -18,6 +26,7 @@ import {
   canApproveAnyClose,
   closesAwaitingApproval,
 } from "../usecases/monthly-close";
+import { returnedRequestsToFix } from "../usecases/returned-requests";
 import { ApprovalPanel, pendingApprovals } from "./ApprovalPanel";
 import { AuditPanel } from "./AuditPanel";
 import { canSeeAuditLogs } from "../usecases/audit-view";
@@ -28,7 +37,8 @@ import { FirstPasswordPanel } from "./FirstPasswordPanel";
 import { testPassword } from "../demo/test-data";
 import { isDemoData } from "../usecases/data-management";
 import { LoginPanel, loginIdFieldId } from "./LoginPanel";
-import { Notices } from "./Notices";
+import { bandItemsOf, noticeItemsFor } from "./notice-items";
+import { NoticeBand, NoticeButton, NoticePanel } from "./Notices";
 import { OutOfScopeList } from "./OutOfScope";
 import { buildInfo, versionLabel } from "./version";
 import { SiteSwitch } from "./SiteSwitch";
@@ -48,7 +58,7 @@ import { DataPanel } from "./DataPanel";
 import { errorMessageId, ShownErrorContext } from "./field-error";
 import { canSeeEmployees, EmployeesPanel } from "./EmployeesPanel";
 import { RequestPanel, type RequestPrefill } from "./RequestPanel";
-import { canSeeShifts, ShiftPanel } from "./ShiftPanel";
+import { canSeeShifts, ShiftPanel, type ShiftDrafts } from "./ShiftPanel";
 import { PunchPanel } from "./PunchPanel";
 import { TimesheetPanel } from "./TimesheetPanel";
 import { OpenTimesheetContext, type PressedName } from "./PersonTimesheet";
@@ -130,9 +140,43 @@ export function App({
   const [opening] = useState(() => openingOf(state.dependencies, session));
   const [userId, setUserId] = useState(opening.userId);
   const [tab, setTab] = useState<Tab>(Tab.punch);
+  // ログインした後に最初に出る画面。法令の知らせの帯をここに出す。AC-K107
+  const [homeTab, setHomeTab] = useState<Tab>(Tab.punch);
+  const [noticesOpen, setNoticesOpen] = useState(false);
   // スマートフォンの下の帯で「その他」を開いているか
   const [moreOpen, setMoreOpen] = useState(false);
-  const [error, setError] = useState<string>();
+  // 保存していないシフトの変更。勤務表などを見に行って戻っても残し、ログアウトすると消す。AC-B45
+  const [shiftDrafts, setShiftDrafts] = useState<ShiftDrafts>({});
+  // 開き直した一覧は、いつも上から見せる。前に下まで動かした所が残ると、上の画面が隠れて見える（D-096）
+  // 下にまだ画面がある間は、一覧の下の端を濃くし、縦に動くと分かるようにする（表の右の端の AC-K58 と同じ）
+  // パソコンの左の帯も、画面が低い時は帯の中を縦に動かすので、同じ印を出す
+  const navRef = useRef<HTMLElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  useLayoutEffect(() => {
+    if (moreOpen && navRef.current) navRef.current.scrollTop = 0;
+  }, [moreOpen]);
+  useLayoutEffect(() => {
+    const list = navRef.current;
+    if (!list) return;
+    // 端まで動かした時の小数の誤差は、動かし切ったとみなす
+    const measure = () =>
+      setMoreBelow(list.scrollHeight - list.clientHeight - list.scrollTop > 1);
+    measure();
+    list.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      list.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [moreOpen, userId]);
+  // 同じ誤りを続けて出した時も見分けられるよう、文と一緒に、出すたびに新しくなる物として持つ（D-099）
+  const [shownError, setShownError] = useState<Readonly<{ message: string }>>();
+  const error = shownError?.message;
+  const setError = useCallback(
+    (message: string | undefined) =>
+      setShownError(message === undefined ? undefined : { message }),
+    [],
+  );
   // ログインの前の、済んだことの知らせ（試しのデータを読み込んだ時など）
   const [startShown, showStart] = useStatusMessage();
   // ログインの欄へ移る求め。試しのデータを読み込んだ時とログアウトした時に増やす
@@ -167,16 +211,20 @@ export function App({
   // 誤りは画面の上に出るので、下の欄で操作した時も見えるところまで動く
   const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (!error) return;
+    if (!shownError) return;
     alertRef.current?.scrollIntoView?.({ block: "center" });
     alertRef.current?.focus();
-  }, [error]);
+  }, [shownError]);
   useEffect(() => {
     if (loginFocus === 0) return;
     const field = document.getElementById(loginIdFieldId);
     field?.scrollIntoView?.({ block: "center" });
     field?.focus();
   }, [loginFocus]);
+  // 入った時は、画面のいちばん上から見せる。ログインの欄まで動かした分が残ると、上の帯と知らせが隠れる
+  useEffect(() => {
+    if (userId !== undefined) document.documentElement.scrollTop = 0;
+  }, [userId]);
   // 役割を選ぶ欄へ移る求め。試しのデータを読み込んだ時に増やす。AC-K42
   const [tryFocus, setTryFocus] = useState(0);
   useEffect(() => {
@@ -256,6 +304,7 @@ export function App({
     session.set(employeeId, remembered);
     setUserId(employeeId);
     setTab(startTab);
+    setHomeTab(startTab);
   };
   const signOut = (employee: Employee, idleMinutes?: number) => {
     let recorded = true;
@@ -274,7 +323,10 @@ export function App({
     );
     session.clear();
     clearCorrection();
+    setMoreOpen(false);
+    setNoticesOpen(false);
     setUserId(undefined);
+    setShiftDrafts({});
     setLoginFocus((count) => count + 1);
   };
   // 共用の端末で、操作が無いまま決めた分がたつと自動でログアウトする。要件 K-31、AC-K66
@@ -366,10 +418,16 @@ export function App({
     ? pendingApprovals(state, user).length +
       closesAwaitingApproval(state.dependencies, user).length
     : 0;
+  // 差し戻されたことは、申請のタブを開くまで分からないので、件数で知らせる（新-99、AC-D37）
+  const returnedCount = user
+    ? returnedRequestsToFix(state.dependencies, user.id).length
+    : 0;
+  const countOf = (t: Tab) =>
+    t === Tab.approval ? approvalCount : t === Tab.request ? returnedCount : 0;
   const labelOf = (t: Tab) =>
-    t === Tab.approval && approvalCount > 0
-      ? `${tabLabels[t]}（${approvalCount}件）`
-      : tabLabels[t];
+    countOf(t) === 0
+      ? tabLabels[t]
+      : `${tabLabels[t]}（${t === Tab.request ? "差し戻し" : ""}${countOf(t)}件）`;
   const shownTab = tabs.includes(tab) ? tab : Tab.punch;
   /** 日と種類を入れた申請の欄へ進む。勤務表の要確認の日（AC-K73）と休暇の画面（AC-K92）から使う */
   const openRequest = (prefill: RequestPrefill) => {
@@ -412,6 +470,35 @@ export function App({
     setTabChosen((n) => n + 1);
   };
   const barTabs = bottomBarTabs(tabs);
+  // 知らせは、見える人の全員の勤怠から計算するので重い。データか時刻（分）が変わった時だけ計算し、画面の切り替えを待たせない
+  const minute = Math.floor(state.dependencies.now().getTime() / 60_000);
+  const noticeItems = useMemo(
+    () =>
+      user === undefined || mustChange
+        ? []
+        : noticeItemsFor(state, user, storageUsage()),
+    // user と state は描くたびに作り直すので、中身が変わる元の値で見分ける
+    [
+      state.dependencies,
+      state.revision,
+      state.externalChanges,
+      user?.id,
+      mustChange,
+      minute,
+    ],
+  );
+  const noticeActions = user && {
+    tabs,
+    onOpenTab: openTab,
+    onCorrect: (date: string) => {
+      setCorrection((c) => ({ date, n: (c?.n ?? 0) + 1 }));
+      setTab(Tab.request);
+      setMoreOpen(false);
+      setTabChosen((n) => n + 1);
+    },
+    timesheet: openTimesheet,
+  };
+  const openNotices = () => setNoticesOpen(true);
   // 出せるタブが1つもないまとまりは出さない。まとまりが1つだけの人（従業員だけの人など）には、まとまりの名前も出さない
   const shownGroups = tabGroups
     .map((group) => ({
@@ -428,26 +515,48 @@ export function App({
     </p>
   );
 
+  const signedInLine = (employee: Employee) => (
+    <p className="signed-in">
+      <span className="signed-in-name">
+        {employee.name}（{employee.roles.map((r) => roleLabels[r]).join("、")}）
+      </span>
+      <button type="button" onClick={() => signOut(employee)}>
+        ログアウト
+      </button>
+    </p>
+  );
+
   const page = (
     <main>
-      {/* 画面の上は1本の帯にまとめ、仕事の画面がすぐ目に入るようにする。AC-K44 */}
+      {/*
+       * 画面の上は1本の帯にまとめ、仕事の画面がすぐ目に入るようにする。AC-K44
+       * スマートフォンでは1行にし、会社の名前、ログインしている人、ログアウトは「その他」の中に出す。AC-K86
+       */}
       <header className="app-bar">
         <div className="app-bar-title">
-          <h1>kynt-ai 勤怠管理</h1>
+          {/* いちばん狭い幅では、後ろの語を目には出さず、お知らせのボタンの場所をあける。AC-K86 */}
+          <h1>
+            kynt-ai<span className="app-name-rest"> 勤怠管理</span>
+          </h1>
           {companyName && <p className="company-name">{companyName}</p>}
         </div>
         <SiteSwitch />
-        {user && (
-          <p className="signed-in">
-            <span className="signed-in-name">
-              {user.name}（{user.roles.map((r) => roleLabels[r]).join("、")}）
-            </span>
-            <button type="button" onClick={() => signOut(user)}>
-              ログアウト
-            </button>
-          </p>
+        {user && !mustChange && (
+          <NoticeButton
+            count={noticeItems.length}
+            open={noticesOpen}
+            onOpen={openNotices}
+          />
         )}
+        {user && signedInLine(user)}
       </header>
+      {noticesOpen && noticeActions && (
+        <NoticePanel
+          items={noticeItems}
+          onClose={() => setNoticesOpen(false)}
+          actions={noticeActions}
+        />
+      )}
       {error && (
         <p role="alert" id={errorMessageId} ref={alertRef} tabIndex={-1}>
           {error}
@@ -492,21 +601,21 @@ export function App({
           ) : (
             // パソコンでは、左に画面の切り替え、右に知らせと画面を並べる
             <div className="workspace">
-              <Notices
-                state={state}
-                user={user}
-                storageUsage={storageUsage}
-                onCorrect={(date) => {
-                  setCorrection((c) => ({ date, n: (c?.n ?? 0) + 1 }));
-                  setTab(Tab.request);
-                  setTabChosen((n) => n + 1);
-                }}
-              />
+              {noticeActions && (
+                <NoticeBand
+                  items={bandItemsOf(noticeItems, shownTab, homeTab)}
+                  total={noticeItems.length}
+                  onOpenPanel={openNotices}
+                  actions={noticeActions}
+                />
+              )}
               {/*
                * パソコンでは左の帯、スマートフォンでは下の帯になる。どちらも同じ1つの nav で、見た目だけを変える
-               * スマートフォンでは毎日使う4つだけを帯に置き、残りは「その他」で開く一覧から選ぶ。AC-K41 AC-K55
+               * スマートフォンでは毎日使う4つだけを帯に置き、残りとログアウトは「その他」で開く一覧から選ぶ。AC-K41 AC-K55
                */}
               <nav
+                ref={navRef}
+                data-more-below={moreBelow || undefined}
                 aria-label="画面の切り替え"
                 className={moreOpen ? "tab-groups more-open" : "tab-groups"}
               >
@@ -533,11 +642,7 @@ export function App({
                         type="button"
                         aria-pressed={t === shownTab}
                         // 件数を丸の数字で出す時も、読み上げは「承認（2件）」にする。文字の間に空きが入らないよう、名前で渡す。AC-K89
-                        aria-label={
-                          t === Tab.approval && approvalCount > 0
-                            ? labelOf(t)
-                            : undefined
-                        }
+                        aria-label={countOf(t) > 0 ? labelOf(t) : undefined}
                         className={
                           barTabs.includes(t) ? undefined : "tab-secondary"
                         }
@@ -551,14 +656,14 @@ export function App({
                       >
                         <Icon name={t} />
                         {/* 件数は丸の数字で出し、下の帯でも「承認（2…」と切れないようにする。読み上げはボタンの名前で渡す。AC-K89 */}
-                        {t === Tab.approval && approvalCount > 0 ? (
+                        {countOf(t) > 0 ? (
                           <span className="tab-label">
                             {tabLabels[t]}
                             {/* 数字は CSS で出し、見える文字を「承認」だけにして、読み上げの名前「承認（2件）」に含まれるようにする（WCAG 2.5.3） */}
                             <span
                               className="tab-count"
                               aria-hidden="true"
-                              data-count={approvalCount}
+                              data-count={countOf(t)}
                             />
                           </span>
                         ) : (
@@ -568,19 +673,26 @@ export function App({
                     ))}
                   </div>
                 ))}
-                {barTabs.length < tabs.length && (
-                  <button
-                    type="button"
-                    className="tab-more"
-                    aria-expanded={moreOpen}
-                    onClick={() => setMoreOpen((open) => !open)}
-                  >
-                    <Icon name={moreOpen ? "close" : "more"} />
-                    <span className="tab-label">
-                      {moreOpen ? "閉じる" : "その他"}
-                    </span>
-                  </button>
+                {/* 上の帯に出さない、会社の名前、ログインしている人、ログアウト。どの役割の人も、ここからログアウトする。AC-K55 */}
+                {moreOpen && (
+                  <div className="more-account">
+                    {companyName && (
+                      <p className="company-name">{companyName}</p>
+                    )}
+                    {signedInLine(user)}
+                  </div>
                 )}
+                <button
+                  type="button"
+                  className="tab-more"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((open) => !open)}
+                >
+                  <Icon name={moreOpen ? "close" : "more"} />
+                  <span className="tab-label">
+                    {moreOpen ? "閉じる" : "その他"}
+                  </span>
+                </button>
               </nav>
               <OpenTimesheetContext.Provider value={openTimesheet}>
                 <div ref={panelRef} className="panel-card">
@@ -634,7 +746,13 @@ export function App({
                     </div>
                   )}
                   {shownTab === Tab.shifts && (
-                    <ShiftPanel state={state} user={user} onError={setError} />
+                    <ShiftPanel
+                      state={state}
+                      user={user}
+                      onError={setError}
+                      drafts={shiftDrafts}
+                      onDrafts={setShiftDrafts}
+                    />
                   )}
                   {keeps(Tab.closing) && (
                     <div hidden={shownTab !== Tab.closing}>

@@ -20,7 +20,7 @@ import type { Dependencies } from "./dependencies";
 import {
   annualLeaveGrantsOf,
   leaveSummaryOf,
-  takenLeaveOf,
+  pendingAnnualLeavesOf,
   takenLeavesOf,
 } from "./leave";
 import { assertNotClosed, reopenChangedMonths } from "./monthly-close";
@@ -68,16 +68,38 @@ function pendingDaysIn(
   employeeId: EmployeeId,
   status: FiveDayStatus,
 ) {
-  return requestsOf(dependencies, employeeId)
-    .filter((r) => r.status === RequestStatus.pending)
-    .flatMap(takenLeaveOf)
-    .filter(
-      (t) =>
-        t.typeId === annualLeaveTypeId &&
-        status.grantDate <= t.date &&
-        t.date < status.deadline,
-    )
+  return pendingAnnualLeavesOf(dependencies, employeeId)
+    .filter((t) => status.grantDate <= t.date && t.date < status.deadline)
     .reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
+}
+
+/**
+ * 期限の来ていない年5日の、取った日、承認済みの先の日、申請中の日と、時季指定で足りない日数
+ * 足りない日数は、5日からこの3つを引く。足りている時は0
+ */
+export function fiveDayProgressOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  today = toBusinessDate(dependencies.now()),
+  summary = leaveSummaryOf(dependencies, employee, today),
+) {
+  return summary.fiveDays
+    .filter((status) => today < status.deadline)
+    .map((status) => {
+      const pendingDays = pendingDaysIn(dependencies, employee.id, status);
+      return {
+        ...status,
+        lastDay: lastDayBefore(status.deadline),
+        pendingDays,
+        shortage: Math.max(
+          0,
+          requiredAnnualLeaveDays -
+            status.takenDays -
+            status.plannedDays -
+            pendingDays,
+        ),
+      };
+    });
 }
 
 /**
@@ -88,20 +110,14 @@ export function designationShortagesOf(
   dependencies: Dependencies,
   employee: Employee,
 ) {
-  const today = toBusinessDate(dependencies.now());
-  return leaveSummaryOf(dependencies, employee, today)
-    .fiveDays.filter((status) => today < status.deadline)
-    .map((status) => ({
-      grantDate: status.grantDate,
-      lastDay: lastDayBefore(status.deadline),
-      deadline: status.deadline,
-      shortage:
-        requiredAnnualLeaveDays -
-        status.takenDays -
-        status.plannedDays -
-        pendingDaysIn(dependencies, employee.id, status),
-    }))
-    .filter(({ shortage }) => shortage > 0);
+  return fiveDayProgressOf(dependencies, employee)
+    .filter(({ shortage }) => shortage > 0)
+    .map(({ grantDate, lastDay, deadline, shortage }) => ({
+      grantDate,
+      lastDay,
+      deadline,
+      shortage,
+    }));
 }
 
 function validate(
@@ -148,12 +164,13 @@ function validate(
   }
   const sameDay = requestsOf(dependencies, employee.id).some(
     (r) =>
-      r.kind === RequestKind.leave &&
+      (r.kind === RequestKind.leave ||
+        r.kind === RequestKind.compensatoryLeave) &&
       r.targetDate === date &&
       (r.status === RequestStatus.pending ||
         r.status === RequestStatus.approved),
   );
-  if (sameDay) fail(`${date}には、もう休暇か休暇の申請があります。`);
+  if (sameDay) fail(`${date}には、もう休暇か代休、またはその申請があります。`);
   assertNotClosed(dependencies, employee.id, date);
   const { shortage } = annualLeaveBalance(
     annualLeaveGrantsOf(dependencies, employee, date),
