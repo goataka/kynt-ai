@@ -5,6 +5,7 @@ import {
 } from "../demo/test-data";
 import { expiredDaysOf, LeaveUnit } from "../domain/leave";
 import { leaveSummaryOf } from "./leave";
+import { fiveDayProgressOf } from "./leave-designation";
 import { noticesFor } from "./notices";
 import { monthlyTimesheetOf } from "./timesheet";
 import {
@@ -377,6 +378,64 @@ describe("同じ日に重なる休暇（D-107）", () => {
     expect(after.fiveDays.at(-1)!.takenDays).toBe(
       before.fiveDays.at(-1)!.takenDays + 0.5,
     );
+  });
+
+  it("L-11 AC-E48 半休と時間単位を合わせて、1日分を超えて申請も承認もできない。ちょうど1日分までは取れる", async () => {
+    const { dependencies } = await setup(now);
+    const { requests, settings } = dependencies.repositories;
+    settings.save({
+      ...settings.get(),
+      hourlyAnnualLeaveAgreement: "2026年4月1日の協定",
+    });
+    const hours = (count: number, reason: string, targetDate = "2026-12-21") =>
+      submitRequest(dependencies, {
+        applicantId: "E004",
+        kind: "leave",
+        targetDate,
+        reason,
+        correctedPunch: undefined,
+        leave: { typeId: "annual", unit: LeaveUnit.hours, hours: count },
+      });
+    const excess = "の休暇を合わせると、1日分（8時間）を超えます。";
+    hours(6, "通院");
+    expect(() => hours(3, "学校の行事")).toThrow(`2026-12-21${excess}`);
+    expect(() => submit(dependencies, LeaveUnit.morning, "私用")).toThrow(
+      excess,
+    );
+    const second = hours(2, "学校の行事");
+
+    submit(dependencies, LeaveUnit.morning, "私用", "2026-12-22");
+    expect(() => hours(5, "通院", "2026-12-22")).toThrow(excess);
+    expect(hours(4, "通院", "2026-12-22").status).toBe("pending");
+
+    // 前の版で出された、合わせて1日分を超える申請は、2件目を承認できない
+    requests.save({
+      ...second,
+      leave: { typeId: "annual", unit: LeaveUnit.hours, hours: 6 },
+    });
+    approve(
+      dependencies,
+      requests
+        .list()
+        .find((r) => r.targetDate === "2026-12-21" && r.id !== second.id)!.id,
+    );
+    expect(() => approve(dependencies, second.id)).toThrow(excess);
+  });
+
+  it("L-12 AC-E48 前の版で同じ日に2件出されて承認待ちの年休は、年5日の申請中にも1日と数える", async () => {
+    const { dependencies } = await setup(now);
+    const progressOf = () =>
+      fiveDayProgressOf(
+        dependencies,
+        dependencies.repositories.employees
+          .list()
+          .find(({ id }) => id === "E004")!,
+      ).at(-1)!;
+    const before = progressOf();
+    const first = submit(dependencies, LeaveUnit.full, "私用");
+    dependencies.repositories.requests.save({ ...first, id: "second" });
+    expect(progressOf().pendingDays).toBe(before.pendingDays + 1);
+    expect(progressOf().shortage).toBe(before.shortage - 1);
   });
 
   it("AC-E48 先の申請を取り消すか、差し戻されれば、同じ日にまた申請できる", async () => {

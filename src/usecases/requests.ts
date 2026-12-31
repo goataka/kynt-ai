@@ -46,6 +46,7 @@ import {
   annualLeaveTypeId,
   type LeaveDetail,
   LeaveUnit,
+  leaveDaysOf,
   leavesOverlap,
   leaveUnitLabels,
 } from "../domain/leave";
@@ -287,6 +288,34 @@ const restUnitOf = (r: Pick<SubmitInput, "kind" | "leave">) =>
       ? LeaveUnit.full
       : undefined;
 
+/** 半休と時間単位を同じ日に合わせて、1日分を超えるか。1件だけの時は、時間単位の確かめ（1日分に満たない時間数）が見る */
+function dayExcessProblemOf(
+  dependencies: Dependencies,
+  input: Pick<SubmitInput, "applicantId" | "kind" | "targetDate" | "leave">,
+  sameDay: readonly AttendanceRequest[],
+): string | undefined {
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === input.applicantId);
+  if (employee === undefined) return undefined;
+  const dayHours = familyLeaveDayHoursOn(
+    dependencies,
+    employee,
+    input.targetDate,
+  );
+  const hoursOf = (r: Pick<SubmitInput, "kind" | "leave">) => {
+    const unit = restUnitOf(r);
+    if (unit === undefined) return 0;
+    return unit === LeaveUnit.hours
+      ? (r.leave?.hours ?? 0)
+      : leaveDaysOf(unit) * dayHours;
+  };
+  const others = sameDay.reduce((sum, r) => sum + hoursOf(r), 0);
+  return others > 0 && others + hoursOf(input) > dayHours
+    ? `${input.targetDate}の休暇を合わせると、1日分（${dayHours}時間）を超えます。1日休む時は、承認待ちの申請を取り消して、全日で申請してください。`
+    : undefined;
+}
+
 /**
  * 同じ日に、もう休暇か代休があるか。同じ日を2回休むと、年次有給休暇の残りが2日減り、年5日の数も実際より多くなる（不具合 D-107、AC-E48）
  * 申請の時は、承認待ちと承認済みの両方と比べる。承認の時は、承認済みだけと比べる（承認待ちどうしが、互いに止め合わないように）
@@ -298,17 +327,21 @@ function restOverlapProblemOf(
 ): string | undefined {
   const unit = restUnitOf(input);
   if (unit === undefined) return undefined;
-  const other = dependencies.repositories.requests.list().find((r) => {
-    const taken = restUnitOf(r);
-    return (
-      r.applicantId === input.applicantId &&
-      r.targetDate === input.targetDate &&
-      statuses.includes(r.status) &&
-      taken !== undefined &&
-      leavesOverlap(taken, unit)
+  const sameDay = dependencies.repositories.requests
+    .list()
+    .filter(
+      (r) =>
+        r.applicantId === input.applicantId &&
+        r.targetDate === input.targetDate &&
+        statuses.includes(r.status),
     );
+  const other = sameDay.find((r) => {
+    const taken = restUnitOf(r);
+    return taken !== undefined && leavesOverlap(taken, unit);
   });
-  if (other === undefined) return undefined;
+  if (other === undefined) {
+    return dayExcessProblemOf(dependencies, input, sameDay);
+  }
   const { leaveTypes } = dependencies.repositories.settings.get();
   const typeId = other.leave?.typeId ?? annualLeaveTypeId;
   const name =

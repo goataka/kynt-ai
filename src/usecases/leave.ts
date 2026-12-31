@@ -118,11 +118,14 @@ export function annualLeaveGrantsOf(
   );
 }
 
-/** 承認待ちの年次有給休暇の日数。半日は0.5日。同じ日に重なる分と、承認された休暇と重なる分は数えない（D-107） */
-function pendingAnnualLeaveDaysOf(
+/**
+ * 承認待ちの年次有給休暇。同じ日に重なる分と、承認された休暇と重なる分は入れない（D-107）
+ * 休暇の画面の申請中の日数と、年5日の申請中の日数で、同じ数え方を使う
+ */
+export function pendingAnnualLeavesOf(
   dependencies: Dependencies,
   employeeId: EmployeeId,
-) {
+): TakenLeave[] {
   const taken = takenLeavesOf(dependencies, employeeId);
   const pending = dependencies.repositories.requests
     .list()
@@ -131,9 +134,7 @@ function pendingAnnualLeaveDaysOf(
     )
     .flatMap(takenLeaveOf)
     .filter((leave) => !taken.some((other) => overlaps(other, leave)));
-  return withoutOverlap(pending)
-    .filter((t) => t.typeId === annualLeaveTypeId)
-    .reduce((sum, t) => sum + annualDaysOf(t), 0);
+  return withoutOverlap(pending).filter((t) => t.typeId === annualLeaveTypeId);
 }
 
 /**
@@ -169,7 +170,11 @@ export function leaveSummaryOf(
       taken,
       today,
     ),
-    pendingDays: pendingAnnualLeaveDaysOf(dependencies, employee.id),
+    // 半日は0.5日。時間単位は、1日の所定に対する割合
+    pendingDays: pendingAnnualLeavesOf(dependencies, employee.id).reduce(
+      (sum, t) => sum + annualDaysOf(t),
+      0,
+    ),
     fiveDays: fiveDayStatuses(
       grants,
       taken,
