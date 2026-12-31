@@ -123,6 +123,38 @@ describe("遅刻、早退、欠勤の月の集計（A-10）", () => {
   });
 });
 
+describe("変形労働時間制の人の遅刻と早退（D-103）", () => {
+  it.each(["E036", "E025"])(
+    "AC-A19 L-61 %s が割り当ての始業に遅れて来て早く帰ると、勤務表の月の合計と給与向けのCSVに出る",
+    async (id) => {
+      // 2026-12-25 は、E036 が9:00から15:00、E025 が9:00から16:00の割り当て
+      const dependencies = await setup("2026-12-25T08:00:00Z");
+      const row = () =>
+        payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12").find(
+          ({ employeeId }) => employeeId === id,
+        )!;
+      expect(row()).toMatchObject({ lateCount: 0, earlyCount: 0 });
+      for (const [kind, time] of [
+        ["clockIn", "09:20"],
+        ["clockOut", "14:30"],
+      ] as const)
+        dependencies.repositories.punches.append({
+          id: `AC-A19-${kind}`,
+          employeeId: id,
+          kind,
+          location: "office",
+          punchedAt: new Date(`2026-12-25T${time}:00+09:00`).toISOString(),
+        });
+      expect(row()).toMatchObject({
+        lateCount: 1,
+        lateMinutes: 20,
+        earlyCount: 1,
+        earlyMinutes: id === "E036" ? 30 : 90,
+      });
+    },
+  );
+});
+
 describe("休業の期間の欠勤（A-10）", () => {
   it("AC-A03 AC-E24 育児休業や休職の期間の出勤日は、打刻が無くても欠勤に数えない", async () => {
     const dependencies = await setup();

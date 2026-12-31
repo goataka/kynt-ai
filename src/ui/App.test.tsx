@@ -2315,6 +2315,7 @@ describe("申請と承認の画面", () => {
     vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
+    fireEvent.click(screen.getByRole("button", { name: "気をつけること" }));
 
     const table = screen.getByRole("table", {
       name: /全員（31人）の気をつけること/,
@@ -2322,17 +2323,20 @@ describe("申請と承認の画面", () => {
     const row = within(table).getByRole("row", { name: /承認待ちの申請/ });
     expect(within(row).getByText("7件")).toBeTruthy();
     expect(within(row).getByText(/田中 翔太（E004）/)).toBeTruthy();
-    expect(screen.getByRole("table", { name: /締めの段階/ })).toBeTruthy();
-    expect(
-      within(screen.getByRole("table", { name: /所属ごとの時間/ })).getByRole(
-        "row",
-        { name: /人事/ },
-      ),
-    ).toBeTruthy();
     expect(
       screen.getByText(
         "この一覧は全員の分を数えます。承認のタブの件数は、あなたが承認できるものだけです。",
         { exact: false },
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "締め" }));
+    expect(screen.getByRole("table", { name: /締めの段階/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "所属ごと" }));
+    expect(
+      within(screen.getByRole("table", { name: /所属ごとの時間/ })).getByRole(
+        "row",
+        { name: /人事/ },
       ),
     ).toBeTruthy();
   });
@@ -2342,6 +2346,7 @@ describe("申請と承認の画面", () => {
     await renderWithDemoData("E003");
     expect(screen.getByRole("button", { name: "承認（2件）" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
+    fireEvent.click(screen.getByRole("button", { name: "気をつけること" }));
 
     const table = screen.getByRole("table", {
       name: /あなたが承認する人（\d+人）の気をつけること/,
@@ -2355,12 +2360,14 @@ describe("申請と承認の画面", () => {
   it("J-02 AC-M02 AC-M03 上長の状況の一覧には、自分が承認する部下の所属だけが出る", async () => {
     await renderWithDemoData("E008");
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
+    fireEvent.click(screen.getByRole("button", { name: "気をつけること" }));
 
     expect(
       screen.getByRole("table", {
         name: /あなたが承認する人（\d+人）の気をつけること/,
       }),
     ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "所属ごと" }));
     const hours = screen.getByRole("table", { name: /所属ごとの時間/ });
     expect(within(hours).getByRole("row", { name: /店舗 2人/ })).toBeTruthy();
     expect(within(hours).queryByRole("row", { name: /開発/ })).toBeNull();
@@ -2385,8 +2392,8 @@ describe("申請と承認の画面", () => {
     const table = screen.getByRole("table", {
       name: /あなたが承認する人の出勤の状況/,
     });
-    const working = within(table).getByRole("row", { name: /^勤務中/ });
-    expect(within(working).getByText(/吉田 美咲（E011）/)).toBeTruthy();
+    const row = within(table).getByRole("row", { name: /吉田 美咲（E011）/ });
+    expect(within(row).getByText("勤務中")).toBeTruthy();
     expect(within(table).queryByText(/E004/)).toBeNull();
   });
 
@@ -7106,7 +7113,8 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
     await renderWithDemoData("E002");
     fireEvent.click(screen.getByRole("button", { name: "状況" }));
-    const table = screen.getByRole("table", { name: /の出勤の状況$/ });
+    fireEvent.click(screen.getByRole("button", { name: "締め" }));
+    const table = screen.getByRole("table", { name: /の締めの段階$/ });
     const peopleCells = () =>
       within(table)
         .getAllByRole("row")
@@ -7133,11 +7141,11 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
         expect(lines.length).toBe(n);
       }
     }
-    // 試しのデータには、6人以上の状況がある
+    // 試しのデータには、6人以上の段階がある
     expect(peopleCells().some(({ n }) => n > 5)).toBe(true);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "出勤の状況の、すべての人を出す" }),
+      screen.getByRole("button", { name: "締めの段階の、すべての人を出す" }),
     );
     for (const { n, people } of peopleCells()) {
       if (n > 0) {
@@ -7145,8 +7153,102 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
       }
     }
     expect(
-      screen.getByRole("button", { name: "出勤の状況の、人を5人までにする" }),
+      screen.getByRole("button", { name: "締めの段階の、人を5人までにする" }),
     ).toBeTruthy();
+  });
+
+  describe("AC-M09 今日の出勤の状況の、1人1行の表", () => {
+    const rows = () =>
+      within(screen.getByRole("table", { name: /の出勤の状況$/ }))
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.textContent ?? "");
+    const openStatus = async () => {
+      vi.setSystemTime(new Date("2026-12-18T11:00:00+09:00"));
+      await renderWithDemoData("E002");
+      fireEvent.click(screen.getByRole("button", { name: "状況" }));
+    };
+
+    it("始業を過ぎても打刻の無い人が、表の初めに並ぶ", async () => {
+      await openStatus();
+      const marked = rows().map((text) => text.includes("始業を過ぎた"));
+      const count = marked.filter(Boolean).length;
+      expect(count).toBeGreaterThan(0);
+      expect(marked.slice(0, count).every(Boolean)).toBe(true);
+      expect(rows()).toHaveLength(31);
+    });
+
+    it("人数を押すとその状況の人だけになり、もう一度押すと戻る。番号、氏名、所属でも絞れる", async () => {
+      await openStatus();
+      const filter = within(
+        screen.getByRole("group", { name: "今の状況で絞る" }),
+      );
+      const notYet = filter.getByRole("button", { name: /^未出勤/ });
+      const count = Number(notYet.textContent?.match(/\d+/)?.[0]);
+      fireEvent.click(notYet);
+      expect(notYet.getAttribute("aria-pressed")).toBe("true");
+      expect(rows()).toHaveLength(count);
+      expect(rows().every((text) => text.includes("未出勤"))).toBe(true);
+      fireEvent.click(notYet);
+      expect(rows()).toHaveLength(31);
+
+      fireEvent.change(screen.getByLabelText("所属"), {
+        target: { value: "店舗" },
+      });
+      expect(rows().length).toBeGreaterThan(1);
+      expect(rows().every((text) => text.includes("店舗"))).toBe(true);
+      fireEvent.change(screen.getByLabelText("番号か氏名"), {
+        target: { value: "E011" },
+      });
+      expect(rows()).toHaveLength(1);
+      fireEvent.change(screen.getByLabelText("番号か氏名"), {
+        target: { value: "いない人" },
+      });
+      expect(screen.getByText("当てはまる人はいません。")).toBeTruthy();
+    });
+
+    it("前の日から続く勤務の出勤には「前日」が付く", async () => {
+      vi.setSystemTime(new Date("2026-12-18T03:00:00+09:00"));
+      const store = createMemoryStore();
+      render(<App store={store} />);
+      await loadDemo();
+      const { employees, punches } = createCollectionRepositories(store);
+      const base = employees.list().find(({ id }) => id === "E034")!;
+      employees.save({ ...base, id: "N1", name: "夜勤の人" });
+      punches.append({
+        id: "AC-M09-night",
+        employeeId: "N1",
+        kind: "clockIn",
+        location: "office",
+        punchedAt: "2026-12-17T22:00:00+09:00",
+      });
+      await loginAs("E002");
+      fireEvent.click(screen.getByRole("button", { name: "状況" }));
+      expect(rows().find((text) => text.includes("N1"))).toContain("前日22:00");
+    });
+
+    it("50人より多い時は50人ずつ足し、足した初めの人へキーボードの位置が移る", async () => {
+      vi.setSystemTime(new Date("2026-12-18T11:00:00+09:00"));
+      const store = createMemoryStore();
+      render(<App store={store} />);
+      await loadDemo();
+      const { employees } = createCollectionRepositories(store);
+      const base = employees.list().find(({ id }) => id === "E004")!;
+      for (let n = 0; n < 60; n += 1)
+        employees.save({ ...base, id: `X${n}`, name: `量 ${n}` });
+      await loginAs("E002");
+      fireEvent.click(screen.getByRole("button", { name: "状況" }));
+      fireEvent.change(screen.getByLabelText("番号か氏名"), {
+        target: { value: "X" },
+      });
+      expect(rows()).toHaveLength(50);
+      fireEvent.click(
+        screen.getByRole("button", { name: "さらに10人を見る（残り10人）" }),
+      );
+      expect(rows()).toHaveLength(60);
+      expect(document.activeElement?.textContent).toBe(rows()[50]);
+      expect(screen.queryByRole("button", { name: /^さらに/ })).toBeNull();
+    });
   });
 
   it("AC-K92 休暇の画面で「休暇を申請する」を押すと、種類が休暇の申請の欄が今日の日で開く", async () => {
@@ -7252,6 +7354,7 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     // 月をまたいでから、先月の分を見る
     vi.setSystemTime(new Date("2027-01-04T10:00:00+09:00"));
     openTabOf("状況");
+    fireEvent.click(screen.getByRole("button", { name: "気をつけること" }));
     fireEvent.change(screen.getByLabelText("月"), {
       target: { value: "2026-12" },
     });
@@ -7281,6 +7384,7 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
     await renderWithDemoData("E002");
     openTabOf("状況");
+    fireEvent.click(screen.getByRole("button", { name: "締め" }));
     fireEvent.click(
       screen.getByRole("button", { name: "締めの段階の、すべての人を出す" }),
     );
@@ -7300,9 +7404,11 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
     await renderWithDemoData("E003");
     openTabOf("状況");
+    fireEvent.click(screen.getByRole("button", { name: "気をつけること" }));
     fireEvent.change(screen.getByLabelText("月"), {
       target: { value: "2026-11" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "今日" }));
     fireEvent.click(
       within(screen.getByRole("table", { name: /の出勤の状況$/ })).getByRole(
         "button",
@@ -7311,6 +7417,7 @@ describe("状況の一覧の当てはまる人（PURE の P-13）", () => {
     );
     expect(timesheetTarget()).toEqual({ person: "E004", month: "2026-12" });
     fireEvent.click(screen.getByRole("button", { name: "状況に戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "気をつけること" }));
     expect((screen.getByLabelText("月") as HTMLInputElement).value).toBe(
       "2026-11",
     );

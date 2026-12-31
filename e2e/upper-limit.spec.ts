@@ -181,6 +181,12 @@ test("AC-K26 上限の想定 30人で3か月のデータで、打刻、月の集
   await measure("状況を開く", async () => {
     await openTab(page, "状況");
     await expect(
+      page.getByRole("table", { name: /の出勤の状況$/ }),
+    ).toBeVisible(limit);
+  });
+  await measure("締めの段階を開く", async () => {
+    await page.getByRole("button", { name: "締め", exact: true }).click();
+    await expect(
       page.getByRole("table", { name: /^2026-11の、.+（\d+人）の締めの段階$/ }),
     ).toBeVisible(limit);
   });
