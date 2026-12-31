@@ -9,12 +9,7 @@ import {
   toBusinessDate,
   toBusinessTime,
 } from "../domain/business-date";
-import {
-  DayType,
-  dayTypeLabels,
-  weekdayNames,
-  weekdayOf,
-} from "../domain/calendar";
+import { DayType, dayTypeLabels } from "../domain/calendar";
 import { dayNoteLabels, dayNoteOf } from "../domain/substitute-holiday";
 import type { Employee } from "../domain/employee";
 import {
@@ -84,6 +79,8 @@ import {
 import { MonthPicker } from "./MonthPicker";
 import { PreviousMonthNote } from "./PreviousMonthNote";
 import { useMediaQuery } from "./useMediaQuery";
+import { ignoreRepeatedPress } from "./press-guard";
+import { DayLabel, DayMarks, TimesheetDayList } from "./TimesheetDayList";
 
 type Props = Readonly<{
   state: AppState;
@@ -151,7 +148,9 @@ export function TimesheetPanel({
   const [targetId, setTargetId] = useState(initial?.employeeId ?? user.id);
   const [printing, setPrinting] = useState(false);
   const isNarrow = useMediaQuery("(max-width: 60rem)");
-  const table = useRef<HTMLTableElement>(null);
+  // スマートフォンの幅では、表ではなく1日1行の一覧にする（AC-K84、AC-K109）
+  const isPhone = useMediaQuery("(max-width: 37.5rem)");
+  const daily = useRef<HTMLDivElement>(null);
   // 値の無い詳しい列（所定外、深夜、休日）は最初は出さない。勤務表の列が多く、実労働の列が右に隠れていたため（PURE の P-3、AC-K77）
   const [showAllColumns, setShowAllColumns] = useState(false);
   const target = targets.find(({ id }) => id === targetId) ?? user;
@@ -336,53 +335,60 @@ export function TimesheetPanel({
       canChangeAbsence && tardiness.days.get(date)?.noRecord === true;
     const canUndoAbsent =
       canChangeAbsence && absenceDecisions.some((d) => d.date === date);
-    if (!request && !canDecideAbsent && !canUndoAbsent) return undefined;
-    return (
+    const requestAction = request && (
+      <button
+        type="button"
+        className="link-button"
+        aria-label={`${date}の申請へ`}
+        onClick={() =>
+          onRequest?.({
+            date,
+            ...request,
+            scheduledTime:
+              request.punchKind === "clockOut"
+                ? styleOn(date).endTime
+                : request.punchKind === "clockIn"
+                  ? styleOn(date).startTime
+                  : undefined,
+          })
+        }
+      >
+        申請へ
+      </button>
+    );
+    // 欠勤と決めた日は「記録なし」でなくなるので、出るのはどちらか1つ
+    // 押すと同じ所がもう一方に替わる。続けて押した分で元に戻さない（D-091）
+    const decision = canUndoAbsent
+      ? { label: "欠勤を取り消す", name: `${date}の欠勤を取り消す` }
+      : canDecideAbsent
+        ? { label: "欠勤にする", name: `${date}を欠勤にする` }
+        : undefined;
+    const decisions = decision && (
+      <button
+        // 文だけを替えると、Enter を続けて押した分がもう一方を押す。別のボタンとして作り直す
+        key={decision.label}
+        type="button"
+        className="link-button"
+        aria-label={decision.name}
+        onClick={(event) => {
+          ignoreRepeatedPress(event);
+          decideAbsence(date, !canUndoAbsent);
+        }}
+      >
+        {decision.label}
+      </button>
+    );
+    if (!requestAction && !decisions) return undefined;
+    return { request: requestAction, decisions };
+  };
+  /** 表の1つの欄に並べる、その日の操作 */
+  const actionCell = (actions: ReturnType<typeof actionsOf>) =>
+    actions && (
       <span className="day-actions">
-        {request && (
-          <button
-            type="button"
-            className="link-button"
-            aria-label={`${date}の申請へ`}
-            onClick={() =>
-              onRequest?.({
-                date,
-                ...request,
-                scheduledTime:
-                  request.punchKind === "clockOut"
-                    ? styleOn(date).endTime
-                    : request.punchKind === "clockIn"
-                      ? styleOn(date).startTime
-                      : undefined,
-              })
-            }
-          >
-            申請へ
-          </button>
-        )}
-        {canDecideAbsent && (
-          <button
-            type="button"
-            className="link-button"
-            aria-label={`${date}を欠勤にする`}
-            onClick={() => decideAbsence(date, true)}
-          >
-            欠勤にする
-          </button>
-        )}
-        {canUndoAbsent && (
-          <button
-            type="button"
-            className="link-button"
-            aria-label={`${date}の欠勤を取り消す`}
-            onClick={() => decideAbsence(date, false)}
-          >
-            欠勤を取り消す
-          </button>
-        )}
+        {actions.request}
+        {actions.decisions}
       </span>
     );
-  };
   const actionsByDate = new Map(
     result.days.map((day) => [day.date, actionsOf(day.date)]),
   );
@@ -392,7 +398,7 @@ export function TimesheetPanel({
     [...actionsByDate.values()].some((actions) => actions !== undefined);
   /** 最初の要確認の日の行へ動く。続けて押した分で「欠勤にする」などが押されないよう、ボタンには移らない（D-091、AC-K108） */
   const goToAttention = () => {
-    const row = table.current?.querySelector<HTMLElement>("tr.needs-attention");
+    const row = daily.current?.querySelector<HTMLElement>(".needs-attention");
     if (!row) return;
     row.scrollIntoView({ block: "center" });
     row.focus({ preventScroll: true });
@@ -620,129 +626,158 @@ export function TimesheetPanel({
           </dd>
         </div>
       </dl>
-      <TableScroll label={`${target.name}さんの${month}の勤務表`}>
-        <table className="dense timesheet-table" ref={table}>
-          <caption className="sr-only">{`${target.name}さんの${month}の勤務表`}</caption>
-          <thead>
-            <tr>
-              <th>日付</th>
-              <th>区分</th>
-              {isShift && <th>シフト</th>}
-              <th className="num">出勤</th>
-              <th className="num">退勤</th>
-              <th className="num">休憩</th>
-              <th className="num">実労働</th>
-              {shownDetail.includes("scheduledExcess") && (
-                <th className="num">所定外</th>
-              )}
-              <th className="num">法定外</th>
-              {shownDetail.includes("night") && <th className="num">深夜</th>}
-              {shownDetail.includes("legalHoliday") && (
-                <th className="num">法定休日</th>
-              )}
-              {shownDetail.includes("scheduledHoliday") && (
-                <th className="num">所定休日</th>
-              )}
-              <th>状態</th>
-              {hasActionColumn && <th className="action-column">操作</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {result.days.map((day) => {
-              // 打刻漏れや申請の無い残業など、手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、
-              // 日付の横に印を付け、行に色を付ける。休暇の名前だけの日は知らせで、印は付けない（AC-K57）
-              const needsAttention = attentionByDate.has(day.date);
+      <div ref={daily}>
+        {isPhone ? (
+          <TimesheetDayList
+            key={`${target.id}:${month}`}
+            label={`${target.name}さんの${month}の勤務表`}
+            days={result.days.map((day) => {
               const actions = actionsByDate.get(day.date);
-              return (
-                <tr
-                  key={day.date}
-                  tabIndex={needsAttention ? -1 : undefined}
-                  className={
-                    [
-                      needsAttention ? "needs-attention" : "",
-                      day.dayType === DayType.workday ? "" : "holiday-row",
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  }
-                >
-                  <td className="day-cell">
-                    {/* 目で見る日付は月と日だけにし、年は上の月の欄に任せる。読み上げには年も残す（AC-K84） */}
-                    <span className="sr-only">{day.date}</span>
-                    <span
-                      aria-hidden="true"
-                      className={
-                        weekdayOf(day.date) === 0 ? "day-sunday" : undefined
-                      }
-                    >
-                      {`${Number(day.date.slice(5, 7))}/${Number(day.date.slice(8))}（${weekdayNames[weekdayOf(day.date)]}）`}
-                    </span>
-                    {needsAttention && " "}
-                    {needsAttention && <span className="day-flag">要確認</span>}
-                    {!hasActionColumn && actions}
-                  </td>
-                  <td>{dayTypeLabelOf(day)}</td>
-                  {isShift && <td>{shiftLabelOf(day.date)}</td>}
-                  <td className="num">
-                    {timeOf(day.date, PunchKind.clockIn, "first")}
-                  </td>
-                  <td className="num">
-                    {timeOf(day.date, PunchKind.clockOut, "last")}
-                  </td>
-                  <td className="num">{minutesOrBlank(day.breakMinutes)}</td>
-                  <td className="num">{minutesOrBlank(day.actualMinutes)}</td>
+              return {
+                date: day.date,
+                isHoliday: day.dayType !== DayType.workday,
+                needsAttention: attentionByDate.has(day.date),
+                plan:
+                  isShift && shiftLabelOf(day.date) !== ""
+                    ? shiftLabelOf(day.date)
+                    : day.dayType === DayType.workday
+                      ? ""
+                      : dayTypeLabelOf(day),
+                start: timeOf(day.date, PunchKind.clockIn, "first"),
+                end: timeOf(day.date, PunchKind.clockOut, "last"),
+                actual: minutesOrBlank(day.actualMinutes),
+                marks: marksOf(day.date),
+                details: [
+                  ["区分", dayTypeLabelOf(day)],
+                  ["シフト", isShift ? shiftLabelOf(day.date) : ""],
+                  ["実労働", minutesOrBlank(day.actualMinutes)],
+                  ["休憩", minutesOrBlank(day.breakMinutes)],
+                  ["法定外", minutesOrBlank(day.legalOvertimeMinutes)],
+                  ...detailColumns.map(
+                    ({ label, minutesOf }) =>
+                      [label, minutesOrBlank(minutesOf(day))] as const,
+                  ),
+                ],
+                request: actions?.request,
+                decisions: actions?.decisions,
+              };
+            })}
+          />
+        ) : (
+          <TableScroll label={`${target.name}さんの${month}の勤務表`}>
+            <table className="dense timesheet-table">
+              <caption className="sr-only">{`${target.name}さんの${month}の勤務表`}</caption>
+              <thead>
+                <tr>
+                  <th>日付</th>
+                  <th>区分</th>
+                  {isShift && <th>シフト</th>}
+                  <th className="num">出勤</th>
+                  <th className="num">退勤</th>
+                  <th className="num">休憩</th>
+                  <th className="num">実労働</th>
                   {shownDetail.includes("scheduledExcess") && (
-                    <td className="num">
-                      {minutesOrBlank(day.scheduledExcessMinutes)}
-                    </td>
+                    <th className="num">所定外</th>
                   )}
-                  <td className="num">
-                    {minutesOrBlank(day.legalOvertimeMinutes)}
-                  </td>
+                  <th className="num">法定外</th>
                   {shownDetail.includes("night") && (
-                    <td className="num">{minutesOrBlank(day.nightMinutes)}</td>
+                    <th className="num">深夜</th>
                   )}
                   {shownDetail.includes("legalHoliday") && (
-                    <td className="num">
-                      {minutesOrBlank(day.legalHolidayMinutes)}
-                    </td>
+                    <th className="num">法定休日</th>
                   )}
                   {shownDetail.includes("scheduledHoliday") && (
-                    <td className="num">
-                      {minutesOrBlank(day.scheduledHolidayMinutes)}
-                    </td>
+                    <th className="num">所定休日</th>
                   )}
-                  <td>
-                    {marksOf(day.date).map((mark, index) => (
-                      <Fragment key={mark.label}>
-                        {index > 0 && <span className="sr-only">、</span>}
-                        <span
-                          className={
-                            mark.needsAttention
-                              ? "day-mark day-mark-attention"
-                              : "day-mark"
-                          }
-                        >
-                          {mark.label}
-                        </span>
-                      </Fragment>
-                    ))}
-                  </td>
-                  {hasActionColumn && (
-                    <td className="action-column">{actions}</td>
-                  )}
+                  <th>状態</th>
+                  {hasActionColumn && <th className="action-column">操作</th>}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </TableScroll>
+              </thead>
+              <tbody>
+                {result.days.map((day) => {
+                  // 打刻漏れや申請の無い残業など、手を打つ要る日は、右端の状態の列まで動かさなくても分かるよう、
+                  // 日付の横に印を付け、行に色を付ける。休暇の名前だけの日は知らせで、印は付けない（AC-K57）
+                  const needsAttention = attentionByDate.has(day.date);
+                  const actions = actionsByDate.get(day.date);
+                  return (
+                    <tr
+                      key={day.date}
+                      tabIndex={needsAttention ? -1 : undefined}
+                      className={
+                        [
+                          needsAttention ? "needs-attention" : "",
+                          day.dayType === DayType.workday ? "" : "holiday-row",
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
+                    >
+                      <td className="day-cell">
+                        <DayLabel date={day.date} />
+                        {needsAttention && " "}
+                        {needsAttention && (
+                          <span className="day-flag">要確認</span>
+                        )}
+                        {!hasActionColumn && actionCell(actions)}
+                      </td>
+                      <td>{dayTypeLabelOf(day)}</td>
+                      {isShift && <td>{shiftLabelOf(day.date)}</td>}
+                      <td className="num">
+                        {timeOf(day.date, PunchKind.clockIn, "first")}
+                      </td>
+                      <td className="num">
+                        {timeOf(day.date, PunchKind.clockOut, "last")}
+                      </td>
+                      <td className="num">
+                        {minutesOrBlank(day.breakMinutes)}
+                      </td>
+                      <td className="num">
+                        {minutesOrBlank(day.actualMinutes)}
+                      </td>
+                      {shownDetail.includes("scheduledExcess") && (
+                        <td className="num">
+                          {minutesOrBlank(day.scheduledExcessMinutes)}
+                        </td>
+                      )}
+                      <td className="num">
+                        {minutesOrBlank(day.legalOvertimeMinutes)}
+                      </td>
+                      {shownDetail.includes("night") && (
+                        <td className="num">
+                          {minutesOrBlank(day.nightMinutes)}
+                        </td>
+                      )}
+                      {shownDetail.includes("legalHoliday") && (
+                        <td className="num">
+                          {minutesOrBlank(day.legalHolidayMinutes)}
+                        </td>
+                      )}
+                      {shownDetail.includes("scheduledHoliday") && (
+                        <td className="num">
+                          {minutesOrBlank(day.scheduledHolidayMinutes)}
+                        </td>
+                      )}
+                      <td>
+                        <DayMarks marks={marksOf(day.date)} />
+                      </td>
+                      {hasActionColumn && (
+                        <td className="action-column">{actionCell(actions)}</td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        )}
+      </div>
       {/* 表の上に置くと、スマートフォンで最初の行が画面の下に押し出されるので、表の後ろに置く（AC-K46） */}
       {(() => {
         const hidden = detailColumns.filter(
           (column) => !result.days.some((day) => column.minutesOf(day) > 0),
         );
         return (
+          !isPhone &&
           hidden.length > 0 && (
             <p className="hint">
               {showAllColumns

@@ -1,5 +1,5 @@
 import { DayType } from "../domain/calendar";
-import type { Employee } from "../domain/employee";
+import type { Employee, EmployeeId } from "../domain/employee";
 import { patternNightMinutesOf } from "../domain/minor-worker";
 import {
   minutesOf,
@@ -8,7 +8,15 @@ import {
 } from "../domain/work-style";
 import type { Dependencies } from "./dependencies";
 import { shiftPlanWarningsOf } from "./shift-bulk";
-import { isAssignableOn, shiftMonthOf } from "./shifts";
+import { isClosedOn } from "./monthly-close";
+import {
+  isAssignableOn,
+  saveShiftMonth,
+  shiftClosedReasonOf,
+  shiftFixedReasonOf,
+  shiftMonthOf,
+  ShiftRuleError,
+} from "./shifts";
 import { personalDayTypeFor } from "./substitute-holiday";
 
 /**
@@ -48,6 +56,17 @@ export function shortPatternNamesOf(
   );
 }
 
+/** 1人の、保存していない変更。日付ごとに、選んだ勤務パターン（空の文字は「なし」）とオンコールの待機 */
+export type ShiftEdit = Readonly<{
+  patternIds: Readonly<Record<string, string>>;
+  onCall: Readonly<Record<string, boolean>>;
+}>;
+
+export const noEdit: ShiftEdit = { patternIds: {}, onCall: {} };
+
+/** 人ごとの、保存していない変更 */
+export type ShiftEdits = Readonly<Record<EmployeeId, ShiftEdit>>;
+
 export type ShiftTeamDay = Readonly<{
   date: string;
   pattern: ShiftPattern | undefined;
@@ -56,6 +75,10 @@ export type ShiftTeamDay = Readonly<{
   holiday: boolean;
   /** 在籍していない日と、休業などの日。割り当てられない */
   assignable: boolean;
+  /** 保存していない変更がある日 */
+  changed: boolean;
+  /** この日は何も変えられない理由。締めた月、在籍していない日、休業などの日 */
+  locked: string | undefined;
   warnings: readonly string[];
 }>;
 
@@ -63,56 +86,129 @@ export type ShiftTeamRow = Readonly<{
   employee: Employee;
   styleName: string;
   scheduledMinutes: number;
+  /** 選べる勤務パターン */
+  patterns: readonly ShiftPattern[];
+  /** 勤務パターンを変えられない理由。変形の期間が始まった、決める期限を過ぎた。待機だけは変えられる */
+  fixed: string | undefined;
   days: readonly ShiftTeamDay[];
 }>;
 
+/** 保存した割り当てと待機に、保存していない変更を重ねる。保存した値と同じに戻した日は、変更に数えない */
+function editedDaysOf(
+  { days }: ReturnType<typeof shiftMonthOf>,
+  edit: ShiftEdit | undefined,
+) {
+  return days.map(({ date, patternId, onCall }) => {
+    const nextId = edit?.patternIds[date] ?? patternId;
+    const nextOnCall = edit?.onCall[date] ?? onCall;
+    return {
+      date,
+      patternId: nextId,
+      onCall: nextOnCall,
+      changed: nextId !== patternId || nextOnCall !== onCall,
+    };
+  });
+}
+
 /**
- * 全員のシフトの1か月の表。保存してある割り当てを、人ごとに日の順に並べる。要件 B-02、UC-12、AC-B44
+ * 保存してある値と違う日だけを残す。元の値に戻した日を控えに残すと、後からほかの人が保存した値を、戻した値で消してしまう。AC-B45
+ */
+export function changedPartOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+  edit: ShiftEdit,
+): ShiftEdit {
+  const saved = new Map(
+    shiftMonthOf(dependencies, employee, month).days.map((day) => [
+      day.date,
+      day,
+    ]),
+  );
+  return {
+    patternIds: Object.fromEntries(
+      Object.entries(edit.patternIds).filter(
+        ([date, patternId]) => saved.get(date)?.patternId !== patternId,
+      ),
+    ),
+    onCall: Object.fromEntries(
+      Object.entries(edit.onCall).filter(
+        ([date, onCall]) => saved.get(date)?.onCall !== onCall,
+      ),
+    ),
+  };
+}
+
+/** 保存していない変更のある日の数 */
+export const changedDayCountOf = (
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+  edit: ShiftEdit | undefined,
+) =>
+  edit === undefined
+    ? 0
+    : editedDaysOf(shiftMonthOf(dependencies, employee, month), edit).filter(
+        ({ changed }) => changed,
+      ).length;
+
+/**
+ * 1人の1か月の行。保存してある割り当てに、保存していない変更を重ねて、日の順に並べる。要件 B-02、UC-12、AC-B44、AC-B45
  * 注意は、1人ずつ組む時（shiftPlanWarningsOf）と同じ決まりで出す
  */
-export function shiftTeamRowsOf(
+export function shiftTeamRowOf(
   dependencies: Dependencies,
-  employees: readonly Employee[],
+  employee: Employee,
   month: string,
-): readonly ShiftTeamRow[] {
-  return employees.map((employee) => {
-    const { style, patterns, days } = shiftMonthOf(
-      dependencies,
-      employee,
-      month,
-    );
-    const patternIds = Object.fromEntries(
-      days.map(({ date, patternId }) => [date, patternId]),
-    );
-    const warnings = shiftPlanWarningsOf(
-      dependencies,
-      employee,
-      month,
-      patternIds,
-    );
-    const dayTypeOf = personalDayTypeFor(dependencies, employee.id, [], {
-      employee,
-      assignedOf: (date) => (patternIds[date] ?? "") !== "",
-    });
-    const rowDays = days.map(({ date, patternId, onCall }) => ({
+  edit?: ShiftEdit,
+): ShiftTeamRow {
+  const current = shiftMonthOf(dependencies, employee, month);
+  const { style, patterns } = current;
+  const edited = editedDaysOf(current, edit);
+  const patternIds = Object.fromEntries(
+    edited.map(({ date, patternId }) => [date, patternId]),
+  );
+  const warnings = shiftPlanWarningsOf(
+    dependencies,
+    employee,
+    month,
+    patternIds,
+  );
+  const dayTypeOf = personalDayTypeFor(dependencies, employee.id, [], {
+    employee,
+    assignedOf: (date) => (patternIds[date] ?? "") !== "",
+  });
+  // 表に出す1か月は締めの期間と同じなので、締めたかは初日で分かる
+  const closed = isClosedOn(dependencies, employee.id, current.period.first);
+  const days = edited.map(({ date, patternId, onCall, changed }) => {
+    const assignable = isAssignableOn(employee, date);
+    return {
       date,
       pattern: patterns.find(({ id }) => id === patternId),
       onCall,
       holiday: dayTypeOf(date) !== DayType.workday,
-      assignable: isAssignableOn(employee, date),
+      assignable,
+      changed,
+      locked: closed
+        ? shiftClosedReasonOf(date)
+        : assignable
+          ? undefined
+          : `${date}は、${employee.name}さんが在籍していないか、休業などの期間なので、シフトを割り当てられません。`,
       warnings: warnings.get(date) ?? [],
-    }));
-    return {
-      employee,
-      styleName: style.name,
-      scheduledMinutes: rowDays.reduce(
-        (total, { pattern }) =>
-          total + (pattern ? patternScheduledMinutesOf(pattern) : 0),
-        0,
-      ),
-      days: rowDays,
     };
   });
+  return {
+    employee,
+    styleName: style.name,
+    scheduledMinutes: days.reduce(
+      (total, { pattern }) =>
+        total + (pattern ? patternScheduledMinutesOf(pattern) : 0),
+      0,
+    ),
+    patterns,
+    fixed: shiftFixedReasonOf(dependencies, current),
+    days,
+  };
 }
 
 /**
@@ -123,15 +219,46 @@ export function shiftHeadcountsOf(
   dependencies: Dependencies,
   employees: readonly Employee[],
   month: string,
+  edits: ShiftEdits = {},
 ): readonly number[] {
   const counts: number[] = [];
   employees.forEach((employee) =>
-    shiftMonthOf(dependencies, employee, month).days.forEach(
-      ({ date, patternId }, index) => {
-        const working = patternId !== "" && isAssignableOn(employee, date);
-        counts[index] = (counts[index] ?? 0) + (working ? 1 : 0);
-      },
-    ),
+    editedDaysOf(
+      shiftMonthOf(dependencies, employee, month),
+      edits[employee.id],
+    ).forEach(({ date, patternId }, index) => {
+      const working = patternId !== "" && isAssignableOn(employee, date);
+      counts[index] = (counts[index] ?? 0) + (working ? 1 : 0);
+    }),
   );
   return counts;
+}
+
+/**
+ * 保存していない変更を、全員分まとめて保存する。要件 B-02、AC-B45
+ * 決まりに合わない人（締めた月、変形の総枠など）は保存せずに理由を返し、ほかの人は保存する。1人の中では、全部の日を保存するか、1日も保存しないか
+ */
+export function saveShiftEdits(
+  dependencies: Dependencies,
+  actor: Employee,
+  month: string,
+  edits: ShiftEdits,
+) {
+  const saved: Readonly<{ employeeId: EmployeeId; days: number }>[] = [];
+  const failed: Readonly<{ employeeId: EmployeeId; reason: string }>[] = [];
+  Object.entries(edits).forEach(([employeeId, edit]) => {
+    try {
+      const days = saveShiftMonth(dependencies, actor, {
+        employeeId,
+        month,
+        ...edit,
+      });
+      saved.push({ employeeId, days });
+    } catch (error) {
+      // 決まりに合わない時だけ、ほかの人を続ける。容量が足りないなどの誤りは、全員分を書く前に戻す
+      if (!(error instanceof ShiftRuleError)) throw error;
+      failed.push({ employeeId, reason: error.message });
+    }
+  });
+  return { saved, failed };
 }

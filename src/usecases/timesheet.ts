@@ -104,6 +104,17 @@ const unassignedVariableStyle = (style: WorkStyle): WorkStyle => ({
   breakMinutes: undefined,
 });
 
+/** その人の打刻を勤務の日ごとに分けた物。どの月の計算でも同じなので、続けて読む間は1回だけ分ける */
+function punchesByDateOf(dependencies: Dependencies, employee: Employee) {
+  return rememberedIn(dependencies, employee, "punchesByDate", () =>
+    workDateGroupsOf(
+      dependencies,
+      employee.id,
+      effectivePunchesOf(dependencies, employee.id),
+    ),
+  );
+}
+
 /**
  * その月の時間を計算する。清算期間が1か月を超えるフレックスは flexSettlement で、
  * 1年単位の変形は variablePeriod で、前の月までの実績を渡す
@@ -159,11 +170,7 @@ function calculateTimesheet(
       ? 0
       : patternScheduledMinutesOf(pattern);
   };
-  const punchesByDate = workDateGroupsOf(
-    dependencies,
-    employee.id,
-    effectivePunchesOf(dependencies, employee.id),
-  );
+  const punchesByDate = punchesByDateOf(dependencies, employee);
   const result = calculateMonth({
     month,
     period,
@@ -298,8 +305,40 @@ function variablePeriodFor(
   return { months, index, whole, variablePeriod };
 }
 
+/**
+ * 全員の知らせのように、書き込まずに同じ人の同じ月を何度も読む間だけ、勤務表の計算を1回にする
+ * 36協定は1人について直近の半年と対象期間の月を、前の月と今の月の2回読むので、覚えないと同じ計算を3倍ほどする
+ */
+export const rememberingTimesheets = (
+  dependencies: Dependencies,
+): Dependencies => ({ ...dependencies, remembered: new WeakMap() });
+
+/** 覚える所がある時は、その人の同じ計算を1回だけする */
+function rememberedIn<T>(
+  { remembered }: Dependencies,
+  employee: Employee,
+  key: string,
+  calculate: () => T,
+): T {
+  if (remembered === undefined) return calculate();
+  const known = remembered.get(employee) ?? new Map<string, unknown>();
+  remembered.set(employee, known);
+  if (!known.has(key)) known.set(key, calculate());
+  return known.get(key) as T;
+}
+
 /** その月の分の勤務表。締め日の設定で期間を決める。承認された打刻修正を反映して計算する。承認された休暇も返す */
 export function monthlyTimesheetOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  month: string,
+) {
+  return rememberedIn(dependencies, employee, `timesheet:${month}`, () =>
+    calculateMonthlyTimesheet(dependencies, employee, month),
+  );
+}
+
+function calculateMonthlyTimesheet(
   dependencies: Dependencies,
   employee: Employee,
   month: string,
@@ -334,7 +373,6 @@ export function monthlyTimesheetOf(
     .filter(
       (r) => r.applicantId === employee.id && isWithin(r.targetDate, period),
     );
-  const history = punchHistoryOf(dependencies, employee.id, period);
   // フレックスの人の、清算期間の総枠までの残り。前の月の総労働も足す。要件 C-08、AC-C38
   const flexFrame =
     style.kind === WorkStyleKind.flex
@@ -354,7 +392,10 @@ export function monthlyTimesheetOf(
     punchesByDate,
     leaves,
     requests,
-    history,
+    /** 打刻と打刻修正の履歴。勤務表の画面と印刷だけが読むので、読む時に計算する */
+    get history() {
+      return punchHistoryOf(dependencies, employee.id, period);
+    },
     flexSettlement: flex,
     flexFrame,
     variablePeriod: variable,

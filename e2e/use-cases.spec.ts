@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { at, login, openTab, openWithTestData, switchUser } from "./helpers";
 
@@ -32,7 +33,7 @@ test(
     await openWithTestData(page);
     await login(page, "E002");
     await openTab(page, "シフト");
-    const table = page.getByRole("table", { name: "2026-12の全員の表" });
+    const table = page.getByRole("grid", { name: "2026-12の全員の表" });
     await expect(table.getByRole("columnheader")).toHaveCount(32);
     const frame = page.locator(".table-scroll", { has: table });
     expect(
@@ -43,6 +44,57 @@ test(
       .click();
     await expect(page.getByLabel("対象の人")).toHaveValue("E009");
     await expect(page.getByLabel("対象の人")).toBeInViewport();
+  },
+);
+
+test(
+  "AC-B45 人事がキーボードだけで、全員の表から2人のシフトを選び、まとめて保存する",
+  { tag: ["@UC-12", "@P-02"] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await at(page, "2026-12-15T09:00");
+    await openWithTestData(page);
+    await login(page, "E002");
+    await openTab(page, "シフト");
+    const grid = page.getByRole("grid", { name: "2026-12の全員の表" });
+    const rowOf = (name: RegExp) => grid.getByRole("row", { name });
+    const cell = rowOf(/^小林 亮/)
+      .getByRole("gridcell")
+      .nth(16);
+    await cell.focus();
+    await page.keyboard.press("Enter");
+    const picker = page.getByRole("dialog", { name: "小林 亮　12/17（木）" });
+    await expect(picker).toBeInViewport({ ratio: 1 });
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(violations.map(({ id, nodes }) => [id, nodes.length])).toEqual([]);
+    // 「なし」から上へ動くと、夜勤、遅番、早番
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await expect(cell).toContainText("遅番");
+    // 次の日へ移っている。下の行のセルへ動いて、もう1人にも入れる
+    await expect(
+      rowOf(/^小林 亮/)
+        .getByRole("gridcell")
+        .nth(17),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page
+      .getByRole("dialog", { name: /^中島 結衣/ })
+      .getByRole("button", { name: "なし" })
+      .press("Enter");
+    await page.getByRole("button", { name: "シフトを保存する" }).press("Enter");
+    await expect(
+      page.getByText("2人の2026-12のシフトを保存しました（2日を変えました）。"),
+    ).toBeVisible();
+    await page.reload();
+    await openTab(page, "シフト");
+    await expect(cell).toContainText("遅番");
+    await expect(cell).not.toContainText("保存していません");
   },
 );
 
