@@ -171,15 +171,19 @@ test(
           const button = form.getByRole("button", {
             name: edits ? "入力を捨てて閉じる" : "やめる",
           });
-          await button.scrollIntoViewIfNeeded();
+          // 押せる所まで送り、動き終わってから、場所を測る
+          await button.click({ trial: true });
           const box = (await button.boundingBox())!;
-          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-          for (let count = 0; count < 3; count += 1) {
-            await page.mouse.down();
-            await page.mouse.up();
-            await page.waitForTimeout(150);
-          }
-          await expect(form, `幅${width} ${id}`).toHaveCount(0);
+          const press = () =>
+            page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          const where = `幅${width} ${id}${edits ? " 書きかけ" : ""}`;
+          await press();
+          await expect(form, `${where} 1回目`).toHaveCount(0);
+          await press();
+          await page.waitForTimeout(150);
+          await press();
+          await page.waitForTimeout(150);
+          await expect(form, `${where} 3回目`).toHaveCount(0);
           await page.mouse.move(0, 0);
         }
       }
