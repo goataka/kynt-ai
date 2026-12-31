@@ -569,7 +569,7 @@ test(
       await expect(
         tableRow(
           page.getByRole("table", { name: "従業員の一覧" }),
-          "中村 浩二",
+          "中村 浩二 E008",
         ),
       ).toContainText("2026-12-20");
     });
