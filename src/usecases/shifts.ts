@@ -9,7 +9,11 @@ import {
   type Employee,
   type EmployeeId,
 } from "../domain/employee";
-import { shiftAssignmentIdOf, patternLabelOf } from "../domain/shift";
+import {
+  shiftAssignmentIdOf,
+  patternLabelOf,
+  type ShiftAssignment,
+} from "../domain/shift";
 import {
   WorkStyleKind,
   patternScheduledMinutesOf,
@@ -30,6 +34,7 @@ import {
   usableAssignmentsOf,
 } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
+import { restsLosingWorkdayOf } from "./leave-on-holiday";
 import { isClosedOn, reopenChangedMonths } from "./monthly-close";
 import { workStyleOf } from "./timesheet";
 import { addMonthsTo } from "../domain/overtime-agreement";
@@ -322,9 +327,33 @@ function yearlyProblemOf(
 const hoursOf = (minutes: number) =>
   `${Math.floor(minutes / 60)}時間${minutes % 60}分`;
 
+/** 変えた後の、その人の割り当ての全部。保存（saveShiftMonth）と同じ形にする */
+function assignmentsAfter(
+  dependencies: Dependencies,
+  employee: Employee,
+  workStyleId: string,
+  changes: readonly Readonly<{ date: string; after: string }>[],
+): ShiftAssignment[] {
+  const changed = new Set(changes.map(({ date }) => date));
+  return [
+    ...dependencies.repositories.shiftAssignments
+      .listByEmployee(employee.id)
+      .filter(({ date }) => !changed.has(date)),
+    ...changes
+      .filter(({ after }) => after !== "")
+      .map(({ date, after }) => ({
+        id: shiftAssignmentIdOf(employee.id, date),
+        employeeId: employee.id,
+        date,
+        patternId: after,
+        workStyleId,
+      })),
+  ];
+}
+
 /**
  * その月のシフトの変更を、保存せずに確かめる。保存（saveShiftMonth）と、まとめて入れる前の確かめ（shiftBulkPreviewOf）で同じ確かめを使う
- * 締めた月、在籍していない日と休業などの日、変形の総枠と期限を確かめ、変わる日を返す。要件 G-02、AC-B40
+ * 締めた月、在籍していない日と休業などの日、承認された休みの日、変形の総枠と期限を確かめ、変わる日を返す。要件 G-02、AC-B40、AC-B46
  */
 export function planShiftMonth(
   dependencies: Dependencies,
@@ -399,6 +428,24 @@ export function planShiftMonth(
   );
   if (closed) {
     throw new ShiftRuleError(shiftClosedReasonOf(closed.date));
+  }
+  const losing =
+    changes.length === 0
+      ? []
+      : restsLosingWorkdayOf(
+          dependencies,
+          employee,
+          new Set(
+            current.days
+              .map(({ date }) => date)
+              .filter((date) => isAssignableOn(employee, date)),
+          ),
+          assignmentsAfter(dependencies, employee, current.style.id, changes),
+        );
+  if (losing.length > 0) {
+    throw new ShiftRuleError(
+      `${losing.map(({ date, label }) => `${date}（${label}）`).join("、")}は、${employee.name}さんの承認された休みの日です。その日に勤務パターンを割り当ててください。割り当てが無いと休日になり、休まないのに休暇の残りが減ります（労働基準法第39条）。`,
+    );
   }
   const yearly = current.variable?.yearly;
   if (yearly && changes.length > 0) {

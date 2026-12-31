@@ -37,6 +37,10 @@ import { addDays } from "../domain/calendar";
 import { closingPeriodOf } from "../domain/closing";
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf } from "./leave";
+import {
+  restsTurnedHolidayOf,
+  type RestTurnedHoliday,
+} from "./leave-on-holiday";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
 import {
@@ -98,6 +102,40 @@ function leaveNotices(
       }
       return [];
     },
+  );
+}
+
+const fixOf: Readonly<Record<RestTurnedHoliday["cause"], string>> = {
+  shift:
+    "シフトのタブで、その日に勤務パターンを割り当てます。期限を過ぎて変えられない時は、人事・労務が管理簿の日数を確かめます。",
+  calendar:
+    "会社の休日、その人の休日の曜日、勤務形態のどれかが、承認の後に変わっています。人事・労務が見直します。",
+  absence:
+    "育児休業か介護休業の期間に入っています。人事・労務が、期間を見直します。",
+};
+
+/**
+ * 承認された年次有給休暇などの日が、後から休日になった知らせ。本人、承認者、人事・労務に。D-110、AC-E50
+ * 前の月の初めから後を見る。それより前は、人事・労務が休暇のタブの一覧で確かめる
+ */
+function leaveOnHolidayNotices(
+  dependencies: Dependencies,
+  employee: Employee,
+): (AddressedNotice & Readonly<{ cause: RestTurnedHoliday["cause"] }>)[] {
+  if (hasRetiredBy(employee, toBusinessDate(dependencies.now()))) return [];
+  const { closingDay } = dependencies.repositories.settings.get();
+  const { first } = closingPeriodOf(
+    addMonthsTo(currentMonthOf(dependencies), -1),
+    closingDay,
+  );
+  return restsTurnedHolidayOf(dependencies, employee, first).map(
+    ({ date, label, counted, cause }) => ({
+      employeeId: employee.id,
+      level: "warning",
+      audience: toManagerAndHr,
+      cause,
+      message: `${employee.name}（${employee.id}）の承認された${label}の日（${date}）が、休日になっています。${counted}。${fixOf[cause]}`,
+    }),
   );
 }
 
@@ -561,6 +599,7 @@ export type NoticeKind =
   | "agreement"
   | "missingPunch"
   | "leave"
+  | "leaveShift"
   | "overtime"
   | "secondJob"
   | "nightWork"
@@ -671,6 +710,15 @@ function employeeNoticesFor(
                 },
         ),
         ...labeled("leave", true, leaveNotices(dependencies, employee)),
+        ...leaveOnHolidayNotices(dependencies, employee).map(
+          ({ cause, ...notice }) => ({
+            ...notice,
+            legal: true,
+            correctionDate: undefined,
+            kind:
+              cause === "shift" ? ("leaveShift" as const) : ("leave" as const),
+          }),
+        ),
         ...labeled("overtime", true, overtimeNotices(dependencies, employee)),
         ...labeled("secondJob", true, secondJobNotices(dependencies, employee)),
         ...labeled(

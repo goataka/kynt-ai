@@ -130,8 +130,19 @@ function weekProblemOf(
     : `振り替えると、${week}から始まる週に休日が1日も無くなります。毎週少なくとも1回の休日が要ります（労働基準法第35条）。`;
 }
 
+/** 働く日に取る休み（年次有給休暇、子の看護等休暇、介護休暇、代休）の申請か。種類の無い古い休暇は、年次有給休暇として見る（takenLeaveOf と同じ） */
+export const isWorkdayRest = ({
+  kind,
+  leave,
+}: Pick<AttendanceRequest, "kind" | "leave">) => {
+  if (kind === RequestKind.compensatoryLeave) return true;
+  if (kind !== RequestKind.leave) return false;
+  const typeId = leave?.typeId ?? annualLeaveTypeId;
+  return typeId === annualLeaveTypeId || isFamilyLeaveType(typeId);
+};
+
 /**
- * 休みにする日にある、働く日に取る休み（年次有給休暇、子の看護等休暇、介護休暇、代休）の申請
+ * 休みにする日にある、働く日に取る休みの申請
  * 後から休日にすると、休みの日に休暇を使ったことになり、残りが減ったままになる（D-109）
  */
 const restOnWorkdayOf = (
@@ -143,20 +154,20 @@ const restOnWorkdayOf = (
     (r) =>
       r.targetDate === workday &&
       statuses.includes(r.status) &&
-      (r.kind === RequestKind.compensatoryLeave ||
-        (r.kind === RequestKind.leave &&
-          r.leave !== undefined &&
-          (r.leave.typeId === annualLeaveTypeId ||
-            isFamilyLeaveType(r.leave.typeId)))),
+      isWorkdayRest(r),
   );
 
-const restLabelOf = (dependencies: Dependencies, rest: AttendanceRequest) =>
+export const restLabelOf = (
+  dependencies: Dependencies,
+  rest: AttendanceRequest,
+) =>
   rest.kind === RequestKind.compensatoryLeave
     ? "代休"
     : (dependencies.repositories.settings
         .get()
-        .leaveTypes.find(({ id }) => id === rest.leave?.typeId)?.name ??
-      "休暇");
+        .leaveTypes.find(
+          ({ id }) => id === (rest.leave?.typeId ?? annualLeaveTypeId),
+        )?.name ?? "休暇");
 
 export type HolidaySwapInput = Readonly<{
   applicantId: EmployeeId;
