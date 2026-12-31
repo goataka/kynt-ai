@@ -13,7 +13,7 @@ import type { Dependencies } from "./dependencies";
 import { saveEmployee } from "./employees";
 import { leaveSummaryOf } from "./leave";
 import { allRestsTurnedHolidayOf } from "./leave-on-holiday";
-import { noticesFor } from "./notices";
+import { noticesFor, rankedNoticesFor } from "./notices";
 import { decideRequest, submitRequest } from "./requests";
 import { saveCalendar } from "./settings";
 import { shiftBulkPreviewOf } from "./shift-bulk";
@@ -338,6 +338,34 @@ describe("L-11 L-12 AC-E50 承認の後に、割り当てのほかの変更で�
     expect(allRestsTurnedHolidayOf(dependencies)).toEqual([
       expect.objectContaining({ date: sunday, cause: "calendar" }),
     ]);
+  });
+
+  it("締め日を変えて、割り当ての無かった月の休暇の日が、割り当てのある期間に入った時も知らせ、承認者をシフトのタブへ進める", async () => {
+    const dependencies = await setup();
+    const hr = find(dependencies, "E002");
+    approve(dependencies, submitLeave(dependencies, "E009", leaveDay).id);
+    saveShiftMonth(dependencies, hr, {
+      employeeId: "E009",
+      month: "2027-02",
+      patternIds: weekdaysOf(dependencies, "E009", "2027-02").patternIds,
+    });
+    expect(allRestsTurnedHolidayOf(dependencies)).toEqual([]);
+    // 2027-02-16 から 2027-03-15 までが1つの期間になる
+    const { settings } = dependencies.repositories;
+    settings.save({ ...settings.get(), closingDay: 15 });
+    expect(allRestsTurnedHolidayOf(dependencies)).toEqual([
+      expect.objectContaining({ date: leaveDay, cause: "shift" }),
+    ]);
+    const managerId = find(dependencies, "E009").managerId!;
+    expect(
+      rankedNoticesFor(dependencies, find(dependencies, managerId)),
+    ).toContainEqual(
+      expect.objectContaining({
+        employeeId: "E009",
+        kind: "leaveShift",
+        legal: true,
+      }),
+    );
   });
 
   it("前の月より前の分は知らせず、一覧にだけ出す。数え直しはしない", async () => {
