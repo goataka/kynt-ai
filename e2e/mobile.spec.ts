@@ -192,27 +192,19 @@ test(
     await expect(clockOut).toBeEnabled();
     await expectNoSideScroll(page);
 
-    // 勤務表：日付の欄が1字ずつ縦に折れない。画面の切り替えは下に留まる
+    // 勤務表：1日が1行で、日付は折れない。画面の切り替えは下に留まる（AC-K84、AC-K109）
     await openTab(page, "勤務表");
-    const table = page.getByRole("table", { name: /勤務表/ });
-    // 要確認の日は、日付と印の下の2行目に「申請へ」などのボタンが入る。年は隠す（AC-K73、AC-K84）
-    const firstDate = table.getByRole("cell", {
-      name: /^(2026-)?12-01( 要確認)?( 2026-12-01の申請へ)?( 2026-12-01を欠勤にする)?$/,
-    });
-    const cell = await firstDate.boundingBox();
-    expect(cell).not.toBeNull();
-    if (cell === null) return;
-    expect(cell.height).toBeLessThan(96);
-    // 日付の列が狭く、出勤と退勤の列が横に動かさずに見える（AC-K84）
-    for (const name of ["出勤", "退勤"]) {
-      const header = await table
-        .getByRole("columnheader", { name, exact: true })
-        .boundingBox();
-      expect(header, name).not.toBeNull();
-      expect((header?.x ?? 0) + (header?.width ?? 0), name).toBeLessThanOrEqual(
-        page.viewportSize()?.width ?? 0,
-      );
-    }
+    const days = page.getByRole("list", { name: /勤務表/ });
+    await expect(page.getByRole("table", { name: /勤務表/ })).toHaveCount(0);
+    const first = days.getByRole("listitem").first();
+    const row = await first.boundingBox();
+    expect(row).not.toBeNull();
+    if (row === null) return;
+    expect(row.height).toBeLessThan(96);
+    await expect(first).toContainText("12/1（火）");
+    await expect(
+      days.getByRole("button", { name: "2026-12-01の申請へ" }),
+    ).toBeInViewport();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(
       page.getByRole("navigation", { name: "画面の切り替え" }),
@@ -897,5 +889,90 @@ test(
         await nav.getByRole("button", { name: "打刻" }).click();
       }
     }
+  },
+);
+
+for (const width of [320, 360, 393])
+  test(
+    `AC-K109 スマートフォンの幅で勤務表の行を押すと、休憩、法定外、深夜と操作が下に開き、横に動かさずに読める：幅${width}`,
+    { tag: ["@UC-10", "@P-04", "@P-03"] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await at(page, "2026-12-18T09:00");
+      await openWithTestData(page);
+      await login(page, "E004");
+      await openTab(page, "勤務表");
+      const days = page.getByRole("list", { name: /勤務表/ });
+      // 日をまたいだ日。時刻、印、「申請へ」が重ならず、行からはみ出さない
+      const day = days.getByRole("listitem").nth(1);
+      const toggle = day.locator(".day-toggle");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(toggle).toHaveAccessibleName(
+        /出勤 ?13:00 ?、退勤 ?翌00:00 ?要確認：.*残業の申請なし/,
+      );
+      await toggle.click();
+      await expect(day.getByRole("definition")).toHaveText([
+        "出勤日",
+        "10:00",
+        "1:00",
+        "2:00",
+        "2:00",
+      ]);
+      await expectNoSideScroll(page);
+      const overflow = await days.evaluate((list) =>
+        [...list.querySelectorAll<HTMLElement>(".day-item *")]
+          .filter((element) => !element.closest(".sr-only"))
+          .filter((element) => {
+            const row = element.closest(".day-item")!.getBoundingClientRect();
+            const request = element
+              .closest(".day-item")!
+              .querySelector(":scope > .link-button");
+            const right =
+              request && element.closest(".day-toggle")
+                ? request.getBoundingClientRect().left
+                : row.right;
+            return element.getBoundingClientRect().right > right + 0.5;
+          })
+          .map((element) => element.textContent),
+      );
+      expect(overflow).toEqual([]);
+      // もう一度押すと閉じる
+      await toggle.click();
+      await expect(day.getByRole("definition")).toHaveCount(0);
+
+      // 要確認の日数を押すと最初の要確認の日へ移り、Tab で行、申請へと進む（AC-K108）
+      await page
+        .getByRole("button", { name: /^要確認\d+日。最初の日へ動く$/ })
+        .click();
+      await expect(days.getByRole("listitem").first()).toBeFocused();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await expect(
+        days.getByRole("button", { name: "2026-12-01の申請へ" }),
+      ).toBeFocused();
+    },
+  );
+
+test(
+  "AC-K109 上長がスマートフォンの幅で部下の勤務表を開くと、「欠勤にする」は行を開いてから押せる",
+  { tag: ["@UC-10", "@P-03"] },
+  async ({ page }) => {
+    await at(page, "2026-12-18T09:00");
+    await openWithTestData(page);
+    await login(page, "E003");
+    await openTab(page, "勤務表");
+    await page.getByLabel("対象の人").selectOption("E006");
+    const day = page
+      .getByRole("list", { name: /勤務表/ })
+      .getByRole("listitem")
+      .first();
+    const absent = day.getByRole("button", { name: "2026-12-01を欠勤にする" });
+    await expect(absent).toHaveCount(0);
+    await day.getByRole("button", { name: /^2026-12-01/ }).click();
+    await absent.click();
+    await expect(day).toContainText("欠勤");
+    await expect(
+      day.getByRole("button", { name: "2026-12-01の欠勤を取り消す" }),
+    ).toBeVisible();
   },
 );
