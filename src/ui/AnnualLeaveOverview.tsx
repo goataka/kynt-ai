@@ -130,7 +130,9 @@ export function AnnualLeaveOverview({
             <>
               {" "}
               <span className="day-mark day-mark-attention">
-                残り{daysUntil(today, progress.lastDay)}日間
+                {progress.lastDay === today
+                  ? "今日まで"
+                  : `残り${daysUntil(today, progress.lastDay)}日間`}
               </span>
             </>
           )}

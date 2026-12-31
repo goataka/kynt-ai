@@ -86,7 +86,9 @@ test(
     await expect(row).toContainText("あと4日");
     await row.getByRole("button", { name: "山本 さくらの時季指定へ" }).click();
     const date = page.getByLabel("指定する日");
-    await expect(date).toBeFocused();
+    await expect(
+      page.getByRole("group", { name: "時季を指定する" }),
+    ).toBeFocused();
     await expect(date).toBeInViewport({ ratio: 1 });
     await date.fill("2027-02-02");
     await page
@@ -134,5 +136,53 @@ test(
         [1280, 700],
       ],
     );
+  },
+);
+
+test(
+  "AC-E47 書きかけの指定がある時に「時季指定へ」で Enter を続けて押しても、指定は決まらない（D-091）",
+  { tag: ["@UC-04", "@P-02"] },
+  async ({ page }) => {
+    await openLeave(page);
+    const requests = () =>
+      page.evaluate(() =>
+        Object.keys(localStorage)
+          .filter((key) => key.endsWith("requests"))
+          .map((key) => localStorage.getItem(key))
+          .join(),
+      );
+    const button = page.getByRole("button", {
+      name: "山本 さくらの時季指定へ",
+    });
+    await button.click();
+    await page.getByLabel("指定する日").fill("2027-02-02");
+    await page.getByLabel("本人の意見", { exact: true }).fill("差し支えない");
+    const before = await requests();
+    for (const width of [320, 393, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await button.focus();
+      for (let count = 0; count < 4; count += 1) {
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(200);
+      }
+      expect(await requests(), `幅${width}`).toBe(before);
+      await expect(page.getByLabel("指定する日")).toHaveValue("2027-02-02");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    }
+  },
+);
+
+test(
+  "AC-E47 期限の日は、残り0日間でなく「今日まで」と出る",
+  { tag: ["@UC-04", "@P-02"] },
+  async ({ page }) => {
+    await openLeave(page);
+    await at(page, "2027-09-30T09:00");
+    await page.reload();
+    await openTab(page, /^休暇$/);
+    const row = page
+      .getByRole("table", { name: heading })
+      .getByRole("row", { name: /山本 さくら/ });
+    await expect(row).toContainText("2027-09-30まで 今日まで");
   },
 );

@@ -2045,7 +2045,7 @@ describe("申請と承認の画面", () => {
       expect(screen.getByText("当てはまる人はいません。")).toBeTruthy();
     });
 
-    it("「時季指定へ」を押すと、その人を選んだ欄の「指定する日」へ移る。書きかけの日と意見は、別の人に残さない", async () => {
+    it("「時季指定へ」を押すと、その人を選んだ「時季を指定する」の欄へ移る。書きかけの日と意見は、別の人に残さない", async () => {
       await openLeave("E002");
       const goTo = (name: string) =>
         fireEvent.click(
@@ -2058,7 +2058,10 @@ describe("申請と承認の画面", () => {
               .value,
         );
       goTo("山本 さくら");
-      expect(document.activeElement).toBe(screen.getByLabelText("指定する日"));
+      // 続けて押した Enter が書きかけの指定を送らないよう、日の欄でなくまとまりに置く（D-091）
+      expect(document.activeElement).toBe(
+        screen.getByRole("group", { name: "時季を指定する" }),
+      );
       expect(values()).toEqual(["E007", "", ""]);
       fireEvent.change(screen.getByLabelText("指定する日"), {
         target: { value: "2027-02-02" },
@@ -2071,6 +2074,14 @@ describe("申請と承認の画面", () => {
       expect(values()).toEqual(["E007", "2027-02-02", "差し支えない"]);
       goTo("田中 翔太");
       expect(values()).toEqual(["E004", "", ""]);
+      // 欄の中で人を替えた時も同じ
+      fireEvent.change(screen.getByLabelText("本人の意見"), {
+        target: { value: "差し支えない" },
+      });
+      fireEvent.change(screen.getByLabelText("時季を指定する従業員"), {
+        target: { value: "E007" },
+      });
+      expect(values()).toEqual(["E007", "", ""]);
     });
 
     it("「時季指定へ」を押した所に来た別の物は、同じ所で続けて押しても受けない（D-091）", async () => {

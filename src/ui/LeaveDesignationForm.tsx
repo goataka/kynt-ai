@@ -48,23 +48,26 @@ export function LeaveDesignationForm({ state, user, onError, target }: Props) {
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Readonly<Record<string, string>>>({});
   const [status, setStatus] = useState<string | undefined>(undefined);
-  const dateRef = useRef<HTMLInputElement>(null);
+  const fieldsRef = useRef<HTMLFieldSetElement>(null);
+  /** 書きかけの日と意見は、前に選んでいた人のもの。別の人の記録にしない */
+  const selectEmployee = (id: string) => {
+    setEmployeeId(id);
+    setDate("");
+    setHeardOn(today);
+    setOpinion("");
+  };
   const [lastTarget, setLastTarget] = useState(target);
   if (target !== lastTarget) {
     setLastTarget(target);
     setStatus(undefined);
-    // 書きかけの日と意見は、前に選んでいた人のもの。別の人の記録にしない
-    if (target && target.employeeId !== selectedId) {
-      setEmployeeId(target.employeeId);
-      setDate("");
-      setHeardOn(today);
-      setOpinion("");
-    }
+    if (target && target.employeeId !== selectedId)
+      selectEmployee(target.employeeId);
   }
   useEffect(() => {
     if (!target) return;
-    dateRef.current?.focus({ preventScroll: true });
-    dateRef.current?.closest("form")?.scrollIntoView?.({ block: "center" });
+    // 日の欄に置くと、続けて押した Enter が書きかけの指定を送る（D-091）。まとまりに置き、送る前に欄を通らせる
+    fieldsRef.current?.focus({ preventScroll: true });
+    fieldsRef.current?.scrollIntoView?.({ block: "center" });
   }, [target]);
 
   const report = (error: string | undefined, done: string) => {
@@ -129,13 +132,13 @@ export function LeaveDesignationForm({ state, user, onError, target }: Props) {
       </ul>
       {shortages.length > 0 && (
         <form onSubmit={submit}>
-          <fieldset>
+          <fieldset ref={fieldsRef} tabIndex={-1}>
             <legend>時季を指定する</legend>
             <label>
               時季を指定する従業員
               <select
                 value={selectedId}
-                onChange={(e) => setEmployeeId(e.target.value)}
+                onChange={(e) => selectEmployee(e.target.value)}
               >
                 {[...new Set(shortages.map((s) => s.employee))].map((e) => (
                   <option key={e.id} value={e.id}>
@@ -147,7 +150,6 @@ export function LeaveDesignationForm({ state, user, onError, target }: Props) {
             <label>
               指定する日
               <input
-                ref={dateRef}
                 type="date"
                 max={dateInputMax}
                 value={date}
