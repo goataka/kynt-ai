@@ -304,7 +304,8 @@ export function ApprovalPanel({ state, user, onError }: Props) {
         requestId,
         deciderId: user.id,
         decision,
-        comment: comments[requestId] ?? "",
+        // 差し戻すつもりで書きかけた文は畳まれて見えないので、承認した時に本人へ届けない
+        comment: decision === "returned" ? (comments[requestId] ?? "") : "",
       });
     }, record(requestId));
     onError(error);

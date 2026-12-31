@@ -922,3 +922,91 @@ test(
     }
   },
 );
+
+/** 申請を、内容の列が長くなる形に変える。打刻修正、休憩の両方の打刻修正、確定した11月が未確定に戻る打刻修正 */
+const widenDetails = (page: Page) =>
+  page.evaluate((days) => {
+    const punch = (day: string, kind: string, time: string) => ({
+      kind,
+      location: "office",
+      punchedAt: new Date(`${day}T${time}:00+09:00`).toISOString(),
+    });
+    for (const key of Object.keys(localStorage)) {
+      if (key.endsWith("monthlyCloses")) {
+        const closes = JSON.parse(localStorage.getItem(key)!);
+        const november = closes.find(
+          (close: { employeeId: string; month: string }) =>
+            close.employeeId === "E004" && close.month === "2026-11",
+        );
+        november.stage = "confirmed";
+        localStorage.setItem(key, JSON.stringify(closes));
+      }
+      if (!key.endsWith("requests")) continue;
+      const requests = JSON.parse(localStorage.getItem(key)!);
+      for (const r of requests) {
+        const index = days.indexOf(r.targetDate);
+        if (index < 0 || r.applicantId !== "E004" || r.status !== "pending")
+          continue;
+        if (index === 2) r.targetDate = "2026-11-18";
+        r.kind = "punchCorrection";
+        delete r.plannedMinutes;
+        delete r.timing;
+        r.reason =
+          "お客様の会社での打ち合わせが長引き、帰りの電車が遅れたため、会社に戻らずに家で打刻しようとして忘れました";
+        r.correctedPunch =
+          index === 1
+            ? punch(r.targetDate, "breakStart", "12:10")
+            : punch(r.targetDate, "clockOut", "18:30");
+        if (index === 1)
+          r.breakEndPunch = punch(r.targetDate, "breakEnd", "13:10");
+      }
+      localStorage.setItem(key, JSON.stringify(requests));
+    }
+  }, threeDays);
+
+test(
+  "AC-K110 打刻修正や、未確定に戻る印のある申請でも、どの幅でもボタンと印が枠の中に収まる",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await prepareApproval(page, threeDays, []);
+    await widenDetails(page);
+    await page.reload();
+    for (const width of [
+      320, 393, 768, 1024, 1199, 1200, 1240, 1279, 1280, 1300, 1366, 1439, 1440,
+      1600,
+    ]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openTab(page, "承認");
+      await expect(requestCards(page)).toHaveCount(3);
+      await expect(
+        requestCards(page).getByText("11月分が未確定に戻る"),
+      ).toHaveCount(1);
+      const problems = await requestCards(page).evaluateAll((rows) =>
+        rows.flatMap((row) => {
+          const box = row.getBoundingClientRect();
+          return [...row.querySelectorAll(":scope > :not(.sr-only), button")]
+            .filter((place) => {
+              const {
+                left,
+                right,
+                width: wide,
+              } = place.getBoundingClientRect();
+              return (
+                wide > 1 && (left < box.left - 0.5 || right > box.right + 0.5)
+              );
+            })
+            .map((place) => `${place.className} ${place.textContent}`);
+        }),
+      );
+      expect(problems, `幅${width}`).toEqual([]);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+        `幅${width}`,
+      ).toBe(0);
+    }
+  },
+);

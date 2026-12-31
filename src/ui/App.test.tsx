@@ -1634,6 +1634,48 @@ describe("申請と承認の画面", () => {
     ).toBeTruthy();
   });
 
+  it("AC-D24 差し戻すつもりで書きかけた文は、その申請を承認した時に、本人にも監査ログにも残らない", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    for (const date of ["2026-12-10", "2026-12-11"]) {
+      fireEvent.change(screen.getByLabelText("対象の日"), {
+        target: { value: date },
+      });
+      fireEvent.change(screen.getByLabelText("理由"), {
+        target: { value: "締め" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+    }
+    await switchUser("E001");
+    fireEvent.click(screen.getByRole("button", { name: "承認（2件）" }));
+    const press = (index: number, name: string) =>
+      fireEvent.click(
+        within(
+          within(
+            screen.getByRole("list", { name: "承認待ちの申請" }),
+          ).getAllByRole("listitem")[index]!,
+        ).getByRole("button", { name }),
+      );
+    press(0, "差し戻す");
+    fireEvent.change(screen.getByLabelText("本人に伝えること（必須）"), {
+      target: { value: "認められません" },
+    });
+    // 別の申請の確かめを開いて畳んでから、書きかけた申請を承認する
+    press(1, "承認する");
+    press(1, "やめる");
+    press(0, "承認する");
+    press(0, "承認を確定する");
+    const { requests, auditLogs } = createCollectionRepositories(store);
+    const approved = requests
+      .list()
+      .find((r) => r.applicantId === "E010" && r.status === "approved");
+    expect(approved?.decisionComment).toBe("");
+    expect(JSON.stringify(auditLogs.list())).not.toContain("認められません");
+  });
+
   it("AC-D24 判断した申請が多い時は、新しい順に20件を出し、さらに見るごとに20件ずつ足す", async () => {
     const store = createMemoryStore();
     await loadTestData(store, new Date());
