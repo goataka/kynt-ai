@@ -61,6 +61,11 @@ export function pendingApprovals(state: AppState, user: Employee) {
     );
 }
 
+const totalsTextOf = (totals: ReturnType<typeof closeTotalsOf>) =>
+  totals
+    .map(([label, minutes]) => `${label} ${formatMinutes(minutes)}`)
+    .join("、");
+
 type CloseDecision = typeof CloseAction.approve | typeof CloseAction.sendBack;
 
 /**
@@ -94,27 +99,20 @@ export function ApprovalPanel({ state, user, onError }: Props) {
   const pending = pendingApprovals(state, user);
   // 月の確定の承認の前に、要確認の日の数と中身を出す。勤務表へ行かずに当たりを付けられる（PURE の P-8、AC-G21）
   // 中身を見る時は「勤務表を見る」で、その人のその月を開く（AC-K91）
-  const attentionSummaryText = (employeeId: string, month: string) => {
-    const employee = employees.find((e) => e.id === employeeId);
-    if (!employee) return "";
-    const { days, labels } = attentionSummaryOf(
-      state.dependencies,
-      employee,
-      month,
-    );
-    return days === 0
+  const attentionTextOf = ({
+    days,
+    labels,
+  }: ReturnType<typeof attentionSummaryOf>) =>
+    days === 0
       ? "要確認の日はありません。"
       : `要確認の日が${days}日あります（${labels
           .map(([label, count]) => `${label}${count}日`)
           .join("、")}）。`;
-  };
   // 何を確かめて承認するかが分かるよう、その月の時間の合計も出す（新-79、AC-G25）
   const closeTotalsText = (employeeId: string, month: string) => {
     const employee = employees.find((e) => e.id === employeeId);
     if (!employee) return "";
-    return closeTotalsOf(state.dependencies, employee, month)
-      .map(([label, minutes]) => `${label} ${formatMinutes(minutes)}`)
-      .join("、");
+    return totalsTextOf(closeTotalsOf(state.dependencies, employee, month));
   };
   /**
    * 打刻修正の判断の材料に、その日の今の打刻（同じ種類）を出す。直す前と後を比べて承認できるようにする
@@ -753,8 +751,36 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           )}
         </div>
       )}
-      <ul aria-label="承認待ちの月の確定" className="request-cards">
+      <ul
+        aria-label="承認待ちの月の確定"
+        className={closes.length > 0 ? "request-rows close-rows" : undefined}
+      >
+        {closes.length > 0 && (
+          <li className="request-head" aria-hidden="true">
+            {[
+              "氏名",
+              "月",
+              "実労働",
+              "法定外",
+              "深夜と休日",
+              "要確認",
+              "",
+              "",
+            ].map((name, index) => (
+              <span key={index}>{name}</span>
+            ))}
+          </li>
+        )}
         {closes.map((c) => {
+          const employee = employees.find(({ id }) => id === c.employeeId);
+          if (!employee) return undefined;
+          const totals = closeTotalsOf(state.dependencies, employee, c.month);
+          const [actual, overtime, ...others] = totals;
+          const attention = attentionSummaryOf(
+            state.dependencies,
+            employee,
+            c.month,
+          );
           const panel =
             confirm?.kind === "close" && confirm.id === c.id
               ? confirm
@@ -772,24 +798,81 @@ export function ApprovalPanel({ state, user, onError }: Props) {
           };
           return (
             <li key={c.id}>
-              <p>
-                {nameOf(c.employeeId)}：{c.month}分の勤務表を確定しました
-              </p>
-              <p>{closeTotalsText(c.employeeId, c.month)}</p>
-              <p className="hint">
-                {attentionSummaryText(c.employeeId, c.month)}{" "}
+              {/* 読み上げでは、1件の中身を続けて読む。目には、列に分けて出す */}
+              <div className="sr-only">
+                <p id={`close-${c.id}`}>
+                  {employee.name}：{c.month}分の勤務表を確定しました
+                </p>
+                <p>{totalsTextOf(totals)}</p>
+                <p>{attentionTextOf(attention)}</p>
+              </div>
+              <span className="request-person" aria-hidden="true">
+                {employee.name}
+              </span>
+              <span className="close-month" aria-hidden="true">
+                {`${Number(c.month.slice(0, 4))}年${Number(c.month.slice(5))}月`}
+              </span>
+              {[actual, overtime].map((total, index) => (
+                <span
+                  key={index}
+                  className={index === 0 ? "close-actual" : "close-overtime"}
+                  aria-hidden="true"
+                >
+                  <span className="close-label">{total?.[0]} </span>
+                  {formatMinutes(total?.[1] ?? 0)}
+                </span>
+              ))}
+              <span className="close-others" aria-hidden="true">
+                {others.map(([label, minutes]) => (
+                  <span key={label}>
+                    {label} {formatMinutes(minutes)}
+                  </span>
+                ))}
+              </span>
+              <span className="close-attention" aria-hidden="true">
+                {attention.days > 0 && (
+                  <span className="day-mark day-mark-attention">
+                    要確認 {attention.days}日
+                  </span>
+                )}
+                <span className="hint">
+                  {attention.days === 0
+                    ? "要確認の日なし"
+                    : attention.labels
+                        .map(([label, count]) => `${label}${count}日`)
+                        .join("、")}
+                </span>
+              </span>
+              <span className="close-sheet">
                 <PersonTimesheet
                   employeeId={c.employeeId}
                   month={c.month}
-                  label={`${nameOf(c.employeeId)}の${c.month}の勤務表を見る`}
+                  label={`${employee.name}の${c.month}の勤務表を見る`}
                 >
                   勤務表を見る
                 </PersonTimesheet>
-              </p>
+              </span>
               {/* 並びの部品に入れ、折り返しても左がそろい、間が空くようにする（AC-K98、D-087） */}
-              <div className="buttons">
+              <div className="buttons request-actions">
                 <button
                   type="button"
+                  aria-label="月の確定を差し戻す"
+                  aria-describedby={`close-${c.id}`}
+                  onClick={() =>
+                    setConfirm({
+                      kind: "close",
+                      id: c.id,
+                      action: CloseAction.sendBack,
+                      warnings: [],
+                    })
+                  }
+                >
+                  差し戻す
+                </button>
+                <button
+                  type="button"
+                  aria-label="月の確定を承認する"
+                  aria-describedby={`close-${c.id}`}
                   onClick={() =>
                     setConfirm({
                       kind: "close",
@@ -804,77 +887,68 @@ export function ApprovalPanel({ state, user, onError }: Props) {
                     })
                   }
                 >
-                  月の確定を承認する
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setConfirm({
-                      kind: "close",
-                      id: c.id,
-                      action: CloseAction.sendBack,
-                      warnings: [],
-                    })
-                  }
-                >
-                  月の確定を差し戻す
+                  承認する
                 </button>
               </div>
-              {panel?.action === CloseAction.sendBack && (
-                <CloseWarningConfirm
-                  notice={`${nameOf(c.employeeId)}さんの${c.month}分を未確定に戻します。本人が直して、もう一度確定します。伝えることは、この人の勤務表を見られる人（人事・労務など）にも出ます。`}
-                  warnings={[]}
-                  proceedLabel="差し戻しを確定する"
-                  onProceed={() =>
-                    decideClose(
-                      c,
-                      CloseAction.sendBack,
-                      false,
-                      textFor(CloseAction.sendBack).value,
-                    )
-                  }
-                  onCancel={cancel(CloseAction.sendBack)}
-                  reason={{
-                    label: "本人に伝えること（任意）",
-                    ...textFor(CloseAction.sendBack),
-                  }}
-                />
-              )}
-              {/* 知らせが無い時は、誤りと同じ赤い囲みにしない。確かめるまでの間に知らせが出る日が増えたら、書き込みの側で止まる */}
-              {asking && panel.warnings.length === 0 && (
-                <ConfirmBox
-                  confirmLabel="月の承認を確定する"
-                  onConfirm={() => decideClose(c, CloseAction.approve)}
-                  onCancel={cancel(CloseAction.approve)}
-                >
-                  <p>
-                    {nameOf(c.employeeId)}さんの{c.month}分を承認します。
-                  </p>
-                </ConfirmBox>
-              )}
-              {asking && panel.warnings.length > 0 && (
-                <CloseWarningConfirm
-                  warnings={panel.warnings}
-                  proceedLabel="このまま承認する"
-                  onProceed={() =>
-                    decideClose(
-                      c,
-                      CloseAction.approve,
-                      true,
-                      textFor(CloseAction.approve).value,
-                    )
-                  }
-                  onCancel={cancel(CloseAction.approve)}
-                  reason={
-                    attentionDaysToPass(state.dependencies, {
-                      action: CloseAction.approve,
-                      employeeId: c.employeeId,
-                      month: c.month,
-                    }) > 0
-                      ? textFor(CloseAction.approve)
-                      : undefined
-                  }
-                />
+              {panel && (
+                <div className="request-confirm">
+                  {panel.action === CloseAction.sendBack && (
+                    <CloseWarningConfirm
+                      notice={`${nameOf(c.employeeId)}さんの${c.month}分を未確定に戻します。本人が直して、もう一度確定します。伝えることは、この人の勤務表を見られる人（人事・労務など）にも出ます。`}
+                      warnings={[]}
+                      proceedLabel="差し戻しを確定する"
+                      onProceed={() =>
+                        decideClose(
+                          c,
+                          CloseAction.sendBack,
+                          false,
+                          textFor(CloseAction.sendBack).value,
+                        )
+                      }
+                      onCancel={cancel(CloseAction.sendBack)}
+                      reason={{
+                        label: "本人に伝えること（任意）",
+                        ...textFor(CloseAction.sendBack),
+                      }}
+                    />
+                  )}
+                  {/* 知らせが無い時は、誤りと同じ赤い囲みにしない。確かめるまでの間に知らせが出る日が増えたら、書き込みの側で止まる */}
+                  {asking && panel.warnings.length === 0 && (
+                    <ConfirmBox
+                      confirmLabel="月の承認を確定する"
+                      onConfirm={() => decideClose(c, CloseAction.approve)}
+                      onCancel={cancel(CloseAction.approve)}
+                    >
+                      <p>
+                        {nameOf(c.employeeId)}さんの{c.month}分を承認します。
+                      </p>
+                    </ConfirmBox>
+                  )}
+                  {asking && panel.warnings.length > 0 && (
+                    <CloseWarningConfirm
+                      warnings={panel.warnings}
+                      proceedLabel="このまま承認する"
+                      onProceed={() =>
+                        decideClose(
+                          c,
+                          CloseAction.approve,
+                          true,
+                          textFor(CloseAction.approve).value,
+                        )
+                      }
+                      onCancel={cancel(CloseAction.approve)}
+                      reason={
+                        attentionDaysToPass(state.dependencies, {
+                          action: CloseAction.approve,
+                          employeeId: c.employeeId,
+                          month: c.month,
+                        }) > 0
+                          ? textFor(CloseAction.approve)
+                          : undefined
+                      }
+                    />
+                  )}
+                </div>
               )}
             </li>
           );

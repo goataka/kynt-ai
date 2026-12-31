@@ -61,7 +61,7 @@ async function namesInGuide(page: Page) {
   };
   return {
     correction: nameBy("「承認」のタブで、", "の打刻修正"),
-    close: nameBy("「月の確定」で、", "の前の月の分"),
+    close: nameBy("「月の確定」で、", "の前の月の"),
     overtime: nameBy("「36協定の予告」に", "が載っています"),
     partTime: nameBy("週3日になった", "の付与が"),
   };
