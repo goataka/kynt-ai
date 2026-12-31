@@ -555,7 +555,7 @@ describe("L-11 L-12 AC-E51 休暇の日に働いた時の印と知らせ（D-111
       for (const viewerId of ["E002", managerId!, "E004"]) {
         expect(about(dependencies, viewerId, "E004")).toEqual([
           expect.stringContaining(
-            `は、承認された${label}の日（${day}）に、休むはずの時間の半分より多く働いています。${loss}本人に、休めた時間を確かめてください。休めていない時は、人事・労務が、${recount}`,
+            `は、承認された${label}の日（${day}）に、休むはずの時間も働いています。${loss}本人に、休めた時間を確かめてください。休めていない時は、人事・労務が、${recount}`,
           ),
         ]);
       }

@@ -45,29 +45,39 @@ const family = (
 });
 const { full, morning, afternoon, hours } = LeaveUnit;
 
-/** 休みと、合わせて何分休むはずか。480分（所定）以上は1日の休み */
-const rests: readonly (readonly [string, number, readonly Rest[]])[] = [
-  ["全日の年休", 480, [annual(full)]],
-  ["午前半休", 240, [annual(morning)]],
-  ["午後半休", 240, [annual(afternoon)]],
-  ["午前半休と午後半休", 480, [annual(morning), annual(afternoon)]],
-  ["時間単位1時間", 60, [annual(hours, 1)]],
-  ["時間単位2時間", 120, [annual(hours, 2)]],
-  ["午前半休と時間単位2時間", 360, [annual(morning), annual(hours, 2)]],
-  ["午前半休と時間単位4時間", 480, [annual(morning), annual(hours, 4)]],
-  ["看護等の全日", 480, [family(childCareLeaveTypeId, full)]],
-  ["看護等の午前半休", 240, [family(childCareLeaveTypeId, morning)]],
-  ["看護等の2時間", 120, [family(childCareLeaveTypeId, hours, 2)]],
-  ["介護の全日", 480, [family(familyCareLeaveTypeId, full)]],
-  ["介護の午後半休", 240, [family(familyCareLeaveTypeId, afternoon)]],
-  ["介護の2時間", 120, [family(familyCareLeaveTypeId, hours, 2)]],
+/**
+ * 休みと、所定の中で何分働いた時から出すか。手で決めた値で、製品の計算は使わない。whole は1日の休みで、働けば出す
+ * - 半休：残りは240分。休むはずの240分の半分（120分）より多く、つまり361分から
+ * - 時間単位：残りより60分長い時から。1時間の休みは、残りの420分より30分を超えて長い451分から
+ * - 半休と時間単位2時間：残りは120分。半休の半分（120分）と、時間単位の60分を足した300分から
+ */
+const rests: readonly (readonly [string, number | "whole", readonly Rest[]])[] =
   [
-    "午前半休の年休と、看護等の午後半休",
-    480,
-    [annual(morning), family(childCareLeaveTypeId, afternoon)],
-  ],
-  ["代休", 480, [{ kind: "compensatoryLeave" }]],
-];
+    ["全日の年休", "whole", [annual(full)]],
+    ["午前半休", 361, [annual(morning)]],
+    ["午後半休", 361, [annual(afternoon)]],
+    ["午前半休と午後半休", "whole", [annual(morning), annual(afternoon)]],
+    ["時間単位1時間", 451, [annual(hours, 1)]],
+    ["時間単位2時間", 420, [annual(hours, 2)]],
+    ["時間単位4時間", 300, [annual(hours, 4)]],
+    ["時間単位6時間", 180, [annual(hours, 6)]],
+    ["午前半休と時間単位2時間", 300, [annual(morning), annual(hours, 2)]],
+    ["午前半休と時間単位4時間", "whole", [annual(morning), annual(hours, 4)]],
+    ["看護等の全日", "whole", [family(childCareLeaveTypeId, full)]],
+    ["看護等の午前半休", 361, [family(childCareLeaveTypeId, morning)]],
+    ["看護等の2時間", 420, [family(childCareLeaveTypeId, hours, 2)]],
+    ["看護等の4時間", 300, [family(childCareLeaveTypeId, hours, 4)]],
+    ["介護の全日", "whole", [family(familyCareLeaveTypeId, full)]],
+    ["介護の午後半休", 361, [family(familyCareLeaveTypeId, afternoon)]],
+    ["介護の2時間", 420, [family(familyCareLeaveTypeId, hours, 2)]],
+    ["介護の4時間", 300, [family(familyCareLeaveTypeId, hours, 4)]],
+    [
+      "午前半休の年休と、看護等の午後半休",
+      "whole",
+      [annual(morning), family(childCareLeaveTypeId, afternoon)],
+    ],
+    ["代休", "whole", [{ kind: "compensatoryLeave" }]],
+  ];
 
 /** 勤務。休憩は「/」で書く。時刻は前の日の0時からの時間で書き、24を足すとその日になる */
 type Move = Readonly<{
@@ -75,7 +85,7 @@ type Move = Readonly<{
   shifts: readonly (readonly number[])[];
   /** 休憩でなく、中抜けとして打刻する */
   away?: true;
-  /** 9時から18時（休憩1時間）の中で働いた分から、休憩の打刻の足りない分を引いたもの。手で数えた値 */
+  /** 9時から18時（休憩1時間）の中で働いた分。6時間を超えて休憩が足りない時は、6時間を超えた分から足りない分を引く。手で数えた値 */
   inHours: number;
   /** 1日の休みの日の見え方 */
   whole: "worked" | "overnight" | undefined;
@@ -118,17 +128,22 @@ const moves: Readonly<Record<string, Move>> = {
   },
   "早く来て、昼まで（7時から12時）": {
     shifts: [[7, 12]],
-    inHours: 120,
+    inHours: 180,
     whole: "worked",
   },
   "午後だけ（13時から18時）": {
     shifts: [[13, 18]],
-    inHours: 240,
+    inHours: 300,
+    whole: "worked",
+  },
+  "残りの4時間より30分だけ長い（13時から17時半）": {
+    shifts: [[13, 17.5]],
+    inHours: 270,
     whole: "worked",
   },
   "午後と残業（14時から23時）": {
     shifts: [[14, 23]],
-    inHours: 180,
+    inHours: 240,
     whole: "worked",
   },
   "休むはずの半日の、ちょうど半分まで（11時から18時）": {
@@ -181,7 +196,7 @@ const moves: Readonly<Record<string, Move>> = {
       [-11, 0.5],
       [13, 18],
     ],
-    inHours: 240,
+    inHours: 300,
     whole: "worked",
   },
   "前の日から、次の日の17時まで続く": {
@@ -307,14 +322,14 @@ async function start(
   };
 }
 
-/** 決まりから、出るはずのものを求める。1日の休みは働けば出し、1日に満たない休みは、休むはずの時間の半分より多く働いた時に出す */
+/** 出るはずのもの。1日の休みは働けば出し、1日に満たない休みは、休みごとに決めた分から出す */
 function expectedOf(
-  restMinutes: number,
+  from: number | "whole",
   { inHours, whole }: Move,
   hasSetHours: boolean,
 ) {
-  if (restMinutes >= 480) return whole;
-  return hasSetHours && inHours > 480 - restMinutes / 2 ? "partly" : undefined;
+  if (from === "whole") return whole;
+  return hasSetHours && inHours >= from ? "partly" : undefined;
 }
 
 const daytime = ["09:00", "18:00"] as const;
@@ -334,9 +349,9 @@ describe.each([
       const see = await start(employeeId, pattern);
       const actual: Record<string, unknown> = {};
       const expected: Record<string, unknown> = {};
-      for (const [rest, minutes, units] of rests) {
+      for (const [rest, from, units] of rests) {
         for (const [name, move] of Object.entries(moves)) {
-          const cause = expectedOf(minutes, move, setHours);
+          const cause = expectedOf(from, move, setHours);
           const count = cause === undefined ? 0 : units.length;
           expected[`${rest}、${name}`] = {
             causes: Array.from({ length: count }, () => cause),
@@ -350,6 +365,19 @@ describe.each([
     });
   },
 );
+
+it("L-11 L-12 AC-E52 短時間勤務（10時から17時、所定6時間）の人も、その人の所定で見る", async () => {
+  const see = await start("E007");
+  const causesOf = (unit: Rest, ...shift: number[]) =>
+    see([unit], { shifts: [shift] }).causes;
+  // 2時間の休みの残りは4時間
+  expect(causesOf(annual(hours, 2), 10, 12, 13, 15)).toEqual([]);
+  expect(causesOf(annual(hours, 2), 10, 12, 13, 15.9)).toEqual([]);
+  expect(causesOf(annual(hours, 2), 10, 12, 13, 16)).toEqual(["partly"]);
+  // 半休の残りは3時間。休むはずの3時間の半分を足した4時間半を超えると出る
+  expect(causesOf(annual(morning), 11.5, 12, 13, 17)).toEqual([]);
+  expect(causesOf(annual(morning), 11, 12, 13, 17)).toEqual(["partly"]);
+});
 
 it("L-11 L-12 AC-E51 AC-E52 夜勤（22時から翌7時）の日の休みも、所定の時間帯の中で働けば出る。0時を過ぎて出勤した時も見る", async () => {
   const see = await start("E009", ["22:00", "07:00"]);

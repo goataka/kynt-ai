@@ -45,11 +45,15 @@ const awayIntervalsOf = (shift: readonly Punch[]) =>
     ),
   ).rest;
 
+/** 6時間を超えて働く時は、休憩が要る。労働基準法第34条 */
+const breakRequiredAfterMinutes = 6 * 60;
+
 /**
- * 所定の時間帯の中で、休むはずの時間の半分より多く働いたか
+ * 所定の時間帯の中で、休むはずの時間も働いたか。休まない側の長さ（所定から休みを引いた分）より、どれだけ長く働いたかで見る
  * - 所定の始業から終業までの中で働いた分だけを見る。早く来た分と、終業の後の残業は入れない
- * - 所定の休憩より、勤務の間の休憩が短い時は、足りない分を引く。1時間の休みを終業の前に取り、昼の休憩を打刻しなかった人を、働いたと見ないため
- * - 半分までは出さない。午前が3時間、午後が5時間のような会社で、午前半休を取って午後だけ働いた人に出さないため
+ * - 時間単位は、長さが決まっているので、1時間以上長く働いた時（1時間の休みは、その半分より多く働いた時）
+ * - 半休と全日は、その半分より多く働いた時。午前が3時間、午後が5時間のような会社で、午前半休を取って午後だけ働いた人に出さないため
+ * - 6時間を超えて働き、勤務の間の休憩が所定より短い時は、休憩の打刻を忘れたと見て、6時間を超えた分から足りない分を引く
  * - 始業と終業の決まっていない人は、休むはずの時間帯が決まらないので見ない
  */
 export function workedThroughRest({
@@ -93,8 +97,15 @@ export function workedThroughRest({
   const away = minutesOf(intersect(punches.flatMap(awayIntervalsOf), present));
   const breakMinutes = minutesOf(present) - workMinutes - away;
   const missingBreak = Math.max(0, span - scheduledMinutes - breakMinutes);
-  return (
-    workMinutes - missingBreak >
-    scheduledMinutes - restMinutesOf(units, scheduledMinutes) / 2
+  const counted = Math.max(
+    Math.min(workMinutes, breakRequiredAfterMinutes),
+    workMinutes - missingBreak,
   );
+  const hourly = restMinutesOf(
+    units.filter(({ unit }) => unit === LeaveUnit.hours),
+    scheduledMinutes,
+  );
+  const byDay = restMinutesOf(units, scheduledMinutes) - hourly;
+  const over = counted - (scheduledMinutes - byDay - hourly) - byDay / 2;
+  return over > hourly / 2 || (hourly > 0 && over >= 60);
 }

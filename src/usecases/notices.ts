@@ -135,7 +135,7 @@ function unrestedTextOf({ date, label, rest, cause }: UnrestedLeave) {
     return `は、前の日の勤務が0時を過ぎて、${place}まで続いています。${counted}暦の1日を休んだことにならないので、${recount}`;
   }
   if (cause === "partly") {
-    return `は、${place}に、休むはずの時間の半分より多く働いています。${counted}本人に、休めた時間を確かめてください。休めていない時は、${recount}`;
+    return `は、${place}に、休むはずの時間も働いています。${counted}本人に、休めた時間を確かめてください。休めていない時は、${recount}`;
   }
   if (cause === "legalHoliday") {
     return `の${place}は、法定休日です。${counted}変形労働時間制の人の法定休日は、勤務パターンを割り当てても休日のままなので、${recount}`;
