@@ -34,9 +34,17 @@ const pendingRows = (files, read) =>
         .join("\n"),
     );
 
-/** PR の欄の番号とブランチの印に、team のものだと分かる名前を付ける。この側の同じ番号や同じ名前のブランチと取り違えないため */
+/**
+ * PR の欄と作業の文の番号、ブランチの印に、team のものだと分かる名前を付ける。この側の同じ番号や同じ名前のブランチと取り違えないため
+ * 作業の文に「kynt-ai の #12」のようにリポジトリの名前が書いてある番号は、そのままにする（D-102）
+ */
 const teamRow = (row) => {
   const cells = row.split("|");
+  if (cells[4])
+    cells[4] = cells[4].replaceAll(
+      /(?<![\w/-]|kynt-ai(?:-team)? の )#(\d+)\b/g,
+      `${teamName}#$1`,
+    );
   const cell = (cells[8] ?? "").trim();
   if (/^#?\d+$/.test(cell)) cells[8] = ` ${teamName}#${cell.replace("#", "")} `;
   else if (cell.startsWith(branchMark))

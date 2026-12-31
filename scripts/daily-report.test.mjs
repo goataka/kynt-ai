@@ -199,6 +199,32 @@ describe("組織と統制のリポジトリ（kynt-ai-team）の記録も日次�
     ]);
   });
 
+  it("team の作業の文の番号に team の名前を付け、名前の書いてある番号と D-093 のような番号は変えない（D-102）", () => {
+    const team = teamWith("docs/changes");
+    writeFileSync(
+      join(team, "docs/changes/docs-rules.usage-log.md"),
+      [
+        row("#28 のレビューの指摘を直す（kynt-ai の D-093）"),
+        row("版を上げる（#5、kynt-ai の #644、kynt-ai-team の #7）"),
+      ].join("\n"),
+    );
+    const works = [
+      ...rowsByRole(
+        usageText([], undefined, team),
+        "2026-12-22",
+        lookup,
+      ).values(),
+    ]
+      .flat()
+      .map((r) => r.work);
+    expect(works).toContain(
+      "kynt-ai-team#28 のレビューの指摘を直す（kynt-ai の D-093）",
+    );
+    expect(works).toContain(
+      "版を上げる（kynt-ai-team#5、kynt-ai の #644、kynt-ai-team の #7）",
+    );
+  });
+
   it("team を読めない時は、この側に活動が無い日も、読めなかったことを出す", () => {
     const report = withMissing("", "2026-12-22", "記録");
     expect(report).toContain("# 2026-12-22 の日次レポート（自動）");
