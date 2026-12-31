@@ -100,12 +100,13 @@ function problemOf(
     .some(
       (r) =>
         r.applicantId === employee.id &&
-        r.kind === RequestKind.leave &&
+        (r.kind === RequestKind.leave ||
+          r.kind === RequestKind.compensatoryLeave) &&
         r.targetDate === date &&
         (r.status === RequestStatus.pending ||
           r.status === RequestStatus.approved),
     );
-  if (sameDay) return "その日には、もう休暇か休暇の申請があります。";
+  if (sameDay) return "その日には、もう休暇か代休、またはその申請があります。";
   const plannable = plannableDaysOf(dependencies, employee, date);
   if (plannable === undefined || plannable.remaining < 1) {
     return `計画的付与で取らせられる日がありません。付与の日に持っている日数から、本人が自由に使う${requiredAnnualLeaveDays}日を残した分までです（労働基準法第39条第6項）。`;

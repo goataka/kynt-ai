@@ -268,3 +268,83 @@ describe("L-12 AC-E04 年5日の知らせ", () => {
     ]);
   });
 });
+
+describe("同じ日に重なる休暇（D-107）", () => {
+  const now = "2026-12-14T00:00:00Z";
+  const submit = (
+    dependencies: Dependencies,
+    unit: LeaveUnit,
+    reason: string,
+    targetDate = "2026-12-21",
+  ) =>
+    submitRequest(dependencies, {
+      applicantId: "E004",
+      kind: "leave",
+      targetDate,
+      reason,
+      correctedPunch: undefined,
+      leave: { typeId: "annual", unit },
+    });
+  const approve = (dependencies: Dependencies, requestId: string) =>
+    decideRequest(dependencies, {
+      requestId,
+      deciderId: "E003",
+      decision: "approved",
+      comment: "",
+    });
+  const summaryOf = (dependencies: Dependencies) =>
+    leaveSummaryOf(
+      dependencies,
+      dependencies.repositories.employees
+        .list()
+        .find(({ id }) => id === "E004")!,
+      "2026-12-31",
+    );
+
+  it("L-11 AC-E48 全日の休暇がある日には、理由を変えても重ねて申請できない。承認の後も同じ", async () => {
+    const { dependencies } = await setup(now);
+    const first = submit(dependencies, LeaveUnit.full, "私用");
+    for (const unit of [LeaveUnit.full, LeaveUnit.morning]) {
+      expect(() => submit(dependencies, unit, "通院")).toThrow(
+        "2026-12-21には、承認待ちの年次有給休暇（全日）の申請があります。",
+      );
+    }
+    approve(dependencies, first.id);
+    expect(() => submit(dependencies, LeaveUnit.full, "通院")).toThrow(
+      "2026-12-21には、承認された年次有給休暇（全日）があります。",
+    );
+  });
+
+  it("L-11 AC-E48 半休は、午前と午後なら同じ日に取れ、同じ半分は重ねられない", async () => {
+    const { dependencies } = await setup(now);
+    submit(dependencies, LeaveUnit.morning, "私用");
+    expect(() => submit(dependencies, LeaveUnit.morning, "通院")).toThrow(
+      RequestRuleError,
+    );
+    expect(submit(dependencies, LeaveUnit.afternoon, "通院").status).toBe(
+      "pending",
+    );
+  });
+
+  it("L-11 L-12 AC-E48 前の版で同じ日に2件出された年休は、2件目を承認できない。承認済みの2件は1日と数える", async () => {
+    const { dependencies } = await setup(now);
+    const before = summaryOf(dependencies);
+    const first = submit(dependencies, LeaveUnit.full, "私用");
+    const { requests } = dependencies.repositories;
+    requests.save({ ...first, id: "second", reason: "通院" });
+    // 承認待ちどうしは、互いに止め合わない
+    approve(dependencies, first.id);
+    expect(() => approve(dependencies, "second")).toThrow(
+      "2026-12-21には、承認された年次有給休暇（全日）があります。",
+    );
+    requests.save({
+      ...requests.list().find(({ id }) => id === first.id)!,
+      id: "second",
+    });
+    const after = summaryOf(dependencies);
+    expect(after.balance.remaining).toBe(before.balance.remaining - 1);
+    expect(after.fiveDays.at(-1)!.takenDays).toBe(
+      before.fiveDays.at(-1)!.takenDays + 1,
+    );
+  });
+});

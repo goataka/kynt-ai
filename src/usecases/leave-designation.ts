@@ -171,12 +171,13 @@ function validate(
   }
   const sameDay = requestsOf(dependencies, employee.id).some(
     (r) =>
-      r.kind === RequestKind.leave &&
+      (r.kind === RequestKind.leave ||
+        r.kind === RequestKind.compensatoryLeave) &&
       r.targetDate === date &&
       (r.status === RequestStatus.pending ||
         r.status === RequestStatus.approved),
   );
-  if (sameDay) fail(`${date}には、もう休暇か休暇の申請があります。`);
+  if (sameDay) fail(`${date}には、もう休暇か代休、またはその申請があります。`);
   assertNotClosed(dependencies, employee.id, date);
   const { shortage } = annualLeaveBalance(
     annualLeaveGrantsOf(dependencies, employee, date),

@@ -18,6 +18,7 @@ import {
   lastAnnualLeaveDate,
   LeaveUnit,
   plannedAnnualLeaveBalance,
+  leavesOverlap,
   type TakenLeave,
 } from "../domain/leave";
 import {
@@ -50,7 +51,10 @@ export function takenLeaveOf(request: AttendanceRequest): TakenLeave[] {
   ];
 }
 
-/** 承認された休暇 */
+/**
+ * 承認された休暇。同じ日に重なる休暇は、初めの1件だけを数える
+ * 前の版では、同じ日の全日の年休を2件承認でき、残りが2日減り、年5日にも2日と数えた（不具合 D-107）
+ */
 export function takenLeavesOf(
   dependencies: Dependencies,
   employeeId: EmployeeId,
@@ -61,7 +65,17 @@ export function takenLeavesOf(
       (r) =>
         r.applicantId === employeeId && r.status === RequestStatus.approved,
     )
-    .flatMap(takenLeaveOf);
+    .flatMap(takenLeaveOf)
+    .filter(
+      (leave, index, all) =>
+        !all
+          .slice(0, index)
+          .some(
+            (before) =>
+              before.date === leave.date &&
+              leavesOverlap(before.unit, leave.unit),
+          ),
+    );
 }
 
 /**

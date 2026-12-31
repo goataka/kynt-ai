@@ -46,6 +46,8 @@ import {
   annualLeaveTypeId,
   type LeaveDetail,
   LeaveUnit,
+  leavesOverlap,
+  leaveUnitLabels,
 } from "../domain/leave";
 import { splitIntervals } from "../domain/work-intervals";
 import { effectivePunchesOf } from "./attendance";
@@ -277,7 +279,54 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
   }
 }
 
+/** その申請で休む分。休暇はその単位、代休は全日。ほかの申請は休まない */
+const restUnitOf = (r: Pick<SubmitInput, "kind" | "leave">) =>
+  r.kind === RequestKind.leave
+    ? (r.leave?.unit ?? LeaveUnit.full)
+    : r.kind === RequestKind.compensatoryLeave
+      ? LeaveUnit.full
+      : undefined;
+
+/**
+ * 同じ日に、もう休暇か代休があるか。同じ日を2回休むと、年次有給休暇の残りが2日減り、年5日の数も実際より多くなる（不具合 D-107、AC-E48）
+ * 申請の時は、承認待ちと承認済みの両方と比べる。承認の時は、承認済みだけと比べる（承認待ちどうしが、互いに止め合わないように）
+ */
+function restOverlapProblemOf(
+  dependencies: Dependencies,
+  input: Pick<SubmitInput, "applicantId" | "kind" | "targetDate" | "leave">,
+  statuses: readonly RequestStatus[],
+): string | undefined {
+  const unit = restUnitOf(input);
+  if (unit === undefined) return undefined;
+  const other = dependencies.repositories.requests.list().find((r) => {
+    const taken = restUnitOf(r);
+    return (
+      r.applicantId === input.applicantId &&
+      r.targetDate === input.targetDate &&
+      statuses.includes(r.status) &&
+      taken !== undefined &&
+      leavesOverlap(taken, unit)
+    );
+  });
+  if (other === undefined) return undefined;
+  const { leaveTypes } = dependencies.repositories.settings.get();
+  const typeId = other.leave?.typeId ?? annualLeaveTypeId;
+  const name =
+    other.kind === RequestKind.compensatoryLeave
+      ? "代休"
+      : `${leaveTypes.find(({ id }) => id === typeId)?.name ?? "休暇"}（${leaveUnitLabels[other.leave?.unit ?? LeaveUnit.full]}）`;
+  return other.status === RequestStatus.pending
+    ? `${input.targetDate}には、承認待ちの${name}の申請があります。同じ日に重ねて休めません。変える時は、先の申請を取り消してください。`
+    : `${input.targetDate}には、承認された${name}があります。同じ日に重ねて休めません。`;
+}
+
 function validateSubmit(dependencies: Dependencies, input: SubmitInput) {
+  failIf(
+    restOverlapProblemOf(dependencies, input, [
+      RequestStatus.pending,
+      RequestStatus.approved,
+    ]),
+  );
   if (input.kind === RequestKind.holidaySwap) {
     // 休みにする日が締めた月にある時は、決まりより先に締めの理由を出す。受け入れ基準 AC-D22
     if (input.swapDate !== undefined) {
@@ -976,11 +1025,12 @@ export function withdrawRequest(
   });
 }
 
-/** 振替と代休を承認できるか。受け入れ基準 AC-D10、AC-D12、AC-D20、AC-D22 */
+/** 休暇、振替、代休を承認できるか。受け入れ基準 AC-D10、AC-D12、AC-D20、AC-D22、AC-E48 */
 function assertApprovable(
   dependencies: Dependencies,
   request: AttendanceRequest,
 ) {
+  failIf(restOverlapProblemOf(dependencies, request, [RequestStatus.approved]));
   if (request.kind === RequestKind.holidaySwap) {
     if (request.swapDate !== undefined) {
       assertNotClosed(dependencies, request.applicantId, request.swapDate);
