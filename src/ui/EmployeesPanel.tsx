@@ -1,6 +1,7 @@
 import { canHrIssuePasswordFor } from "../usecases/auth";
 import type { DatePeriod } from "../domain/date-period";
 import { CancelButton } from "./CancelButton";
+import { EmployeeList } from "./EmployeeList";
 import { dateInputMax } from "./date-input";
 import { Disclosure } from "./Disclosure";
 import {
@@ -14,13 +15,10 @@ import {
   absenceKindLabels,
   type AbsencePeriod,
 } from "../domain/absence";
-import { useState, type FormEvent } from "react";
-import { toBusinessDate } from "../domain/business-date";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   driverVehicleLabels,
-  employeeOn,
   SecondJobOrder,
-  workStyleIdOn,
   type DriverVehicle,
   type Employee,
   type SecondJob,
@@ -48,7 +46,6 @@ import { withField } from "../usecases/input-field";
 import type { AppState, OnFailure } from "./useAppState";
 import { OutOfScopeNote } from "./OutOfScope";
 import { StatusMessage, useStatusMessage } from "./StatusMessage";
-import { TableScroll } from "./TableScroll";
 import { LongHint } from "./LongHint";
 
 type Props = Readonly<{
@@ -80,27 +77,21 @@ function blankEmployee(): Employee {
 }
 
 export function EmployeesPanel({ state, user, onError }: Props) {
-  const today = toBusinessDate(state.dependencies.now());
   const { employees, workStyles } = state.dependencies.repositories;
   const everyone = employees.list();
-  // 人数が多い会社でも、番号か氏名か所属で探せるようにする（使いやすさの採点 X-08、AC-K53）
-  const [query, setQuery] = useState("");
-  const words = query
-    .trim()
-    .split(/\s+/)
-    .filter((w) => w !== "");
-  const shown = everyone.filter((employee) =>
-    words.every((word) =>
-      [employee.id, employee.name, employee.department].some((field) =>
-        field.includes(word),
-      ),
-    ),
-  );
   const styles = workStyles.list();
   const [editing, setEditing] = useState<{
     employee: Employee;
     isNew: boolean;
   }>();
+  // 変えずにやめた時は、押した行へ戻る。長い一覧で、どこまで見たかを探し直さないように（AC-H22）
+  const returnTo = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (editing !== undefined) return;
+    returnTo.current?.focus({ preventScroll: true });
+    returnTo.current?.scrollIntoView?.({ block: "center" });
+    returnTo.current = null;
+  }, [editing]);
   const [status, setStatus] = useStatusMessage();
   const [csvStatus, setCsvStatus] = useStatusMessage();
   // 開くかどうかは最初に開いた時だけ決める。読み込みで人が増えても欄を閉じず、結果を見せたままにする
@@ -175,6 +166,8 @@ export function EmployeesPanel({ state, user, onError }: Props) {
             }, onFailure);
             onError(message);
             if (message === undefined) {
+              // 保存した時は、上に出る知らせを見せる
+              returnTo.current = null;
               setEditing(undefined);
               setStatus(
                 editing.isNew
@@ -185,92 +178,16 @@ export function EmployeesPanel({ state, user, onError }: Props) {
           }}
         />
       )}
-      {/* 名前に「所属」を入れると、登録の欄の「所属」と取り違えるため、探せる項目は説明に書く */}
-      <label>
-        一覧を絞り込む
-        <input
-          type="search"
-          value={query}
-          aria-describedby="employee-query-hint"
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </label>
-      <p className="hint" id="employee-query-hint">
-        番号、氏名、所属のどれかの一部を入れます。
-      </p>
-      <p className="hint" aria-live="polite">
-        {words.length === 0
-          ? `${everyone.length}人`
-          : `${everyone.length}人のうち${shown.length}人`}
-      </p>
-      <TableScroll label="従業員の一覧">
-        <table>
-          <caption>従業員の一覧</caption>
-          <thead>
-            <tr>
-              <th>番号</th>
-              <th>氏名</th>
-              <th>所属</th>
-              <th>上長</th>
-              <th>代理承認者</th>
-              <th>権限</th>
-              <th>勤務形態</th>
-              <th>入社日</th>
-              <th>退職日</th>
-              <th>変更</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((employee) => (
-              <tr key={employee.id}>
-                <td>{employee.id}</td>
-                <td className="nowrap">{employee.name}</td>
-                {/* 所属と日付とボタンは折り返さず、1文字ずつ縦に折れないようにする（使いやすさの採点 X-07） */}
-                {/* 適用日を過ぎた異動は、新しい所属と上長で出す。先の異動は日付と行き先を添える（要件 H-06） */}
-                <td className="nowrap">
-                  {employeeOn(employee, today).department}
-                  {employee.transfer !== undefined &&
-                    today < employee.transfer.effectiveDate && (
-                      <span className="hint">
-                        （{employee.transfer.effectiveDate}から
-                        {employee.transfer.department}）
-                      </span>
-                    )}
-                </td>
-                <td>{employeeOn(employee, today).managerId ?? ""}</td>
-                <td>{employee.delegateId ?? ""}</td>
-                <td>
-                  {employee.roles.map((role) => roleLabels[role]).join("、")}
-                </td>
-                <td>
-                  {styleName(
-                    workStyleIdOn(
-                      employee,
-                      toBusinessDate(state.dependencies.now()),
-                    ),
-                  )}
-                </td>
-                <td className="nowrap">{employee.hireDate}</td>
-                <td className="nowrap">{employee.retireDate ?? ""}</td>
-                <td>
-                  {/* 行の番号を見える文字で繰り返さず、読み上げではどの人かが分かるようにする（X-08） */}
-                  <button
-                    type="button"
-                    className="nowrap"
-                    aria-label={`${employee.id}を変える`}
-                    onClick={() => {
-                      setStatus(undefined);
-                      setEditing({ employee, isNew: false });
-                    }}
-                  >
-                    変える
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableScroll>
+      <EmployeeList
+        state={state}
+        everyone={everyone}
+        styleName={styleName}
+        onEdit={(employee, button) => {
+          returnTo.current = button;
+          setStatus(undefined);
+          setEditing({ employee, isNew: false });
+        }}
+      />
       {/*
        * CSV は年に数回の道具なので、毎日使う一覧の下にたたむ。登録が1人以下の初めの時は、まとめて入れられるよう開いておく。AC-K87
        * 読み込んだ結果は、押した所の近くに出す
@@ -333,6 +250,12 @@ function EmployeeForm({
   const [employee, setEmployee] = useState(initial);
   const { record, fieldProps, isInvalid } = useFieldErrors();
   const [minor, setMinor] = useState(initial.adultDate !== undefined);
+  // 欄は一覧の上に開く。下の方の行で押した時も、開いたことが見えるように移る（AC-H22）
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    formRef.current?.focus({ preventScroll: true });
+    formRef.current?.scrollIntoView?.({ block: "start" });
+  }, []);
   const others = everyone.filter(({ id }) => id !== initial.id);
   const update = (change: Partial<Employee>) =>
     setEmployee((current) => ({ ...current, ...change }));
@@ -356,7 +279,13 @@ function EmployeeForm({
   };
 
   return (
-    <form onSubmit={submit}>
+    <form
+      ref={formRef}
+      className="employee-form"
+      tabIndex={-1}
+      aria-label={isNew ? "新しい従業員" : `${initial.name}の変更`}
+      onSubmit={submit}
+    >
       <fieldset>
         <legend>
           {isNew ? "新しい従業員" : `${initial.id} ${initial.name}を変える`}

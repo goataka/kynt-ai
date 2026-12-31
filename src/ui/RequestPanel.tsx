@@ -139,7 +139,7 @@ export function RequestPanel({
       : correctionDate === undefined
         ? PunchKind.clockIn
         : PunchKind.clockOut;
-  const [correction, setCorrection] = useState<CorrectionForm>({
+  const [enteredCorrection, setCorrection] = useState<CorrectionForm>({
     kind: firstPunchKind,
     time: "",
     nextDay: undefined,
@@ -184,8 +184,13 @@ export function RequestPanel({
       dependencies.repositories.punches.listByEmployee(applicant.id),
     ).get(targetDate) ?? [];
   const replacedPunch = originals.find(
-    (p) => p.id === correction.replacesPunchId,
+    (p) => p.id === enteredCorrection.replacesPunchId,
   );
+  // 日や人を変えて一覧に無くなった打刻は、置き換えない。画面に「なし」と出しながら、前の日の打刻を消さないように（不具合 D-105）
+  const correction = {
+    ...enteredCorrection,
+    replacesPunchId: replacedPunch?.id ?? "",
+  };
   const correctionDay =
     isCorrection && isDateText(targetDate) && correction.time !== ""
       ? correctionDayOf(

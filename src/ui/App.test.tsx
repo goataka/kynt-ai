@@ -3781,7 +3781,7 @@ describe("申請と承認の画面", () => {
 
     await screen.findByText(/E009を変えました/);
     const list = screen.getByRole("table", { name: "従業員の一覧" });
-    expect(within(list).getByText(/（2027-04-01から開発）/)).toBeTruthy();
+    expect(within(list).getByText("2027-04-01から開発へ異動")).toBeTruthy();
   });
 
   it("AC-H01 H-01 人事が従業員を登録し、システム管理者がパスワードを発行すると、その人がログインできる", async () => {
@@ -5655,6 +5655,98 @@ describe("従業員の管理の一覧", () => {
     });
     expect(change.textContent).toBe("変える");
   });
+
+  describe("AC-H22 予定と期限、在籍、変える欄", () => {
+    const openEmployees = async (count = 0) => {
+      vi.setSystemTime(new Date("2026-12-18T10:00:00+09:00"));
+      const store = createMemoryStore();
+      render(<App store={store} />);
+      await loadDemo();
+      const { employees } = createCollectionRepositories(store);
+      const find = (id: string) =>
+        employees.list().find((employee) => employee.id === id)!;
+      employees.save({
+        ...find("E005"),
+        transfer: {
+          effectiveDate: "2027-01-01",
+          department: "営業",
+          managerId: "E001",
+        },
+      });
+      employees.save({ ...find("E009"), retireDate: "2026-12-10" });
+      for (let n = 0; n < count; n += 1)
+        employees.save({ ...find("E006"), id: `X${n}`, name: `量 ${n}` });
+      await loginAs("E002");
+      fireEvent.click(screen.getByRole("button", { name: "従業員" }));
+    };
+    const rows = () =>
+      within(screen.getByRole("table", { name: "従業員の一覧" }))
+        .getAllByRole("row")
+        .slice(1);
+    const rowOf = (id: string) =>
+      rows().find((row) => row.textContent.includes(id));
+
+    it("変えるボタンの隣に、これから変わることが出て、上長は氏名で出る。予定のある人だけに絞れる", async () => {
+      await openEmployees();
+      const cells = [...rowOf("E005")!.children].map((c) => c.textContent);
+      expect(cells.slice(0, 5)).toEqual([
+        "伊藤 大輔 E005",
+        "変える",
+        "2027-01-01から営業へ異動",
+        "開発",
+        "鈴木 健一",
+      ]);
+      const only = screen.getByLabelText(/^予定や期限のある人だけ/);
+      const count = Number(
+        /（(\d+)人）/.exec(only.closest("label")!.textContent)![1],
+      );
+      expect(count).toBeLessThan(rows().length);
+      fireEvent.click(only);
+      expect(rows()).toHaveLength(count);
+      expect(rowOf("E005")).toBeTruthy();
+    });
+
+    it("初めは在籍中の人だけを出し、退職した人は選ぶと退職日とともに出る。すべての列には入社日と代理承認者もある", async () => {
+      await openEmployees();
+      expect(rowOf("E009")).toBeUndefined();
+      fireEvent.change(screen.getByLabelText("在籍"), {
+        target: { value: "retired" },
+      });
+      expect(rows()).toHaveLength(1);
+      expect(rowOf("E009")!.textContent).toContain("2026-12-10");
+      const headers = () =>
+        screen.getAllByRole("columnheader").map((h) => h.textContent);
+      expect(headers()).not.toContain("代理承認者");
+      fireEvent.click(screen.getByLabelText("すべての列を出す"));
+      expect(headers()).toEqual(
+        expect.arrayContaining(["入社日", "代理承認者", "退職日"]),
+      );
+    });
+
+    it("「変える」を押すと開いた欄へ移り、やめると押したボタンへ戻る", async () => {
+      await openEmployees();
+      const change = screen.getByRole("button", { name: "E005を変える" });
+      fireEvent.click(change);
+      expect(document.activeElement).toBe(
+        screen.getByRole("form", { name: "伊藤 大輔の変更" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+      expect(document.activeElement).toBe(change);
+    });
+
+    it("50人より多い時は50人ずつ足し、足した初めの人へキーボードの位置が移る", async () => {
+      await openEmployees(60);
+      fireEvent.change(screen.getByLabelText("一覧を絞り込む"), {
+        target: { value: "量" },
+      });
+      expect(rows()).toHaveLength(50);
+      fireEvent.click(
+        screen.getByRole("button", { name: "さらに10人を見る（残り10人）" }),
+      );
+      expect(rows()).toHaveLength(60);
+      expect(document.activeElement).toBe(rows()[50]);
+    });
+  });
 });
 
 describe("打刻修正の働く場所", () => {
@@ -5831,6 +5923,64 @@ describe("打刻を置き換える打刻修正の働く場所", () => {
       target: { value: "office" },
     });
     expect(location()).toBe("office");
+  });
+});
+
+describe("置き換える打刻を選んだ後で、対象の日を変えた時（D-105）", () => {
+  it("AC-D17 前の日の打刻は置き換えず、画面の「なし（打刻を足す）」のとおりに申請する", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const dayBefore = (days: number) =>
+      toBusinessDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
+    const { punches } = createCollectionRepositories(store);
+    for (const days of [2, 1]) {
+      const date = dayBefore(days);
+      for (const [kind, time] of [
+        ["clockIn", "09:00"],
+        ["clockOut", "20:00"],
+      ] as const) {
+        punches.append({
+          id: `${days}-${kind}`,
+          employeeId: "E010",
+          kind,
+          location: "office",
+          punchedAt: new Date(`${date}T${time}:00+09:00`).toISOString(),
+        });
+      }
+    }
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    change("申請の種類", "punchCorrection");
+    change("対象の日", dayBefore(1));
+    change("置き換える打刻", "1-clockOut");
+    change("対象の日", dayBefore(2));
+    expect(
+      (screen.getByLabelText("置き換える打刻") as HTMLSelectElement).value,
+    ).toBe("");
+    expect(
+      (
+        screen.getByLabelText(
+          "次の日の打刻（0時を越えた退勤など）",
+        ) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
+    change("時刻", "19:30");
+    change("理由（必須）", "退勤の押し間違い");
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    expect(
+      createCollectionRepositories(store)
+        .requests.list()
+        .find((r) => r.applicantId === "E010" && r.kind === "punchCorrection")
+        ?.correctedPunch,
+    ).toEqual({
+      kind: "clockOut",
+      location: "office",
+      punchedAt: new Date(`${dayBefore(2)}T19:30:00+09:00`).toISOString(),
+    });
   });
 });
 
