@@ -567,9 +567,25 @@ test.describe("画面を送れない時に、確かめを開くボタンを続�
       await prepareApproval(page, ["2026-12-16", "2026-12-18"], ["E006"]);
       await page.setViewportSize({ width: 1024, height: 2100 });
       await openTab(page, "承認");
-      await openers["月の確定を承認する"]!(page, 0).click();
-      await openers["月の確定を承認する"]!(page, 1).click();
+      const open = openers["月の確定を承認する"]!(page, 1);
+      const proceed = page.locator("[data-proceed]");
+      await open.click();
+      const box = (await proceed.boundingBox())!;
+      await page.getByRole("button", { name: "やめる" }).click();
+      expect(await roomOf(page)).toBe(0);
+      // 確かめるボタンの来る所を押したことにして、同じ欄を開く。行の高さや書体が変わっても、必ず余白の要る形になる
+      const at = {
+        x: box.x + box.width / 2,
+        y: box.y + box.height / 2,
+      };
+      await open.dispatchEvent("click", {
+        clientX: at.x,
+        clientY: at.y,
+        detail: 1,
+      });
       expect(await roomOf(page)).toBeGreaterThan(0);
+      const moved = (await proceed.boundingBox())!;
+      expect(moved.y > at.y || moved.y + moved.height < at.y).toBe(true);
       await page.getByRole("button", { name: "やめる" }).click();
       expect(await roomOf(page)).toBe(0);
     },
@@ -999,6 +1015,84 @@ test(
         }),
       );
       expect(problems, `幅${width}`).toEqual([]);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+        `幅${width}`,
+      ).toBe(0);
+    }
+  },
+);
+
+test(
+  "AC-G33 承認待ちの月の確定は、パソコンでは1件が1行で列がそろい、長い氏名でも、どの幅でも申請と月の確定が枠の中に収まる",
+  { tag: ["@UC-06", "@P-03"] },
+  async ({ page }) => {
+    await prepareApproval(page, threeDays);
+    // 12月は、要確認の日が何種類もあり、深夜と休日の時間もある。いちばん行が込み合う形
+    await page.evaluate(() => {
+      const edit = (name: string, change: (list: Saved[]) => Saved[]) => {
+        const key = Object.keys(localStorage).find((k) => k.endsWith(name))!;
+        const list = JSON.parse(localStorage.getItem(key)!) as Saved[];
+        localStorage.setItem(key, JSON.stringify(change(list)));
+      };
+      type Saved = Record<string, unknown>;
+      edit("monthlyCloses", (list) => [
+        ...list,
+        {
+          ...list.find(({ employeeId }) => employeeId === "E005"),
+          id: "E004:2026-12",
+          employeeId: "E004",
+          month: "2026-12",
+        },
+      ]);
+      edit("employees", (list) =>
+        list.map((one) =>
+          one.id === "E004" ? { ...one, name: "長谷川ウィリアム 健太郎" } : one,
+        ),
+      );
+    });
+    await page.reload();
+    for (const width of [320, 360, 393, 768, 1024, 1279, 1280, 1300, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openTab(page, "承認");
+      await expect(closeCards(page)).toHaveCount(5);
+      for (const cards of [requestCards(page), closeCards(page)]) {
+        const { problems, places } = await cards.evaluateAll((rows) => {
+          const frame = rows[0]!.parentElement!.getBoundingClientRect();
+          return {
+            problems: rows.flatMap((row) =>
+              [...row.querySelectorAll(":scope > :not(.sr-only), button")]
+                .map((place) => ({
+                  box: place.getBoundingClientRect(),
+                  name: `${place.className} ${place.textContent}`,
+                }))
+                .filter(
+                  ({ box }) =>
+                    box.width > 1 &&
+                    (box.left < frame.left - 0.5 ||
+                      box.right > frame.right + 0.5),
+                )
+                .map(({ name }) => name),
+            ),
+            // ボタンが行ごとに同じ列に並ぶか
+            places: new Set(
+              rows.map((row) =>
+                Math.round(
+                  [...row.querySelectorAll("button")]
+                    .at(-1)!
+                    .getBoundingClientRect().left,
+                ),
+              ),
+            ).size,
+          };
+        });
+        expect(problems, `幅${width}`).toEqual([]);
+        expect(places, `幅${width}`).toBe(1);
+      }
       expect(
         await page.evaluate(
           () =>

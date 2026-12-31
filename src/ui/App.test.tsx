@@ -2814,7 +2814,9 @@ describe("申請と承認の画面", () => {
       fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
       const item = within(
         screen.getByRole("list", { name: "承認待ちの月の確定" }),
-      ).getByText(new RegExp(`${name}：`)).parentElement!;
+      )
+        .getByText(new RegExp(`${name}：`))
+        .closest("li")!;
       expect(within(item).getByText(expected)).toBeTruthy();
     }
   });
@@ -2829,9 +2831,9 @@ describe("申請と承認の画面", () => {
       fireEvent.click(screen.getByRole("button", { name: "このまま確定する" }));
     };
     const card = () =>
-      within(
-        screen.getByRole("list", { name: "承認待ちの月の確定" }),
-      ).queryByText(/^田中 翔太：/)?.parentElement;
+      within(screen.getByRole("list", { name: "承認待ちの月の確定" }))
+        .queryByText(/^田中 翔太：/)
+        ?.closest("li");
     const press = (name: string) =>
       fireEvent.click(within(card()!).getByRole("button", { name }));
     confirmMonth();
@@ -2918,8 +2920,9 @@ describe("申請と承認の画面", () => {
     await switchUser("E003");
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
-    const item =
-      within(closes).getByText(/田中 翔太：2026-12分/).parentElement!;
+    const item = within(closes)
+      .getByText(/田中 翔太：2026-12分/)
+      .closest("li")!;
     // 承認の前に、要確認の日の数と中身がカードに出る（AC-G21）
     expect(item.textContent).toMatch(/要確認の日が\d+日あります（.+\d+日/);
     fireEvent.click(
@@ -3041,9 +3044,9 @@ describe("申請と承認の画面", () => {
     await loginAs("E003");
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
     const card = within(
-      within(
-        screen.getByRole("list", { name: "承認待ちの月の確定" }),
-      ).getByText(/^渡辺 拓也：/).parentElement!,
+      within(screen.getByRole("list", { name: "承認待ちの月の確定" }))
+        .getByText(/^渡辺 拓也：/)
+        .closest("li")!,
     );
     // 書いている間は、上の文と件数を変えない（書いている欄を動かさない）。まとめての欄を開く時に外す
     const hint = () => screen.getByText(/要確認の日が無い月が/).textContent;
@@ -3164,7 +3167,9 @@ describe("申請と承認の画面", () => {
     await renderWithDemoData("E003");
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
-    const item = within(closes).getByText(/2026-11分/).parentElement!;
+    const item = within(closes)
+      .getByText(/2026-11分/)
+      .closest("li")!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
@@ -3212,7 +3217,9 @@ describe("申請と承認の画面", () => {
     await switchUser("E002");
     fireEvent.click(screen.getByRole("button", { name: "承認（1件）" }));
     const closes = screen.getByRole("list", { name: "承認待ちの月の確定" });
-    const item = within(closes).getByText(/高橋 誠：2026-12分/).parentElement!;
+    const item = within(closes)
+      .getByText(/高橋 誠：2026-12分/)
+      .closest("li")!;
     fireEvent.click(
       within(item).getByRole("button", { name: "月の確定を承認する" }),
     );
@@ -7330,7 +7337,9 @@ describe("先月の残りの知らせ", () => {
     fireEvent.click(screen.getByRole("button", { name: /^承認/ }));
     const card = within(
       screen.getByRole("list", { name: "承認待ちの月の確定" }),
-    ).getByText(/^伊藤 大輔：2026-12/).parentElement!;
+    )
+      .getByText(/^伊藤 大輔：2026-12/)
+      .closest("li")!;
     fireEvent.click(
       within(card).getByRole("button", { name: "月の確定を差し戻す" }),
     );
