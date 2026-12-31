@@ -51,6 +51,8 @@ async function focusedLabel(page: Page) {
  */
 async function tabTo(target: Locator, { max = 200 } = {}) {
   const page = target.page();
+  // 打刻の直後は、続けて押さないようボタンが少しの間だけ押せない。その間に Tab で回り切ると、移れないと誤る
+  await expect(target).toBeEnabled();
   const back = await target.evaluate((el) => {
     const active = document.activeElement;
     if (!active || active === document.body) return false;
