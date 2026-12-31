@@ -313,7 +313,10 @@ async function expectPublishedImageMatches(
 export async function expectTimesheetFirstView(page: Page, rows: number) {
   await openTab(page, "勤務表");
   await page.evaluate(() => window.scrollTo(0, 0));
-  const table = page.getByRole("table", { name: /勤務表/ });
+  // スマートフォンの幅では、表ではなく1日1行の一覧（AC-K109）
+  const table = page
+    .getByRole("table", { name: /勤務表/ })
+    .or(page.getByRole("list", { name: /勤務表/ }));
   // 落ちた時に、どの帯が高いかが分かるよう、表より上の部分の位置と高さを添える
   const layout = await page.evaluate(() =>
     [
@@ -336,7 +339,7 @@ export async function expectTimesheetFirstView(page: Page, rows: number) {
   ).toBeInViewport({ ratio: 1 });
   // 表は横に動かして読むため（AC-K44）、行が縦に画面の中に収まっているかで確かめる
   const row = await table
-    .locator("tbody tr")
+    .locator("tbody tr, .day-item")
     .nth(rows - 1)
     .boundingBox();
   const height = page.viewportSize()?.height ?? 0;

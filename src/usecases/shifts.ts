@@ -237,6 +237,47 @@ export type ShiftMonthInput = Readonly<{
   onCall?: Readonly<Record<string, boolean>>;
 }>;
 
+/** 1か月単位の変形で、変形期間が始まったので割り当てを変えられない時の理由 */
+const variableFixedReasonOf = (dependencies: Dependencies, period: Period) =>
+  toBusinessDate(dependencies.now()) >= period.first
+    ? `変形期間（${period.first}から${period.last}）が始まったので、この期間の割り当ては変えられません（労働基準法第32条の2）。`
+    : undefined;
+
+type YearlySchedule = Readonly<{
+  months: readonly string[];
+  index: number;
+  whole: Period;
+  deadline: string;
+}>;
+
+/** 1年単位の変形で、決める期限を過ぎたので割り当てを変えられない時の理由 */
+const yearlyFixedReasonOf = (
+  dependencies: Dependencies,
+  yearly: YearlySchedule,
+) => {
+  if (toBusinessDate(dependencies.now()) <= yearly.deadline) return undefined;
+  return yearly.index <= 0
+    ? `対象期間（${yearly.whole.first}から${yearly.whole.last}）が始まったので、最初の月の割り当ては変えられません（労働基準法第32条の4）。`
+    : `この月の労働日と時間は、月の初日の30日前（${yearly.deadline}）までに決めます。決めた後は変えられません（労働基準法第32条の4第2項）。`;
+};
+
+/**
+ * その月の勤務パターンを変えられない時の理由。変えられる時は undefined。オンコールの待機は変えられる
+ * 全員の表（AC-B45）で、選ぶ前に示すために使う。保存する時の確かめ（planShiftMonth）と同じ文にする
+ */
+export function shiftFixedReasonOf(
+  dependencies: Dependencies,
+  { period, variable }: ReturnType<typeof shiftMonthOf>,
+): string | undefined {
+  if (variable?.yearly)
+    return yearlyFixedReasonOf(dependencies, variable.yearly);
+  return variable && variableFixedReasonOf(dependencies, period);
+}
+
+/** 締めた月に入る日を変えようとした時の理由。要件 G-02 */
+export const shiftClosedReasonOf = (date: string) =>
+  `${date}は締めた月に入るので、シフトを変えられません。締めの解除は、人事・労務かシステム管理者が締めと出力のタブで行います。`;
+
 /**
  * 1か月単位の変形の割り当てを確かめる。要件 B-07
  * 変形期間（締めの期間）が始まった後は、その期間の割り当てを変えられない（昭63.1.1 基発1号）
@@ -248,11 +289,8 @@ function variableProblemOf(
   variable: Readonly<{ frameMinutes: number }>,
   scheduledAfter: () => number,
 ) {
-  if (toBusinessDate(dependencies.now()) >= period.first) {
-    throw new ShiftRuleError(
-      `変形期間（${period.first}から${period.last}）が始まったので、この期間の割り当ては変えられません（労働基準法第32条の2）。`,
-    );
-  }
+  const fixed = variableFixedReasonOf(dependencies, period);
+  if (fixed !== undefined) throw new ShiftRuleError(fixed);
   const total = scheduledAfter();
   if (total > variable.frameMinutes) {
     throw new ShiftRuleError(
@@ -267,21 +305,11 @@ function variableProblemOf(
  */
 function yearlyProblemOf(
   dependencies: Dependencies,
-  yearly: Readonly<{
-    months: readonly string[];
-    index: number;
-    whole: Period;
-    deadline: string;
-  }>,
+  yearly: YearlySchedule,
   scheduledDays: () => readonly { date: string; scheduledMinutes: number }[],
 ) {
-  if (toBusinessDate(dependencies.now()) > yearly.deadline) {
-    throw new ShiftRuleError(
-      yearly.index <= 0
-        ? `対象期間（${yearly.whole.first}から${yearly.whole.last}）が始まったので、最初の月の割り当ては変えられません（労働基準法第32条の4）。`
-        : `この月の労働日と時間は、月の初日の30日前（${yearly.deadline}）までに決めます。決めた後は変えられません（労働基準法第32条の4第2項）。`,
-    );
-  }
+  const fixed = yearlyFixedReasonOf(dependencies, yearly);
+  if (fixed !== undefined) throw new ShiftRuleError(fixed);
   const problems = yearlyScheduleProblemsOf(
     yearly.whole,
     yearly.months.length,
@@ -370,9 +398,7 @@ export function planShiftMonth(
     isClosedOn(dependencies, employee.id, date),
   );
   if (closed) {
-    throw new ShiftRuleError(
-      `${closed.date}は締めた月に入るので、シフトを変えられません。締めの解除は、人事・労務かシステム管理者が締めと出力のタブで行います。`,
-    );
+    throw new ShiftRuleError(shiftClosedReasonOf(closed.date));
   }
   const yearly = current.variable?.yearly;
   if (yearly && changes.length > 0) {

@@ -11,6 +11,7 @@ export const rowClasses = [
   "tab-group",
   "sub-tabs",
   "stage-filter",
+  "shift-picker-choices",
 ];
 
 const childrenOf = (node) =>
