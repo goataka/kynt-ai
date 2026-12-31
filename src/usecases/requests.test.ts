@@ -698,6 +698,69 @@ describe("打刻修正の時刻 要件 D-02、G-02", () => {
     });
   });
 
+  describe("対象の日と違う日の退勤の置き換え（D-105）", () => {
+    /** E004 が 12/9 と 12/10 に、9時から20時まで働いた */
+    function twoDays() {
+      const dependencies = setup();
+      for (const date of ["2026-12-09", "2026-12-10"]) {
+        for (const [kind, time] of [
+          ["clockIn", "09:00"],
+          ["clockOut", "20:00"],
+        ] as const) {
+          dependencies.repositories.punches.append({
+            id: `${date}-${kind}`,
+            employeeId: "E004",
+            kind,
+            location: "office",
+            punchedAt: new Date(`${date}T${time}:00+09:00`).toISOString(),
+          });
+        }
+      }
+      return dependencies;
+    }
+    const wrongTarget: SubmitInput = {
+      ...correctionOf("2026-12-09", "2026-12-09T19:30", "2026-12-10-clockOut"),
+      correctedPunch: {
+        ...correctionOf("2026-12-09", "2026-12-09T19:30").correctedPunch!,
+        kind: "clockOut",
+        replacesPunchId: "2026-12-10-clockOut",
+      },
+    };
+
+    it("L-32 AC-D17 次の日の勤務の退勤は置き換えられない。選び直すと申請できる", () => {
+      const dependencies = twoDays();
+      expect(() => submitRequest(dependencies, wrongTarget)).toThrow(
+        "置き換える打刻の日（2026-12-10）が、対象の日（2026-12-09）と違います。「置き換える打刻」を選び直してください。",
+      );
+      expect(dependencies.repositories.requests.list()).toEqual([]);
+      expect(
+        submitRequest(dependencies, {
+          ...wrongTarget,
+          correctedPunch: {
+            ...wrongTarget.correctedPunch!,
+            replacesPunchId: "2026-12-09-clockOut",
+          },
+        }).status,
+      ).toBe("pending");
+    });
+
+    it("L-32 AC-D17 前の版で出された申請は、承認できない", () => {
+      const dependencies = twoDays();
+      dependencies.repositories.requests.save({
+        ...wrongTarget,
+        id: "legacy",
+        status: "pending",
+        requestedAt: "2026-12-10T12:00:00.000Z",
+        deciderId: undefined,
+        decidedAt: undefined,
+        decisionComment: "",
+      });
+      expect(() =>
+        decideRequest(dependencies, decide("legacy", "E003", "approved")),
+      ).toThrow("置き換える打刻の日（2026-12-10）");
+    });
+  });
+
   it("L-32 AC-D17 置き換える打刻が対象の日のものでなければ、申請できない", () => {
     const dependencies = setup();
     dependencies.repositories.punches.append({

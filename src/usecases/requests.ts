@@ -399,18 +399,34 @@ function validateCorrectedPunch(
   }
   assertNotFuture(dependencies, corrected);
   assertInTargetWork(dependencies, input, corrected);
-  const replacesId = corrected.replacesPunchId;
-  if (replacesId === undefined) return;
-  const replaced = dependencies.repositories.punches
-    .listByEmployee(input.applicantId)
-    .find(({ id }) => id === replacesId);
+  assertReplacesTargetWork(dependencies, input, corrected);
+}
+
+/**
+ * 置き換える打刻が、対象の日の打刻か、対象の日の勤務に入る次の日の打刻か。AC-D17
+ * 次の日の退勤は、次の日の勤務のものかもしれない。勤務の日を見ずに通すと、画面に出ないまま、次の日の打刻が消える（不具合 D-105）
+ * 前の版で出した申請にも効くよう、承認の時にも確かめる
+ */
+function assertReplacesTargetWork(
+  dependencies: Dependencies,
+  { applicantId, targetDate }: Pick<SubmitInput, "applicantId" | "targetDate">,
+  { replacesPunchId }: CorrectedPunch,
+) {
+  if (replacesPunchId === undefined) return;
+  const originals =
+    dependencies.repositories.punches.listByEmployee(applicantId);
+  const replaced = originals.find(({ id }) => id === replacesPunchId);
   if (!replaced) {
     throw new RequestRuleError("置き換える打刻が見つかりません。");
   }
   const replacedOn = toBusinessDate(replaced.punchedAt);
-  if (!onTargetWork(replacedOn, replaced.kind)) {
+  // 選ぶ一覧（申請の画面の「置き換える打刻」）と同じ分け方
+  const inTargetWork = workDateGroupsOf(dependencies, applicantId, originals)
+    .get(targetDate)
+    ?.some(({ id }) => id === replacesPunchId);
+  if (replacedOn !== targetDate && inTargetWork !== true) {
     throw new RequestRuleError(
-      `置き換える打刻の日（${replacedOn}）が、対象の日（${input.targetDate}）と違います。`,
+      `置き換える打刻の日（${replacedOn}）が、対象の日（${targetDate}）と違います。「置き換える打刻」を選び直してください。`,
     );
   }
 }
@@ -1072,6 +1088,7 @@ export function decideRequest(
         assertNotFuture(dependencies, punch);
         // 申請の後に次の日の出勤が入ると、打刻が次の日の勤務に入る。承認の時にも確かめる（AC-C41）
         assertInTargetWork(dependencies, request, punch);
+        assertReplacesTargetWork(dependencies, request, punch);
       }
       changedDates.push(...assertWorkDatesNotClosed(dependencies, request));
     }

@@ -5834,6 +5834,64 @@ describe("打刻を置き換える打刻修正の働く場所", () => {
   });
 });
 
+describe("置き換える打刻を選んだ後で、対象の日を変えた時（D-105）", () => {
+  it("AC-D17 前の日の打刻は置き換えず、画面の「なし（打刻を足す）」のとおりに申請する", async () => {
+    const store = createMemoryStore();
+    render(<App store={store} />);
+    await loadDemo();
+    const dayBefore = (days: number) =>
+      toBusinessDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
+    const { punches } = createCollectionRepositories(store);
+    for (const days of [2, 1]) {
+      const date = dayBefore(days);
+      for (const [kind, time] of [
+        ["clockIn", "09:00"],
+        ["clockOut", "20:00"],
+      ] as const) {
+        punches.append({
+          id: `${days}-${kind}`,
+          employeeId: "E010",
+          kind,
+          location: "office",
+          punchedAt: new Date(`${date}T${time}:00+09:00`).toISOString(),
+        });
+      }
+    }
+    await loginAs("E010");
+    fireEvent.click(screen.getByRole("button", { name: "申請" }));
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    change("申請の種類", "punchCorrection");
+    change("対象の日", dayBefore(1));
+    change("置き換える打刻", "1-clockOut");
+    change("対象の日", dayBefore(2));
+    expect(
+      (screen.getByLabelText("置き換える打刻") as HTMLSelectElement).value,
+    ).toBe("");
+    expect(
+      (
+        screen.getByLabelText(
+          "次の日の打刻（0時を越えた退勤など）",
+        ) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
+    change("時刻", "19:30");
+    change("理由（必須）", "退勤の押し間違い");
+    fireEvent.click(screen.getByRole("button", { name: "申請する" }));
+
+    expect(
+      createCollectionRepositories(store)
+        .requests.list()
+        .find((r) => r.applicantId === "E010" && r.kind === "punchCorrection")
+        ?.correctedPunch,
+    ).toEqual({
+      kind: "clockOut",
+      location: "office",
+      punchedAt: new Date(`${dayBefore(2)}T19:30:00+09:00`).toISOString(),
+    });
+  });
+});
+
 describe("承認で未確定に戻る月の知らせ（新-71）", () => {
   it("AC-G20 確定した月を変える申請は、承認の前に未確定に戻ることを知らせ、承認すると未確定に戻る", async () => {
     const store = createMemoryStore();
