@@ -464,9 +464,8 @@ describe("同じ日に重なる休暇（D-107）", () => {
     ).toThrow(holiday);
   });
 
-  it("L-11 AC-E49 振替で出勤日にした休日は年次有給休暇を取れ、振替で休みにした日は取れない。先に出した年休は、承認の時に次にすることを示して断る", async () => {
+  it("L-11 AC-E49 振替で出勤日にした休日は年次有給休暇を取れ、振替で休みにした日は取れない。振替の承認より前に出した年休は、承認の時に次にすることを示して断る", async () => {
     const { dependencies } = await setup(now);
-    const early = submit(dependencies, LeaveUnit.full, "私用", "2026-12-22");
     const swap = submitRequest(dependencies, {
       applicantId: "E004",
       kind: "holidaySwap",
@@ -475,6 +474,8 @@ describe("同じ日に重なる休暇（D-107）", () => {
       reason: "棚卸し",
       correctedPunch: undefined,
     });
+    // 振替が承認されるまでは、今の区分のとおり
+    const early = submit(dependencies, LeaveUnit.full, "私用", "2026-12-22");
     expect(() =>
       submit(dependencies, LeaveUnit.full, "私用", "2026-12-19"),
     ).toThrow("休日なので");
@@ -495,6 +496,54 @@ describe("同じ日に重なる休暇（D-107）", () => {
     expect(() =>
       submit(dependencies, LeaveUnit.full, "私用", "2026-12-22"),
     ).toThrow("休日なので");
+  });
+
+  it("L-11 L-16 AC-D41 年次有給休暇のある日は、後から振替で休みにできない。振替が承認待ちの間に年休が承認された時も、振替を承認できない", async () => {
+    const { dependencies } = await setup(now);
+    const swapTo = (swapDate: string) =>
+      submitRequest(dependencies, {
+        applicantId: "E004",
+        kind: "holidaySwap",
+        targetDate: "2026-12-19",
+        swapDate,
+        reason: "棚卸し",
+        correctedPunch: undefined,
+      });
+    const leave = submit(dependencies, LeaveUnit.morning, "私用", "2026-12-22");
+    expect(() => swapTo("2026-12-22")).toThrow(
+      "2026-12-22には承認待ちの年次有給休暇があります。",
+    );
+    approve(dependencies, leave.id);
+    expect(() => swapTo("2026-12-22")).toThrow(
+      "2026-12-22には承認された年次有給休暇があります。",
+    );
+
+    const swap = swapTo("2026-12-23");
+    const later = submit(dependencies, LeaveUnit.full, "私用", "2026-12-23");
+    approve(dependencies, later.id);
+    expect(() => approve(dependencies, swap.id)).toThrow(
+      "差し戻して、休暇の無い出勤日で出し直してもらってください。",
+    );
+    const { requests, settings } = dependencies.repositories;
+    requests.save({
+      ...later,
+      kind: "compensatoryLeave",
+      leave: undefined,
+      status: "approved",
+    });
+    expect(() => approve(dependencies, swap.id)).toThrow("承認された代休");
+    // 会社が決めた休暇は、休日を含めて数える決まりの会社もあるので見ない
+    const own = settings
+      .get()
+      .leaveTypes.find(
+        ({ id }) => !["annual", "childCare", "familyCare"].includes(id),
+      )!;
+    requests.save({
+      ...later,
+      leave: { typeId: own.id, unit: LeaveUnit.full },
+      status: "approved",
+    });
+    approve(dependencies, swap.id);
   });
 
   it("AC-E49 シフトの人は、その月の割り当てがまだ無ければ申請でき、割り当てができた後は、割り当ての無い日を断る", async () => {
