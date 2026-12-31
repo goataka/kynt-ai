@@ -363,4 +363,123 @@ describe("今日の出勤の状況（M-02）", () => {
     });
     expect(stateOf("E010")).toBe("休暇");
   });
+
+  /** 2026-12-25（金）の日本時間 */
+  const on = (time: string) =>
+    new Date(`2026-12-25T${time}:00+09:00`).toISOString();
+  const personOf = (dependencies: Dependencies, id: string) =>
+    todayStatusOf(dependencies, find(dependencies, "E002"))
+      .flatMap((g) => g.people.map((p) => ({ ...p, label: g.label })))
+      .find((p) => p.employeeId === id)!;
+  const punchAt = (
+    dependencies: Dependencies,
+    employeeId: string,
+    kind: "clockIn" | "clockOut",
+    punchedAt: string,
+  ) =>
+    dependencies.repositories.punches.append({
+      id: `${employeeId}-${punchedAt}`,
+      employeeId,
+      kind,
+      location: "office",
+      punchedAt,
+    });
+
+  it("AC-M09 始業を過ぎても打刻の無い人に印を付け、未出勤の初めに出す。始業の時刻ちょうどでは付けない", async () => {
+    const before = await setup(on("09:00"));
+    expect(personOf(before.dependencies, "E010")).toMatchObject({
+      label: "未出勤",
+      plan: "09:00から",
+      isLate: false,
+    });
+
+    const { dependencies } = await setup(on("09:01"));
+    expect(personOf(dependencies, "E010").isLate).toBe(true);
+    // シフトと変形は、その日の割り当ての始業で見る（E035 は早番の7:00、E034 は遅番の13:00、E036 は9:00）
+    expect(personOf(dependencies, "E035")).toMatchObject({
+      plan: "07:00から",
+      isLate: true,
+    });
+    expect(personOf(dependencies, "E034")).toMatchObject({
+      plan: "13:00から",
+      isLate: false,
+    });
+    expect(personOf(dependencies, "E036")).toMatchObject({
+      plan: "09:00から",
+      isLate: true,
+    });
+    const flags = todayStatusOf(dependencies, find(dependencies, "E002"))
+      .find((g) => g.label === "未出勤")!
+      .people.map((p) => p.isLate);
+    expect(flags).toEqual([...flags].sort((a, b) => Number(b) - Number(a)));
+
+    punchAt(dependencies, "E010", "clockIn", on("09:01"));
+    expect(personOf(dependencies, "E010").isLate).toBe(false);
+  });
+
+  it("AC-M09 出勤の時刻を自分で決める人（フレックス、裁量労働、管理監督者）には、始業を過ぎた印を付けない", async () => {
+    const { dependencies } = await setup(on("15:00"));
+    expect(personOf(dependencies, "E005")).toMatchObject({
+      label: "未出勤",
+      plan: "コアタイム 11:00から",
+      isLate: false,
+    });
+    for (const id of ["E006", "E003"])
+      expect(personOf(dependencies, id), id).toMatchObject({
+        label: "未出勤",
+        plan: "",
+        isLate: false,
+      });
+  });
+
+  it("AC-M09 休暇は単位だけを出し、健康や家族の事情が分かる種類の名前は出さない", async () => {
+    const { dependencies } = await setup(on("10:00"));
+    const base = dependencies.repositories.requests
+      .list()
+      .find((r) => r.kind === "leave" && r.status === "approved")!;
+    dependencies.repositories.requests.save({
+      ...base,
+      id: "AC-M09-leave",
+      applicantId: "E010",
+      targetDate: "2026-12-25",
+      leave: { typeId: "childNursing", unit: "full" },
+    });
+    const person = personOf(dependencies, "E010");
+    expect(person.label).toBe("休暇");
+    expect(JSON.stringify(person)).not.toMatch(/看護|childNursing/);
+  });
+
+  it("AC-M09 出勤と退勤の時刻は今日の勤務のものを出し、0時をまたいで続く勤務は始まった時刻を出す。前の日で終わった勤務は出さない", async () => {
+    const { dependencies } = await setup(on("18:30"));
+    punchAt(dependencies, "E010", "clockIn", on("08:50"));
+    punchAt(dependencies, "E010", "clockOut", on("12:00"));
+    punchAt(dependencies, "E010", "clockIn", on("13:00"));
+    punchAt(dependencies, "E010", "clockOut", on("18:05"));
+    expect(personOf(dependencies, "E010")).toMatchObject({
+      label: "退勤",
+      clockIn: on("08:50"),
+      clockOut: on("18:05"),
+    });
+
+    const night = await setup(on("03:00"));
+    const start = "2026-12-24T13:00:00.000Z";
+    // E034 の試しのデータの12月24日の打刻と混ざらないよう、打刻の無い人で試す
+    night.dependencies.repositories.employees.save({
+      ...find(night.dependencies, "E034"),
+      id: "N1",
+    });
+    punchAt(night.dependencies, "N1", "clockIn", start);
+    expect(personOf(night.dependencies, "N1")).toMatchObject({
+      label: "勤務中",
+      clockIn: start,
+      clockOut: undefined,
+    });
+    punchAt(night.dependencies, "N1", "clockOut", on("02:00"));
+    // 割り当ての無い人なので休日に入る。前の日の時刻は出さない
+    expect(personOf(night.dependencies, "N1")).toMatchObject({
+      label: "休日",
+      clockIn: undefined,
+      clockOut: undefined,
+    });
+  });
 });

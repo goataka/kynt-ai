@@ -1,5 +1,5 @@
 import { approverIdsFor } from "../domain/approval";
-import { toBusinessDate } from "../domain/business-date";
+import { toBusinessDate, toBusinessTime } from "../domain/business-date";
 import { closingPeriodOf, monthOfDate } from "../domain/closing";
 import {
   employeeOn,
@@ -9,7 +9,10 @@ import {
   type Employee,
 } from "../domain/employee";
 import { CloseStage } from "../domain/monthly-close";
-import { PunchKind } from "../domain/punch";
+import type { LeaveDetail } from "../domain/leave";
+import { PunchKind, type Punch } from "../domain/punch";
+import { WorkStyleKind, type WorkStyle } from "../domain/work-style";
+import { leaveTextOn } from "./leave-text";
 import { healthCheckThresholdMinutes } from "../domain/overtime-agreement";
 import type { Role } from "../domain/role";
 import {
@@ -25,7 +28,7 @@ import {
   todayStateLabels,
   todayStateOf,
   todayStateOrder,
-  type TodayState,
+  TodayState,
 } from "../domain/today-status";
 import { absenceOn } from "../domain/absence";
 import { effectivePunchesOf } from "./attendance";
@@ -206,15 +209,27 @@ export function statusSummaryOf(
   };
 }
 
+export type TodayPerson = PersonRef &
+  Readonly<{
+    department: string;
+    /** 今日の勤務の初めの出勤と、終わりの退勤。0時をまたいで続く勤務は、始まった日の時刻 */
+    clockIn: string | undefined;
+    clockOut: string | undefined;
+    /** 始業の時刻、コアタイム、休暇の単位。休暇の種類は、健康や家族の事情が分かることがあるので出さない */
+    plan: string;
+    /** 始業を過ぎたのに打刻が無い。時刻を自分で決める人（フレックス、裁量労働、管理監督者）には付けない */
+    isLate: boolean;
+  }>;
+
 export type TodayGroup = Readonly<{
   state: TodayState;
   label: string;
-  people: readonly PersonRef[];
+  people: readonly TodayPerson[];
 }>;
 
 /**
  * 今日の出勤の状況。人事・労務と経営者は全員、上長は自分が承認する部下だけ
- * 今日に在籍していない人は出さない。要件 M-02、受け入れ基準 AC-M04、J-02
+ * 今日に在籍していない人は出さない。要件 M-02、受け入れ基準 AC-M04、AC-M09、J-02
  */
 export function todayStatusOf(
   dependencies: Dependencies,
@@ -226,40 +241,107 @@ export function todayStatusOf(
   const wide = wideRoles.some((role) => user.roles.includes(role));
   const { closingDay } = dependencies.repositories.settings.get();
   const month = monthOfDate(today, closingDay);
-  // 今日がその人の出勤日か。勤務表の記録なし、遅刻と欠勤と同じ見方を使う。D-041、RT-10
-  const isWorkdayOf = (employee: Employee) =>
-    scheduledWorkdayOf(
-      dependencies,
-      employee,
-      monthlyTimesheetOf(dependencies, employee, month),
-    )(today);
   const people = employees
     .filter(
       (e) =>
         isEmployedOn(e, today) && (wide || approves(user, e, employees, today)),
     )
     .map((employee) => {
-      const isWorkday = isWorkdayOf(employee);
+      const timesheet = monthlyTimesheetOf(dependencies, employee, month);
+      const punches = effectivePunchesOf(dependencies, employee.id);
+      const leave = takenLeavesOf(dependencies, employee.id).find(
+        ({ date }) => date === today,
+      );
       const state = todayStateOf({
-        punches: effectivePunchesOf(dependencies, employee.id),
+        punches,
         now: now.toISOString(),
         // 育児休業や休職などの期間も、勤務表の記録なしと同じく休暇に入れる。AC-E24
         hasLeave:
-          takenLeavesOf(dependencies, employee.id).some(
-            (leave) => leave.date === today,
-          ) || absenceOn(employee.absencePeriods, today) !== undefined,
-        isWorkday,
+          leave !== undefined ||
+          absenceOn(employee.absencePeriods, today) !== undefined,
+        // 今日がその人の出勤日か。勤務表の記録なし、遅刻と欠勤と同じ見方を使う。D-041、RT-10
+        isWorkday: scheduledWorkdayOf(dependencies, employee, timesheet)(today),
       });
-      return { state, employee };
-    });
+      const style = timesheet.styleOn(today);
+      return {
+        employeeId: employee.id,
+        name: employee.name,
+        department: employeeOn(employee, today).department,
+        state,
+        ...todayTimesOf(punches, state, now),
+        plan: todayPlanOf(
+          dependencies,
+          employee.id,
+          today,
+          state,
+          style,
+          leave,
+        ),
+        isLate:
+          state === TodayState.notYet &&
+          (startTimeOf(style) ?? "24:00") < toBusinessTime(now.toISOString()),
+      };
+    })
+    .toSorted((a, b) => Number(b.isLate) - Number(a.isLate));
   return todayStateOrder.map((state) => ({
     state,
     label: todayStateLabels[state],
-    people: people
-      .filter((p) => p.state === state)
-      .map(({ employee }) => ({
-        employeeId: employee.id,
-        name: employee.name,
-      })),
+    people: people.filter((p) => p.state === state),
   }));
+}
+
+/** 出勤と退勤の時刻。勤務の無い人（未出勤、休暇、休日）は、前の日の打刻を出さないよう空にする */
+function todayTimesOf(
+  punches: readonly Punch[],
+  state: TodayState,
+  now: Date,
+): Pick<TodayPerson, "clockIn" | "clockOut"> {
+  const none = { clockIn: undefined, clockOut: undefined };
+  if (
+    state !== TodayState.working &&
+    state !== TodayState.onBreak &&
+    state !== TodayState.left
+  )
+    return none;
+  const sorted = punches
+    .filter((p) => Date.parse(p.punchedAt) <= now.getTime())
+    .toSorted((a, b) => a.punchedAt.localeCompare(b.punchedAt));
+  const last = sorted.findLast((p) => p.kind === PunchKind.clockIn);
+  if (!last) return none;
+  const day = toBusinessDate(last.punchedAt);
+  // 1日に2回出勤した人は、初めの出勤から見せる
+  const first = sorted.find(
+    (p) => p.kind === PunchKind.clockIn && toBusinessDate(p.punchedAt) === day,
+  );
+  const end =
+    state === TodayState.left
+      ? sorted.findLast((p) => p.kind === PunchKind.clockOut)
+      : undefined;
+  return { clockIn: first?.punchedAt, clockOut: end?.punchedAt };
+}
+
+/** 会社が決めた始業の時刻。フレックス、裁量労働、管理監督者は自分で決めるので、計算用の時刻があっても出さない */
+const startTimeOf = ({ kind, startTime }: WorkStyle) =>
+  kind === WorkStyleKind.flex ||
+  kind === WorkStyleKind.discretionary ||
+  kind === WorkStyleKind.manager
+    ? undefined
+    : startTime;
+
+function todayPlanOf(
+  dependencies: Dependencies,
+  employeeId: string,
+  today: string,
+  state: TodayState,
+  style: WorkStyle,
+  leave: LeaveDetail | undefined,
+) {
+  if (leave) return leaveTextOn(dependencies, employeeId, today, leave);
+  if (state === TodayState.dayOff || state === TodayState.onLeave) return "";
+  if (style.kind === WorkStyleKind.flex)
+    return style.coreStartTime
+      ? `コアタイム ${style.coreStartTime}から`
+      : "フレックス";
+  const start = startTimeOf(style);
+  return start ? `${start}から` : "";
 }
