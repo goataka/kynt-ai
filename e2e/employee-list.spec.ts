@@ -164,6 +164,8 @@ test(
         });
         for (const edits of [false, true]) {
           await open.click();
+          // 開いた直後に同じ所を押した分は受けない（上の守り）。読むためにマウスを動かしてから押す
+          await page.mouse.move(0, 0);
           if (edits) {
             await form.getByLabel("従業員の氏名（必須）").fill("書きかけ");
             await form.getByRole("button", { name: "やめる" }).click();
