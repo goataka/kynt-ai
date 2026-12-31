@@ -31,6 +31,11 @@ import {
   TodayState,
 } from "../domain/today-status";
 import { absenceOn } from "../domain/absence";
+import {
+  DayNote,
+  dayNoteLabels,
+  dayNoteOf,
+} from "../domain/substitute-holiday";
 import { effectivePunchesOf } from "./attendance";
 import type { Dependencies } from "./dependencies";
 import { leaveSummaryOf, takenLeavesOf } from "./leave";
@@ -241,6 +246,7 @@ export function todayStatusOf(
   const wide = wideRoles.some((role) => user.roles.includes(role));
   const { closingDay } = dependencies.repositories.settings.get();
   const month = monthOfDate(today, closingDay);
+  const requests = dependencies.repositories.requests.list();
   const people = employees
     .filter(
       (e) =>
@@ -252,12 +258,19 @@ export function todayStatusOf(
       const leave = takenLeavesOf(dependencies, employee.id).find(
         ({ date }) => date === today,
       );
+      // 承認された代休の日は、出勤日でも休み。AC-D21
+      const isCompensatory =
+        dayNoteOf(
+          today,
+          requests.filter(({ applicantId }) => applicantId === employee.id),
+        ) === DayNote.compensatoryLeave;
       const state = todayStateOf({
         punches,
         now: now.toISOString(),
         // 育児休業や休職などの期間も、勤務表の記録なしと同じく休暇に入れる。AC-E24
         hasLeave:
           leave !== undefined ||
+          isCompensatory ||
           absenceOn(employee.absencePeriods, today) !== undefined,
         // 今日がその人の出勤日か。勤務表の記録なし、遅刻と欠勤と同じ見方を使う。D-041、RT-10
         isWorkday: scheduledWorkdayOf(dependencies, employee, timesheet)(today),
@@ -269,14 +282,9 @@ export function todayStatusOf(
         department: employeeOn(employee, today).department,
         state,
         ...todayTimesOf(punches, state, now),
-        plan: todayPlanOf(
-          dependencies,
-          employee.id,
-          today,
-          state,
-          style,
-          leave,
-        ),
+        plan: isCompensatory
+          ? dayNoteLabels.compensatoryLeave
+          : todayPlanOf(dependencies, employee.id, today, state, style, leave),
         isLate:
           state === TodayState.notYet &&
           (startTimeOf(style) ?? "24:00") < toBusinessTime(now.toISOString()),

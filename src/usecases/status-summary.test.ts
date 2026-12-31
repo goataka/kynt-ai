@@ -432,6 +432,30 @@ describe("今日の出勤の状況（M-02）", () => {
       });
   });
 
+  it("AC-M09 AC-D21 承認された代休の人は、未出勤に入れず休暇に出し、始業を過ぎた印を付けない。承認を待つ間は付ける", async () => {
+    const { dependencies } = await setup(on("11:00"));
+    const { requests } = dependencies.repositories;
+    const request = {
+      ...requests.list()[0]!,
+      id: "AC-M09-compensatory",
+      applicantId: "E010",
+      kind: "compensatoryLeave" as const,
+      targetDate: "2026-12-25",
+      leave: undefined,
+    };
+    requests.save({ ...request, status: "pending" });
+    expect(personOf(dependencies, "E010")).toMatchObject({
+      label: "未出勤",
+      isLate: true,
+    });
+    requests.save({ ...request, status: "approved" });
+    expect(personOf(dependencies, "E010")).toMatchObject({
+      label: "休暇",
+      plan: "代休",
+      isLate: false,
+    });
+  });
+
   it("AC-M09 休暇は単位だけを出し、健康や家族の事情が分かる種類の名前は出さない", async () => {
     const { dependencies } = await setup(on("10:00"));
     const base = dependencies.repositories.requests
