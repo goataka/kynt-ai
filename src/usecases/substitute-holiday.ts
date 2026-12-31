@@ -24,6 +24,8 @@ import {
   weekWithoutHoliday,
   type HolidaySwap,
 } from "../domain/substitute-holiday";
+import { isFamilyLeaveType } from "../domain/family-leave";
+import { annualLeaveTypeId } from "../domain/leave";
 import { variableDayTypeOf } from "../domain/shift";
 import { isVariableKind } from "../domain/work-style";
 import { usableAssignmentsOf } from "./shift-assignments";
@@ -128,6 +130,34 @@ function weekProblemOf(
     : `振り替えると、${week}から始まる週に休日が1日も無くなります。毎週少なくとも1回の休日が要ります（労働基準法第35条）。`;
 }
 
+/**
+ * 休みにする日にある、働く日に取る休み（年次有給休暇、子の看護等休暇、介護休暇、代休）の申請
+ * 後から休日にすると、休みの日に休暇を使ったことになり、残りが減ったままになる（D-109）
+ */
+const restOnWorkdayOf = (
+  requests: readonly AttendanceRequest[],
+  workday: string,
+  statuses: readonly RequestStatus[],
+) =>
+  requests.find(
+    (r) =>
+      r.targetDate === workday &&
+      statuses.includes(r.status) &&
+      (r.kind === RequestKind.compensatoryLeave ||
+        (r.kind === RequestKind.leave &&
+          r.leave !== undefined &&
+          (r.leave.typeId === annualLeaveTypeId ||
+            isFamilyLeaveType(r.leave.typeId)))),
+  );
+
+const restLabelOf = (dependencies: Dependencies, rest: AttendanceRequest) =>
+  rest.kind === RequestKind.compensatoryLeave
+    ? "代休"
+    : (dependencies.repositories.settings
+        .get()
+        .leaveTypes.find(({ id }) => id === rest.leave?.typeId)?.name ??
+      "休暇");
+
 export type HolidaySwapInput = Readonly<{
   applicantId: EmployeeId;
   targetDate: string;
@@ -157,6 +187,15 @@ export function holidaySwapProblemOf(
   const taken = [holiday, workday].find((d) => swapOn(d, requests));
   if (taken !== undefined) {
     return `${taken}は、ほかの振替の申請に入っています。`;
+  }
+  const rest = restOnWorkdayOf(requests, workday, [
+    RequestStatus.pending,
+    RequestStatus.approved,
+  ]);
+  if (rest !== undefined) {
+    const state =
+      rest.status === RequestStatus.pending ? "承認待ちの" : "承認された";
+    return `${workday}には${state}${restLabelOf(dependencies, rest)}があります。休みにする日には、休暇の無い出勤日を選んでください。`;
   }
   return weekProblemOf(dependencies, applicantId, {
     holiday,
@@ -192,6 +231,14 @@ export function holidaySwapApprovalProblemOf(
   }
   if (request.swapDate === undefined) {
     return "休みにする出勤日がありません。";
+  }
+  const rest = restOnWorkdayOf(
+    requestsOf(dependencies, request.applicantId),
+    request.swapDate,
+    [RequestStatus.approved],
+  );
+  if (rest !== undefined) {
+    return `休みにする日（${request.swapDate}）には、承認された${restLabelOf(dependencies, rest)}があります。差し戻して、休暇の無い出勤日で出し直してもらってください。`;
   }
   return weekProblemOf(dependencies, request.applicantId, {
     holiday: request.targetDate,

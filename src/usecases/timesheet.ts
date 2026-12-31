@@ -44,6 +44,8 @@ import {
 } from "../domain/work-style";
 import { calendarFor, DayType, dayTypeOf } from "../domain/calendar";
 import {
+  DayNote,
+  dayNoteOf,
   holidaySwapsOf,
   isCompensatoryLeaveOn,
 } from "../domain/substitute-holiday";
@@ -434,7 +436,7 @@ export function scheduledWorkdayOf(
   employee: Employee,
   timesheet: Pick<
     ReturnType<typeof monthlyTimesheetOf>,
-    "result" | "styleOn" | "patternOn"
+    "result" | "styleOn" | "patternOn" | "requests"
   >,
 ): (date: string) => boolean {
   const settings = dependencies.repositories.settings.get();
@@ -450,13 +452,17 @@ export function scheduledWorkdayOf(
     timesheet.result.days.map((day) => [day.date, day.dayType]),
   );
   return (date) => {
+    // 振替は、割り当てより先に見る。シフトと変形の人は、出勤日にした日に割り当てが無く、休みにした日に割り当てが残るため（不具合 D-108）
+    const note = dayNoteOf(date, timesheet.requests);
+    if (note === DayNote.swappedWorkday) return true;
+    if (note === DayNote.swappedHoliday) return false;
     const dayStyle = timesheet.styleOn(date);
     // シフトは、割り当てのある日が出勤日。会社の休日でも割り当てがあれば出勤日
     if (dayStyle.kind === WorkStyleKind.shift) {
       return timesheet.patternOn(date) !== undefined;
     }
     const isWorkday = dayTypes.get(date) === DayType.workday;
-    // 変形労働時間制は、割り当てがあり、振替で休みにしていない日
+    // 変形労働時間制は、割り当てのある日
     if (usesPatterns(dayStyle.kind)) {
       return isWorkday && timesheet.patternOn(date) !== undefined;
     }
@@ -572,6 +578,29 @@ export function leaveWorkdayOf(
   }
   return (
     personalDayTypeFor(dependencies, employee.id)(date) === DayType.workday
+  );
+}
+
+/**
+ * 本人が休暇を申請できない休日か。働く日と決まっていない日は、休日と決めつけない
+ * シフトと変形労働時間制の人は、その月の割り当てがまだ1日も無ければ、先に休みの希望を出せるように申請できる
+ */
+export function isDecidedHoliday(
+  dependencies: Dependencies,
+  employee: Employee,
+  date: string,
+): boolean {
+  if (leaveWorkdayOf(dependencies, employee, date)) return false;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const timesheet = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    monthOfDate(date, closingDay),
+  );
+  const { kind } = timesheet.styleOn(date);
+  if (kind !== WorkStyleKind.shift && !usesPatterns(kind)) return true;
+  return timesheet.result.days.some(
+    (day) => timesheet.patternOn(day.date) !== undefined,
   );
 }
 
