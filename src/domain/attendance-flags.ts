@@ -2,7 +2,7 @@ import type { AttendanceRequest } from "./request";
 import { RequestKind, RequestStatus } from "./request";
 import { DayType } from "./calendar";
 import type { DailyResult } from "./time-calculation";
-import { WorkStyleKind, type WorkStyle } from "./work-style";
+import { hasSetHours, type WorkStyle } from "./work-style";
 
 /**
  * 1日の実労働が16時間を超えたら長時間の印を付ける。打刻は上限で切らない
@@ -41,12 +41,7 @@ export function discrepancyOf(
   requests: readonly AttendanceRequest[],
   today: string,
 ): string | undefined {
-  if (
-    (style.kind !== WorkStyleKind.fixed &&
-      style.kind !== WorkStyleKind.shift) ||
-    day.date >= today ||
-    day.missingClockOut
-  ) {
+  if (!hasSetHours(style.kind) || day.date >= today || day.missingClockOut) {
     return undefined;
   }
   const worked =

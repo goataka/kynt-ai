@@ -401,18 +401,34 @@ function validateCorrectedPunch(
   }
   assertNotFuture(dependencies, corrected);
   assertInTargetWork(dependencies, input, corrected);
-  const replacesId = corrected.replacesPunchId;
-  if (replacesId === undefined) return;
-  const replaced = dependencies.repositories.punches
-    .listByEmployee(input.applicantId)
-    .find(({ id }) => id === replacesId);
+  assertReplacesTargetWork(dependencies, input, corrected);
+}
+
+/**
+ * 置き換える打刻が、対象の日の打刻か、対象の日の勤務に入る次の日の打刻か。AC-D17
+ * 次の日の退勤は、次の日の勤務のものかもしれない。勤務の日を見ずに通すと、画面に出ないまま、次の日の打刻が消える（不具合 D-105）
+ * 前の版で出した申請にも効くよう、承認の時にも確かめる
+ */
+function assertReplacesTargetWork(
+  dependencies: Dependencies,
+  { applicantId, targetDate }: Pick<SubmitInput, "applicantId" | "targetDate">,
+  { replacesPunchId }: CorrectedPunch,
+) {
+  if (replacesPunchId === undefined) return;
+  const originals =
+    dependencies.repositories.punches.listByEmployee(applicantId);
+  const replaced = originals.find(({ id }) => id === replacesPunchId);
   if (!replaced) {
     throw new RequestRuleError("置き換える打刻が見つかりません。");
   }
   const replacedOn = toBusinessDate(replaced.punchedAt);
-  if (!onTargetWork(replacedOn, replaced.kind)) {
+  // 選ぶ一覧（申請の画面の「置き換える打刻」）と同じ分け方
+  const inTargetWork = workDateGroupsOf(dependencies, applicantId, originals)
+    .get(targetDate)
+    ?.some(({ id }) => id === replacesPunchId);
+  if (replacedOn !== targetDate && inTargetWork !== true) {
     throw new RequestRuleError(
-      `置き換える打刻の日（${replacedOn}）が、対象の日（${input.targetDate}）と違います。`,
+      `置き換える打刻の日（${replacedOn}）が、対象の日（${targetDate}）と違います。「置き換える打刻」を選び直してください。`,
     );
   }
 }
@@ -872,6 +888,51 @@ function hourlyAnnualDetailOf(
       };
 }
 
+/** 申請の中身を、比べられる文字にする。理由と、代わりに申請した人は入れない */
+const contentOf = (
+  r: Omit<SubmitInput, "applicantId" | "reason" | "proxyId">,
+) =>
+  JSON.stringify([
+    r.kind,
+    r.targetDate,
+    r.plannedMinutes,
+    r.swapDate,
+    r.sourceRequestId,
+    [r.leave?.typeId, r.leave?.unit, r.leave?.hours],
+    ...[r.correctedPunch, r.breakEndPunch].map((p) => [
+      p?.kind,
+      p?.punchedAt,
+      p?.location,
+      p?.replacesPunchId,
+    ]),
+  ]);
+
+/**
+ * 承認待ちの申請と同じ中身の申請を断る。続けて押したり、送れたか分からずに押し直したりして、同じ申請が何件も承認する人に届かないように（不具合 D-106、AC-D39）
+ * 違う理由を書いた時は通す。朝と夜に同じ長さの残業をする時など、別の申請のことがあるため
+ */
+function assertNotSubmittedTwice(
+  dependencies: Dependencies,
+  input: SubmitInput,
+) {
+  const content = contentOf(input);
+  const reason = input.reason.trim();
+  const twice = dependencies.repositories.requests
+    .list()
+    .some(
+      (r) =>
+        r.applicantId === input.applicantId &&
+        r.status === RequestStatus.pending &&
+        (reason === "" || r.reason.trim() === reason) &&
+        contentOf(r) === content,
+    );
+  if (twice) {
+    throw new RequestRuleError(
+      "同じ中身の申請が、もう承認待ちにあります。別の申請なら、違いが分かる理由を書いてください。",
+    );
+  }
+}
+
 export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   const proxyId =
     input.proxyId === undefined || input.proxyId === input.applicantId
@@ -911,6 +972,7 @@ export function submitRequest(dependencies: Dependencies, input: SubmitInput) {
   }
   assertNotRetired(dependencies, input.applicantId, "申請");
   assertBeforeRetirement(dependencies, input);
+  assertNotSubmittedTwice(dependencies, input);
   validateSubmit(dependencies, input);
   assertNotClosed(dependencies, input.applicantId, input.targetDate);
   if (input.correctedPunch) {
@@ -1085,6 +1147,7 @@ export function decideRequest(
         assertNotFuture(dependencies, punch);
         // 申請の後に次の日の出勤が入ると、打刻が次の日の勤務に入る。承認の時にも確かめる（AC-C41）
         assertInTargetWork(dependencies, request, punch);
+        assertReplacesTargetWork(dependencies, request, punch);
       }
       changedDates.push(...assertWorkDatesNotClosed(dependencies, request));
     }

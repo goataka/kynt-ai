@@ -15,7 +15,7 @@ import { noticesFor } from "./notices";
 import { decideRequest, submitRequest } from "./requests";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
 import { createTestDependencies } from "./test-dependencies";
-import { monthlyTimesheetOf } from "./timesheet";
+import { attentionByDateOf, monthlyTimesheetOf } from "./timesheet";
 import { saveWorkStyle, WorkStyleRuleError } from "./work-styles";
 
 /*
@@ -752,6 +752,37 @@ describe("1か月単位の変形の人の、割り当てで決まる休日と振
       scheduledHolidayMinutes: 0,
     });
     expect(dayOf("2026-12-17").dayType).toBe(DayType.scheduledHoliday);
+  });
+
+  it("L-32 AC-C44 D-103 振替で出勤した日は、休みにした日の所定と比べる。所定どおりなら「残業の申請なし」を付けず、超えると付ける", () => {
+    const flagsAfter = (extra: readonly [PunchKind, string][]) => {
+      const context = setupAssigned();
+      const request = swap(context, "2026-12-16", "2026-12-17");
+      approve(context, request.id);
+      work(context, "2026-12-16");
+      for (const [kind, time] of extra)
+        context.dependencies.repositories.punches.append({
+          id: `AC-C44-${kind}`,
+          employeeId: "E011",
+          kind,
+          location: "office",
+          punchedAt: new Date(`2026-12-16T${time}:00+09:00`).toISOString(),
+        });
+      context.setNow("2027-01-05T00:00:00Z");
+      return attentionByDateOf(
+        context.dependencies,
+        context.target,
+        "2026-12",
+      ).get("2026-12-16");
+    };
+
+    expect(flagsAfter([])).toBeUndefined();
+    expect(
+      flagsAfter([
+        ["clockIn", "18:10"],
+        ["clockOut", "20:00"],
+      ]),
+    ).toEqual(["残業の申請なし"]);
   });
 
   it("L-13 AC-B27 割り当ての無い平日に働いた時間は、所定休日の時間で、所定外にしない", () => {

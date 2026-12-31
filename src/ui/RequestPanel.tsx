@@ -44,6 +44,7 @@ import {
 } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
+import { useRepeatedSubmit } from "./useRepeatedSubmit";
 import { useFieldErrors } from "./field-error";
 import { DayLabel } from "./DayLabel";
 import { focusAfterPress } from "./focus-in-view";
@@ -151,7 +152,7 @@ function RequestForm({
       : correctionDate === undefined
         ? PunchKind.clockIn
         : PunchKind.clockOut;
-  const [correction, setCorrection] = useState<CorrectionForm>(
+  const [enteredCorrection, setCorrection] = useState<CorrectionForm>(
     original === undefined
       ? { ...draft.correction, kind: firstPunchKind }
       : draft.correction,
@@ -192,8 +193,13 @@ function RequestForm({
       dependencies.repositories.punches.listByEmployee(applicant.id),
     ).get(targetDate) ?? [];
   const replacedPunch = originals.find(
-    (p) => p.id === correction.replacesPunchId,
+    (p) => p.id === enteredCorrection.replacesPunchId,
   );
+  // 日や人を変えて一覧に無くなった打刻は、置き換えない。画面に「なし」と出しながら、前の日の打刻を消さないように（不具合 D-105）
+  const correction = {
+    ...enteredCorrection,
+    replacesPunchId: replacedPunch?.id ?? "",
+  };
   const correctionDay =
     isCorrection && isDateText(targetDate) && correction.time !== ""
       ? correctionDayOf(
@@ -265,8 +271,23 @@ function RequestForm({
       })
     : undefined;
 
+  const { isRepeated, remember } = useRepeatedSubmit();
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // 理由は送れた後に空にするので、比べる中身に入れない
+    const content = {
+      applicantId: applicant.id,
+      kind,
+      targetDate,
+      correction,
+      breakEndTime,
+      leave,
+      plannedHours,
+      plannedRestMinutes,
+      swapDate,
+      sourceRequestId,
+    };
+    if (reason === "" && isRepeated(content)) return;
     onSubmit();
     // 時刻を作るのも確かめの中で行う。無い日付だと時刻を作る所で例外になり、知らせが出ないため。D-052、AC-D30
     const error = state.run(
@@ -317,7 +338,10 @@ function RequestForm({
           : "申請しました。"
         : undefined,
     );
-    if (!error) setReason("");
+    if (!error) {
+      setReason("");
+      remember(content);
+    }
   };
 
   return (

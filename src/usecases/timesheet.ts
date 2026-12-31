@@ -43,7 +43,10 @@ import {
   type WorkStyle,
 } from "../domain/work-style";
 import { calendarFor, DayType, dayTypeOf } from "../domain/calendar";
-import { holidaySwapsOf } from "../domain/substitute-holiday";
+import {
+  holidaySwapsOf,
+  isCompensatoryLeaveOn,
+} from "../domain/substitute-holiday";
 import { styleWithPattern } from "../domain/shift";
 import {
   closingPeriodOf,
@@ -403,6 +406,25 @@ function calculateMonthlyTimesheet(
 }
 
 /**
+ * その人のその日が、休んでよいと決まっている日か。承認された休暇（半休と時間単位も）、承認された代休、育児休業や休職などの期間
+ * 打刻が無くても、記録なし、欠勤、未出勤にしない（AC-A03、AC-D21、AC-E24）
+ * 別々に書いて、代休が抜けていた（不具合 D-104）ので、休みの種類を足す時は、ここだけに足す
+ */
+export function isExcusedOn(
+  employee: Employee,
+  {
+    leaves,
+    requests,
+  }: Pick<ReturnType<typeof monthlyTimesheetOf>, "leaves" | "requests">,
+): (date: string) => boolean {
+  const leaveDates = new Set(leaves.map(({ date }) => date));
+  return (date) =>
+    leaveDates.has(date) ||
+    isCompensatoryLeaveOn(date, requests) ||
+    absenceOn(employee.absencePeriods, date) !== undefined;
+}
+
+/**
  * その人のその日が、出勤するはずの日か（出勤日）。打刻が無い時に、記録なし、欠勤、未出勤にしてよいかを決める
  * 勤務表の記録なし、遅刻と欠勤、今日の出勤の状況で、同じ見方を使う。別々に書いて食い違ったため（不具合 D-041、RT-10）
  * 日は、その月の締めの期間の中の日
@@ -456,7 +478,7 @@ export function attentionByDateOf(
   const settings = dependencies.repositories.settings.get();
   const { startedOn } = settings;
   const timesheet = monthlyTimesheetOf(dependencies, employee, month);
-  const { result, punchesByDate, leaves, requests, styleOn } = timesheet;
+  const { result, punchesByDate, requests, styleOn } = timesheet;
   // シフトと変形で割り当ての無い日、週の所定労働日数の少ない人の平日は、記録なしにしない。D-025 の水平展開
   // 遅刻と欠勤、今日の出勤の状況と同じ見方を使う。D-041
   const isScheduledWorkday = scheduledWorkdayOf(
@@ -464,7 +486,16 @@ export function attentionByDateOf(
     employee,
     timesheet,
   );
-  const leaveDates = new Set(leaves.map(({ date }) => date));
+  const isExcused = isExcusedOn(employee, timesheet);
+  // 変形の人が振替で出勤する日には割り当てが無く、所定が0になる。働いた分が全部残業に見えないよう、代わりに休みにした日の所定と比べる（D-103、AC-C44）
+  const swaps = isVariableKind(timesheet.style.kind)
+    ? holidaySwapsOf(requests)
+    : [];
+  const comparedStyleOn = (date: string) => {
+    const swap = swaps.find(({ holiday }) => holiday === date);
+    const pattern = swap && timesheet.patternOn(swap.workday);
+    return pattern ? styleWithPattern(timesheet.style, pattern) : styleOn(date);
+  };
   // 前の勤務の退勤から、その日の最初の出勤までが会社の休息の時間に足りない日。月をまたいでも測る。AC-C20、L-50
   const restShortages = restShortagesOf(
     punchesByDate,
@@ -499,14 +530,11 @@ export function attentionByDateOf(
         retireDate: employee.retireDate,
         startedOn,
         hasPunch: (punchesByDate.get(day.date) ?? []).length > 0,
-        // 育児休業や休職などの期間の日は、欠勤ではないので記録なしにしない。AC-E24
-        hasLeave:
-          leaveDates.has(day.date) ||
-          absenceOn(employee.absencePeriods, day.date) !== undefined,
+        hasLeave: isExcused(day.date),
       })
         ? [unrecordedLabel]
         : []),
-      ...flagsOf(day, styleOn(day.date), requests, today),
+      ...flagsOf(day, comparedStyleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
       ...(driverProblems.get(day.date) ?? []),
       // 何分ずれたかを添え、パソコンの記録を別に見なくても確かめられるようにする

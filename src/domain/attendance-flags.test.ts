@@ -94,6 +94,18 @@ describe("L-32 discrepancyOf 申請と実績の乖離", () => {
     ).toBe("休日出勤の申請なし");
   });
 
+  it.each(["variableMonthly", "variableYearly"] as const)(
+    "AC-C44 D-103 変形労働時間制（%s）は、その日の所定と比べ、申請なく長く働くと印が付く",
+    (kind) => {
+      const long: WorkStyle = { ...fixed, kind, scheduledMinutes: 600 };
+      expect(discrepancyOf(day(600), long, [], today)).toBe(undefined);
+      expect(discrepancyOf(day(660), long, [], today)).toBe("残業の申請なし");
+      expect(discrepancyOf(day(660), long, [overtime(60)], today)).toBe(
+        undefined,
+      );
+    },
+  );
+
   it("今日とそれより後の日、打刻漏れの日、所定の時刻が無い勤務形態は見ない", () => {
     expect(
       discrepancyOf(day(0, { date: today }), fixed, [overtime(60)], today),

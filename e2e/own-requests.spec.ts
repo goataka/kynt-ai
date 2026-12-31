@@ -162,3 +162,53 @@ test(
     ).toBeHidden();
   },
 );
+
+for (const by of ["マウス", "Enter"] as const)
+  test(
+    `AC-D38 AC-D39 出し直す時に「申請する」を${by}で続けて押しても、出し直しは1件だけで、前の申請は差し戻しのまま残る（D-106）`,
+    { tag: ["@UC-09", "@P-04"] },
+    async ({ page }) => {
+      await prepareReturned(page);
+      const saved = await page.evaluate(() => JSON.stringify(localStorage));
+      const before = await requestsOf(page);
+      for (const [width, height] of [
+        [320, 640],
+        [393, 851],
+        [1280, 700],
+        [1440, 900],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate((text) => {
+          localStorage.clear();
+          for (const [key, value] of Object.entries(JSON.parse(text)))
+            localStorage.setItem(key, String(value));
+        }, saved);
+        await page.reload();
+        await openTab(page, "申請");
+        await resubmitButton(page).click();
+        await page.getByLabel("対象の日").fill("2026-12-09");
+        const button = page.getByRole("button", {
+          name: "申請する",
+          exact: true,
+        });
+        await button.click({ trial: true });
+        const box = (await button.boundingBox())!;
+        await button.focus();
+        for (let count = 0; count < 4; count += 1) {
+          if (by === "Enter") await page.keyboard.press("Enter");
+          else
+            await page.mouse.click(
+              box.x + box.width / 2,
+              box.y + box.height / 2,
+            );
+          await page.waitForTimeout(150);
+        }
+        const after = await requestsOf(page);
+        expect(Object.keys(after), `幅${width}`).toHaveLength(
+          Object.keys(before).length + 1,
+        );
+        for (const [id, state] of Object.entries(before))
+          expect(after[id]).toBe(state);
+      }
+    },
+  );

@@ -1545,7 +1545,8 @@ thead th {
 /* 上の決まりより後に置く。前に置くと、同じ強さの決まりに負けて効かない（D-090 と同じ） */
 @media (max-width: 600px) {
   .sub-tabs {
-    gap: var(--space-2);
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
   }
 
   .sub-tabs button {
@@ -2494,6 +2495,11 @@ details summary {
   margin: var(--space-3) 0;
 }
 
+/* 欄の間は上の gap で空ける。欄の名前の上下の余白も足すと、スマートフォンで一覧の初めが下へ押される */
+.list-filters > label {
+  margin: 0;
+}
+
 /* 承認待ちのように、1件ずつ判断するものは、1件を1枚のカードにする */
 .request-cards {
   display: grid;
@@ -2946,6 +2952,43 @@ details summary {
   text-align: right;
 }
 
+/* 従業員の一覧（AC-K53、AC-H22） */
+.employee-table > tbody > tr > td {
+  padding-block: var(--space-1);
+  vertical-align: middle;
+}
+
+/* 開いた時に移る先。枠の上の文が、画面の上の端で切れないようにする */
+.employee-form {
+  scroll-margin-top: var(--space-6);
+}
+
+.employee-cards {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.employee-cards > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.employee-cards > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.employee-card-detail {
+  grid-column: 1 / -1;
+}
+
 .history {
   margin-top: var(--space-6);
 }
@@ -3073,6 +3116,113 @@ details summary {
   position: sticky;
   left: 0;
   max-width: min(40rem, 90vw);
+}
+
+/* 切り替えの下の線と、月を選ぶ欄を離す */
+#status-heading ~ .month-picker {
+  margin-top: var(--space-3);
+}
+
+/* 今日の出勤の状況。人数の帯で絞り、1人を1行で見る（AC-M09） */
+.today-at {
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+}
+
+.today-filter {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.today-working {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.today-not-yet {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.today-table tr[data-late] > td,
+.today-people > li[data-late] {
+  background: var(--warn-bg);
+}
+
+.today-people {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: clip;
+}
+
+.today-people > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  align-items: center;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-1);
+  border-top: 1px solid var(--border);
+}
+
+.today-people > li:first-child {
+  border-top: 0;
+}
+
+.today-people .person-link {
+  min-height: 2.75rem;
+  margin-right: var(--space-2);
+}
+
+.today-department {
+  display: inline-block;
+}
+
+.today-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  justify-content: flex-end;
+}
+
+.today-end .day-mark {
+  margin: 0;
+}
+
+.today-wide {
+  grid-column: 1 / -1;
+}
+
+/* 狭い幅では、6つの人数を3つずつ2段に置き、横に動かさずに全部見せる */
+@media (max-width: 59.99rem) {
+  .today-filter {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow-x: visible;
+  }
+
+  .today-filter button {
+    min-width: 0;
+  }
+}
+
+/* スマートフォンでは、2つの絞りを横に並べ、初めの画面に始業を過ぎた人を出す */
+@media (max-width: 600px) {
+  .today-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+  }
+
+  .today-search label {
+    margin: 0;
+  }
+
+  .today-search :is(input, select) {
+    width: 100%;
+  }
 }
 
 /* 状況の一覧の当てはまる人は、1人1行で並べる。AC-M08 */

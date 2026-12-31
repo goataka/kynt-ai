@@ -122,6 +122,9 @@ test(
 
     await test.step("人事の状況の一覧で、36協定の予告に載る（AC-M01）", async () => {
       await openTab(page, "状況");
+      await page
+        .getByRole("button", { name: "気をつけること", exact: true })
+        .click();
       const row = page
         .getByRole("table", {
           name: /^2026-12の、全員（\d+人）の気をつけること$/,
@@ -129,11 +132,13 @@ test(
         .getByRole("row")
         .filter({ hasText: "36協定の予告" });
       await expect(row).toContainText("加藤 恵（E010）");
+      await page.getByRole("button", { name: "締め", exact: true }).click();
       await expect(
         page.getByRole("table", {
           name: /^2026-12の、全員（\d+人）の締めの段階$/,
         }),
       ).toBeVisible();
+      await page.getByRole("button", { name: "所属ごと", exact: true }).click();
       await expect(
         page
           .getByRole("table", {
@@ -147,6 +152,9 @@ test(
     await test.step("経営者にも載り、E010 の上長でない E008 には出ない（AC-M01 AC-M02）", async () => {
       await switchUser(page, "E001");
       await openTab(page, "状況");
+      await page
+        .getByRole("button", { name: "気をつけること", exact: true })
+        .click();
       await expect(
         page
           .getByRole("table", {
@@ -158,6 +166,9 @@ test(
 
       await switchUser(page, "E008");
       await openTab(page, "状況");
+      await page
+        .getByRole("button", { name: "気をつけること", exact: true })
+        .click();
       const items = page.getByRole("table", {
         name: /^2026-12の、あなたが承認する人（\d+人）の気をつけること$/,
       });
@@ -209,6 +220,7 @@ test(
     await punch(page, "2026-12-26T18:00", "退勤");
     await switchUser(page, "E002");
     await openTab(page, "状況");
+    await page.getByRole("button", { name: "所属ごと", exact: true }).click();
     const table = page.getByRole("table", { name: /勤務先ごとの時間/ });
     await expect(table.getByRole("row", { name: /渋谷店/ })).toContainText(
       "1日",
@@ -248,6 +260,9 @@ test(
 
     await test.step("状況の気をつけることで名前を押すと、その人の勤務表が開き、戻ると押した名前に戻る", async () => {
       await openTab(page, "状況");
+      await page
+        .getByRole("button", { name: "気をつけること", exact: true })
+        .click();
       const name = page
         .getByRole("table", { name: /の気をつけること$/ })
         .getByRole("button", { name: "田中 翔太（E004）" })
