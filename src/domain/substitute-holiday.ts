@@ -100,6 +100,19 @@ export const dayNoteLabels: Readonly<Record<DayNote, string>> = {
   compensatoryLeave: "代休",
 };
 
+/** 承認された代休の日か。AC-D21 */
+export function isCompensatoryLeaveOn(
+  date: string,
+  requests: readonly AttendanceRequest[],
+): boolean {
+  return requests.some(
+    (r) =>
+      r.kind === RequestKind.compensatoryLeave &&
+      r.status === RequestStatus.approved &&
+      r.targetDate === date,
+  );
+}
+
 /** 勤務表の日の区分に添える印。承認された振替と代休だけ */
 export function dayNoteOf(
   date: string,
@@ -108,11 +121,7 @@ export function dayNoteOf(
   const swaps = holidaySwapsOf(requests);
   if (swaps.some((s) => s.holiday === date)) return DayNote.swappedWorkday;
   if (swaps.some((s) => s.workday === date)) return DayNote.swappedHoliday;
-  const compensatory = requests.some(
-    (r) =>
-      r.kind === RequestKind.compensatoryLeave &&
-      r.status === RequestStatus.approved &&
-      r.targetDate === date,
-  );
-  return compensatory ? DayNote.compensatoryLeave : undefined;
+  return isCompensatoryLeaveOn(date, requests)
+    ? DayNote.compensatoryLeave
+    : undefined;
 }

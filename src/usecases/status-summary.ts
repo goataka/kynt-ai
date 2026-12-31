@@ -30,7 +30,6 @@ import {
   todayStateOrder,
   TodayState,
 } from "../domain/today-status";
-import { absenceOn } from "../domain/absence";
 import {
   DayNote,
   dayNoteLabels,
@@ -49,6 +48,7 @@ import {
   attentionByDateOf,
   monthlyTimesheetOf,
   rememberingTimesheets,
+  isExcusedOn,
   scheduledWorkdayOf,
 } from "./timesheet";
 import { unrecordedLabel } from "../domain/attendance-flags";
@@ -267,11 +267,8 @@ export function todayStatusOf(
       const state = todayStateOf({
         punches,
         now: now.toISOString(),
-        // 育児休業や休職などの期間も、勤務表の記録なしと同じく休暇に入れる。AC-E24
-        hasLeave:
-          leave !== undefined ||
-          isCompensatory ||
-          absenceOn(employee.absencePeriods, today) !== undefined,
+        // 休暇、代休、育児休業や休職などの期間。勤務表の記録なし、欠勤と同じ見方を使う。D-104
+        hasLeave: isExcusedOn(employee, timesheet)(today),
         // 今日がその人の出勤日か。勤務表の記録なし、遅刻と欠勤と同じ見方を使う。D-041、RT-10
         isWorkday: scheduledWorkdayOf(dependencies, employee, timesheet)(today),
       });
