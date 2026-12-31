@@ -36,11 +36,8 @@ import { RequestStatus } from "../domain/request";
 import { addDays } from "../domain/calendar";
 import { closingPeriodOf } from "../domain/closing";
 import type { Dependencies } from "./dependencies";
+import { unrestedLeavesOf, type UnrestedLeave } from "./unrested-leave";
 import { leaveSummaryOf } from "./leave";
-import {
-  restsTurnedHolidayOf,
-  type RestTurnedHoliday,
-} from "./leave-on-holiday";
 import { closeStageOf, currentMonthOf } from "./monthly-close";
 import { monthlyOvertimeOf, overtimeReportOf } from "./overtime";
 import {
@@ -105,38 +102,60 @@ function leaveNotices(
   );
 }
 
-const fixOf: Readonly<Record<RestTurnedHoliday["cause"], string>> = {
-  shift:
-    "シフトのタブで、その日に勤務パターンを割り当てます。期限を過ぎて変えられない時は、人事・労務が管理簿の日数を確かめます。",
-  calendar:
-    "会社の休日、その人の休日の曜日、勤務形態のどれかが、承認の後に変わっています。人事・労務が見直します。",
-  absence:
-    "育児休業か介護休業の期間に入っています。人事・労務が、期間を見直します。",
+/** 休みの種類ごとの、数えたままになっているものと、人事・労務がすること。労働基準法第39条第7項 */
+const unrestedCounts: Readonly<
+  Record<UnrestedLeave["rest"], Readonly<{ counted: string; recount: string }>>
+> = {
+  annual: {
+    counted: "残りが減り、年5日にも数えたままです。",
+    recount:
+      "人事・労務が、その日を除いて残りと年5日を数え、足りなければ別の日に取ってもらいます。",
+  },
+  family: {
+    counted: "残りが減ったままです。",
+    recount: "人事・労務が、その日を除いて残りを数えます。",
+  },
+  compensatory: {
+    counted: "代休を使ったことになったままです。",
+    recount: "人事・労務が、別の日に代休を取ってもらうかを決めます。",
+  },
 };
 
+/** 休んだことにならないわけと、その後にすること */
+function unrestedTextOf({ date, label, rest, cause }: UnrestedLeave) {
+  const place = `承認された${label}の日（${date}）`;
+  const { counted, recount } = unrestedCounts[rest];
+  if (cause === "worked") {
+    return `は、${place}に働いています。${counted}休んだことにならないので、${recount}`;
+  }
+  const why =
+    cause === "shift"
+      ? "その日を休む時は、シフトのタブで、その日に勤務パターンを割り当てます。割り当てを変えられない時と、休日が正しい時は、"
+      : "会社の休日、その人の休日の曜日、勤務形態のどれかが、承認の後に変わっています。休日が正しい時は、";
+  return `の${place}が、休日になっています。${counted}${why}${recount}`;
+}
+
 /**
- * 承認された年次有給休暇などの日が、後から休日になった知らせ。本人、承認者、人事・労務に。D-110、AC-E50
+ * 承認された年次有給休暇などの日が、休日になったか、その日に働いた知らせ。本人、承認者、人事・労務に。D-110、D-111、AC-E50、AC-E51
  * 前の月の初めから後を見る。それより前は、人事・労務が休暇のタブの一覧で確かめる
  */
-function leaveOnHolidayNotices(
+function unrestedLeaveNotices(
   dependencies: Dependencies,
   employee: Employee,
-): (AddressedNotice & Readonly<{ cause: RestTurnedHoliday["cause"] }>)[] {
+): (AddressedNotice & Readonly<{ cause: UnrestedLeave["cause"] }>)[] {
   if (hasRetiredBy(employee, toBusinessDate(dependencies.now()))) return [];
   const { closingDay } = dependencies.repositories.settings.get();
   const { first } = closingPeriodOf(
     addMonthsTo(currentMonthOf(dependencies), -1),
     closingDay,
   );
-  return restsTurnedHolidayOf(dependencies, employee, first).map(
-    ({ date, label, counted, cause }) => ({
-      employeeId: employee.id,
-      level: "warning",
-      audience: toManagerAndHr,
-      cause,
-      message: `${employee.name}（${employee.id}）の承認された${label}の日（${date}）が、休日になっています。${counted}。${fixOf[cause]}`,
-    }),
-  );
+  return unrestedLeavesOf(dependencies, employee, first).map((leave) => ({
+    employeeId: employee.id,
+    level: "warning",
+    audience: toManagerAndHr,
+    cause: leave.cause,
+    message: `${employee.name}（${employee.id}）${unrestedTextOf(leave)}`,
+  }));
 }
 
 /**
@@ -710,7 +729,7 @@ function employeeNoticesFor(
                 },
         ),
         ...labeled("leave", true, leaveNotices(dependencies, employee)),
-        ...leaveOnHolidayNotices(dependencies, employee).map(
+        ...unrestedLeaveNotices(dependencies, employee).map(
           ({ cause, ...notice }) => ({
             ...notice,
             legal: true,

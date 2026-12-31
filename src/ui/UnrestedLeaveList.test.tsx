@@ -3,14 +3,14 @@ import { LeaveUnit } from "../domain/leave";
 import { loadTestData } from "../demo/test-data";
 import { submitRequest } from "../usecases/requests";
 import { createTestDependencies } from "../usecases/test-dependencies";
-import { LeaveOnHolidayList } from "./LeaveOnHolidayList";
+import { UnrestedLeaveList } from "./UnrestedLeaveList";
 
-it("AC-E50 開くと、休日になっている承認された休暇を、人と日と種類で出す。無い時は無いと出す", async () => {
+it("AC-E50 開くと、休んだことにならない休暇を、人と日と種類とわけで出す。無い時は無いと出す", async () => {
   const now = "2026-12-10T00:00:00Z";
   const { dependencies, store } = createTestDependencies(now);
   await loadTestData(store, new Date(now));
   const { container } = render(
-    <LeaveOnHolidayList dependencies={dependencies} />,
+    <UnrestedLeaveList dependencies={dependencies} />,
   );
   const details = container.querySelector("details")!;
   const toggle = (open: boolean) => {
@@ -19,7 +19,7 @@ it("AC-E50 開くと、休日になっている承認された休暇を、人と
   };
   toggle(true);
   expect(
-    screen.getByText("休日になっている、承認された休暇と代休はありません。"),
+    screen.getByText("休んだことにならない休暇の日はありません。"),
   ).toBeTruthy();
 
   toggle(false);
@@ -39,6 +39,6 @@ it("AC-E50 開くと、休日になっている承認された休暇を、人と
   });
   toggle(true);
   expect(screen.getByText(/E004/).textContent).toContain(
-    "（E004）：2026-12-20（年次有給休暇）",
+    "（E004）：2026-12-20（年次有給休暇）、休日",
   );
 });

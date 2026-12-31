@@ -22,7 +22,7 @@ import {
 } from "../domain/work-style";
 import { periodFrameMinutesOf } from "../domain/time-calculation";
 import {
-  sectionFixDaysBefore,
+  assignmentDeadlineOf,
   variablePeriodMonthsFor,
   yearlyScheduleProblemsOf,
 } from "../domain/variable-yearly";
@@ -34,7 +34,7 @@ import {
   usableAssignmentsOf,
 } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
-import { restsLosingWorkdayOf } from "./leave-on-holiday";
+import { restsLosingWorkdayOf } from "./unrested-leave";
 import { isClosedOn, reopenChangedMonths } from "./monthly-close";
 import { workStyleOf } from "./timesheet";
 import { addMonthsTo } from "../domain/overtime-agreement";
@@ -214,11 +214,8 @@ function yearlyScheduleOf(
       .map(([, patternId]) => patternId),
     patterns,
   );
-  // 割り当てを変えられる最後の日
-  const deadline = addDays(
-    current.first,
-    index <= 0 ? -1 : -sectionFixDaysBefore,
-  );
+  // 割り当てを変えられる最後の日。1年単位の変形なので、いつもある
+  const deadline = assignmentDeadlineOf(style, month, current.first) ?? "";
   return { months, index, whole, deadline, otherMinutes };
 }
 

@@ -12,6 +12,7 @@ import {
   flagsOf,
   isUnrecordedWorkday,
   unrecordedLabel,
+  workedRestLabel,
 } from "../domain/attendance-flags";
 import {
   SecondJobOrder,
@@ -33,7 +34,10 @@ import {
   type VariablePeriod,
 } from "../domain/time-calculation";
 import { isMinorOn, minorWorkProblemsOf } from "../domain/minor-worker";
-import { variablePeriodMonthsFor } from "../domain/variable-yearly";
+import {
+  assignmentDeadlineOf,
+  variablePeriodMonthsFor,
+} from "../domain/variable-yearly";
 import {
   patternScheduledMinutesOf,
   WorkStyleKind,
@@ -61,7 +65,7 @@ import { effectivePunchesOf, punchHistoryOf } from "./attendance";
 import { takenLeavesOf } from "./leave";
 import { usableAssignmentsOf } from "./shift-assignments";
 import type { Dependencies } from "./dependencies";
-import { personalDayTypeFor } from "./substitute-holiday";
+import { personalDayTypeFor, workedFullRestOn } from "./substitute-holiday";
 
 /** 勤務形態が見つからない時（読み込んだデータの欠けなど）は、9時から18時の固定時間として計算する */
 export const fallbackWorkStyle: WorkStyle = {
@@ -540,6 +544,7 @@ export function attentionByDateOf(
       })
         ? [unrecordedLabel]
         : []),
+      ...(workedFullRestOn(day, requests) ? [workedRestLabel] : []),
       ...flagsOf(day, comparedStyleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
       ...(driverProblems.get(day.date) ?? []),
@@ -584,6 +589,9 @@ export function leaveWorkdayOf(
 /**
  * 本人が休暇を申請できない休日か。働く日と決まっていない日は、休日と決めつけない
  * シフトと変形労働時間制の人は、その月の割り当てがまだ1日も無ければ、先に休みの希望を出せるように申請できる
+ * 変形の人は、次の2つは割り当てが無くても決まっている（不具合 D-110）
+ * - 法定休日：割り当てがあっても法定休日のまま（AC-B25）
+ * - 割り当てを変えられる期限を過ぎた月：もう割り当てられず、全部の日が所定休日になる
  */
 export function isDecidedHoliday(
   dependencies: Dependencies,
@@ -599,6 +607,21 @@ export function isDecidedHoliday(
   );
   const { kind } = timesheet.styleOn(date);
   if (kind !== WorkStyleKind.shift && !usesPatterns(kind)) return true;
+  if (
+    personalDayTypeFor(dependencies, employee.id)(date) ===
+      DayType.legalHoliday &&
+    isVariableKind(kind)
+  ) {
+    return true;
+  }
+  const deadline = assignmentDeadlineOf(
+    timesheet.style,
+    monthOfDate(date, closingDay),
+    timesheet.period.first,
+  );
+  if (deadline !== undefined && toBusinessDate(dependencies.now()) > deadline) {
+    return true;
+  }
   return timesheet.result.days.some(
     (day) => timesheet.patternOn(day.date) !== undefined,
   );

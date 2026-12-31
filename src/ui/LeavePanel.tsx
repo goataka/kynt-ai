@@ -28,10 +28,10 @@ import { AnnualLeaveOverview } from "./AnnualLeaveOverview";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
 import { TableScroll } from "./TableScroll";
 import { LeaveDesignationForm } from "./LeaveDesignationForm";
-import { LeaveOnHolidayList } from "./LeaveOnHolidayList";
 import { LeavePlanForm } from "./LeavePlanForm";
 import { LongHint } from "./LongHint";
 import type { RequestPrefill } from "./RequestPanel";
+import { UnrestedLeaveList } from "./UnrestedLeaveList";
 
 type Props = Readonly<{
   state: AppState;
@@ -96,7 +96,7 @@ export function LeavePanel({ state, user, onError, onRequest }: PanelProps) {
             state={state}
             onDesignate={(employeeId) => setDesignee({ employeeId })}
           />
-          <LeaveOnHolidayList dependencies={dependencies} />
+          <UnrestedLeaveList dependencies={dependencies} />
           <h3>自分の休暇</h3>
         </>
       )}

@@ -2,9 +2,8 @@ import { toBusinessDate } from "../domain/business-date";
 import { closingPeriodOf, daysOf, monthOfDate } from "../domain/closing";
 import { workStyleIdOn, type Employee } from "../domain/employee";
 import { flexSettlementMonthsOf } from "../domain/flex-settlement";
-import { addDays } from "../domain/calendar";
 import {
-  sectionFixDaysBefore,
+  assignmentDeadlineOf,
   variablePeriodMonthsFor,
   yearlyScheduleProblemsOf,
 } from "../domain/variable-yearly";
@@ -195,11 +194,7 @@ function assertYearlySchedulesKept(
       const period = closingPeriodOf(month, closingDay);
       if (workStyleIdOn(employee, period.first) !== next.id) return;
       const periodMonths = variablePeriodMonthsFor(next, month);
-      const index = periodMonths.indexOf(month);
-      const deadline = addDays(
-        period.first,
-        index <= 0 ? -1 : -sectionFixDaysBefore,
-      );
+      const deadline = assignmentDeadlineOf(next, month, period.first) ?? "";
       const pattern = changed.find(({ id }) =>
         assignments.some(
           ({ date, patternId }) =>

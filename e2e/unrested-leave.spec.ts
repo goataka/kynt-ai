@@ -57,12 +57,12 @@ test(
     await page.getByLabel("足す休日").fill("2026-12-22");
     await page.getByRole("button", { name: "休日を足す" }).click();
     await openTab(page, "休暇");
-    await page.getByText("休日になっている休暇の日を探す").click();
+    await page.getByText("休んだことにならない休暇の日を探す").click();
     await expect(
       page
-        .getByRole("list", { name: "休日になっている休暇の日" })
+        .getByRole("list", { name: "休んだことにならない休暇の日" })
         .getByRole("listitem"),
-    ).toHaveText(["田中 翔太（E004）：2026-12-22（年次有給休暇）"]);
+    ).toHaveText(["田中 翔太（E004）：2026-12-22（年次有給休暇）、休日"]);
     if (process.env.SHOT)
       await page.screenshot({ path: `${process.env.SHOT}-list.png` });
     await page.getByRole("button", { name: /^お知らせ/ }).click();

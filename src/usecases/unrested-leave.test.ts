@@ -1,4 +1,8 @@
 import { loadTestData } from "../demo/test-data";
+import { AbsenceKind } from "../domain/absence";
+import { workedRestLabel } from "../domain/attendance-flags";
+import { attentionGuidesOf } from "../domain/attention-guide";
+import { addDays } from "../domain/calendar";
 import {
   childCareLeaveTypeId,
   familyCareLeaveTypeId,
@@ -9,17 +13,21 @@ import {
   usesPatterns,
   WorkStyleKind,
 } from "../domain/work-style";
+import { PunchKind, WorkLocation } from "../domain/punch";
+import { assignmentDeadlineOf } from "../domain/variable-yearly";
 import type { Dependencies } from "./dependencies";
 import { saveEmployee } from "./employees";
 import { leaveSummaryOf } from "./leave";
-import { allRestsTurnedHolidayOf } from "./leave-on-holiday";
+import { allUnrestedLeavesOf } from "./unrested-leave";
 import { noticesFor, rankedNoticesFor } from "./notices";
+import { recordPunch } from "./punch";
 import { decideRequest, submitRequest } from "./requests";
 import { saveCalendar } from "./settings";
 import { shiftBulkPreviewOf } from "./shift-bulk";
 import { saveShiftEdits } from "./shift-team";
 import { saveShiftMonth, shiftMonthOf, type ShiftMonthInput } from "./shifts";
 import { createTestDependencies } from "./test-dependencies";
+import { attentionByDateOf } from "./timesheet";
 
 /** 試しのデータ。2026-12-10 9時（日本） */
 async function setup() {
@@ -199,10 +207,184 @@ describe.each([
       patternIds: { "2027-03-11": "" },
     });
     expect(
-      allRestsTurnedHolidayOf(dependencies).filter(
+      allUnrestedLeavesOf(dependencies).filter(
         ({ employee }) => employee.id === employeeId,
       ),
     ).toEqual([expect.objectContaining({ date: leaveDay, cause: "shift" })]);
+  });
+});
+
+describe.each([
+  ["1か月単位の変形", "E036"],
+  ["1年単位の変形", "E025"],
+])(
+  "L-11 AC-E49 AC-B46 %sの人の、割り当ての無い月（D-110）",
+  (_, employeeId) => {
+    const sunday = "2027-03-14";
+
+    it("法定休日の年次有給休暇は、割り当ての前でも申請できない。前の版で承認された分は、割り当てを止めず、一覧に出る", async () => {
+      const dependencies = await setup();
+      const hr = find(dependencies, "E002");
+      expect(() => submitLeave(dependencies, employeeId, sunday)).toThrow(
+        `${sunday}は休日なので、`,
+      );
+      const { id } = submitLeave(dependencies, employeeId, leaveDay);
+      const { requests } = dependencies.repositories;
+      const saved = requests.list().find((r) => r.id === id)!;
+      requests.save({ ...saved, targetDate: sunday });
+      expect(() => approve(dependencies, id)).toThrow("休日なので");
+      requests.save({ ...saved, status: "approved", targetDate: sunday });
+
+      saveShiftMonth(
+        dependencies,
+        hr,
+        weekdaysOf(dependencies, employeeId, month),
+      );
+      expect(allUnrestedLeavesOf(dependencies)).toEqual([
+        expect.objectContaining({ date: sunday, cause: "shift" }),
+      ]);
+    });
+
+    it("割り当てが1日も無いまま、割り当てを変えられる期限を過ぎると、承認された年次有給休暇の日を知らせ、新しい申請は断る", async () => {
+      const { dependencies, store, setNow } = createTestDependencies(
+        "2026-12-10T00:00:00Z",
+      );
+      await loadTestData(store, new Date("2026-12-10T00:00:00Z"));
+      approve(dependencies, submitLeave(dependencies, employeeId, leaveDay).id);
+      const deadline = assignmentDeadlineOf(
+        shiftMonthOf(dependencies, find(dependencies, employeeId), month).style,
+        month,
+        "2027-03-01",
+      )!;
+      const listed = () =>
+        allUnrestedLeavesOf(dependencies).map(({ date }) => date);
+      setNow(`${deadline}T03:00:00Z`);
+      expect(listed()).toEqual([]);
+      setNow(`${addDays(deadline, 1)}T03:00:00Z`);
+      expect(listed()).toEqual([leaveDay]);
+      expect(() => submitLeave(dependencies, employeeId, "2027-03-11")).toThrow(
+        "休日なので",
+      );
+    });
+  },
+);
+
+it("AC-E49 シフトの人は、期限が無いので、割り当てが1日も無い月は始まっても申請できる", async () => {
+  const { dependencies, store, setNow } = createTestDependencies(
+    "2026-12-10T00:00:00Z",
+  );
+  await loadTestData(store, new Date("2026-12-10T00:00:00Z"));
+  approve(dependencies, submitLeave(dependencies, "E009", leaveDay).id);
+  setNow("2027-03-05T03:00:00Z");
+  expect(allUnrestedLeavesOf(dependencies)).toEqual([]);
+  expect(submitLeave(dependencies, "E009", "2027-03-11").status).toBe(
+    "pending",
+  );
+});
+
+describe("L-11 L-12 AC-E51 休暇の日に働いた時の印と知らせ（D-111）", () => {
+  const day = "2026-12-22";
+  /** その日の9時から18時まで（休憩1時間）打刻する */
+  async function workOn(
+    dependencies: Dependencies,
+    setNow: (now: string) => void,
+    employeeId: string,
+  ) {
+    for (const [time, kind] of [
+      ["00:00", PunchKind.clockIn],
+      ["03:00", PunchKind.breakStart],
+      ["04:00", PunchKind.breakEnd],
+      ["09:00", PunchKind.clockOut],
+    ] as const) {
+      setNow(`${day}T${time}:00Z`);
+      recordPunch(dependencies, {
+        employeeId,
+        kind,
+        location: WorkLocation.office,
+      });
+    }
+    setNow("2026-12-23T00:00:00Z");
+  }
+  async function start() {
+    const context = createTestDependencies("2026-12-10T00:00:00Z");
+    await loadTestData(context.store, new Date("2026-12-10T00:00:00Z"));
+    return context;
+  }
+  const marksOf = (dependencies: Dependencies, employeeId: string) =>
+    attentionByDateOf(
+      dependencies,
+      find(dependencies, employeeId),
+      "2026-12",
+    ).get(day) ?? [];
+  const about = (
+    dependencies: Dependencies,
+    viewerId: string,
+    employeeId: string,
+  ) =>
+    noticesFor(dependencies, find(dependencies, viewerId))
+      .filter(
+        (n) =>
+          n.employeeId === employeeId && n.message.includes("働いています"),
+      )
+      .map(({ message }) => message);
+
+  it.each(["E004", "E009", "E036"])(
+    "全日の年次有給休暇の日に働くと、勤務表の要確認、本人と承認者と人事・労務のお知らせ、一覧に出る（%s）",
+    async (employeeId) => {
+      const { dependencies, setNow } = await start();
+      approve(dependencies, submitLeave(dependencies, employeeId, day).id);
+      expect(marksOf(dependencies, employeeId)).not.toContain(workedRestLabel);
+      await workOn(dependencies, setNow, employeeId);
+
+      expect(marksOf(dependencies, employeeId)).toContain(workedRestLabel);
+      const { managerId } = find(dependencies, employeeId);
+      for (const viewerId of ["E002", managerId!, employeeId]) {
+        expect(about(dependencies, viewerId, employeeId)).toEqual([
+          expect.stringContaining(
+            `は、承認された年次有給休暇の日（${day}）に働いています。残りが減り、年5日にも数えたままです。休んだことにならないので、`,
+          ),
+        ]);
+      }
+      expect(allUnrestedLeavesOf(dependencies)).toEqual([
+        expect.objectContaining({ date: day, cause: "worked" }),
+      ]);
+    },
+  );
+
+  it("代休の日に働いた時も出る。半休と、承認待ちの休暇の日に働いた時は出ない", async () => {
+    const { dependencies, setNow } = await start();
+    const { requests } = dependencies.repositories;
+    const { id } = submitLeave(dependencies, "E004", day);
+    const saved = requests.list().find((r) => r.id === id)!;
+    await workOn(dependencies, setNow, "E004");
+    expect(marksOf(dependencies, "E004")).not.toContain(workedRestLabel);
+
+    requests.save({
+      ...saved,
+      status: "approved",
+      leave: { typeId: "annual", unit: LeaveUnit.morning },
+    });
+    expect(marksOf(dependencies, "E004")).not.toContain(workedRestLabel);
+    expect(allUnrestedLeavesOf(dependencies)).toEqual([]);
+
+    const { leave: _, ...compensatory } = saved;
+    requests.save({
+      ...compensatory,
+      status: "approved",
+      kind: "compensatoryLeave",
+    });
+    expect(marksOf(dependencies, "E004")).toContain(workedRestLabel);
+    expect(about(dependencies, "E002", "E004")).toEqual([
+      expect.stringContaining(
+        `承認された代休の日（${day}）に働いています。代休を使ったことになったままです。`,
+      ),
+    ]);
+  });
+
+  it("印には、起きたことと、本人と上長と人事・労務がすることが付く", () => {
+    expect(
+      attentionGuidesOf(new Map([[day, [workedRestLabel]]])),
+    ).toMatchObject([{ label: workedRestLabel, days: 1 }]);
   });
 });
 
@@ -279,19 +461,16 @@ describe("L-11 L-12 AC-E50 承認の後に、割り当てのほかの変更で�
       ]);
     }
     expect(about(dependencies, "E005")).toEqual([]);
-    expect(allRestsTurnedHolidayOf(dependencies)).toContainEqual(
+    expect(allUnrestedLeavesOf(dependencies)).toContainEqual(
       expect.objectContaining({ date: day, cause: "calendar" }),
     );
     saveCalendar(dependencies, hr, calendar);
     expect(about(dependencies, "E002")).toEqual([]);
   });
 
-  it("その人の休日の曜日と、育児休業の期間を変えて休みの日になった時も知らせる", async () => {
-    const { dependencies, hr } = await withLeave();
+  it("その人の休日の曜日を変えて休みの日になった時も知らせる", async () => {
+    const { dependencies } = await withLeave();
     const before = find(dependencies, "E004");
-    const save = (change: Partial<typeof before>) =>
-      saveEmployee(dependencies, hr, { ...before, ...change });
-
     // 2026-12-22 は火曜。締めた月のある人の曜日は画面では変えられないので、保存した形にする
     dependencies.repositories.employees.save({
       ...before,
@@ -303,16 +482,26 @@ describe("L-11 L-12 AC-E50 承認の後に、割り当てのほかの変更で�
     expect(about(dependencies, "E002")).toHaveLength(1);
     dependencies.repositories.employees.save(before);
     expect(about(dependencies, "E002")).toEqual([]);
-
-    save({
-      absencePeriods: [
-        { kind: "childcare", from: "2026-12-21", until: "2027-03-31" },
-      ],
-    });
-    expect(about(dependencies, "E002")).toEqual([
-      expect.stringContaining("育児休業か介護休業の期間に入っています。"),
-    ]);
   });
+
+  it.each(Object.values(AbsenceKind))(
+    "L-11 AC-E50 申出の前に決まっていた年次有給休暇の日が、後から休業や休職（%s）の期間に入っても、誤りとは知らせない（平3.12.20 基発712号）",
+    async (kind) => {
+      const { dependencies, hr } = await withLeave();
+      const remaining = () =>
+        leaveSummaryOf(dependencies, find(dependencies, "E004")).planned
+          .remaining;
+      const before = remaining();
+      saveEmployee(dependencies, hr, {
+        ...find(dependencies, "E004"),
+        absencePeriods: [{ kind, from: "2026-12-21", until: "2027-03-31" }],
+      });
+      expect(about(dependencies, "E002")).toEqual([]);
+      expect(allUnrestedLeavesOf(dependencies)).toEqual([]);
+      // 取ったものとして数えたまま
+      expect(remaining()).toBe(before);
+    },
+  );
 
   it("シフトの人が固定時間に変わり、割り当てで出勤日だった日曜が休日になった時も知らせる", async () => {
     const dependencies = await setup();
@@ -329,13 +518,13 @@ describe("L-11 L-12 AC-E50 承認の後に、割り当てのほかの変更で�
       patternIds: { [sunday]: patterns[0]!.id },
     });
     approve(dependencies, submitLeave(dependencies, "E009", sunday).id);
-    expect(allRestsTurnedHolidayOf(dependencies)).toEqual([]);
+    expect(allUnrestedLeavesOf(dependencies)).toEqual([]);
     const employee = find(dependencies, "E009");
     saveEmployee(dependencies, hr, {
       ...employee,
       workStyleChanges: [{ from: "2027-03-01", workStyleId: "W01" }],
     });
-    expect(allRestsTurnedHolidayOf(dependencies)).toEqual([
+    expect(allUnrestedLeavesOf(dependencies)).toEqual([
       expect.objectContaining({ date: sunday, cause: "calendar" }),
     ]);
   });
@@ -349,11 +538,11 @@ describe("L-11 L-12 AC-E50 承認の後に、割り当てのほかの変更で�
       month: "2027-02",
       patternIds: weekdaysOf(dependencies, "E009", "2027-02").patternIds,
     });
-    expect(allRestsTurnedHolidayOf(dependencies)).toEqual([]);
+    expect(allUnrestedLeavesOf(dependencies)).toEqual([]);
     // 2027-02-16 から 2027-03-15 までが1つの期間になる
     const { settings } = dependencies.repositories;
     settings.save({ ...settings.get(), closingDay: 15 });
-    expect(allRestsTurnedHolidayOf(dependencies)).toEqual([
+    expect(allUnrestedLeavesOf(dependencies)).toEqual([
       expect.objectContaining({ date: leaveDay, cause: "shift" }),
     ]);
     const managerId = find(dependencies, "E009").managerId!;
@@ -379,7 +568,7 @@ describe("L-11 L-12 AC-E50 承認の後に、割り当てのほかの変更で�
       targetDate: "2026-10-18",
     });
     expect(about(dependencies, "E002")).toEqual([]);
-    expect(allRestsTurnedHolidayOf(dependencies)).toEqual([
+    expect(allUnrestedLeavesOf(dependencies)).toEqual([
       expect.objectContaining({ date: "2026-10-18", label: "年次有給休暇" }),
     ]);
     expect(
@@ -415,7 +604,7 @@ it("L-11 L-12 AC-E50 全部の勤務形態の全員で、休暇の日を会社�
     });
   });
   const listed = () =>
-    allRestsTurnedHolidayOf(dependencies)
+    allUnrestedLeavesOf(dependencies)
       .filter(({ date }) => date === leaveDay)
       .map(({ employee }) => employee.id);
   expect(listed()).toEqual([]);
