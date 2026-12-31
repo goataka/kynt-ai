@@ -50,6 +50,7 @@ import {
 } from "../usecases/requests";
 import type { AppState } from "./useAppState";
 import { AnnualLeaveRemaining } from "./AnnualLeaveRemaining";
+import { useRepeatedSubmit } from "./useRepeatedSubmit";
 import { useFieldErrors } from "./field-error";
 import { ConfirmBox } from "./ConfirmBox";
 import { ownRequestsOf } from "./own-requests";
@@ -267,8 +268,23 @@ export function RequestPanel({
     onError(error);
     setStatus(error === undefined ? "申請を取り消しました。" : undefined);
   };
+  const { isRepeated, remember } = useRepeatedSubmit();
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // 理由は送れた後に空にするので、比べる中身に入れない
+    const content = {
+      applicantId: applicant.id,
+      kind,
+      targetDate,
+      correction,
+      breakEndTime,
+      leave,
+      plannedHours,
+      plannedRestMinutes,
+      swapDate,
+      sourceRequestId,
+    };
+    if (reason === "" && isRepeated(content)) return;
     setWithdrawing(undefined);
     // 時刻を作るのも確かめの中で行う。無い日付だと時刻を作る所で例外になり、知らせが出ないため。D-052、AC-D30
     const error = state.run(
@@ -318,7 +334,10 @@ export function RequestPanel({
           : "申請しました。"
         : undefined,
     );
-    if (!error) setReason("");
+    if (!error) {
+      setReason("");
+      remember(content);
+    }
   };
 
   const itemOf = (r: (typeof mine)[number]) => {
