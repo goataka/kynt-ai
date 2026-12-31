@@ -267,4 +267,60 @@ describe("シフトの人の出勤日（D-041 の水平展開）", () => {
     expect(attention.get("2026-12-12") ?? []).toEqual([]);
     expect(attention.get("2026-12-06")).toContain("記録なし");
   });
+
+  it("L-16 AC-D40 AC-A07 振替で休みにした日に働いても、残った割り当てと比べた遅刻と早退を、勤務表にも給与向けのCSVにも付けない（D-108）", async () => {
+    const dependencies = await setup();
+    const e009 = find(dependencies, "E009");
+    const { repositories } = dependencies;
+    for (const [kind, time] of [
+      ["clockIn", "14:30"],
+      ["clockOut", "15:00"],
+    ] as const) {
+      repositories.punches.append({
+        id: `swapped-${kind}`,
+        employeeId: "E009",
+        kind,
+        location: "office",
+        punchedAt: new Date(`2026-12-21T${time}:00+09:00`).toISOString(),
+      });
+    }
+    const dayOf = () =>
+      monthlyTardinessOf(dependencies, e009, "2026-12").days.get("2026-12-21")!;
+    const columns = () =>
+      toPayrollCsv(
+        payrollRowsOf(dependencies, find(dependencies, "E002"), "2026-12"),
+      )
+        .split("\r\n")
+        .find((l) => l.startsWith("E009,"))!
+        .split(",")
+        .slice(-8, -3)
+        .map(Number);
+    const before = columns();
+    const { lateMinutes, earlyMinutes } = dayOf();
+    expect(lateMinutes).toBeGreaterThan(0);
+    expect(earlyMinutes).toBeGreaterThan(0);
+
+    repositories.requests.save({
+      id: "swap",
+      applicantId: "E009",
+      kind: "holidaySwap",
+      targetDate: "2026-12-06",
+      swapDate: "2026-12-21",
+      reason: "",
+      correctedPunch: undefined,
+      status: "approved",
+      requestedAt: "2026-12-01T00:00:00Z",
+      deciderId: "E008",
+      decidedAt: "2026-12-01T01:00:00Z",
+      decisionComment: "",
+    });
+    expect(dayOf()).toMatchObject({ lateMinutes: 0, earlyMinutes: 0 });
+    expect(columns()).toEqual([
+      before[0]! - 1,
+      before[1]! - lateMinutes,
+      before[2]! - 1,
+      before[3]! - earlyMinutes,
+      before[4]!,
+    ]);
+  });
 });
