@@ -20,7 +20,7 @@ import type { Dependencies } from "./dependencies";
 import {
   annualLeaveGrantsOf,
   leaveSummaryOf,
-  takenLeaveOf,
+  pendingAnnualLeavesOf,
   takenLeavesOf,
 } from "./leave";
 import { assertNotClosed, reopenChangedMonths } from "./monthly-close";
@@ -68,15 +68,8 @@ function pendingDaysIn(
   employeeId: EmployeeId,
   status: FiveDayStatus,
 ) {
-  return requestsOf(dependencies, employeeId)
-    .filter((r) => r.status === RequestStatus.pending)
-    .flatMap(takenLeaveOf)
-    .filter(
-      (t) =>
-        t.typeId === annualLeaveTypeId &&
-        status.grantDate <= t.date &&
-        t.date < status.deadline,
-    )
+  return pendingAnnualLeavesOf(dependencies, employeeId)
+    .filter((t) => status.grantDate <= t.date && t.date < status.deadline)
     .reduce((sum, t) => sum + leaveDaysOf(t.unit), 0);
 }
 
@@ -171,12 +164,13 @@ function validate(
   }
   const sameDay = requestsOf(dependencies, employee.id).some(
     (r) =>
-      r.kind === RequestKind.leave &&
+      (r.kind === RequestKind.leave ||
+        r.kind === RequestKind.compensatoryLeave) &&
       r.targetDate === date &&
       (r.status === RequestStatus.pending ||
         r.status === RequestStatus.approved),
   );
-  if (sameDay) fail(`${date}には、もう休暇か休暇の申請があります。`);
+  if (sameDay) fail(`${date}には、もう休暇か代休、またはその申請があります。`);
   assertNotClosed(dependencies, employee.id, date);
   const { shortage } = annualLeaveBalance(
     annualLeaveGrantsOf(dependencies, employee, date),
