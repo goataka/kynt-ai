@@ -582,6 +582,29 @@ export function leaveWorkdayOf(
 }
 
 /**
+ * 本人が休暇を申請できない休日か。働く日と決まっていない日は、休日と決めつけない
+ * シフトと変形労働時間制の人は、その月の割り当てがまだ1日も無ければ、先に休みの希望を出せるように申請できる
+ */
+export function isDecidedHoliday(
+  dependencies: Dependencies,
+  employee: Employee,
+  date: string,
+): boolean {
+  if (leaveWorkdayOf(dependencies, employee, date)) return false;
+  const { closingDay } = dependencies.repositories.settings.get();
+  const timesheet = monthlyTimesheetOf(
+    dependencies,
+    employee,
+    monthOfDate(date, closingDay),
+  );
+  const { kind } = timesheet.styleOn(date);
+  if (kind !== WorkStyleKind.shift && !usesPatterns(kind)) return true;
+  return timesheet.result.days.some(
+    (day) => timesheet.patternOn(day.date) !== undefined,
+  );
+}
+
+/**
  * その月の要確認の要約。要確認のある日の数と、印ごとの日の数（多い順）
  * 上長が月の確定を承認する前に、勤務表へ行かずに中身の当たりを付けられるようにする（PURE の P-8、AC-G21）
  * 印の後ろの括弧の中（ずれた分など）は、同じ印にまとめるために外す

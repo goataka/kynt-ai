@@ -438,6 +438,186 @@ describe("同じ日に重なる休暇（D-107）", () => {
     expect(progressOf().shortage).toBe(before.shortage - 1);
   });
 
+  it("L-11 AC-E49 休日には、全日、半日、時間単位のどれでも年次有給休暇を申請できない", async () => {
+    const { dependencies } = await setup(now);
+    const { settings } = dependencies.repositories;
+    settings.save({
+      ...settings.get(),
+      hourlyAnnualLeaveAgreement: "2026年4月1日の協定",
+    });
+    const holiday =
+      "2026-12-20は休日なので、年次有給休暇を取る日になりません。";
+    for (const unit of [LeaveUnit.full, LeaveUnit.morning]) {
+      expect(() => submit(dependencies, unit, "私用", "2026-12-20")).toThrow(
+        holiday,
+      );
+    }
+    expect(() =>
+      submitRequest(dependencies, {
+        applicantId: "E004",
+        kind: "leave",
+        targetDate: "2026-12-20",
+        reason: "通院",
+        correctedPunch: undefined,
+        leave: { typeId: "annual", unit: LeaveUnit.hours, hours: 2 },
+      }),
+    ).toThrow(holiday);
+  });
+
+  it("L-11 AC-E49 振替で出勤日にした休日は年次有給休暇を取れ、振替で休みにした日は取れない。振替の承認より前に出した年休は、承認の時に次にすることを示して断る", async () => {
+    const { dependencies } = await setup(now);
+    const swap = submitRequest(dependencies, {
+      applicantId: "E004",
+      kind: "holidaySwap",
+      targetDate: "2026-12-19",
+      swapDate: "2026-12-22",
+      reason: "棚卸し",
+      correctedPunch: undefined,
+    });
+    // 振替が承認されるまでは、今の区分のとおり
+    const early = submit(dependencies, LeaveUnit.full, "私用", "2026-12-22");
+    expect(() =>
+      submit(dependencies, LeaveUnit.full, "私用", "2026-12-19"),
+    ).toThrow("休日なので");
+    approve(dependencies, swap.id);
+
+    expect(
+      submit(dependencies, LeaveUnit.full, "私用", "2026-12-19").status,
+    ).toBe("pending");
+    expect(() => approve(dependencies, early.id)).toThrow(
+      "差し戻して、本人に働く日で出し直してもらってください。",
+    );
+    decideRequest(dependencies, {
+      requestId: early.id,
+      deciderId: "E003",
+      decision: "returned",
+      comment: "振替で休みになりました",
+    });
+    expect(() =>
+      submit(dependencies, LeaveUnit.full, "私用", "2026-12-22"),
+    ).toThrow("休日なので");
+  });
+
+  it.each([
+    ["シフト", "E009", "2026-12-21"],
+    ["1か月単位の変形", "E036", "2026-12-16"],
+    ["1年単位の変形", "E025", "2026-12-16"],
+  ])(
+    "L-11 L-16 AC-E49 AC-D40 %sの人も、振替で出勤日にした日は年次有給休暇を取れ、休みにした日は申請も承認もできない（D-108）",
+    async (_, applicantId, workday) => {
+      const { dependencies } = await setup("2026-12-10T00:00:00Z");
+      const deciderId = dependencies.repositories.employees
+        .list()
+        .find(({ id }) => id === applicantId)!.managerId!;
+      const holiday = "2026-12-19";
+      const ask = (targetDate: string) =>
+        submitRequest(dependencies, {
+          applicantId,
+          kind: "leave",
+          targetDate,
+          reason: "私用",
+          correctedPunch: undefined,
+          leave: { typeId: "annual", unit: LeaveUnit.full },
+        });
+      const decide = (requestId: string) =>
+        decideRequest(dependencies, {
+          requestId,
+          deciderId,
+          decision: "approved",
+          comment: "",
+        });
+      const swap = submitRequest(dependencies, {
+        applicantId,
+        kind: "holidaySwap",
+        targetDate: holiday,
+        swapDate: workday,
+        reason: "棚卸し",
+        correctedPunch: undefined,
+      });
+      const early = ask(workday);
+      decide(swap.id);
+
+      expect(() => decide(early.id)).toThrow("差し戻して");
+      decide(ask(holiday).id);
+      withdrawRequest(dependencies, early.id, applicantId);
+      expect(() => ask(workday)).toThrow("休日なので");
+    },
+  );
+
+  it("L-11 L-16 AC-D41 年次有給休暇のある日は、後から振替で休みにできない。振替が承認待ちの間に年休が承認された時も、振替を承認できない", async () => {
+    const { dependencies } = await setup(now);
+    const swapTo = (swapDate: string) =>
+      submitRequest(dependencies, {
+        applicantId: "E004",
+        kind: "holidaySwap",
+        targetDate: "2026-12-19",
+        swapDate,
+        reason: "棚卸し",
+        correctedPunch: undefined,
+      });
+    const leave = submit(dependencies, LeaveUnit.morning, "私用", "2026-12-22");
+    expect(() => swapTo("2026-12-22")).toThrow(
+      "2026-12-22には承認待ちの年次有給休暇があります。",
+    );
+    approve(dependencies, leave.id);
+    expect(() => swapTo("2026-12-22")).toThrow(
+      "2026-12-22には承認された年次有給休暇があります。",
+    );
+
+    const swap = swapTo("2026-12-23");
+    const later = submit(dependencies, LeaveUnit.full, "私用", "2026-12-23");
+    approve(dependencies, later.id);
+    expect(() => approve(dependencies, swap.id)).toThrow(
+      "差し戻して、休暇の無い出勤日で出し直してもらってください。",
+    );
+    const { requests, settings } = dependencies.repositories;
+    requests.save({
+      ...later,
+      kind: "compensatoryLeave",
+      leave: undefined,
+      status: "approved",
+    });
+    expect(() => approve(dependencies, swap.id)).toThrow("承認された代休");
+    // 会社が決めた休暇は、休日を含めて数える決まりの会社もあるので見ない
+    const own = settings
+      .get()
+      .leaveTypes.find(
+        ({ id }) => !["annual", "childCare", "familyCare"].includes(id),
+      )!;
+    requests.save({
+      ...later,
+      leave: { typeId: own.id, unit: LeaveUnit.full },
+      status: "approved",
+    });
+    approve(dependencies, swap.id);
+  });
+
+  it("AC-E49 シフトの人は、その月の割り当てがまだ無ければ申請でき、割り当てができた後は、割り当ての無い日を断る", async () => {
+    const { dependencies } = await setup(now);
+    const { shiftAssignments } = dependencies.repositories;
+    const ask = (targetDate: string) =>
+      submitRequest(dependencies, {
+        applicantId: "E009",
+        kind: "leave",
+        targetDate,
+        reason: "私用",
+        correctedPunch: undefined,
+        leave: { typeId: "annual", unit: LeaveUnit.full },
+      });
+    const wish = ask("2027-02-10");
+    expect(wish.status).toBe("pending");
+    const patternId = shiftAssignments.listByEmployee("E009").at(0)!.patternId;
+    shiftAssignments.save({
+      id: "E009:2027-02-12",
+      employeeId: "E009",
+      date: "2027-02-12",
+      patternId,
+    });
+    expect(() => ask("2027-02-11")).toThrow("休日なので");
+    expect(ask("2027-02-12").status).toBe("pending");
+    expect(() => approve(dependencies, wish.id)).toThrow("差し戻して");
+  });
+
   it("AC-E48 先の申請を取り消すか、差し戻されれば、同じ日にまた申請できる", async () => {
     const { dependencies } = await setup(now);
     withdrawRequest(

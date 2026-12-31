@@ -58,6 +58,7 @@ import { withField } from "./input-field";
 import { actorOf } from "./actor";
 import { recordAudit } from "./audit";
 import { annualLeaveGrantsOf, takenLeaveOf, takenLeavesOf } from "./leave";
+import { isDecidedHoliday } from "./timesheet";
 import type { Dependencies } from "./dependencies";
 import { assertNotRetired } from "./employment";
 import {
@@ -202,6 +203,13 @@ function validateLeave(dependencies: Dependencies, input: SubmitInput) {
       `${input.targetDate} は${describeAbsence(absence)}の期間なので、${leaveTypes.find(({ id }) => id === leave.typeId)?.name ?? "休暇"}は申請できません。休業の期間は働く日が無いため、休暇で休む日になりません。休業を早く終えて働く時は、人事・労務に期間の終わりの日を直してもらってください。`,
     );
   }
+  const holidayProblem = holidayLeaveProblemOf(dependencies, input);
+  if (holidayProblem !== undefined) {
+    throw withField(
+      new RequestRuleError(`${holidayProblem}働く日を選んでください。`),
+      "targetDate",
+    );
+  }
   const pending = dependencies.repositories.requests
     .list()
     .filter(
@@ -289,6 +297,35 @@ const restUnitOf = (r: Pick<SubmitInput, "kind" | "leave">) =>
     : r.kind === RequestKind.compensatoryLeave
       ? LeaveUnit.full
       : undefined;
+
+/**
+ * 休日に、働く日を休むための休暇（年次有給休暇、子の看護等休暇、介護休暇）を取ろうとしているか（D-109）
+ * 休みの日に取ると、休まないのに残りが減る。会社が決めた休暇は、休日を含めて数える決まりの会社もあるので見ない
+ */
+function holidayLeaveProblemOf(
+  dependencies: Dependencies,
+  input: Pick<SubmitInput, "applicantId" | "kind" | "targetDate" | "leave">,
+): string | undefined {
+  if (input.kind !== RequestKind.leave || input.leave === undefined) {
+    return undefined;
+  }
+  const { typeId } = input.leave;
+  if (typeId !== annualLeaveTypeId && !isFamilyLeaveType(typeId)) {
+    return undefined;
+  }
+  const employee = dependencies.repositories.employees
+    .list()
+    .find(({ id }) => id === input.applicantId);
+  if (
+    employee === undefined ||
+    !isDecidedHoliday(dependencies, employee, input.targetDate)
+  ) {
+    return undefined;
+  }
+  const { leaveTypes } = dependencies.repositories.settings.get();
+  const name = leaveTypes.find(({ id }) => id === typeId)?.name ?? "休暇";
+  return `${input.targetDate}は休日なので、${name}を取る日になりません。`;
+}
 
 /** 半休と時間単位を同じ日に合わせて、1日分を超えるか。1件だけの時は、時間単位の確かめ（1日分に満たない時間数）が見る */
 function dayExcessProblemOf(
@@ -1139,6 +1176,12 @@ function assertApprovable(
   request: AttendanceRequest,
 ) {
   failIf(restOverlapProblemOf(dependencies, request, [RequestStatus.approved]));
+  const holidayProblem = holidayLeaveProblemOf(dependencies, request);
+  if (holidayProblem !== undefined) {
+    throw new RequestRuleError(
+      `${holidayProblem}承認すると、休まないのに残りが減ります。差し戻して、本人に働く日で出し直してもらってください。`,
+    );
+  }
   if (request.kind === RequestKind.holidaySwap) {
     if (request.swapDate !== undefined) {
       assertNotClosed(dependencies, request.applicantId, request.swapDate);
