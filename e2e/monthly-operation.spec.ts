@@ -143,7 +143,10 @@ test(
 
       await requestCorrection(page, "退勤を押し忘れた");
       await expect(
-        page.getByRole("list", { name: "自分の申請" }).getByText(/承認待ち/),
+        page
+          .getByRole("list", { name: "自分の申請" })
+          .getByRole("listitem")
+          .filter({ hasText: "承認待ち" }),
       ).toHaveCount(2);
     });
 
@@ -169,7 +172,10 @@ test(
       await switchUser(page, newcomer.id, ownPassword);
       await openTab(page, "申請");
       await expect(
-        page.getByRole("list", { name: "自分の申請" }).getByText(/差し戻し/),
+        page
+          .getByRole("list", { name: "自分の申請" })
+          .getByRole("listitem")
+          .filter({ hasText: "差し戻し" }),
       ).toBeVisible();
       await requestCorrection(page, "入館の記録で18時の退勤を確かめた");
 
