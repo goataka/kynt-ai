@@ -356,7 +356,7 @@ describe("同じ日に重なる休暇（D-107）", () => {
     const { settings } = dependencies.repositories;
     settings.save({
       ...settings.get(),
-      hourlyAnnualLeaveAgreement: { agreedOn: "2026-04-01" } as never,
+      hourlyAnnualLeaveAgreement: "2026年4月1日の協定",
     });
     const before = summaryOf(dependencies);
     approve(dependencies, submit(dependencies, LeaveUnit.morning, "通院").id);
