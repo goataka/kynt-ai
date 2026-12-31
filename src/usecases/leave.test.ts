@@ -7,7 +7,12 @@ import { expiredDaysOf, LeaveUnit } from "../domain/leave";
 import { leaveSummaryOf } from "./leave";
 import { noticesFor } from "./notices";
 import { monthlyTimesheetOf } from "./timesheet";
-import { decideRequest, RequestRuleError, submitRequest } from "./requests";
+import {
+  decideRequest,
+  RequestRuleError,
+  submitRequest,
+  withdrawRequest,
+} from "./requests";
 import type { Dependencies } from "./dependencies";
 import { createTestDependencies } from "./test-dependencies";
 
@@ -323,6 +328,94 @@ describe("同じ日に重なる休暇（D-107）", () => {
     );
     expect(submit(dependencies, LeaveUnit.afternoon, "通院").status).toBe(
       "pending",
+    );
+  });
+
+  it("L-11 L-12 AC-E48 承認された午前と午後の半休は、2件とも残り、合わせて1日と数える", async () => {
+    const { dependencies } = await setup(now);
+    const before = summaryOf(dependencies);
+    const halves = [LeaveUnit.morning, LeaveUnit.afternoon].map((unit) =>
+      submit(dependencies, unit, unit),
+    );
+    expect(summaryOf(dependencies).pendingDays).toBe(before.pendingDays + 1);
+    halves.forEach(({ id }) => approve(dependencies, id));
+    const after = summaryOf(dependencies);
+    expect(after.pendingDays).toBe(before.pendingDays);
+    expect(after.balance.remaining).toBe(before.balance.remaining - 1);
+    expect(after.fiveDays.at(-1)!.takenDays).toBe(
+      before.fiveDays.at(-1)!.takenDays + 1,
+    );
+    expect(after.taken.filter(({ date }) => date === "2026-12-21")).toEqual([
+      { date: "2026-12-21", typeId: "annual", unit: "morning" },
+      { date: "2026-12-21", typeId: "annual", unit: "afternoon" },
+    ]);
+  });
+
+  it("L-11 AC-E48 半休と時間単位は、同じ日に取れ、両方を残りから引く。年5日には時間単位を入れない", async () => {
+    const { dependencies } = await setup(now);
+    const { settings } = dependencies.repositories;
+    settings.save({
+      ...settings.get(),
+      hourlyAnnualLeaveAgreement: { agreedOn: "2026-04-01" } as never,
+    });
+    const before = summaryOf(dependencies);
+    approve(dependencies, submit(dependencies, LeaveUnit.morning, "通院").id);
+    approve(
+      dependencies,
+      submitRequest(dependencies, {
+        applicantId: "E004",
+        kind: "leave",
+        targetDate: "2026-12-21",
+        reason: "学校の行事",
+        correctedPunch: undefined,
+        leave: { typeId: "annual", unit: LeaveUnit.hours, hours: 2 },
+      }).id,
+    );
+    const after = summaryOf(dependencies);
+    // 半日と、8時間のうち2時間
+    expect(after.balance.remaining).toBe(before.balance.remaining - 0.75);
+    expect(after.fiveDays.at(-1)!.takenDays).toBe(
+      before.fiveDays.at(-1)!.takenDays + 0.5,
+    );
+  });
+
+  it("AC-E48 先の申請を取り消すか、差し戻されれば、同じ日にまた申請できる", async () => {
+    const { dependencies } = await setup(now);
+    withdrawRequest(
+      dependencies,
+      submit(dependencies, LeaveUnit.full, "私用").id,
+      "E004",
+    );
+    decideRequest(dependencies, {
+      requestId: submit(dependencies, LeaveUnit.full, "私用").id,
+      deciderId: "E003",
+      decision: "returned",
+      comment: "日を変えてください",
+    });
+    expect(submit(dependencies, LeaveUnit.full, "私用").status).toBe("pending");
+  });
+
+  it("L-11 L-12 AC-E48 前の版で、半休と全日が両方とも承認された日は、全日の1日と数える。承認待ちの重なりは、申請中の日数に2度入れない", async () => {
+    const { dependencies } = await setup(now);
+    const { requests } = dependencies.repositories;
+    const before = summaryOf(dependencies);
+    const half = submit(dependencies, LeaveUnit.morning, "私用");
+    const full = {
+      ...half,
+      id: "full",
+      leave: { typeId: "annual", unit: LeaveUnit.full },
+    };
+    requests.save(full);
+    requests.save({ ...full, id: "full-again" });
+    expect(summaryOf(dependencies).pendingDays).toBe(before.pendingDays + 1);
+
+    requests.save({ ...half, status: "approved" });
+    // 承認された半休と重なる全日は、もう承認できないので、申請中に入れない
+    expect(summaryOf(dependencies).pendingDays).toBe(before.pendingDays);
+
+    requests.save({ ...full, status: "approved" });
+    expect(summaryOf(dependencies).balance.remaining).toBe(
+      before.balance.remaining - 1,
     );
   });
 
