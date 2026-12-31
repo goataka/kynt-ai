@@ -40,12 +40,12 @@ const plainLabel = (label) => label.replaceAll(/\*\*|`/g, "");
 /**
  * 1行の中のリンク、PRの番号、太字、コードを、Slack の rich_text の部品に分ける
  * 太字は `*` で囲む書き方でなく、部品の style で指定する。`*項目*：` のように全角の記号が続くと、`*` のまま出るため（D-092）
- * 番号の前に「kynt-ai-team」か「kynt-ai-team の 」があれば、そのリポジトリのPRへつなぐ（D-102）
+ * 番号の前に「kynt-ai-team」「kynt-ai-team の 」「kynt-ai-team 」のどれかがあれば、そのリポジトリのPRへつなぐ（D-102）
  * 外の文字列は text の部品にしか入らないので、呼び出し（<!channel>、<@人>）にならない。リンクはこのリポジトリとサイトのものだけを残し、ほかは文だけにする
  */
 export function inline(text, alwaysBold = false) {
   const tokens =
-    /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]*)\]\(([^)\s]*)\)|(?<![\w/-])(?:(kynt-ai(?:-team)?)(?: の )?)?#(\d+)\b/g;
+    /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]*)\]\(([^)\s]*)\)|(?<![\w/-])(?:(kynt-ai(?:-team)?)(?: の | )?)?#(\d+)\b/g;
   const style = alwaysBold ? { bold: true } : undefined;
   const elements = [];
   const addText = (value) => {

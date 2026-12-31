@@ -134,7 +134,7 @@ describe("Slack への知らせの文", () => {
     const github = "https://github.com/goataka";
     expect(
       linksOf(
-        "#1 kynt-ai-team#2 kynt-ai-team の #3 kynt-ai の #4 kynt-ai#5、#6",
+        "#1 kynt-ai-team#2 kynt-ai-team の #3 kynt-ai の #4 kynt-ai#5、#6 kynt-ai-team #7",
       ),
     ).toEqual([
       ["#1", `${github}/kynt-ai/pull/1`],
@@ -143,6 +143,7 @@ describe("Slack への知らせの文", () => {
       ["kynt-ai の #4", `${github}/kynt-ai/pull/4`],
       ["kynt-ai#5", `${github}/kynt-ai/pull/5`],
       ["#6", `${github}/kynt-ai/pull/6`],
+      ["kynt-ai-team #7", `${github}/kynt-ai-team/pull/7`],
     ]);
     // 知らない名前のリポジトリは、番号だけをつながない
     expect(linksOf("other#7 other-kynt-ai#8 x/kynt-ai#9")).toEqual([]);

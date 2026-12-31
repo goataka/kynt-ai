@@ -225,6 +225,19 @@ describe("組織と統制のリポジトリ（kynt-ai-team）の記録も日次�
     );
   });
 
+  it("team にまだ無い大きい番号は kynt-ai のものなので、名前を付けない（D-102）", () => {
+    const team = teamWith("docs/changes");
+    writeFileSync(
+      join(team, "docs/changes/docs-handoff.usage-log.md"),
+      [row("#716 と #717 を足す"), row("#38 と kynt-ai #12 を足す")].join("\n"),
+    );
+    const text = usageText([], undefined, team, 38);
+    expect(text).toContain("| #716 と #717 を足す |");
+    expect(text).toContain("| kynt-ai-team#38 と kynt-ai #12 を足す |");
+    // 番号が分からない時は、どれも team のものと見る
+    expect(usageText([], undefined, team)).toContain("| kynt-ai-team#716 と");
+  });
+
   it("team を読めない時は、この側に活動が無い日も、読めなかったことを出す", () => {
     const report = withMissing("", "2026-12-22", "記録");
     expect(report).toContain("# 2026-12-22 の日次レポート（自動）");
