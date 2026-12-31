@@ -465,6 +465,15 @@ export function attentionByDateOf(
     timesheet,
   );
   const leaveDates = new Set(leaves.map(({ date }) => date));
+  // 変形の人が振替で出勤する日には割り当てが無く、所定が0になる。働いた分が全部残業に見えないよう、代わりに休みにした日の所定と比べる（D-103、AC-C44）
+  const swaps = isVariableKind(timesheet.style.kind)
+    ? holidaySwapsOf(requests)
+    : [];
+  const comparedStyleOn = (date: string) => {
+    const swap = swaps.find(({ holiday }) => holiday === date);
+    const pattern = swap && timesheet.patternOn(swap.workday);
+    return pattern ? styleWithPattern(timesheet.style, pattern) : styleOn(date);
+  };
   // 前の勤務の退勤から、その日の最初の出勤までが会社の休息の時間に足りない日。月をまたいでも測る。AC-C20、L-50
   const restShortages = restShortagesOf(
     punchesByDate,
@@ -506,7 +515,7 @@ export function attentionByDateOf(
       })
         ? [unrecordedLabel]
         : []),
-      ...flagsOf(day, styleOn(day.date), requests, today),
+      ...flagsOf(day, comparedStyleOn(day.date), requests, today),
       ...(restShortages.has(day.date) ? [restShortageLabel] : []),
       ...(driverProblems.get(day.date) ?? []),
       // 何分ずれたかを添え、パソコンの記録を別に見なくても確かめられるようにする

@@ -1,7 +1,12 @@
 import { fromBusinessDateTime } from "./business-date";
 import { DayType } from "./calendar";
 import { PunchKind, type Punch } from "./punch";
-import { overnightSpanOf, WorkStyleKind, type WorkStyle } from "./work-style";
+import {
+  hasSetHours,
+  overnightSpanOf,
+  WorkStyleKind,
+  type WorkStyle,
+} from "./work-style";
 
 /**
  * 遅刻、早退、欠勤。要件 A-10、受け入れ基準 AC-A01 から AC-A07
@@ -37,25 +42,21 @@ export type TardinessTotals = Readonly<{
 
 /**
  * 遅刻と早退を判定する始業と終業（HH:mm）
- * 固定時間は勤務形態の始業と終業、シフトは割り当てたパターン、フレックスはコアタイム
+ * 固定時間は勤務形態の始業と終業、シフトと変形労働時間制は割り当てたパターン、フレックスはコアタイム
  * コアタイムの無いフレックス、裁量労働、管理監督者は、時刻を自分で決めるので判定しない（AC-A06）
  */
 export function expectedHoursOf(
   style: WorkStyle,
 ): Readonly<{ start: string; end: string }> | undefined {
-  switch (style.kind) {
-    case WorkStyleKind.fixed:
-    case WorkStyleKind.shift:
-      return style.startTime && style.endTime
-        ? { start: style.startTime, end: style.endTime }
-        : undefined;
-    case WorkStyleKind.flex:
-      return style.coreStartTime && style.coreEndTime
-        ? { start: style.coreStartTime, end: style.coreEndTime }
-        : undefined;
-    default:
-      return undefined;
-  }
+  if (hasSetHours(style.kind))
+    return style.startTime && style.endTime
+      ? { start: style.startTime, end: style.endTime }
+      : undefined;
+  return style.kind === WorkStyleKind.flex &&
+    style.coreStartTime &&
+    style.coreEndTime
+    ? { start: style.coreStartTime, end: style.coreEndTime }
+    : undefined;
 }
 
 export type TardinessInput = Readonly<{
@@ -63,7 +64,7 @@ export type TardinessInput = Readonly<{
   dayType: DayType;
   /** その日の勤務の打刻（承認された打刻修正を重ねたもの） */
   punches: readonly Punch[];
-  /** その日の勤務形態。シフトの人は割り当てたパターンを重ねたもの */
+  /** その日の勤務形態。シフトと変形労働時間制の人は割り当てたパターンを重ねたもの */
   style: WorkStyle;
   /** シフトの人で、その日にパターンを割り当てたか */
   hasShiftPattern: boolean;
