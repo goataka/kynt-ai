@@ -28,15 +28,15 @@ describe("閉じた直後の、同じ所の続けて押し（AC-K107）", () => 
     button.remove();
   });
 
-  it("近くは受けず、押し続ける間は延び、2秒空けば受ける", () => {
+  it("近くは受けず、押し続ける間は延び、1秒空けば受ける", () => {
     ignoreRepeatedPress({ clientX: 100, clientY: 100, detail: 1 });
     press(100, 100);
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(700);
     press(110, 90);
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(700);
     press(100, 100);
     expect(pressed).toBe(0);
-    vi.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(1000);
     press(100, 100);
     expect(pressed).toBe(1);
   });
