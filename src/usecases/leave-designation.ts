@@ -81,6 +81,35 @@ function pendingDaysIn(
 }
 
 /**
+ * 期限の来ていない年5日の、取った日、承認済みの先の日、申請中の日と、時季指定で足りない日数
+ * 足りない日数は、5日からこの3つを引く。足りている時は0
+ */
+export function fiveDayProgressOf(
+  dependencies: Dependencies,
+  employee: Employee,
+  today = toBusinessDate(dependencies.now()),
+  summary = leaveSummaryOf(dependencies, employee, today),
+) {
+  return summary.fiveDays
+    .filter((status) => today < status.deadline)
+    .map((status) => {
+      const pendingDays = pendingDaysIn(dependencies, employee.id, status);
+      return {
+        ...status,
+        lastDay: lastDayBefore(status.deadline),
+        pendingDays,
+        shortage: Math.max(
+          0,
+          requiredAnnualLeaveDays -
+            status.takenDays -
+            status.plannedDays -
+            pendingDays,
+        ),
+      };
+    });
+}
+
+/**
  * 時季指定で足りない日数。年5日の義務がある付与ごとに、5日から取った日、承認済みの先の日、申請中の日を引く
  * 期限を過ぎた年と、足りている年は出さない
  */
@@ -88,20 +117,14 @@ export function designationShortagesOf(
   dependencies: Dependencies,
   employee: Employee,
 ) {
-  const today = toBusinessDate(dependencies.now());
-  return leaveSummaryOf(dependencies, employee, today)
-    .fiveDays.filter((status) => today < status.deadline)
-    .map((status) => ({
-      grantDate: status.grantDate,
-      lastDay: lastDayBefore(status.deadline),
-      deadline: status.deadline,
-      shortage:
-        requiredAnnualLeaveDays -
-        status.takenDays -
-        status.plannedDays -
-        pendingDaysIn(dependencies, employee.id, status),
-    }))
-    .filter(({ shortage }) => shortage > 0);
+  return fiveDayProgressOf(dependencies, employee)
+    .filter(({ shortage }) => shortage > 0)
+    .map(({ grantDate, lastDay, deadline, shortage }) => ({
+      grantDate,
+      lastDay,
+      deadline,
+      shortage,
+    }));
 }
 
 function validate(
