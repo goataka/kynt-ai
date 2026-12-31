@@ -2488,6 +2488,11 @@ details summary {
   margin: var(--space-3) 0;
 }
 
+/* 欄の間は上の gap で空ける。欄の名前の上下の余白も足すと、スマートフォンで一覧の初めが下へ押される */
+.list-filters > label {
+  margin: 0;
+}
+
 /* 承認待ちのように、1件ずつ判断するものは、1件を1枚のカードにする */
 .request-cards {
   display: grid;

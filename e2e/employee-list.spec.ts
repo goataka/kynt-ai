@@ -32,17 +32,26 @@ test(
       await page.setViewportSize({ width, height });
       await page.evaluate(() => window.scrollTo(0, 0));
       const buttons = listOf(page).getByRole("button", { name: /を変える$/ });
-      const pressable = await buttons.evaluateAll(
-        (all) =>
-          all.filter((button) => {
-            const { left, top, width, height } = button.getBoundingClientRect();
-            return (
-              document.elementFromPoint(left + width / 2, top + height / 2) ===
-              button
-            );
-          }).length,
-      );
-      expect(pressable, `幅${width}`).toBeGreaterThanOrEqual(people);
+      // 幅を変えると、表と1人ずつのまとまりが入れ替わるので、入れ替わるまで待つ
+      await expect
+        .poll(
+          () =>
+            buttons.evaluateAll(
+              (all) =>
+                all.filter((button) => {
+                  const { left, top, width, height } =
+                    button.getBoundingClientRect();
+                  return (
+                    document.elementFromPoint(
+                      left + width / 2,
+                      top + height / 2,
+                    ) === button
+                  );
+                }).length,
+            ),
+          { message: `幅${width}` },
+        )
+        .toBeGreaterThanOrEqual(people);
       expect(
         await page.evaluate(
           () =>
