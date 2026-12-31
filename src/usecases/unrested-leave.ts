@@ -9,11 +9,11 @@ import {
   type AttendanceRequest,
 } from "../domain/request";
 import type { ShiftAssignment } from "../domain/shift";
-import { annualLeaveTypeId } from "../domain/leave";
+import { annualLeaveTypeId, LeaveUnit } from "../domain/leave";
 import { isVariableKind, usesPatterns } from "../domain/work-style";
 import type { Dependencies } from "./dependencies";
+import { leaveTextOn } from "./leave-text";
 import {
-  isApprovedFullRest,
   isWorkdayRest,
   personalDayTypeFor,
   restLabelOf,
@@ -29,8 +29,9 @@ import {
 /**
  * 承認された、働く日に取る休み（年次有給休暇、子の看護等休暇、介護休暇、代休）のうち、休んだことにならない日の見方。不具合 D-110、AC-E50
  * - 休日になった日：申請と承認の時は働く日でも、シフトの割り当て、会社の休日、人ごとの休日の曜日、勤務形態、締め日は後から変わる
- * - 働いた日：全日の休みの日に働いたか、前の日の残業が0時を過ぎた。時季を指定した日に出勤し、会社が労働を受け取ると、取得したことにならない
- *   （厚生労働省「改正労働基準法に関するQ&A」3-21）。本人が請求した日も同じと読む
+ * - 働いた日：1日の休みの日に働いたか、前の日の残業が0時を過ぎたか、半休や時間単位の日に、休むはずの時間も働いた
+ *   時季を指定した日に出勤し、会社が労働を受け取ると、取得したことにならない（厚生労働省「改正労働基準法に関するQ&A」3-21）
+ *   本人が請求した日と、半休、時間単位も同じと読む（D-111、D-112）
  * どちらも、残りが減り、年5日にも数えたままになる（労働基準法第39条）
  */
 
@@ -67,26 +68,35 @@ function causeOf(
       : ("shift" as const);
   }
   const { closingDay } = dependencies.repositories.settings.get();
-  return isApprovedFullRest(request)
-    ? workOnRestOf(
-        dependencies,
-        employee,
-        monthlyTimesheetOf(
-          dependencies,
-          employee,
-          monthOfDate(date, closingDay),
-        ),
-        date,
-      )
-    : undefined;
+  return workOnRestOf(
+    dependencies,
+    employee,
+    monthlyTimesheetOf(dependencies, employee, monthOfDate(date, closingDay)),
+    date,
+  );
 }
 
 const restKindOf = ({ kind, leave }: AttendanceRequest) =>
   kind === RequestKind.compensatoryLeave
     ? ("compensatory" as const)
     : (leave?.typeId ?? annualLeaveTypeId) === annualLeaveTypeId
-      ? ("annual" as const)
+      ? leave?.unit === LeaveUnit.hours
+        ? // 時間単位は、年5日に数えない（平30.12.28 基発1228第15号）
+          ("annualHours" as const)
+        : ("annual" as const)
       : ("family" as const);
+
+/** 休みの名前。全日でない時は「年次有給休暇（午前半休）」のように単位を添え、同じ日に2件ある時に見分けられるようにする */
+const labelWithUnitOf = (
+  dependencies: Dependencies,
+  request: AttendanceRequest,
+) => {
+  const { applicantId, targetDate, leave } = request;
+  const label = restLabelOf(dependencies, request);
+  return leave === undefined || leave.unit === LeaveUnit.full
+    ? label
+    : `${label}（${leaveTextOn(dependencies, applicantId, targetDate, leave)}）`;
+};
 
 /** 休んだことにならない休みの日。古い順。from があれば、その日から後だけを見る */
 export function unrestedLeavesOf(
@@ -102,7 +112,7 @@ export function unrestedLeavesOf(
       return [
         {
           date: request.targetDate,
-          label: restLabelOf(dependencies, request),
+          label: labelWithUnitOf(dependencies, request),
           rest: restKindOf(request),
           cause,
         },

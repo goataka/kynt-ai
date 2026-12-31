@@ -25,7 +25,7 @@ import {
   type HolidaySwap,
 } from "../domain/substitute-holiday";
 import { isFamilyLeaveType } from "../domain/family-leave";
-import { annualLeaveTypeId, LeaveUnit } from "../domain/leave";
+import { annualLeaveTypeId } from "../domain/leave";
 import { variableDayTypeOf } from "../domain/shift";
 import { isVariableKind } from "../domain/work-style";
 import { usableAssignmentsOf } from "./shift-assignments";
@@ -140,12 +140,6 @@ export const isWorkdayRest = ({
   const typeId = leave?.typeId ?? annualLeaveTypeId;
   return typeId === annualLeaveTypeId || isFamilyLeaveType(typeId);
 };
-
-/** 承認された、全日の働く日に取る休みか。半休と時間単位は、残りの時間に働くので分ける */
-export const isApprovedFullRest = (request: AttendanceRequest) =>
-  request.status === RequestStatus.approved &&
-  isWorkdayRest(request) &&
-  (request.leave?.unit ?? LeaveUnit.full) === LeaveUnit.full;
 
 /**
  * 休みにする日にある、働く日に取る休みの申請
