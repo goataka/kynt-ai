@@ -143,3 +143,46 @@ test(
     expect(await saved()).toBe(before);
   },
 );
+
+test(
+  "AC-H22 「やめる」と「入力を捨てて閉じる」を同じ所で続けて押しても、欄はまた開かない（D-091）",
+  { tag: ["@UC-05", "@P-02"] },
+  async ({ page }) => {
+    test.setTimeout(120_000);
+    await openEmployees(page);
+    const form = page.getByRole("form", { name: /の変更$/ });
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 700],
+      [320, 740],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      // 初め、途中、終わりの人。閉じた後に戻る所が変わり、押した所に来る人も変わる
+      for (const id of ["E001", "E007", "E022", "E026", "E033", "E040"]) {
+        const open = listOf(page).getByRole("button", {
+          name: `${id}を変える`,
+        });
+        for (const edits of [false, true]) {
+          await open.click();
+          if (edits) {
+            await form.getByLabel("従業員の氏名（必須）").fill("書きかけ");
+            await form.getByRole("button", { name: "やめる" }).click();
+          }
+          const button = form.getByRole("button", {
+            name: edits ? "入力を捨てて閉じる" : "やめる",
+          });
+          await button.scrollIntoViewIfNeeded();
+          const box = (await button.boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          for (let count = 0; count < 3; count += 1) {
+            await page.mouse.down();
+            await page.mouse.up();
+            await page.waitForTimeout(150);
+          }
+          await expect(form, `幅${width} ${id}`).toHaveCount(0);
+          await page.mouse.move(0, 0);
+        }
+      }
+    }
+  },
+);
