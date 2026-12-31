@@ -1761,6 +1761,12 @@ table.dense tr.holiday-row > td {
   font-size: var(--text-sm);
 }
 
+.day-mark-done {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .day-mark-attention {
   border-color: var(--warn-border);
   background: var(--warn-bg);
@@ -2526,6 +2532,169 @@ details summary {
 .request-cards > li > p:first-child {
   margin-top: 0;
   font-weight: bold;
+}
+
+/*
+ * 申請の画面。広い幅では、左に申請の欄、右に自分の申請を並べる（AC-D38）
+ * 一覧は、画面の幅でなく、一覧の置かれた幅で1行の形を決める。欄の横にある時と、下にある時で使える幅が違うため
+ */
+.own-requests {
+  container-type: inline-size;
+}
+
+.own-request-rows {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* 角の丸みから、行の地の色を出さない */
+  overflow: clip;
+}
+
+.own-request-rows > li {
+  display: grid;
+  grid-template-areas:
+    "status kind"
+    "date detail"
+    "action action"
+    "confirm confirm";
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  margin: 0;
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.own-request-rows > li:first-child,
+.own-request-head + li {
+  border-top: 0;
+}
+
+/* 地の色は、直して出し直す申請だけに付ける */
+.own-request-rows > li[data-to-fix] {
+  background: var(--warn-bg);
+}
+
+.own-request-rows > .own-request-head {
+  display: none;
+}
+
+.own-request-rows > .own-request-empty {
+  display: block;
+}
+
+.own-request-status {
+  grid-area: status;
+}
+
+.own-request-status .day-mark {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.own-request-kind {
+  grid-area: kind;
+}
+
+.own-request-date {
+  grid-area: date;
+  white-space: nowrap;
+}
+
+.own-request-detail {
+  grid-area: detail;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.own-request-detail > span {
+  display: block;
+}
+
+.own-request-action {
+  grid-area: action;
+  margin: 0;
+  justify-self: end;
+}
+
+.own-request-action button {
+  white-space: nowrap;
+}
+
+.own-request-confirm {
+  grid-area: confirm;
+}
+
+@container (min-width: 32rem) {
+  .own-request-rows {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+  }
+
+  .own-request-rows > li {
+    grid-column: 1 / -1;
+    grid-template-areas:
+      "status kind date action"
+      "detail detail detail action"
+      "confirm confirm confirm confirm";
+    grid-template-columns: subgrid;
+  }
+
+  .own-request-action {
+    align-self: center;
+  }
+}
+
+@container (min-width: 42rem) {
+  .own-request-rows {
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  }
+
+  .own-request-rows > li {
+    grid-template-areas:
+      "status kind date detail action"
+      "confirm confirm confirm confirm confirm";
+    padding-block: var(--space-2);
+  }
+
+  .own-request-rows > .own-request-head {
+    display: grid;
+    grid-template-areas: none;
+    background: var(--bg-alt);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+}
+
+@media (min-width: 80rem) {
+  .request-layout {
+    display: grid;
+    grid-template-columns: 27rem minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  .own-requests > h3 {
+    margin-top: 0;
+  }
+}
+
+/* 何を出し直すかと、差し戻した人の文 */
+.resubmit-note {
+  padding: var(--space-3);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+}
+
+.resubmit-note p {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 /*
