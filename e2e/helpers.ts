@@ -37,6 +37,28 @@ export async function loadTestData(page: Page) {
   await expect(page.locator("#try-as-first")).toBeFocused();
 }
 
+/** 空白の無い17字、19字、14字の氏名。外国籍の人の氏名では珍しくない長さ */
+const longNames = [
+  "アレクサンドロフェルナンデスシルバ",
+  "アレクサンドラ マリア フェルナンデス",
+  "長谷川ウィリアムソン 健太郎",
+] as const;
+
+/** 試しのデータの4人のうち3人の氏名を長くする。氏名の長さで画面がはみ出さないかを確かめる時に、ログインの前に使う */
+export async function useLongNames(page: Page) {
+  await page.evaluate((names) => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith("employees"))!;
+    const list = JSON.parse(localStorage.getItem(key)!) as { name: string }[];
+    localStorage.setItem(
+      key,
+      JSON.stringify(
+        list.map((one, i) => ({ ...one, name: names[i % 4] ?? one.name })),
+      ),
+    );
+  }, longNames);
+  await page.reload();
+}
+
 export async function login(page: Page, id: string, password = testPassword) {
   const idField = page.getByLabel("従業員番号", { exact: true });
   const passwordField = page.getByLabel("パスワード", { exact: true });

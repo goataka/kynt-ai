@@ -1,5 +1,5 @@
 // 画面の自動確認のこの台で要る、Playwright のブラウザ（firefox、webkit）を出す。無ければ何も出さない
-// 使い方：pnpm exec playwright test --list --reporter=json --shard=1/3 | node scripts/e2e-browsers.mjs
+// 使い方：pnpm exec playwright test --list --reporter=json --test-list=この台の分.txt | node scripts/e2e-browsers.mjs
 // 台ごとに流す試験は決まっていて、Chrome だけの台もある。要らない台で Firefox と Safari を入れると、
 // 入れる手順の遅れ（不具合の記録 D-079）で、使わないブラウザのために台が落ちるため
 import { readFileSync } from "node:fs";

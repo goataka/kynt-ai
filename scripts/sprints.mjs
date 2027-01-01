@@ -2,6 +2,7 @@
 // 書き方：作業記録に「AI、計画：スプリント（12/29 昼）の目標：…」「…の振り返り：…」と書く（docs/process.md の「スプリント」）
 // わけ：2026-12-23 の夕方の区切りの後、目標と振り返りが書かれなくなったのに、6日のあいだ誰も気づかなかった
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { changeFiles, kindOfChangeFile, workLogPath } from "./changes.mjs";
 
 /** 区切りの名前と、始まりの時（日本時間）。夜は22時から翌朝7時の前まで */
@@ -49,14 +50,30 @@ function entriesOf(text) {
   );
 }
 
+/** 目標か振り返りの行の、決まった形 */
+const recordLine =
+  /^AI、[^：]*：スプリント（(\d+\/\d+ (?:朝|昼|夕方|夜))）の(目標|振り返り)：(.*)$/;
+
+/** この日から、書き方の違いを知らせる。前の日の記録は、マージ済みで直せない */
+const formatFrom = "2027-01-01";
+
+/**
+ * 目標か振り返りを書いているのに、決まった形でないため、書き漏れの確かめが読めない行
+ * わけ：2026-12-31 に、名前の後に時刻を付けたり、ほかの文の途中に続けて書いたりして、3つの抜けに翌朝まで気づかなかった（版 0.14.0 の振り返りの後のマネージャーの指摘）
+ */
+export const misformattedSprintRecords = (text) =>
+  entriesOf(text).filter(
+    ({ date, body }) =>
+      date >= formatFrom &&
+      !recordLine.test(body) &&
+      /スプリント（[^）]*）の(?:目標|振り返り)：/.test(body),
+  );
+
 /** 区切りごとの目標と振り返りの文。同じ区切りに2つあれば後のもの */
 export function sprintRecords(text) {
   const records = new Map();
   for (const { body } of entriesOf(text)) {
-    const [, sprint, kind, note] =
-      /^AI、[^：]*：スプリント（(\d+\/\d+ (?:朝|昼|夕方|夜))）の(目標|振り返り)：(.*)$/.exec(
-        body,
-      ) ?? [];
+    const [, sprint, kind, note] = recordLine.exec(body) ?? [];
     if (sprint)
       records.set(sprint, { ...records.get(sprint), [kind]: note.trim() });
   }
@@ -113,4 +130,18 @@ export function sprintSection(text, day) {
     `- **${day} の書き漏れ**：${missing.length === 0 ? "無い" : missing.join("、")}`,
     "",
   ];
+}
+
+// `pnpm lint` で、書き方の違う行を知らせる
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const wrong = misformattedSprintRecords(workLogText());
+  if (wrong.length > 0) {
+    console.error(
+      "スプリントの目標か振り返りの書き方が違います。1つを1行で「- 時:分 AI、計画：スプリント（1/1 朝）の目標：…」の形で書いてください（docs/process.md の「スプリント」）",
+    );
+    for (const { date, time, body } of wrong)
+      console.error(`- ${date} ${time} ${body.slice(0, 80)}`);
+    process.exit(1);
+  }
+  console.log("スプリントの目標と振り返りの書き方に、違いはありません");
 }
