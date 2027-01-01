@@ -7,6 +7,7 @@ import {
   openWithTestData,
   useLongNames,
   eachView,
+  openClosedDetails,
 } from "./helpers";
 
 /**
@@ -100,11 +101,7 @@ for (const { label, viewport } of widths) {
           }),
         ).toHaveAttribute("aria-pressed", "true");
         await eachView(page, tab, async (view) => {
-          // 開くと数が減るため、閉じたものが無くなるまで先頭から開く
-          const closed = page.locator("details:not([open]) > summary");
-          while ((await closed.count()) > 0) {
-            await closed.first().click();
-          }
+          await openClosedDetails(page);
           for (const name of formOpeners) {
             const opener = page.getByRole("button", { name, exact: true });
             if ((await opener.count()) > 0) await opener.click();

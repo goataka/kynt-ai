@@ -309,20 +309,37 @@ test(
     await expect(notes.filter({ hasText: "休日の変更" })).toContainText(
       "記入あり",
     );
-    for (const name of [/年の休日$/, "休暇の種類"]) {
+    for (const [view, name] of [
+      ["休日", /年の休日$/],
+      ["休暇の種類", "休暇の種類"],
+    ] as const) {
+      await page
+        .getByRole("group", { name: "会社のルールの切り替え" })
+        .getByRole("button", { name: view, exact: true })
+        .click();
       const boxes = await page
         .getByRole("list", { name })
         .getByRole("button", { name: /外す$/ })
         .evaluateAll((buttons) =>
           buttons.map((button) => {
-            const { top, bottom } = button.getBoundingClientRect();
-            return { top, bottom };
+            const { top, bottom, left, right } = button.getBoundingClientRect();
+            return { top, bottom, left, right };
           }),
         );
       expect(boxes.length).toBeGreaterThan(1);
-      const gaps = boxes
-        .slice(1)
-        .map((box, i) => box.top - (boxes[i]?.bottom ?? 0));
+      // 休日は月ごとに横にも並ぶので、上下か左右のどちらかで離れていればよい
+      const gaps = boxes.flatMap((a, i) =>
+        boxes
+          .slice(i + 1)
+          .map((b) =>
+            Math.max(
+              b.top - a.bottom,
+              a.top - b.bottom,
+              b.left - a.right,
+              a.left - b.right,
+            ),
+          ),
+      );
       expect(Math.min(...gaps), String(name)).toBeGreaterThanOrEqual(7.5);
     }
   },

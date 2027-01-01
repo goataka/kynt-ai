@@ -65,17 +65,29 @@ const withdrawScene =
     };
   };
 
+const showView = (page: Page, name: string) =>
+  page
+    .getByRole("group", { name: "会社のルールの切り替え" })
+    .getByRole("button", { name, exact: true })
+    .click();
 async function prepareCompany(page: Page) {
   await openWithTestData(page);
   await login(page, "E002");
   await openTab(page, "会社のルール");
+  await showView(page, "休暇の種類");
   for (const name of typeNames) {
     await page.getByLabel("足す休暇の名前（必須）").fill(name);
     await page.getByRole("button", { name: "休暇の種類を足す" }).click();
   }
 }
-async function openCompany(page: Page) {
+async function openHolidays(page: Page) {
   await openTab(page, "会社のルール");
+  await showView(page, "休日");
+  await expect(removeButton(page, "2026-12-29")).toBeVisible();
+}
+async function openLeaveTypes(page: Page) {
+  await openTab(page, "会社のルール");
+  await showView(page, "休暇の種類");
   await expect(removeButton(page, typeNames[0]!)).toBeVisible();
 }
 const removeButton = (page: Page, name: string) =>
@@ -135,17 +147,22 @@ const scenes: Readonly<
   },
   会社の休日を外す: {
     prepare: prepareCompany,
-    open: openCompany,
-    scene: removeScene("2026-12-29", typeNames[0]!),
+    open: openHolidays,
+    scene: removeScene("2026-12-29", "2026-11-23"),
+  },
+  同じ月の初めの休日を外す: {
+    prepare: prepareCompany,
+    open: openHolidays,
+    scene: removeScene("2026-12-29", "2026-12-30"),
   },
   休暇の種類を外す: {
     prepare: prepareCompany,
-    open: openCompany,
-    scene: removeScene(typeNames[0]!, "2026-12-29"),
+    open: openLeaveTypes,
+    scene: removeScene(typeNames[0]!, typeNames[1]!),
   },
   休日の確かめを開くボタン: {
     prepare: prepareCompany,
-    open: openCompany,
+    open: openHolidays,
     scene: async (page) => {
       await removeButton(page, "2026-11-23").click();
       return { button: removeButton(page, "2026-12-29"), changed: [] };
@@ -153,7 +170,7 @@ const scenes: Readonly<
   },
   休暇の種類を外すのをやめる: {
     prepare: prepareCompany,
-    open: openCompany,
+    open: openLeaveTypes,
     scene: async (page) => {
       await removeButton(page, typeNames[1]!).click();
       return {

@@ -1,6 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { at, buttonNames, login, openWithTestData, eachView } from "./helpers";
+import {
+  at,
+  buttonNames,
+  login,
+  openWithTestData,
+  eachView,
+  openClosedDetails,
+} from "./helpers";
 
 /**
  * ログインした後の全てのタブの、使いやすさの自動の確認（リリース計画 Q-04）
@@ -62,11 +69,7 @@ for (const colorScheme of ["light", "dark"] as const) {
           ).toHaveAttribute("aria-pressed", "true");
           await eachView(page, tab, async (view) => {
             // 閉じた中身も見るため、開いて確かめる
-            // 開くと数が減るため、閉じたものが無くなるまで先頭から開く
-            const closed = page.locator("details:not([open]) > summary");
-            while ((await closed.count()) > 0) {
-              await closed.first().click();
-            }
+            await openClosedDetails(page);
             found.push(...(await violationsOn(page, view)));
           });
         }

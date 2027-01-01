@@ -53,7 +53,13 @@ const insideClosedDetails = (element: Element) => {
 /** 開いているタブの、表の外の文の文字数。空白は数えない */
 function screenTextLength(root: Element) {
   return Array.from(root.querySelectorAll("main p"))
-    .filter((p) => !p.closest("table") && !insideClosedDetails(p))
+    .filter(
+      (p) =>
+        !p.closest("table") &&
+        // 切り替えの先など、いま出していない所は数えない
+        !p.closest("[hidden]") &&
+        !insideClosedDetails(p),
+    )
     .reduce((n, p) => n + (p.textContent ?? "").replace(/\s/g, "").length, 0);
 }
 
@@ -75,7 +81,7 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
     承認: 90,
   },
   E002: {
-    会社のルール: 414,
+    会社のルール: 131,
     "36協定": 460,
     休暇: 312,
     締めと出力: 272,
@@ -95,6 +101,10 @@ const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
 const viewLimits: Readonly<Record<string, number>> = {
   "締めと出力／割増の分": 145,
   "締めと出力／取り込みと設定": 217,
+  "会社のルール／休暇の種類": 147,
+  "会社のルール／休息と承認": 155,
+  "会社のルール／勤務先": 126,
+  "会社のルール／設定ファイル": 107,
   "状況／気をつけること": 103,
   "状況／締め": 63,
   "状況／所属ごと": 63,
