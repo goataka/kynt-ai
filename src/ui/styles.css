@@ -2102,8 +2102,7 @@ table.dense th:nth-child(-n + 2) {
   margin-top: var(--space-2);
 }
 
-.notices .warning,
-.request-cards .warning {
+.notices .warning {
   color: var(--warn-text);
 }
 
@@ -2183,8 +2182,10 @@ details summary {
   }
 
   /* 人と月の欄は、見出しの横の残りの幅を使い、狭い時は次の行に回る */
+  /* 長い氏名の人を選んでも、欄が画面の幅より広がらないようにする（AC-K06） */
   .month-bar label {
     flex: 1 1 12rem;
+    min-width: 0;
   }
 
   /* 集計期間と勤務形態と表の見方は、入る所から並べ、行を増やさない */
@@ -2196,6 +2197,7 @@ details summary {
   .month-bar label > select {
     flex: 1;
     width: auto;
+    min-width: 0;
   }
 
   button {
@@ -2500,40 +2502,6 @@ details summary {
   margin: 0;
 }
 
-/* 承認待ちのように、1件ずつ判断するものは、1件を1枚のカードにする */
-.request-cards {
-  display: grid;
-  gap: var(--space-3);
-  margin: var(--space-3) 0;
-  padding: 0;
-  list-style: none;
-}
-
-.request-cards > li {
-  padding: var(--space-4);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-
-/* 判断した申請のあった所に出す、済んだことの文。残りのカードより低くし、押す所が無いことを見分けられるようにする（AC-D35） */
-.request-cards > .decided-place {
-  padding: var(--space-2) var(--space-4);
-  background: none;
-  border-style: dashed;
-  overflow-wrap: anywhere;
-}
-
-/* カードの終わりのボタンの並びは、カードの余白だけを下に空ける */
-.request-cards > li > .buttons:last-child {
-  margin-bottom: 0;
-}
-
-.request-cards > li > p:first-child {
-  margin-top: 0;
-  font-weight: bold;
-}
-
 /*
  * 申請の画面。広い幅では、左に申請の欄、右に自分の申請を並べる（AC-D38）
  * 一覧は、画面の幅でなく、一覧の置かれた幅で1行の形を決める。欄の横にある時と、下にある時で使える幅が違うため
@@ -2698,7 +2666,7 @@ details summary {
 }
 
 /*
- * 承認待ちの申請。1件を1行にし、列をそろえて見比べられるようにする（AC-G33）
+ * 承認待ちの申請。1件を1行にし、列をそろえて見比べられるようにする（AC-K110）
  * 幅が足りない時は、名前と種類、日付と内容、理由とボタンの3行に分ける
  */
 .request-rows {
@@ -2719,7 +2687,7 @@ details summary {
     "choose time time"
     "actions actions actions"
     "confirm confirm confirm";
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto fit-content(40%) minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
   align-items: center;
   margin: 0;
@@ -2745,15 +2713,17 @@ details summary {
 .request-person {
   grid-area: person;
   font-weight: 600;
+  /* 空白の無い長い氏名も折り返す。列の上限と合わせて、右の列の幅を残す（AC-G33） */
+  overflow-wrap: anywhere;
 }
 
 .request-kind {
   grid-area: kind;
 }
 
+/* 長い氏名の横でも枠の中に収まるよう、狭い時は印の中で折り返す */
 .request-kind .day-mark {
   margin: 0;
-  white-space: nowrap;
 }
 
 .request-date {
@@ -2820,13 +2790,13 @@ details summary {
   }
 }
 
-/* 1行に並べる。これより狭いと、打刻修正の「18:00 → 18:30」や印で、ボタンが枠の外に出る */
+/* 1行に並べる。これより狭いと、打刻修正の「18:00 → 18:30」や印で、ボタンが枠の外に出る。長い氏名は折り返す（AC-G33） */
 @media (min-width: 80rem) {
   .request-rows {
     display: grid;
     grid-template-columns:
-      auto auto auto auto fit-content(10rem)
-      minmax(8rem, 1fr) auto auto;
+      auto fit-content(9rem) auto auto fit-content(10rem)
+      minmax(7rem, 1fr) auto auto;
     column-gap: var(--space-3);
   }
 
@@ -2856,7 +2826,7 @@ details summary {
   }
 
   .request-head span,
-  .request-person {
+  .request-kind .day-mark {
     white-space: nowrap;
   }
 
@@ -2879,6 +2849,112 @@ details summary {
 
   .request-detail > span {
     white-space: nowrap;
+  }
+}
+
+/* 承認待ちの月の確定。申請と同じ見た目の行に、時間と要確認を並べる（AC-G33） */
+.close-rows > li {
+  grid-template-areas:
+    "person month"
+    "actual overtime"
+    "others others"
+    "attention attention"
+    "sheet sheet"
+    "actions actions"
+    "confirm confirm";
+  grid-template-columns: fit-content(55%) minmax(0, 1fr);
+}
+
+.close-sheet {
+  grid-area: sheet;
+}
+
+.close-month {
+  grid-area: month;
+  white-space: nowrap;
+}
+
+.close-actual {
+  grid-area: actual;
+}
+
+.close-overtime {
+  grid-area: overtime;
+}
+
+.close-actual,
+.close-overtime,
+.close-others {
+  font-variant-numeric: tabular-nums;
+}
+
+.close-label {
+  color: var(--muted);
+}
+
+.close-others {
+  grid-area: others;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.close-others:empty {
+  display: none;
+}
+
+.close-attention {
+  grid-area: attention;
+}
+
+.close-attention .hint {
+  margin: 0;
+}
+
+/* 「勤務表を見る」とボタンが横に並ぶ幅があれば、1行減らす */
+@media (min-width: 30rem) {
+  .close-rows > li {
+    grid-template-areas:
+      "person month"
+      "actual overtime"
+      "others others"
+      "attention attention"
+      "sheet actions"
+      "confirm confirm";
+  }
+}
+
+/* 申請の行と同じ幅から1行に並べる */
+@media (min-width: 80rem) {
+  .close-rows {
+    grid-template-columns:
+      fit-content(8rem) auto auto auto auto
+      minmax(8rem, 1fr) auto auto;
+  }
+
+  .close-rows > li {
+    grid-template-areas:
+      "person month actual overtime others attention sheet actions"
+      "confirm confirm confirm confirm confirm confirm confirm confirm";
+    grid-template-columns: subgrid;
+  }
+
+  /* 数字の列は、見出しも右にそろえる */
+  .close-rows > .request-head span:nth-child(3),
+  .close-rows > .request-head span:nth-child(4),
+  .close-actual,
+  .close-overtime {
+    text-align: right;
+  }
+
+  .close-label {
+    display: none;
+  }
+
+  .close-others,
+  .close-others:empty {
+    display: flex;
+    flex-direction: column;
   }
 }
 

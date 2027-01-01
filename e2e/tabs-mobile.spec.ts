@@ -5,6 +5,7 @@ import {
   login,
   openTab,
   openWithTestData,
+  useLongNames,
   eachView,
 } from "./helpers";
 
@@ -78,6 +79,8 @@ for (const { label, viewport } of widths) {
       // 試しのデータの12月の場面（承認待ちなど）が出る日にする
       await at(page, "2026-12-28T10:00");
       await openWithTestData(page);
+      // 氏名の長い人がいても、はみ出さない
+      await useLongNames(page);
       await login(page, user.id);
 
       const nav = page.getByRole("navigation", { name: "画面の切り替え" });
