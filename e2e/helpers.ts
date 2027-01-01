@@ -138,12 +138,22 @@ export async function eachView(
   await visit(tab);
   const others = page.locator('.sub-tabs button[aria-pressed="false"]');
   const names = await others.allTextContents();
-  // 部品の名前が変わって、先を見ないまま通るのを防ぐ。締めと出力には、いつも切り替えがある
-  if (tab === "締めと出力") expect(names.length).toBeGreaterThan(0);
+  // 部品の名前が変わって、先を見ないまま通るのを防ぐ。締めと出力と会社のルールには、いつも切り替えがある
+  if (tab === "締めと出力" || tab === "会社のルール")
+    expect(names.length).toBeGreaterThan(0);
   for (const name of names) {
     await page.locator(".sub-tabs").getByRole("button", { name }).click();
     await visit(`${tab}／${name}`);
   }
+}
+
+/**
+ * 見えている切り替え先の、閉じた中身を全部開く。開くと数が減るため、閉じたものが無くなるまで先頭から開く。
+ * 隠れた切り替え先（書きかけを残すため、画面に残して隠している）は押せないので、eachView でそこに移った時に開く
+ */
+export async function openClosedDetails(page: Page) {
+  const closed = page.locator("details:not([open]) > summary:visible");
+  while ((await closed.count()) > 0) await closed.first().click();
 }
 
 /** 画面の時計を日本時間の日時に合わせる（例 "2026-12-01T09:00"）。時計はこれで合わせ、page.clock を直に使わない */
